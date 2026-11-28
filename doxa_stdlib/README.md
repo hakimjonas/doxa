@@ -19,9 +19,9 @@ https://github.com/hakimjonas/doxa#status.
 | `Option` | `option.doxa` |
 | `Vec` | `vec.doxa` (length-indexed vectors) |
 | `Sigma` | `sigma.doxa` |
-| `Int` | `intBase.doxa`, `int.doxa` |
+| `Int` | `intBase.doxa`, `int.doxa` (division and modulo; the magnitude lemmas `intAbsNegPos`, `intAbsIntDivPos`, `intAbsIntDivAt`) |
 | `Rational` | `rational.doxa` (`Rat` normalized pairs; `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`, `ratNegate`, `ratSub`, `ratMultiply`, `ratEqb`, `ratLeq`; `Eqb[Rat]`; `ratNormZeroDenom`, `ratEqbRefl`, `ratLeqRefl`) |
-| `Proofs` | `proofs.doxa` (arithmetic and equality lemmas; division, divisibility, and gcd facts; the gcd fuel bound and divisibility corollaries; gcd positivity, the greatest-divisor property, and the coprime characterization) |
+| `Proofs` | `proofs.doxa` (arithmetic and equality lemmas; division, divisibility, and gcd facts; the gcd fuel bound and divisibility corollaries; gcd positivity, the greatest-divisor property, and the coprime characterization; the gcd-of-quotients lemma) |
 | `Prop` | `prop.doxa` (`And`, `Or`, `Exists`, `Not`) |
 | — | `caseStudy.doxa` (parity lemmas and `sqrt2`) |
 

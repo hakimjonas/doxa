@@ -2781,3 +2781,337 @@ val coprimeGcd: (m: Nat) -> (n: Nat) -> Eq Nat (gcd m n) (succ zero) -> Eq Bool 
     (gcd m n)
     (succ zero)
     h
+// --- Nat gcd of quotients -------------------------------------------------
+//
+// `gcdDivCancel` shows that dividing two positive arguments by their gcd
+// leaves coprime quotients. It takes `Lt zero a` and `Lt zero b`, because
+// `div a (gcd a b)` is positive only when the gcd is positive, and the proof
+// divides by that quotient. `gcdDivCancelAt` takes the split gcd, the two
+// quotient-positivity proofs, and the equations that identify the split terms
+// with `gcd a b` and with `gcd (div a g) (div b g)`: a val-bound stuck term
+// does not refine the hypotheses when it is matched, so the equations carry
+// the identification instead.
+//
+// `gcdDividesLeftAll` removes the `Lt zero m` hypothesis from
+// `gcdDividesLeft`; `gcdDividesRightAll` covers every `m`, with `m = zero`
+// handled by `modSelfAll n`.
+
+val gcdDividesLeftAll: (m: Nat) -> (n: Nat) -> Eq Nat (mod m (gcd m n)) zero =
+  (m: Nat) => (n: Nat) => match m returning Eq Nat (mod m (gcd m n)) zero {
+    case zero => refl zero
+    case succ k => gcdDividesLeft (succ k) n (ltZeroSucc k)
+  }
+
+val gcdDividesRightAll: (m: Nat) -> (n: Nat) -> Eq Nat (mod n (gcd m n)) zero =
+  (m: Nat) => (n: Nat) => match m returning Eq Nat (mod n (gcd m n)) zero {
+    case zero => modSelfAll n
+    case succ k => gcdDividesRight (succ k) n
+  }
+
+val divPositiveAt: (a: Nat)
+-> (n: Nat)
+  -> (q: Nat) -> Eq Nat (div a n) q -> Lt zero a -> Lt zero n -> Eq Nat (mod a n) zero -> Lt zero q =
+  (a: Nat) => (n: Nat) => (q: Nat) => (hq: Eq Nat (div a n) q) => (ha: Lt zero a) => (hn: Lt zero n) => (hm: Eq
+    Nat
+    (mod a n)
+    zero) => {
+    val haq: Eq Nat a (q * n) = transE
+      Nat
+      a
+      (div a n * n)
+      (q * n)
+      (divEqOfModZero a n hn hm)
+      (congE Nat Nat ((x: Nat) => x * n) (div a n) q hq);
+    match q returning Lt zero q {
+      case zero => False.rec
+        ((_: False) => Lt zero zero)
+        (ltZeroAbsurd (transportProp Nat a zero ((t: Nat) => Lt zero t) haq ha))
+      case succ k => ltZeroSucc k
+    }
+    }
+
+val divPositive: (a: Nat)
+-> (n: Nat) -> Lt zero a -> Lt zero n -> Eq Nat (mod a n) zero -> Lt zero (div a n) =
+  (a: Nat) => (n: Nat) => (ha: Lt zero a) => (hn: Lt zero n) => (hm: Eq Nat (mod a n) zero) => divPositiveAt
+    a
+    n
+    (div a n)
+    (refl (div a n))
+    ha
+    hn
+    hm
+
+val multiplyPositive: (m: Nat) -> (n: Nat) -> Lt zero m -> Lt zero n -> Lt zero (m * n) =
+  (m: Nat) => (n: Nat) => (hm: Lt zero m) => (hn: Lt zero n) => {
+    val em: Eq Nat m (succ (pred m)) = eqSuccPred m hm;
+    val en: Eq Nat n (succ (pred n)) = eqSuccPred n hn;
+    val e1: Eq Nat (m * n) (succ (pred m) * n) = congE
+      Nat
+      Nat
+      ((x: Nat) => x * n)
+      m
+      (succ (pred m))
+      em;
+    val e2: Eq Nat (succ (pred m) * n) (succ (pred m) * succ (pred n)) = congE
+      Nat
+      Nat
+      ((x: Nat) => succ (pred m) * x)
+      n
+      (succ (pred n))
+      en;
+    transportProp
+      Nat
+      (succ (pred m) * succ (pred n))
+      (m * n)
+      ((t: Nat) => Lt zero t)
+      (symE
+        Nat
+        (m * n)
+        (succ (pred m) * succ (pred n))
+        (transE Nat (m * n) (succ (pred m) * n) (succ (pred m) * succ (pred n)) e1 e2))
+      (ltTrueLt zero (succ (pred m) * succ (pred n)) (refl true_))
+    }
+
+val gcdDivCancelAt: (g: Nat)
+-> (a: Nat)
+  -> (b: Nat)
+    -> Eq Nat g (gcd a b)
+      -> Lt zero g
+        -> (h: Nat)
+          -> Eq Nat h (gcd (div a g) (div b g))
+            -> Lt zero (div a g) -> Lt zero (div b g) -> Eq Nat h (succ zero) =
+  (g: Nat) => (a: Nat) => (b: Nat) => (hg: Eq Nat g (gcd a b)) => (hgpos: Lt zero g) => (h: Nat) => (hh: Eq
+    Nat
+    h
+    (gcd (div a g) (div b g))) => (hp: Lt zero (div a g)) => (hq: Lt zero (div b g)) => {
+    val hpos: Lt zero h = transportProp
+      Nat
+      (gcd (div a g) (div b g))
+      h
+      ((t: Nat) => Lt zero t)
+      (symE Nat h (gcd (div a g) (div b g)) hh)
+      (gcdPositiveLeft (div a g) (div b g) hp);
+    val hma: Eq Nat (mod a g) zero = transportProp
+      Nat
+      (gcd a b)
+      g
+      ((t: Nat) => Eq Nat (mod a t) zero)
+      (symE Nat g (gcd a b) hg)
+      (gcdDividesLeftAll a b);
+    val hmb: Eq Nat (mod b g) zero = transportProp
+      Nat
+      (gcd a b)
+      g
+      ((t: Nat) => Eq Nat (mod b t) zero)
+      (symE Nat g (gcd a b) hg)
+      (gcdDividesRightAll a b);
+    val ha: Eq Nat a (div a g * g) = divEqOfModZero a g hgpos hma;
+    val hb: Eq Nat b (div b g * g) = divEqOfModZero b g hgpos hmb;
+    val hda: Eq Nat (div a g) (div (div a g) h * h) = divEqOfModZero
+      (div a g)
+      h
+      hpos
+      (transportProp
+        Nat
+        (gcd (div a g) (div b g))
+        h
+        ((t: Nat) => Eq Nat (mod (div a g) t) zero)
+        (symE Nat h (gcd (div a g) (div b g)) hh)
+        (gcdDividesLeftAll (div a g) (div b g)));
+    val hdb: Eq Nat (div b g) (div (div b g) h * h) = divEqOfModZero
+      (div b g)
+      h
+      hpos
+      (transportProp
+        Nat
+        (gcd (div a g) (div b g))
+        h
+        ((t: Nat) => Eq Nat (mod (div b g) t) zero)
+        (symE Nat h (gcd (div a g) (div b g)) hh)
+        (gcdDividesRightAll (div a g) (div b g)));
+    val ea1: Eq Nat a (div (div a g) h * h * g) = transE
+      Nat
+      a
+      (div a g * g)
+      (div (div a g) h * h * g)
+      ha
+      (congE Nat Nat ((x: Nat) => x * g) (div a g) (div (div a g) h * h) hda);
+    val ea2: Eq Nat (div (div a g) h * h * g) (div (div a g) h * (h * g)) = multiplyAssoc
+      (div (div a g) h)
+      h
+      g;
+    val ea3: Eq Nat (div (div a g) h * (h * g)) (div (div a g) h * (g * h)) = congE
+      Nat
+      Nat
+      ((x: Nat) => div (div a g) h * x)
+      (h * g)
+      (g * h)
+      (multiplyComm h g);
+    val ea: Eq Nat a (div (div a g) h * (g * h)) = transE
+      Nat
+      a
+      (div (div a g) h * h * g)
+      (div (div a g) h * (g * h))
+      ea1
+      (transE
+        Nat
+        (div (div a g) h * h * g)
+        (div (div a g) h * (h * g))
+        (div (div a g) h * (g * h))
+        ea2
+        ea3);
+    val mda: Eq Nat (mod (div (div a g) h * (g * h)) (g * h)) zero = modMulZero
+      (div (div a g) h)
+      (g * h)
+      (multiplyPositive g h hgpos hpos);
+    val h1: Eq Nat (mod a (g * h)) zero = transportProp
+      Nat
+      (div (div a g) h * (g * h))
+      a
+      ((t: Nat) => Eq Nat (mod t (g * h)) zero)
+      (symE Nat a (div (div a g) h * (g * h)) ea)
+      mda;
+    val eb1: Eq Nat b (div (div b g) h * h * g) = transE
+      Nat
+      b
+      (div b g * g)
+      (div (div b g) h * h * g)
+      hb
+      (congE Nat Nat ((x: Nat) => x * g) (div b g) (div (div b g) h * h) hdb);
+    val eb2: Eq Nat (div (div b g) h * h * g) (div (div b g) h * (h * g)) = multiplyAssoc
+      (div (div b g) h)
+      h
+      g;
+    val eb3: Eq Nat (div (div b g) h * (h * g)) (div (div b g) h * (g * h)) = congE
+      Nat
+      Nat
+      ((x: Nat) => div (div b g) h * x)
+      (h * g)
+      (g * h)
+      (multiplyComm h g);
+    val eb: Eq Nat b (div (div b g) h * (g * h)) = transE
+      Nat
+      b
+      (div (div b g) h * h * g)
+      (div (div b g) h * (g * h))
+      eb1
+      (transE
+        Nat
+        (div (div b g) h * h * g)
+        (div (div b g) h * (h * g))
+        (div (div b g) h * (g * h))
+        eb2
+        eb3);
+    val mdb: Eq Nat (mod (div (div b g) h * (g * h)) (g * h)) zero = modMulZero
+      (div (div b g) h)
+      (g * h)
+      (multiplyPositive g h hgpos hpos);
+    val h2: Eq Nat (mod b (g * h)) zero = transportProp
+      Nat
+      (div (div b g) h * (g * h))
+      b
+      ((t: Nat) => Eq Nat (mod t (g * h)) zero)
+      (symE Nat b (div (div b g) h * (g * h)) eb)
+      mdb;
+    val eD: Eq Nat (g * h) (succ (pred (g * h))) = eqSuccPred
+      (g * h)
+      (multiplyPositive g h hgpos hpos);
+    val h1s: Eq Nat (mod a (succ (pred (g * h)))) zero = transportProp
+      Nat
+      (g * h)
+      (succ (pred (g * h)))
+      ((t: Nat) => Eq Nat (mod a t) zero)
+      eD
+      h1;
+    val h2s: Eq Nat (mod b (succ (pred (g * h)))) zero = transportProp
+      Nat
+      (g * h)
+      (succ (pred (g * h)))
+      ((t: Nat) => Eq Nat (mod b t) zero)
+      eD
+      h2;
+    val hgcd: Lt zero (gcd a b) = transportProp Nat g (gcd a b) ((t: Nat) => Lt zero t) hg hgpos;
+    val great: Eq Bool (succ (pred (g * h)) <= gcd a b) true_ = gcdGreatestMod
+      (pred (g * h))
+      a
+      b
+      hgcd
+      h1s
+      h2s;
+    val greatD: Eq Bool (g * h <= gcd a b) true_ = transE
+      Bool
+      (g * h <= gcd a b)
+      (succ (pred (g * h)) <= gcd a b)
+      true_
+      (congE Nat Bool ((t: Nat) => t <= gcd a b) (g * h) (succ (pred (g * h))) eD)
+      great;
+    val greatG: Eq Bool (g * h <= g) true_ = transportProp
+      Nat
+      (gcd a b)
+      g
+      ((t: Nat) => Eq Bool (g * h <= t) true_)
+      (symE Nat g (gcd a b) hg)
+      greatD;
+    val eg: Eq Nat g (succ (pred g)) = eqSuccPred g hgpos;
+    val l1: Eq Nat (g * h) (h * g) = multiplyComm g h;
+    val l2: Eq Nat (h * g) (h * succ (pred g)) = congE
+      Nat
+      Nat
+      ((x: Nat) => h * x)
+      g
+      (succ (pred g))
+      eg;
+    val lhs: Eq Nat (g * h) (h * succ (pred g)) = transE
+      Nat
+      (g * h)
+      (h * g)
+      (h * succ (pred g))
+      l1
+      l2;
+    val greatG2: Eq Bool (g * h <= succ (pred g)) true_ = transportProp
+      Nat
+      g
+      (succ (pred g))
+      ((t: Nat) => Eq Bool (g * h <= t) true_)
+      eg
+      greatG;
+    val greatL: Eq Bool (h * succ (pred g) <= succ (pred g)) true_ = transportProp
+      Nat
+      (g * h)
+      (h * succ (pred g))
+      ((t: Nat) => Eq Bool (t <= succ (pred g)) true_)
+      lhs
+      greatG2;
+    val rhs: Eq Nat (succ zero * succ (pred g)) (succ (pred g)) = plusZero (succ (pred g));
+    val greatR: Eq Bool (h * succ (pred g) <= succ zero * succ (pred g)) true_ = transportProp
+      Nat
+      (succ (pred g))
+      (succ zero * succ (pred g))
+      ((t: Nat) => Eq Bool (h * succ (pred g) <= t) true_)
+      (symE Nat (succ zero * succ (pred g)) (succ (pred g)) rhs)
+      greatL;
+    val hle1: Eq Bool (h <= succ zero) true_ = leqMulCancel h (succ zero) (pred g) greatR;
+    match h returning Eq Nat h (succ zero) {
+      case zero => False.rec ((_: False) => Eq Nat zero (succ zero)) (ltZeroAbsurd hpos)
+      case succ k => match k returning Eq Nat (succ k) (succ zero) {
+        case zero => refl (succ zero)
+        case succ j => False.rec
+          ((_: False) => Eq Nat (succ (succ j)) (succ zero))
+          (trueNeFalse (symE Bool false_ true_ hle1))
+      }
+    }
+    }
+
+val gcdDivCancel: (a: Nat)
+-> (b: Nat)
+  -> Lt zero a -> Lt zero b -> Eq Nat (gcd (div a (gcd a b)) (div b (gcd a b))) (succ zero) =
+  (a: Nat) => (b: Nat) => (ha: Lt zero a) => (hb: Lt zero b) => gcdDivCancelAt
+    (gcd a b)
+    a
+    b
+    (refl (gcd a b))
+    (gcdPositiveLeft a b ha)
+    (gcd (div a (gcd a b)) (div b (gcd a b)))
+    (refl (gcd (div a (gcd a b)) (div b (gcd a b))))
+    (divPositive a (gcd a b) ha (gcdPositiveLeft a b ha) (gcdDividesLeftAll a b))
+    (divPositive b (gcd a b) hb (gcdPositiveLeft a b ha) (gcdDividesRightAll a b))
