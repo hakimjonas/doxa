@@ -2668,3 +2668,116 @@ val gcdDividesRight: (m: Nat) -> (n: Nat) -> Eq Nat (mod n (gcd m n)) zero =
       (mod n (gcd (succ k) n))
       (gcdAccBoth (succ k + n) (succ k) n (leqRefl (succ k + n)))
   }
+// --- gcd positivity, the greatest-divisor property, and coprimality ------
+//
+// Positivity: `gcdPositiveLeft` and `gcdPositiveRight` show that `gcd m n`
+// is positive when either argument is. `gcdAccPositive` is the accumulator
+// form, carrying positivity of the first accumulator argument.
+//
+// The greatest-divisor property: `gcdGreatestMod` and `gcdGreatest` show
+// that any common divisor of `m` and `n` is at most `gcd m n`. Both take
+// `Lt zero (gcd m n)`, because `gcd zero zero = zero` and every `succ d`
+// divides `zero`, so `succ d <= gcd zero zero` is false for every `d`.
+//
+// Coprimality: `andLeft` and `andRight` project a true conjunction, and
+// `gcdCoprimeAt`, `gcdCoprime`, and `coprimeGcd` relate `coprime m n` to
+// `gcd m n = succ zero`.
+
+fun gcdAccPositive(k: Nat, m: Nat, n: Nat, hm: Lt zero m): Lt zero (gcdAcc k m n) {struct k} = match k returning Lt
+  zero
+  (gcdAcc k m n) {
+  case zero => hm
+  case succ k_ => match n returning Lt zero (gcdAcc (succ k_) m n) {
+    case zero => hm
+    case succ n_ => gcdAccPositive k_ (succ n_) (mod m (succ n_)) (ltZeroSucc n_)
+  }
+}
+
+val gcdPositiveLeft: (m: Nat) -> (n: Nat) -> Lt zero m -> Lt zero (gcd m n) =
+  (m: Nat) => (n: Nat) => match m returning Lt zero m -> Lt zero (gcd m n) {
+    case zero => (h: Lt zero zero) => False.rec
+      ((_: False) => Lt zero (gcd zero n))
+      (ltZeroAbsurd h)
+    case succ k => (_: Lt zero (succ k)) => gcdAccPositive (succ k + n) (succ k) n (ltZeroSucc k)
+  }
+
+val gcdPositiveRight: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt zero (gcd m n) =
+  (m: Nat) => (n: Nat) => (hn: Lt zero n) => match m returning Lt zero (gcd m n) {
+    case zero => hn
+    case succ k => gcdAccPositive (succ k + n) (succ k) n (ltZeroSucc k)
+  }
+
+val gcdGreatestMod: (d: Nat)
+-> (m: Nat)
+  -> (n: Nat)
+    -> Lt zero (gcd m n)
+      -> Eq Nat (mod m (succ d)) zero
+        -> Eq Nat (mod n (succ d)) zero -> Eq Bool (succ d <= gcd m n) true_ =
+  (d: Nat) => (m: Nat) => (n: Nat) => (hpos: Lt zero (gcd m n)) => (h1: Eq Nat (mod m (succ d)) zero) => (h2: Eq
+    Nat
+    (mod n (succ d))
+    zero) => dividesLe d (gcd m n) hpos (modToDivides d (gcd m n) (gcdCommonDivisor d m n h1 h2))
+
+val gcdGreatest: (d: Nat)
+-> (m: Nat)
+  -> (n: Nat)
+    -> Lt zero (gcd m n)
+      -> Eq Bool (divides (succ d) m) true_
+        -> Eq Bool (divides (succ d) n) true_ -> Eq Bool (succ d <= gcd m n) true_ =
+  (d: Nat) => (m: Nat) => (n: Nat) => (hpos: Lt zero (gcd m n)) => (h1: Eq
+    Bool
+    (divides (succ d) m)
+    true_) => (h2: Eq Bool (divides (succ d) n) true_) => gcdGreatestMod
+    d
+    m
+    n
+    hpos
+    (dividesToMod d m h1)
+    (dividesToMod d n h2)
+
+val andLeft: (a: Bool) -> (b: Bool) -> Eq Bool (and_ a b) true_ -> Eq Bool a true_ =
+  (a: Bool) => (b: Bool) => Bool.ind
+    ((x: Bool) => Eq Bool (and_ x b) true_ -> Eq Bool x true_)
+    ((_: Eq Bool (and_ true_ b) true_) => refl true_)
+    ((h0: Eq Bool (and_ false_ b) true_) => False.rec
+      ((_: False) => Eq Bool false_ true_)
+      (trueNeFalse (symE Bool false_ true_ h0)))
+    a
+
+val andRight: (a: Bool) -> (b: Bool) -> Eq Bool (and_ a b) true_ -> Eq Bool b true_ =
+  (a: Bool) => (b: Bool) => Bool.ind
+    ((x: Bool) => Eq Bool (and_ x b) true_ -> Eq Bool b true_)
+    ((h0: Eq Bool (and_ true_ b) true_) => h0)
+    ((h0: Eq Bool (and_ false_ b) true_) => False.rec
+      ((_: False) => Eq Bool b true_)
+      (trueNeFalse (symE Bool false_ true_ h0)))
+    a
+
+val gcdCoprimeAt: (g: Nat)
+-> Eq Bool (and_ (g <= succ zero) (lt zero g)) true_ -> Eq Nat g (succ zero) =
+  (g: Nat) => (h: Eq Bool (and_ (g <= succ zero) (lt zero g)) true_) => {
+    val hle: Eq Bool (g <= succ zero) true_ = andLeft (g <= succ zero) (lt zero g) h;
+    val hlt: Eq Bool (lt zero g) true_ = andRight (g <= succ zero) (lt zero g) h;
+    val hpos: Lt zero g = ltTrueLt zero g hlt;
+    match g returning Eq Nat g (succ zero) {
+      case zero => False.rec ((_: False) => Eq Nat zero (succ zero)) (ltZeroAbsurd hpos)
+      case succ k => match k returning Eq Nat (succ k) (succ zero) {
+        case zero => refl (succ zero)
+        case succ j => False.rec
+          ((_: False) => Eq Nat (succ (succ j)) (succ zero))
+          (trueNeFalse (symE Bool false_ true_ hle))
+      }
+    }
+    }
+
+val gcdCoprime: (m: Nat) -> (n: Nat) -> Eq Bool (coprime m n) true_ -> Eq Nat (gcd m n) (succ zero) =
+  (m: Nat) => (n: Nat) => (h: Eq Bool (coprime m n) true_) => gcdCoprimeAt (gcd m n) h
+
+val coprimeGcd: (m: Nat) -> (n: Nat) -> Eq Nat (gcd m n) (succ zero) -> Eq Bool (coprime m n) true_ =
+  (m: Nat) => (n: Nat) => (h: Eq Nat (gcd m n) (succ zero)) => congE
+    Nat
+    Bool
+    ((t: Nat) => and_ (t <= succ zero) (lt zero t))
+    (gcd m n)
+    (succ zero)
+    h

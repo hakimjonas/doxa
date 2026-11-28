@@ -92,8 +92,7 @@ project is ready.
   `leqSuccAddFalse`, and `ltAddFalse`, the boundary and successor-order
   helpers `modAccZeroValue`, `leqSuccCases`, and `eqSuccOfLeq`, and the
   step-branch congruences `modStepTrueEq`, `modStepFalseEq`,
-  `divStepTrueEq`, and `divStepFalseEq`. The greatest-divisor property is
-  planned.
+  `divStepTrueEq`, and `divStepFalseEq`.
 - Added Nat fuel-stability facts `modAccFuelLe`, `divAccFuelLe`,
   `modAccFuel`, and `divAccFuel`, and the sum forms `modAddSelf` and
   `divAddSelf`. The `divAcc` statements fix a positive divisor, because
@@ -114,6 +113,11 @@ project is ready.
   `plusSuccSucc`, `leqSuccSuccLt`, `transportProp`, `leqCongRight`,
   `ltOfSumLeqSucc`, `ltOfSumLeq`, `eqSelf`, `eqSelfBool`, and
   `ltCongRight`.
+- Added the gcd positivity lemmas `gcdAccPositive`, `gcdPositiveLeft`, and
+  `gcdPositiveRight`, the greatest-divisor property `gcdGreatestMod` and
+  `gcdGreatest`, and the coprime characterization `gcdCoprime` and
+  `coprimeGcd`, with the conjunction projections `andLeft` and `andRight`
+  and the helper `gcdCoprimeAt`.
 - Added rational arithmetic on normalized pairs: `ratNorm`, `ratZero`,
   `ratOne`, `ratOfInt`, the operations `ratAdd`, `ratNegate`, `ratSub`, and
   `ratMultiply`, the cross-multiplication tests `ratEqb` and `ratLeq`, and
