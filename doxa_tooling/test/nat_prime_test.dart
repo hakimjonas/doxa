@@ -292,4 +292,28 @@ val gc: Eq Nat (mod (gcd six four) two) zero =
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
+
+  group('Nat gcd fuel bound and divisibility', () {
+    test('concrete applications check', () {
+      final r = runSource('''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val one: Nat = succ zero
+val two: Nat = succ (succ zero)
+val four: Nat = succ (succ (succ (succ zero)))
+val five: Nat = succ (succ (succ (succ (succ zero))))
+val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+
+val cBoth: Eq Nat (mod four (gcdAcc six four two) + mod two (gcdAcc six four two)) zero =
+  gcdAccBoth six four two (refl true_)
+val cLeft: Eq Nat (mod six (gcd six four)) zero =
+  gcdDividesLeft six four (ltZeroSucc five)
+val cRight: Eq Nat (mod four (gcd six four)) zero =
+  gcdDividesRight six four
+val cRightZero: Eq Nat (mod five (gcd zero five)) zero =
+  gcdDividesRight zero five
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+  });
 }

@@ -50,6 +50,13 @@ project is ready.
   checks its result expression against that type. A motive-less `match`, `mk`,
   `lift`, and `Quot.sound` can now be a block's result expression. Infer mode
   is unchanged.
+- Kept an over-applied stuck recursor stuck instead of re-dispatching on its
+  first result argument. A `Nat.ind` on a neutral scrutinee is saturated at
+  four spine arguments; the next argument belongs to the recursor's result.
+  The old path applied the succ method to it and shifted the following
+  arguments, which crashed the fuel-bound gcd proof with
+  `match: no arm for VConstr(Eq.refl)`. The fixture is
+  `recursor_over_application.doxa`.
 
 **Quotients**
 
@@ -85,8 +92,8 @@ project is ready.
   `leqSuccAddFalse`, and `ltAddFalse`, the boundary and successor-order
   helpers `modAccZeroValue`, `leqSuccCases`, and `eqSuccOfLeq`, and the
   step-branch congruences `modStepTrueEq`, `modStepFalseEq`,
-  `divStepTrueEq`, and `divStepFalseEq`. The fuel bound and the
-  greatest-divisor property are planned.
+  `divStepTrueEq`, and `divStepFalseEq`. The greatest-divisor property is
+  planned.
 - Added Nat fuel-stability facts `modAccFuelLe`, `divAccFuelLe`,
   `modAccFuel`, and `divAccFuel`, and the sum forms `modAddSelf` and
   `divAddSelf`. The `divAcc` statements fix a positive divisor, because
@@ -96,6 +103,17 @@ project is ready.
   common-divisor half `gcdAccCommonDivisor` and `gcdCommonDivisor`. The
   supporting helpers are `divEqOfModZero`, `subPlusPlus`, `multiplySub`,
   `leqAddLeft`, `leqMulCancel`, `leqCong`, and `leqSelfAdd`.
+- Added the gcd fuel bound `gcdAccBoth`, its projections
+  `gcdAccDividesLeft` and `gcdAccDividesRight`, and the gcd forms
+  `gcdDividesLeft` and `gcdDividesRight`. The supporting lemmas are
+  `modSelfAll`, `modZeroLeft`, `plusZeroLeft`, `plusZeroRight`,
+  `leqAddMono`, `dividesAddAny`, `dividesMulLeft`, `boundSumOne`,
+  `boundSumTwo`, `pred`, `predSucc`, `eqSuccPred`, `ltZeroOfLt`,
+  `leqSuccLt`, `ltSumOne`, `ltSumTwo`, `gcdAccZeroRight`,
+  `gcdAccZeroFirst`, `gcdAccZeroFirstLeq`, `gcdAccSuccSucc`,
+  `plusSuccSucc`, `leqSuccSuccLt`, `transportProp`, `leqCongRight`,
+  `ltOfSumLeqSucc`, `ltOfSumLeq`, `eqSelf`, `eqSelfBool`, and
+  `ltCongRight`.
 - Added rational arithmetic on normalized pairs: `ratNorm`, `ratZero`,
   `ratOne`, `ratOfInt`, the operations `ratAdd`, `ratNegate`, `ratSub`, and
   `ratMultiply`, the cross-multiplication tests `ratEqb` and `ratLeq`, and

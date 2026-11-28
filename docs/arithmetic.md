@@ -127,7 +127,11 @@ reduction modulo a second multiple. `dividesSub` uses the cancellation lemma
 `leqMulCancel` and the difference lemma `multiplySub`. The common-divisor
 half of gcd correctness is proved as `gcdAccCommonDivisor` and
 `gcdCommonDivisor`: any common divisor of `m` and `n` divides `gcd m n`. The
-gcd fuel bound and the greatest-divisor property are planned.
+fuel bound is proved as `gcdAccBoth`: if `m + n <= k`, then
+`mod m (gcdAcc k m n)` and `mod n (gcdAcc k m n)` are both `zero`. Its
+projections are `gcdAccDividesLeft` and `gcdAccDividesRight`, and the gcd forms
+are `gcdDividesLeft`, which needs `Lt zero m`, and `gcdDividesRight`. The
+greatest-divisor property is planned.
 
 ### Arbitrary precision
 
@@ -259,7 +263,7 @@ All rows check by `refl`.
 ## Open lemmas
 
 Both `modLt` and `divAddMod` are proved in `doxa_stdlib/lib/stdlib/proofs.doxa`. The
-open `Nat` results are the gcd fuel bound and the greatest-divisor property.
+open `Nat` result is the greatest-divisor property.
 
 For `Int`, the Euclidean identity and bound are proved for all `a` and
 `b != 0`:
