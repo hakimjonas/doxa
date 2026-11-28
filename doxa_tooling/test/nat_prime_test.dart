@@ -316,4 +316,33 @@ val cRightZero: Eq Nat (mod five (gcd zero five)) zero =
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
+
+  group('Nat gcd greatest and coprime', () {
+    test('concrete applications check', () {
+      final r = runSource('''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val one: Nat = succ zero
+val two: Nat = succ (succ zero)
+val three: Nat = succ (succ (succ zero))
+val four: Nat = succ (succ (succ (succ zero)))
+val five: Nat = succ (succ (succ (succ (succ zero))))
+val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+
+val gg: Eq Bool (succ one <= gcd six four) true_ =
+  gcdGreatest one six four (ltZeroSucc one) (refl true_) (refl true_)
+val ggm: Eq Bool (succ one <= gcd six four) true_ =
+  gcdGreatestMod one six four (ltZeroSucc one) (refl zero) (refl zero)
+val gcp: Eq Nat (gcd three four) (succ zero) =
+  gcdCoprime three four (refl true_)
+val cpg: Eq Bool (coprime three four) true_ =
+  coprimeGcd three four (refl (succ zero))
+val posRight: Lt zero (gcd zero six) =
+  gcdPositiveRight zero six (ltZeroSucc five)
+val posLeft: Lt zero (gcd six zero) =
+  gcdPositiveLeft six zero (ltZeroSucc five)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+  });
 }

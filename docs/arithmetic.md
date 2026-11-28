@@ -127,11 +127,30 @@ reduction modulo a second multiple. `dividesSub` uses the cancellation lemma
 `leqMulCancel` and the difference lemma `multiplySub`. The common-divisor
 half of gcd correctness is proved as `gcdAccCommonDivisor` and
 `gcdCommonDivisor`: any common divisor of `m` and `n` divides `gcd m n`. The
-fuel bound is proved as `gcdAccBoth`: if `m + n <= k`, then
-`mod m (gcdAcc k m n)` and `mod n (gcdAcc k m n)` are both `zero`. Its
-projections are `gcdAccDividesLeft` and `gcdAccDividesRight`, and the gcd forms
-are `gcdDividesLeft`, which needs `Lt zero m`, and `gcdDividesRight`. The
-greatest-divisor property is planned.
+fuel bound is proved as `gcdAccBoth`: if `m + n <= k`, then the sum
+`mod m (gcdAcc k m n) + mod n (gcdAcc k m n)` is `zero`. Its projections
+`gcdAccDividesLeft` and `gcdAccDividesRight` give the two remainders, and the
+gcd forms are `gcdDividesLeft`, which needs `Lt zero m`, and
+`gcdDividesRight`.
+
+The greatest-divisor property is proved as `gcdGreatestMod` and `gcdGreatest`.
+`gcdGreatestMod` takes the two remainder hypotheses `mod m (succ d) = zero`
+and `mod n (succ d) = zero` and returns `succ d <= gcd m n`; `gcdGreatest`
+takes the two divisibility tests instead. Both take `Lt zero (gcd m n)`,
+because `gcd zero zero = zero` and every positive divisor divides `zero`, so
+the conclusion `succ d <= gcd zero zero` is `false_` at `d = zero`.
+
+Positivity is proved as `gcdAccPositive`, which carries positivity of the
+first accumulator argument through the fuel loop, and as `gcdPositiveLeft`
+and `gcdPositiveRight`, which give `Lt zero (gcd m n)` from `Lt zero m` and
+from `Lt zero n`.
+
+The coprime characterization is `gcdCoprime`, which turns
+`Eq Bool (coprime m n) true_` into `Eq Nat (gcd m n) (succ zero)`, and
+`coprimeGcd`, the converse. `gcdCoprime` goes through `gcdCoprimeAt`, which
+projects the conjunction with `andLeft` and `andRight`, converts
+`lt zero g = true_` to `Lt zero g` with `ltTrueLt`, and matches on `g`. The
+`succ (succ j)` case contradicts `g <= succ zero`.
 
 ### Arbitrary precision
 
@@ -262,8 +281,8 @@ All rows check by `refl`.
 
 ## Open lemmas
 
-Both `modLt` and `divAddMod` are proved in `doxa_stdlib/lib/stdlib/proofs.doxa`. The
-open `Nat` result is the greatest-divisor property.
+Both `modLt` and `divAddMod` are proved in `doxa_stdlib/lib/stdlib/proofs.doxa`. No
+listed `Nat` result remains open.
 
 For `Int`, the Euclidean identity and bound are proved for all `a` and
 `b != 0`:
