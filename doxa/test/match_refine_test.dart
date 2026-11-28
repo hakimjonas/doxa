@@ -80,6 +80,25 @@ fun f(m: Nat, h: (x: Nat) -> (y: Nat) -> Eq Nat m y): (x: Nat) -> (y: Nat) -> Eq
       expect(env.bindings.map((b) => b.name), contains('f'));
     });
 
+    test('a data-valued stuck application is refined with the scrutinee', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+fun h(b: Bool, m: Nat): Nat = match b {
+  case true_ => m
+  case false_ => zero
+}
+
+val t: (b: Bool) -> (m: Nat) -> Eq Nat (h b m) (h b zero) -> Eq Nat (h b m) (h b zero) =
+  (b: Bool) => (m: Nat) => (p: Eq Nat (h b m) (h b zero)) => match m {
+    case zero => refl (h b zero)
+    case succ m_ => p
+  }
+'''),
+      );
+      expect(env.bindings.map((b) => b.name), contains('t'));
+    });
+
     test('the fuel skeleton G/hG shape checks', () {
       final env = checkProgram(
         pp('''

@@ -204,6 +204,12 @@ fun plus(m: Nat, n: Nat): Nat = match m {
 Arms are separated by no punctuation; the `case` keyword ends the previous
 arm. A wildcard `case _ => ...` catches every remaining constructor.
 
+`returning T` gives the match an explicit result type. It is optional when
+the arms determine the result type: the scrutinee is non-indexed and the
+first arm's body type does not mention the arm's binders. It is required
+when the result type depends on the scrutinee or its indices, and for an
+indexed scrutinee or an empty match.
+
 ---
 
 ## 5. Dependent types

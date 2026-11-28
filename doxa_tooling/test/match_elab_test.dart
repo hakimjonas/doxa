@@ -203,14 +203,34 @@ val x : Nat = match zero {
 ''');
     });
 
-    test('infer-mode match without motive → MatchMotiveRequired', () {
-      expect(
-        () => _elabAndCheck('''
+    test('infer-mode match without motive infers from its first arm', () {
+      // A non-indexed match with a null motive now infers its result type
+      // from the first arm and checks the rest against it.
+      _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
 val x = match zero {
   case zero => zero
   case succ m => m
+}
+val xType : Nat = x
+''');
+    });
+
+    test('infer-mode indexed match without motive → MatchMotiveRequired', () {
+      // Indexed scrutinees still need an explicit `returning`: the
+      // result type may depend on the scrutinee's indices.
+      expect(
+        () => _elabAndCheck('''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Vec : Nat -> Type {
+  vnil : Vec zero;
+  vcons : (n: Nat) -> Nat -> Vec n -> Vec (succ n);
+}
+
+val x = match vnil {
+  case vnil => zero
+  case vcons n h t => n
 }
 '''),
         throwsA(isA<MatchMotiveRequired>()),
