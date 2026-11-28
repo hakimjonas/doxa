@@ -3020,6 +3020,15 @@ Object _drive(
             // stuck recursor in larger terms.
             final newSpine = [...spine, arg];
             final arity = _recursorArity(dataDecl);
+            // A recursor whose spine already reached arity was left stuck
+            // because its scrutinee was not canonical. Further arguments
+            // apply to the recursor's result; they are not new scrutinees.
+            // Re-dispatching here would treat the first result argument as
+            // the scrutinee and apply the wrong method.
+            if (spine.length >= arity) {
+              step = _YieldV(VRec(dataDecl, newSpine));
+              break;
+            }
             if (newSpine.length < arity) {
               step = _YieldV(VRec(dataDecl, newSpine));
               break;
