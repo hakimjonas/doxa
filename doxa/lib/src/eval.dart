@@ -7699,14 +7699,20 @@ void _firstOrderRefineV({
 /// it's a binder introduced inside [term]. If the free reference's
 /// absolute level is in [substMap], replace with the solution's
 /// Term form (quoted at ctx.level, then shifted by d).
-Term _substByLevel(Term term, Map<int, Value> substMap, Ctx ctx) {
+Term _substByLevel(Term term, Map<int, Value> substMap, Ctx ctx) =>
+    _substByLevelAt(term, substMap, ctx.level);
+
+/// [level]-parameterised form of [_substByLevel], for callers that hold the
+/// arm level but not the [Ctx] (the value-substitution path in
+/// [substNVarAt]).
+Term _substByLevelAt(Term term, Map<int, Value> substMap, int level) {
   if (substMap.isEmpty) return term;
   Term walk(Term t, int depth) => switch (t) {
     TBound(:final index) when index >= depth => () {
-      final absoluteLevel = ctx.level - 1 - (index - depth);
+      final absoluteLevel = level - 1 - (index - depth);
       final solution = substMap[absoluteLevel];
       if (solution == null) return t;
-      final solutionT = quote(ctx.level, solution);
+      final solutionT = quote(level, solution);
       return _shiftTBoundPastThreshold(solutionT, threshold: 0, shiftBy: depth);
     }(),
     TBound() => t,
@@ -8805,6 +8811,45 @@ Value substNVarAt(
             identical(proof, value.proof)
         ? value
         : VQuotSound(lhs, rhs, proof);
+  }
+  if (value is VFun) {
+    var changed = false;
+    final newSpine = <Value>[];
+    for (final a in value.spine) {
+      final na = substNVarAt(a, scrutLevel, replacement, level, env);
+      newSpine.add(na);
+      if (!identical(na, a)) changed = true;
+    }
+    if (!changed) return value;
+    if (newSpine.length >= value.arity &&
+        newSpine[value.decreasingArg] is VConstr) {
+      var unfolded = value.lam;
+      for (final a in newSpine) {
+        unfolded = apply(unfolded, a);
+      }
+      return unfolded;
+    }
+    return VFun(
+      value.name,
+      value.lam,
+      value.decreasingArg,
+      value.arity,
+      newSpine,
+    );
+  }
+  if (value is VMatch) {
+    // A stuck match's arm bodies are Terms over the captured env, not
+    // Values, so the structural cases above never reach the outer
+    // variable inside them. Quote at the arm level (which reindexes the
+    // bodies against the outer scope), substitute by absolute level,
+    // and evaluate in the arm env. This is the same quote/subst/eval
+    // discipline `_refineExpectedForArm` uses for indexed matches.
+    final quoted = quote(level, value);
+    final substituted = _substByLevelAt(quoted, {
+      scrutLevel: replacement,
+    }, level);
+    if (identical(substituted, quoted)) return value;
+    return eval(substituted, env);
   }
   return substNVar(value, scrutLevel, replacement);
 }
