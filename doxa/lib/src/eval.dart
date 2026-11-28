@@ -959,6 +959,42 @@ final class _CheckMatchArm extends _Frame {
   });
 }
 
+/// After inferring the scrutinee's type for a null-motive match, decide
+/// whether the result type can be inferred from the arms.
+///
+/// Null-motive inference is admitted only for a non-indexed data type
+/// with at least one arm. Indexed scrutinees and empty matches still
+/// require an explicit `returning`.
+final class _InferMatchNullScrutineeType extends _Frame {
+  final Ctx ctx;
+  final TMatch matchTerm;
+  const _InferMatchNullScrutineeType(this.ctx, this.matchTerm);
+}
+
+/// After inferring the first arm's body type, check the remaining arms
+/// against it and yield it as the match's type.
+///
+/// The first arm's type is a value in the first arm's binder-extended
+/// context. It is usable for the remaining arms only when it does not
+/// mention the arm binders; a dependent first arm still needs an
+/// explicit `returning`.
+final class _InferMatchFirstArmType extends _Frame {
+  final Ctx ctx;
+  final TMatch matchTerm;
+  final DataDecl dataDecl;
+  final List<Value> paramsV;
+  final List<Value> indicesV;
+  final int nBinders;
+  const _InferMatchFirstArmType({
+    required this.ctx,
+    required this.matchTerm,
+    required this.dataDecl,
+    required this.paramsV,
+    required this.indicesV,
+    required this.nBinders,
+  });
+}
+
 // --- Quotient inference frames ---
 
 /// After inferring a [TQuot]'s carrier type, check it's a sort and eval the carrier.
@@ -2638,7 +2674,7 @@ Object _drive(
                 step = _YieldV(typeExpected);
             }
 
-          case TMatch(:final motive):
+          case TMatch(:final motive, :final cases):
             // Infer mode.
             //
             // With an explicit `returning P` clause, the match's
@@ -2648,13 +2684,16 @@ Object _drive(
             // full arm-checking machinery and then yields motiveV as
             // the success value (which is what infer mode wants).
             //
-            // Without a motive clause, inference is not possible:
-            // the user must either add `returning` or place the
-            // match in a check-mode position (where the expected type
-            // supplies the motive, and metavariables/index refinement
-            // recover indexed-family motives).
+            // Without a motive clause, a non-indexed match can still
+            // infer its type from the arms: the first arm's body type
+            // is the result, and the remaining arms must check against
+            // it. Indexed scrutinees and empty matches still require
+            // an explicit motive.
             if (motive == null) {
-              throw const MatchMotiveRequired();
+              if (cases.isEmpty) throw const MatchMotiveRequired();
+              stack.add(_InferMatchNullScrutineeType(ctx, term));
+              step = _Infer(ctx, term.scrutinee);
+              break;
             }
             stack.add(_InferMatchAfterMotive(ctx, term));
             step = _Eval(motive, ctx.env);
@@ -4388,6 +4427,97 @@ Object _drive(
               );
             }
 
+          case _InferMatchNullScrutineeType(:final ctx, :final matchTerm):
+            // `value` is the scrutinee's inferred type. Null-motive
+            // inference is admitted only for a non-indexed data type.
+            if (value is! VData) {
+              throw MatchScrutineeNotInductive(value);
+            }
+            final dataDecl = ctx.lookupData(value.name);
+            if (dataDecl == null) {
+              throw UnknownDataOrCtor(value.name);
+            }
+            if (dataDecl.indices.isNotEmpty) {
+              throw const MatchMotiveRequired();
+            }
+            final paramCount = dataDecl.params.length;
+            if (value.args.length < paramCount) {
+              throw const MatchMotiveRequired();
+            }
+            final paramsV = value.args.sublist(0, paramCount);
+            final indicesV = value.args.sublist(paramCount);
+            final arm = matchTerm.cases.first;
+            var armCtx = ctx;
+            var nBinders = 0;
+            if (!arm.isWildcard) {
+              CtorDecl? ctorDecl;
+              for (final c in dataDecl.ctors) {
+                if (c.name == arm.ctorName) {
+                  ctorDecl = c;
+                  break;
+                }
+              }
+              if (ctorDecl == null) {
+                throw StateError(
+                  'match: arm ctor "${arm.ctorName}" not registered in '
+                  '${dataDecl.name}',
+                );
+              }
+              var teleEnv = _teleEnvFor(ctx);
+              for (var i = 0; i < paramsV.length; i++) {
+                teleEnv = teleEnv.extend(paramsV[i]);
+              }
+              for (var j = 0; j < ctorDecl.args.length; j++) {
+                final argTypeV = eval(ctorDecl.args[j].type, teleEnv);
+                armCtx = armCtx.extend(argTypeV);
+                teleEnv = teleEnv.extend(VNeutral(NVar(armCtx.level - 1)));
+              }
+              nBinders = ctorDecl.args.length;
+            }
+            stack.add(
+              _InferMatchFirstArmType(
+                ctx: ctx,
+                matchTerm: matchTerm,
+                dataDecl: dataDecl,
+                paramsV: paramsV,
+                indicesV: indicesV,
+                nBinders: nBinders,
+              ),
+            );
+            step = _Infer(armCtx, arm.body);
+
+          case _InferMatchFirstArmType(
+            :final ctx,
+            :final matchTerm,
+            :final dataDecl,
+            :final paramsV,
+            :final indicesV,
+            :final nBinders,
+          ):
+            // `value` is the first arm's body type. A type that
+            // mentions one of the arm binders belongs to a dependent
+            // match; it cannot be yielded in the outer context.
+            if (nBinders > 0) {
+              final quoted = quote(ctx.level + nBinders, value);
+              if (_termMentionsArmBinder(quoted, nBinders)) {
+                throw const MatchMotiveRequired();
+              }
+            }
+            if (matchTerm.cases.length <= 1) {
+              step = _YieldV(value);
+            } else {
+              step = _checkMatchArmStep(
+                ctx,
+                matchTerm,
+                dataDecl,
+                paramsV,
+                indicesV,
+                1,
+                value,
+                stack,
+              );
+            }
+
           // --- quotient infer _YieldV handlers ---
 
           case _InferQuotHaveCarrierType(
@@ -4744,6 +4874,8 @@ Object _drive(
           case _CheckMatchScrutineeType():
           case _CheckMatchArm():
           case _InferMatchAfterMotive():
+          case _InferMatchNullScrutineeType():
+          case _InferMatchFirstArmType():
           case _QMatchArmAfterEval():
           case _RecCollectIH():
           case _EvalProj():
@@ -4905,6 +5037,8 @@ Object _drive(
           case _CheckMatchScrutineeType():
           case _CheckMatchArm():
           case _InferMatchAfterMotive():
+          case _InferMatchNullScrutineeType():
+          case _InferMatchFirstArmType():
           case _InferQuotHaveCarrierType():
           case _InferQuotHaveCarrierV():
           case _InferQuotAfterCarrierQuote():
@@ -9045,4 +9179,74 @@ Value substNVar(Value value, int scrutLevel, Value replacement) {
     return VMatch(newScrutinee, newMotive, value.cases, value.env);
   }
   return value;
+}
+
+/// Whether [term] mentions one of the innermost [nBinders] binders
+/// (de Bruijn indices `0 .. nBinders-1` at the outermost scope, shifted
+/// by the binder depth encountered during the walk).
+///
+/// Used by null-motive inference to reject a first arm whose result type
+/// depends on the arm's constructor binders: such a type cannot be
+/// yielded as the match's type in the outer context, so the user must
+/// write an explicit `returning`.
+bool _termMentionsArmBinder(Term term, int nBinders) {
+  final stack = <(Term, int)>[(term, 0)];
+  while (stack.isNotEmpty) {
+    final (current, depth) = stack.removeLast();
+    switch (current) {
+      case TBound(:final index):
+        if (index >= depth && index - depth < nBinders) return true;
+      case TType():
+      case TUnknown():
+      case TProp():
+      case TSProp():
+      case TFree():
+      case TTop():
+      case TRec():
+      case TMeta():
+        break;
+      case TApp(:final fn, :final arg):
+        stack.add((fn, depth));
+        stack.add((arg, depth));
+      case TPi(:final domain, :final codomain):
+        stack.add((domain, depth));
+        stack.add((codomain, depth + 1));
+      case TLam(:final domain, :final body):
+        stack.add((domain, depth));
+        stack.add((body, depth + 1));
+      case TLet(:final domain, :final bound, :final body):
+        stack.add((domain, depth));
+        stack.add((bound, depth));
+        stack.add((body, depth + 1));
+      case TData(:final args):
+        for (final a in args) {
+          stack.add((a, depth));
+        }
+      case TConstr(:final args):
+        for (final a in args) {
+          stack.add((a, depth));
+        }
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        stack.add((scrutinee, depth));
+        if (motive != null) stack.add((motive, depth));
+        for (final c in cases) {
+          stack.add((c.body, depth + c.nBinders));
+        }
+      case TQuot(:final carrier, :final relation):
+        stack.add((carrier, depth));
+        stack.add((relation, depth));
+      case TQuotMk(:final arg):
+        stack.add((arg, depth));
+      case TQuotLift(:final fn, :final proof):
+        stack.add((fn, depth));
+        stack.add((proof, depth));
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        stack.add((lhs, depth));
+        stack.add((rhs, depth));
+        stack.add((proof, depth));
+      case TProj(:final expr):
+        stack.add((expr, depth));
+    }
+  }
+  return false;
 }

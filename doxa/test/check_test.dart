@@ -447,4 +447,46 @@ data Nat : Type {
       expect(result, isA<VConstr>());
     });
   });
+
+  group('infer: null-motive match', () {
+    test('a non-indexed match infers from its first arm', () {
+      final env = checkProgram(
+        _parseProg('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val f = (n: Nat) => match n {
+  case zero => zero
+  case succ m => m
+}
+val g : (n: Nat) -> Nat = f
+'''),
+      );
+      expect(env.bindings.map((b) => b.name), contains('g'));
+    });
+
+    test('a dependent first arm still requires a motive', () {
+      expect(
+        () => checkProgram(
+          _parseProg('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data Eq[A: Type]: A -> A -> Prop {
+  refl: (x: A) -> Eq A x x;
+}
+
+val f = (n: Nat) => match n {
+  case succ m => refl m
+  case zero => refl zero
+}
+'''),
+        ),
+        throwsA(isA<MatchMotiveRequired>()),
+      );
+    });
+  });
 }
