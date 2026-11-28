@@ -488,5 +488,82 @@ val f = (n: Nat) => match n {
         throwsA(isA<MatchMotiveRequired>()),
       );
     });
+
+    test('a null-motive match still rejects a missing constructor', () {
+      expect(
+        () => checkProgram(
+          _parseProg('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val f = (n: Nat) => match n {
+  case zero => zero
+}
+'''),
+        ),
+        throwsA(
+          isA<NonExhaustiveMatch>()
+              .having((e) => e.dataName, 'dataName', 'Nat')
+              .having((e) => e.missingCtors, 'missingCtors', ['succ']),
+        ),
+      );
+    });
+
+    test('a null-motive match still rejects Prop elimination into Type', () {
+      expect(
+        () => checkProgram(
+          _parseProg('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data P : Prop {
+  p1 : P;
+  p2 : P;
+}
+
+val f = (p: P) => match p {
+  case p1 => zero
+  case p2 => zero
+}
+'''),
+        ),
+        throwsA(
+          isA<PropEliminationIntoType>().having(
+            (e) => e.dataName,
+            'dataName',
+            'P',
+          ),
+        ),
+      );
+    });
+
+    test('a null-motive match still rejects a duplicate constructor arm', () {
+      expect(
+        () => checkProgram(
+          _parseProg('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val f = (n: Nat) => match n {
+  case zero => zero
+  case zero => zero
+  case succ m => m
+}
+'''),
+        ),
+        throwsA(
+          isA<DuplicateMatchCase>().having(
+            (e) => e.ctorName,
+            'ctorName',
+            'zero',
+          ),
+        ),
+      );
+    });
   });
 }
