@@ -1,0 +1,36 @@
+// Regression fixture: a stuck recursor applied past its scrutinee.
+//
+// `f` starts a `Nat.ind` on the neutral `n`, so the recursor stays stuck
+// after its four spine arguments (motive, zero case, succ case, scrutinee).
+// The term then applies the recursor's result to `succ zero`, a canonical
+// constructor. The evaluator must treat that argument as the first result
+// argument, not as a second scrutinee: re-dispatching on it applies the succ
+// method to the wrong arguments. The next argument, a proof, then lands in
+// the method's Nat binder, and evaluating the dependent type of `p` applies
+// the Nat match `isZero` to the proof. Before the fix this raised
+// `Bad state: match: no arm for VConstr(Eq.refl)`.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+val isZero: (k: Nat) -> Nat =
+  (k: Nat) => match k {
+    case zero => zero
+    case succ _ => zero
+  }
+
+val f: (n: Nat) -> (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZero m) (isZero m) =
+  (n: Nat) => Nat.ind
+    ((k: Nat) => (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZero m) (isZero m))
+    ((m: Nat) => (p: Eq Nat (isZero m) (isZero m)) => refl (isZero m))
+    ((k: Nat) => (ih: (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZero m) (isZero m)) => (m: Nat) => (p: Eq
+      Nat
+      (isZero m)
+      (isZero m)) => refl (isZero m))
+    n
+
+val h: (x: Eq Nat (isZero (succ zero)) (isZero (succ zero))) -> Nat =
+  (x: Eq Nat (isZero (succ zero)) (isZero (succ zero))) => zero
+
+val g: (n: Nat) -> Nat = (n: Nat) => h (f n (succ zero) (refl (isZero (succ zero))))
