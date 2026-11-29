@@ -40,7 +40,7 @@ val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
 
 val sumResult: Rat = ratAdd oneHalf one
 
-val sum: Eq Rat sumResult threeHalves = refl sumResult
+val sumLaw: Eq Rat sumResult threeHalves = refl sumResult
 
 val productResult: Rat = ratMultiply oneHalf oneHalf
 

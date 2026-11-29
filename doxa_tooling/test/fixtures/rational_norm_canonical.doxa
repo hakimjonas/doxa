@@ -1,5 +1,10 @@
 import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
+fun addViaGroup[A: AddGroup](x: A, y: A): A = add x y
+
+val addViaGroupRat: (x: Rat) -> (y: Rat) -> Eq Rat (addViaGroup Rat x y) (ratAdd x y) =
+  (x: Rat) => (y: Rat) => refl (ratAdd x y)
+
 val two: Nat = succ (succ zero)
 
 val one: Nat = succ zero

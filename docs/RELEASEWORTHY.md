@@ -137,14 +137,17 @@ identifies the zero numerator. Canonical-form uniqueness is proved by
 component forms are `ratCanonicalEqAt` and `ratEqbSoundAt`. `ratMkEq` closes
 constructor equalities by the kernel's definitional proof irrelevance, and
 `ratNormCanonical` shows that normalizing the projections of a value returns
-the value. The additive identity `ratAddZeroRight` is proved. The remaining
-additive and multiplicative laws are not proved yet. Others can instantiate
-the classes and extend the library.
+the value. The additive laws are proved by `ratAddZeroLeft`,
+`ratAddZeroRight`, `ratAddComm`, `ratAddNegateLeft`, `ratAddNegateRight`, and
+`ratAddAssoc`, so `AddMonoid[Rat]`, `AddGroup[Rat]`, and
+`AddCommGroup[Rat]` are instances. The multiplicative and distributive laws
+are not proved yet. Others can instantiate the classes and extend the
+library.
 
 ### Next
 
-Prove the additive and multiplicative laws, with `AddGroup[Rat]` and
-`CommRing[Rat]` as the capstone.
+Prove the multiplicative and distributive laws, with `CommRing[Rat]` as the
+capstone.
 
 Then the trust pipeline: a declaration export, an audit and trust manifest, a
 statement registry and comparator, and an independent checker. This work is

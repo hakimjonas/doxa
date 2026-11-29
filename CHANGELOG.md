@@ -174,6 +174,11 @@ project is ready.
   kernel's definitional proof irrelevance for the constructor's proof fields.
   `ratCanonicalEq` and `ratEqbSound` are the value-level statements; their
   component forms are `ratCanonicalEqAt` and `ratEqbSoundAt`.
+- Proved the rational additive laws `ratAddZeroLeft`, `ratAddComm`,
+  `ratAddNegateLeft`, `ratAddNegateRight`, and `ratAddAssoc`, with the Nat
+  helper `multiplyOneLeft` and the Rat normalization cross-product `ratNormAddCross`.
+  Declared `AddMonoid[Rat]`, `AddGroup[Rat]`, and `AddCommGroup[Rat]`. The
+  multiplicative and distributive laws remain.
 
 **Typeclasses**
 
