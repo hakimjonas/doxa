@@ -1,0 +1,169 @@
+# Design principles
+
+This document states the design principles for the kernel, the tooling, and
+the standard library. It governs design and library decisions. Language
+semantics are in [`SPEC.md`](../SPEC.md); the release bar is in
+[`RELEASEWORTHY.md`](RELEASEWORTHY.md).
+
+## The two goals
+
+Credibility. A reader can trust a result. The kernel is small, the assumptions
+are visible, the statement is the intended one, and an independent checker can
+confirm the proof.
+
+Support for human mathematics. A person can state a theorem, read the proof,
+compute with the definitions, trace the dependencies, and remember the names.
+The tool keeps the human in the loop.
+
+## The tension
+
+Automation buys power; opacity costs trust. The rule is that automation must
+leave a trace a human can inspect. A tactic or an AI may fill in proof steps,
+but the statement, the dependencies, the trust assumptions, and the shape of
+the argument stay visible. A feature that cannot be reviewed cannot be
+trusted.
+
+## Principles
+
+### Statements are artifacts
+
+A theorem is a claim that someone will read, cite, and build on. The statement
+carries the meaning; the proof carries the justification.
+
+Rule. A new public theorem has a content-based name and a one-line doc
+comment. A headline result gets an entry in the relevant docs file and records
+the definitions it depends on. The template for a headline statement is:
+
+```text
+Declaration:
+Human statement:
+Depends on:
+Trust notes:
+Docs entry:
+```
+
+Gap. The existing library predates the rule, and the docs cover the headline
+results rather than every lemma. The rule applies to new work.
+
+Planned. A statement registry with a comparator, so a proof can be checked
+against a vetted statement.
+
+### No hidden trust
+
+A reader can see what a result rests on.
+
+Rule. A change that adds an `opaque` declaration, a quotient use, or a
+headline proof that is only a tactic block names it in the PR body. A
+user-visible addition of that kind also appears in the CHANGELOG.
+
+Current. There is no audit command. The PR record and the docs are the current
+record of trust assumptions.
+
+Planned. A `doxa audit` command that lists opaque declarations, quotient uses,
+tactic blocks, and recursion measures per declaration, and a checked-in trust
+manifest per package.
+
+### Definitions compute
+
+A definition that cannot be evaluated cannot be tested, and a claim that cannot
+be tested is harder to trust.
+
+Rule. A new definition or operation has at least one concrete evaluation in a
+test or an example. A definition with a decision procedure has a small-case
+test. The elementary specification connects the computation to the theorems
+that reason about it.
+
+Gap. The tests cover the operations used by the current slices. There is no
+examples convention yet.
+
+Planned. An examples convention for the standard library, with files a reader
+can run.
+
+### Proofs are reviewable
+
+A proof that no human can read is correct at best and unusable at worst.
+
+Rule. Changed `.doxa` files pass `doxa fmt`. Proofs use named intermediate
+steps rather than a single unreadable term. Section comments state what a block
+proves.
+
+Planned. Improvements to the pretty-printer and semantic diffs between proof
+versions.
+
+### Stable, documented formats
+
+External review and independent checking need a representation that outlives
+the source layout.
+
+Current. `doxa check --json` emits structured per-declaration data (name, kind,
+type, normal form, source span), plus semantic information and proof state. It
+is a diagnostic output. It has no version field and no dependency graph.
+
+Planned. A versioned declaration and proof export in a documented format, with
+a dependency graph, for external review and independent checking.
+
+### History in docs, not identifiers
+
+Names describe content. The status of a claim changes; the name should not.
+
+Rule. New declarations use content-based names. A historical or status-based
+name, such as a conjecture's name after the conjecture is proved, belongs in a
+doc comment, not in the identifier. Do not rename a published identifier
+without an alias.
+
+Current. The standard library uses content-based names, so no renames are
+planned.
+
+Planned. A doc-comment convention for historical names and aliases.
+
+### Human review is the default path
+
+The tool should make review the normal workflow.
+
+Rule. A PR body states which principles the change serves and any deviation.
+Review checks the statement, the name, the docs, the examples, and the trust
+notes.
+
+Planned. Dependency views and statement comparison in the editor and the CLI.
+
+## The trust pipeline
+
+The pipeline is planned. Its order follows the dependencies.
+
+1. Declaration export and dependency graph, extending the `--json` output with
+   a version and a dependency graph.
+2. Audit and trust manifest.
+3. Statement registry and comparator.
+4. Independent checker and inert checking.
+
+The criteria for an external result are:
+
+1. The statement is the vetted one.
+2. The code checks.
+3. The proved statement is the intended one.
+4. The exported proof passes independent checkers.
+
+Each step needs the previous one. An independent checker needs an export; a
+comparator needs a statement registry. The steps are cheap while the library is
+small and harder to retrofit once proofs are large and generated. External
+checking of a large generated proof depends on them.
+
+## What we do not do
+
+- Chase frontier results or measure progress by theorem difficulty.
+- Grow a corpus without review.
+- Encode the status of a claim in an identifier.
+- Hide automation or trust assumptions.
+- Promise scale or timelines.
+
+## The decision test
+
+For a proposed feature, theorem, or library change, ask whether it makes the
+tool more trustworthy, more understandable, or both. If neither, it is
+probably breadth.
+
+## Maintenance
+
+A change to a convention updates this document and the rules in
+[`AGENTS.md`](../AGENTS.md). The release bar in
+[`RELEASEWORTHY.md`](RELEASEWORTHY.md) does not change with this document.

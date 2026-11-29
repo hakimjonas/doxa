@@ -10,6 +10,11 @@ Doxa is releaseworthy when the artifact is capable, useful, and correct
 enough for the label. The bar is a property of the artifact. It is not a
 property of its packaging.
 
+The design principles in
+[`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) are the working interpretation
+of correct, capable, useful, and usable by someone else. They state the rules
+the project checks in review and the work it plans. They do not change the bar.
+
 ### Correct enough
 
 The kernel is trustworthy. The declaration-boundary audit is closed,
@@ -130,6 +135,12 @@ classes and extend the library.
 
 Prove that `ratEqb` decides equality on canonical pairs, then the additive and
 multiplicative laws, with `AddGroup[Rat]` and `CommRing[Rat]` as the capstone.
+
+Then the trust pipeline: a declaration export, an audit and trust manifest, a
+statement registry and comparator, and an independent checker. This work is
+cheap while the library is small and is the layer external verification
+depends on.
+
 Then proof ergonomics: notation for the naming
 surface, the remaining gated surface, a checked termination measure, and
 `Quot.ind` for a propositional eliminator.
@@ -141,6 +152,8 @@ Parked. The hold stands.
 ## Related records
 
 - [`AGENTS.md`](../AGENTS.md) records the publishing hold and the agent rules.
+- [`docs/DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) records the design
+  principles and the trust pipeline.
 - [`README.md`](../README.md) records the public status.
 - [`docs/RELEASE_NOTES.md`](RELEASE_NOTES.md) records the release plan and
   known limitations.

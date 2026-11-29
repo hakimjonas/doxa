@@ -112,6 +112,8 @@ a configuration error instead of falling back to a relative path.
 
 - [`SPEC.md`](SPEC.md) is the normative description of the surface syntax and
   the implemented typing rules.
+- [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md) states the design
+  principles for the kernel, the tooling, and the library.
 - [`docs/tutorial.md`](docs/tutorial.md) introduces the language through
   checked examples.
 - [`docs/proof-guide.md`](docs/proof-guide.md) describes the natural-number

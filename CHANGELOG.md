@@ -195,6 +195,9 @@ project is ready.
 - Kept imported files navigable when a document's declaration fails: the
   failure carries the resolved imports cache, so hover and definition reach
   the imported source instead of dropping it.
+- Added `docs/DESIGN_PRINCIPLES.md`, which states the design principles for a
+  credible tool and support for human mathematics, with the review rules in
+  `AGENTS.md` and the trust pipeline in `docs/RELEASEWORTHY.md`.
 
 ## 0.8.4 (2026-11-12)
 

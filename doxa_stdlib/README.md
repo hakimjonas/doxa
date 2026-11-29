@@ -25,6 +25,9 @@ https://github.com/hakimjonas/doxa#status.
 | `Prop` | `prop.doxa` (`And`, `Or`, `Exists`, `Not`) |
 | — | `caseStudy.doxa` (parity lemmas and `sqrt2`) |
 
+The library conventions are in
+[`docs/DESIGN_PRINCIPLES.md`](../docs/DESIGN_PRINCIPLES.md).
+
 `prelude.doxa` is the ambient prelude source (`Eq` and `Acc`). The Doxa
 kernel embeds a copy and loads it before user code, so ordinary files do not
 import it.

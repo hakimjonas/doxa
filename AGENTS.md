@@ -82,6 +82,32 @@ context) carries `<!-- doxa: fragment -->` on the line before its opening
 fence. Extend the test's file list when another document starts carrying
 checked examples.
 
+## Design principles
+
+The design principles are in
+[`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md). They state the two
+goals (a credible tool and support for human mathematics), the rule that
+automation must leave a trace a human can inspect, and the planned trust
+pipeline.
+
+The rules below are checked in review:
+
+- New declarations use content-based names. A historical or status-based name
+  belongs in a doc comment, not in the identifier. Do not rename a published
+  identifier without an alias.
+- A new public theorem has a one-line doc comment stating the human claim. A
+  headline result also gets an entry in the relevant docs file.
+- A new definition or operation has at least one concrete evaluation in a test
+  or an example.
+- A change that adds an `opaque` declaration, a quotient use, or a headline
+  proof that is only a tactic block names it in the PR body. A user-visible
+  addition also appears in the CHANGELOG.
+- Changed `.doxa` files pass `doxa fmt`. Proofs use named intermediate steps; a
+  long transport gets a comment.
+- The PR body states which principles the change serves and any deviation.
+
+The pre-commit checklist below remains the command list.
+
 ## Dart conventions and pana score
 
 - `dart format --set-exit-if-changed` on every package and the root.
