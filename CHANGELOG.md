@@ -159,6 +159,11 @@ project is ready.
   unchanged, and cancels from an equality; magnitude and sign determine an
   `Int`; a divisible dividend has zero Int remainder; `intLeq` is
   antisymmetric; and `intEqb` is sound.
+- Proved canonical-form uniqueness for `Rat` in `rational.doxa`:
+  `ratNormPreserves`, `ratCanonicalEq`, `ratNormInvariant`, `ratEqbSound`,
+  and `ratEqbComplete`, with the Int helpers `intMul4Interchange` and
+  `intMul4Rotate`. `ratNorm` has one output per equivalence class, and
+  `ratEqb` is sound and complete on canonical pairs. The ring laws remain.
 
 **Typeclasses**
 

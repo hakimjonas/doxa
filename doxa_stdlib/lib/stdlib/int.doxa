@@ -3061,3 +3061,142 @@ val intEqbSound: (a: Int) -> (c: Int) -> Eq Bool (intEqb a c) true_ -> Eq Int a 
     c
     (andLeft (intLeq a c) (intLeq c a) h)
     (andRight (intLeq a c) (intLeq c a) h)
+// Swapping the inner factors preserves a product of two products.
+
+val intMul4Interchange: (a: Int)
+-> (b: Int)
+  -> (c: Int)
+    -> (d: Int)
+      -> Eq
+          Int
+          (intMultiply (intMultiply a b) (intMultiply c d))
+          (intMultiply (intMultiply a c) (intMultiply b d)) =
+  (a: Int) => (b: Int) => (c: Int) => (d: Int) => {
+    val e1: Eq
+      Int
+      (intMultiply (intMultiply a b) (intMultiply c d))
+      (intMultiply a (intMultiply b (intMultiply c d))) = intMultiplyAssoc a b (intMultiply c d);
+    val f1: Eq Int (intMultiply b (intMultiply c d)) (intMultiply (intMultiply b c) d) = symE
+      Int
+      (intMultiply (intMultiply b c) d)
+      (intMultiply b (intMultiply c d))
+      (intMultiplyAssoc b c d);
+    val f2: Eq Int (intMultiply (intMultiply b c) d) (intMultiply (intMultiply c b) d) = congE
+      Int
+      Int
+      ((x: Int) => intMultiply x d)
+      (intMultiply b c)
+      (intMultiply c b)
+      (intMultiplyComm b c);
+    val f3: Eq Int (intMultiply (intMultiply c b) d) (intMultiply c (intMultiply b d)) = intMultiplyAssoc
+      c
+      b
+      d;
+    val f: Eq Int (intMultiply b (intMultiply c d)) (intMultiply c (intMultiply b d)) = transE
+      Int
+      (intMultiply b (intMultiply c d))
+      (intMultiply (intMultiply b c) d)
+      (intMultiply c (intMultiply b d))
+      f1
+      (transE
+        Int
+        (intMultiply (intMultiply b c) d)
+        (intMultiply (intMultiply c b) d)
+        (intMultiply c (intMultiply b d))
+        f2
+        f3);
+    val e2: Eq
+      Int
+      (intMultiply a (intMultiply b (intMultiply c d)))
+      (intMultiply a (intMultiply c (intMultiply b d))) = congE
+      Int
+      Int
+      ((x: Int) => intMultiply a x)
+      (intMultiply b (intMultiply c d))
+      (intMultiply c (intMultiply b d))
+      f;
+    val e3: Eq
+      Int
+      (intMultiply a (intMultiply c (intMultiply b d)))
+      (intMultiply (intMultiply a c) (intMultiply b d)) = symE
+      Int
+      (intMultiply (intMultiply a c) (intMultiply b d))
+      (intMultiply a (intMultiply c (intMultiply b d)))
+      (intMultiplyAssoc a c (intMultiply b d));
+    transE
+      Int
+      (intMultiply (intMultiply a b) (intMultiply c d))
+      (intMultiply a (intMultiply b (intMultiply c d)))
+      (intMultiply (intMultiply a c) (intMultiply b d))
+      e1
+      (transE
+        Int
+        (intMultiply a (intMultiply b (intMultiply c d)))
+        (intMultiply a (intMultiply c (intMultiply b d)))
+        (intMultiply (intMultiply a c) (intMultiply b d))
+        e2
+        e3)
+    }
+// Cyclically rotating the last three factors preserves a product of two
+// products.
+
+val intMul4Rotate: (a: Int)
+-> (b: Int)
+  -> (c: Int)
+    -> (d: Int)
+      -> Eq
+          Int
+          (intMultiply (intMultiply a b) (intMultiply c d))
+          (intMultiply (intMultiply a d) (intMultiply b c)) =
+  (a: Int) => (b: Int) => (c: Int) => (d: Int) => {
+    val e1: Eq
+      Int
+      (intMultiply (intMultiply a b) (intMultiply c d))
+      (intMultiply a (intMultiply b (intMultiply c d))) = intMultiplyAssoc a b (intMultiply c d);
+    val f1: Eq Int (intMultiply b (intMultiply c d)) (intMultiply (intMultiply b c) d) = symE
+      Int
+      (intMultiply (intMultiply b c) d)
+      (intMultiply b (intMultiply c d))
+      (intMultiplyAssoc b c d);
+    val f2: Eq Int (intMultiply (intMultiply b c) d) (intMultiply d (intMultiply b c)) = intMultiplyComm
+      (intMultiply b c)
+      d;
+    val f: Eq Int (intMultiply b (intMultiply c d)) (intMultiply d (intMultiply b c)) = transE
+      Int
+      (intMultiply b (intMultiply c d))
+      (intMultiply (intMultiply b c) d)
+      (intMultiply d (intMultiply b c))
+      f1
+      f2;
+    val e2: Eq
+      Int
+      (intMultiply a (intMultiply b (intMultiply c d)))
+      (intMultiply a (intMultiply d (intMultiply b c))) = congE
+      Int
+      Int
+      ((x: Int) => intMultiply a x)
+      (intMultiply b (intMultiply c d))
+      (intMultiply d (intMultiply b c))
+      f;
+    val e3: Eq
+      Int
+      (intMultiply a (intMultiply d (intMultiply b c)))
+      (intMultiply (intMultiply a d) (intMultiply b c)) = symE
+      Int
+      (intMultiply (intMultiply a d) (intMultiply b c))
+      (intMultiply a (intMultiply d (intMultiply b c)))
+      (intMultiplyAssoc a d (intMultiply b c));
+    transE
+      Int
+      (intMultiply (intMultiply a b) (intMultiply c d))
+      (intMultiply a (intMultiply b (intMultiply c d)))
+      (intMultiply (intMultiply a d) (intMultiply b c))
+      e1
+      (transE
+        Int
+        (intMultiply a (intMultiply b (intMultiply c d)))
+        (intMultiply a (intMultiply d (intMultiply b c)))
+        (intMultiply (intMultiply a d) (intMultiply b c))
+        e2
+        e3)
+    }

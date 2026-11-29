@@ -10,7 +10,10 @@
 //
 // The normalization invariant is proved: `ratNormDenPositive` gives a
 // positive denominator and `ratNormCoprime` gives a coprime numerator and
-// denominator. The ring laws are not proved in this slice.
+// denominator. Canonical-form uniqueness is proved: `ratNormInvariant` shows
+// normalization has one output per equivalence class, and `ratEqbSound` and
+// `ratEqbComplete` make `ratEqb` a decision procedure for equality on
+// canonical pairs. The ring laws are not proved in this slice.
 import "int.doxa"
 
 import "eqb.doxa"
@@ -236,6 +239,500 @@ val ratNormZero: (d: Nat) -> Eq Rat (ratNorm (pos zero) d) ratZero =
       (succ zero)
       (divSelf (succ d_) (ltZeroSucc d_))
   }
+// --- Canonical form equality -----------------------------------------------
+//
+// `ratNormPreserves` keeps the cross-product with the original denominator.
+// `ratCanonicalEq` proves that two reduced pairs with equal cross-products are
+// equal, and `ratNormInvariant` lifts that to normalization, so `ratNorm` has
+// one output on each equivalence class. `ratEqbSound` and `ratEqbComplete`
+// make `ratEqb` an equality test for canonical pairs. These are the
+// canonical-form uniqueness lemmas that the `Rat` equality test relies on.
+//
+// Normalization preserves the cross-product with the original denominator.
+
+val ratNormPreserves: (a: Int)
+-> (b: Nat)
+  -> Lt zero b
+    -> Eq
+        Int
+        (intMultiply (ratNum (ratNorm a b)) (pos b))
+        (intMultiply a (pos (ratDen (ratNorm a b)))) =
+  (a: Int) => (b: Nat) => match b returning Lt zero b
+  -> Eq
+      Int
+      (intMultiply (ratNum (ratNorm a b)) (pos b))
+      (intMultiply a (pos (ratDen (ratNorm a b)))) {
+    case zero => (h: Lt zero zero) => False.rec
+      ((_: False) => Eq
+        Int
+        (intMultiply (ratNum (ratNorm a zero)) (pos zero))
+        (intMultiply a (pos (ratDen (ratNorm a zero)))))
+      (ltZeroAbsurd h)
+    case succ b_ => (_: Lt zero (succ b_)) => {
+      val g: Nat = gcd (intAbs a) (succ b_);
+      val n: Int = intDiv a (pos g);
+      val d: Nat = div (succ b_) g;
+      val hgpos: Lt zero g = gcdPositiveRight (intAbs a) (succ b_) (ltZeroSucc b_);
+      val hmodL: Eq Nat (mod (intAbs a) g) zero = gcdDividesLeftAll (intAbs a) (succ b_);
+      val hmodR: Eq Nat (mod (succ b_) g) zero = gcdDividesRightAll (intAbs a) (succ b_);
+      val hm: Eq Int (intMod a (pos g)) (pos zero) = intModZeroOfDivides a g hmodL;
+      val hdiv: Eq Int (intPlus (intMultiply (pos g) n) (intMod a (pos g))) a = intDivMod a (pos g);
+      val ha: Eq Int a (intMultiply (pos g) n) = transE
+        Int
+        a
+        (intPlus (intMultiply (pos g) n) (intMod a (pos g)))
+        (intMultiply (pos g) n)
+        (symE Int (intPlus (intMultiply (pos g) n) (intMod a (pos g))) a hdiv)
+        (transE
+          Int
+          (intPlus (intMultiply (pos g) n) (intMod a (pos g)))
+          (intPlus (intMultiply (pos g) n) (pos zero))
+          (intMultiply (pos g) n)
+          (congE
+            Int
+            Int
+            ((x: Int) => intPlus (intMultiply (pos g) n) x)
+            (intMod a (pos g))
+            (pos zero)
+            hm)
+          (intPlusZeroRight (intMultiply (pos g) n)));
+      val hb2: Eq Nat (succ b_) (d * g) = divEqOfModZero (succ b_) g hgpos hmodR;
+      val e1: Eq Int (pos (succ b_)) (pos (d * g)) = congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        (succ b_)
+        (d * g)
+        hb2;
+      val e2: Eq Int (pos (d * g)) (intMultiply (pos d) (pos g)) = refl
+        (intMultiply (pos d) (pos g));
+      val eposb: Eq Int (pos (succ b_)) (intMultiply (pos d) (pos g)) = transE
+        Int
+        (pos (succ b_))
+        (pos (d * g))
+        (intMultiply (pos d) (pos g))
+        e1
+        e2;
+      val hL: Eq Int (intMultiply n (pos (succ b_))) (intMultiply n (intMultiply (pos d) (pos g))) = congE
+        Int
+        Int
+        ((x: Int) => intMultiply n x)
+        (pos (succ b_))
+        (intMultiply (pos d) (pos g))
+        eposb;
+      val c1: Eq
+        Int
+        (intMultiply n (intMultiply (pos d) (pos g)))
+        (intMultiply n (intMultiply (pos g) (pos d))) = congE
+        Int
+        Int
+        ((x: Int) => intMultiply n x)
+        (intMultiply (pos d) (pos g))
+        (intMultiply (pos g) (pos d))
+        (intMultiplyComm (pos d) (pos g));
+      val c2: Eq
+        Int
+        (intMultiply n (intMultiply (pos g) (pos d)))
+        (intMultiply (intMultiply n (pos g)) (pos d)) = symE
+        Int
+        (intMultiply (intMultiply n (pos g)) (pos d))
+        (intMultiply n (intMultiply (pos g) (pos d)))
+        (intMultiplyAssoc n (pos g) (pos d));
+      val c3: Eq
+        Int
+        (intMultiply (intMultiply n (pos g)) (pos d))
+        (intMultiply (intMultiply (pos g) n) (pos d)) = congE
+        Int
+        Int
+        ((x: Int) => intMultiply x (pos d))
+        (intMultiply n (pos g))
+        (intMultiply (pos g) n)
+        (intMultiplyComm n (pos g));
+      val hchain: Eq
+        Int
+        (intMultiply n (intMultiply (pos d) (pos g)))
+        (intMultiply (intMultiply (pos g) n) (pos d)) = transE
+        Int
+        (intMultiply n (intMultiply (pos d) (pos g)))
+        (intMultiply n (intMultiply (pos g) (pos d)))
+        (intMultiply (intMultiply (pos g) n) (pos d))
+        c1
+        (transE
+          Int
+          (intMultiply n (intMultiply (pos g) (pos d)))
+          (intMultiply (intMultiply n (pos g)) (pos d))
+          (intMultiply (intMultiply (pos g) n) (pos d))
+          c2
+          c3);
+      val hR: Eq Int (intMultiply a (pos d)) (intMultiply (intMultiply (pos g) n) (pos d)) = congE
+        Int
+        Int
+        ((x: Int) => intMultiply x (pos d))
+        a
+        (intMultiply (pos g) n)
+        ha;
+      transE
+        Int
+        (intMultiply n (pos (succ b_)))
+        (intMultiply (intMultiply (pos g) n) (pos d))
+        (intMultiply a (pos d))
+        (transE
+          Int
+          (intMultiply n (pos (succ b_)))
+          (intMultiply n (intMultiply (pos d) (pos g)))
+          (intMultiply (intMultiply (pos g) n) (pos d))
+          hL
+          hchain)
+        (symE Int (intMultiply a (pos d)) (intMultiply (intMultiply (pos g) n) (pos d)) hR)
+      }
+  }
+// Two reduced pairs with equal cross-products are equal.
+
+val ratCanonicalEq: (a: Int)
+-> (b: Nat)
+  -> (c: Int)
+    -> (d: Nat)
+      -> Lt zero b
+        -> Lt zero d
+          -> Eq Nat (gcd (intAbs a) b) (succ zero)
+            -> Eq Nat (gcd (intAbs c) d) (succ zero)
+              -> Eq Int (intMultiply a (pos d)) (intMultiply c (pos b))
+                -> Eq Rat (Rat.mk a b) (Rat.mk c d) =
+  (a: Int) => (b: Nat) => (c: Int) => (d: Nat) => (hb: Lt zero b) => (hd: Lt zero d) => (hc1: Eq
+    Nat
+    (gcd (intAbs a) b)
+    (succ zero)) => (hc2: Eq Nat (gcd (intAbs c) d) (succ zero)) => (h: Eq
+    Int
+    (intMultiply a (pos d))
+    (intMultiply c (pos b))) => {
+    val habs: Eq Nat (intAbs (intMultiply a (pos d))) (intAbs (intMultiply c (pos b))) = congE
+      Int
+      Nat
+      ((x: Int) => intAbs x)
+      (intMultiply a (pos d))
+      (intMultiply c (pos b))
+      h;
+    val habs2: Eq Nat (intAbs a * d) (intAbs c * b) = transE
+      Nat
+      (intAbs a * d)
+      (intAbs (intMultiply a (pos d)))
+      (intAbs c * b)
+      (symE Nat (intAbs (intMultiply a (pos d))) (intAbs a * d) (intAbsMultiplyRight a d))
+      (transE
+        Nat
+        (intAbs (intMultiply a (pos d)))
+        (intAbs (intMultiply c (pos b)))
+        (intAbs c * b)
+        habs
+        (intAbsMultiplyRight c b));
+    val hmoda: Eq Nat (mod (intAbs a * d) b) zero = transportProp
+      Nat
+      (intAbs c * b)
+      (intAbs a * d)
+      ((t: Nat) => Eq Nat (mod t b) zero)
+      (symE Nat (intAbs a * d) (intAbs c * b) habs2)
+      (modMulZero (intAbs c) b hb);
+    val hcop1: Eq Nat (gcd b (intAbs a)) (succ zero) = transE
+      Nat
+      (gcd b (intAbs a))
+      (gcd (intAbs a) b)
+      (succ zero)
+      (gcdComm b (intAbs a))
+      hc1;
+    val hmodd: Eq Nat (mod d b) zero = coprimeDividesMul b (intAbs a) d hb hcop1 hmoda;
+    val hrev: Eq Int (intMultiply c (pos b)) (intMultiply a (pos d)) = symE
+      Int
+      (intMultiply a (pos d))
+      (intMultiply c (pos b))
+      h;
+    val habsR: Eq Nat (intAbs (intMultiply c (pos b))) (intAbs (intMultiply a (pos d))) = congE
+      Int
+      Nat
+      ((x: Int) => intAbs x)
+      (intMultiply c (pos b))
+      (intMultiply a (pos d))
+      hrev;
+    val habs2R: Eq Nat (intAbs c * b) (intAbs a * d) = transE
+      Nat
+      (intAbs c * b)
+      (intAbs (intMultiply c (pos b)))
+      (intAbs a * d)
+      (symE Nat (intAbs (intMultiply c (pos b))) (intAbs c * b) (intAbsMultiplyRight c b))
+      (transE
+        Nat
+        (intAbs (intMultiply c (pos b)))
+        (intAbs (intMultiply a (pos d)))
+        (intAbs a * d)
+        habsR
+        (intAbsMultiplyRight a d));
+    val hmodc: Eq Nat (mod (intAbs c * b) d) zero = transportProp
+      Nat
+      (intAbs a * d)
+      (intAbs c * b)
+      ((t: Nat) => Eq Nat (mod t d) zero)
+      (symE Nat (intAbs c * b) (intAbs a * d) habs2R)
+      (modMulZero (intAbs a) d hd);
+    val hcop2: Eq Nat (gcd d (intAbs c)) (succ zero) = transE
+      Nat
+      (gcd d (intAbs c))
+      (gcd (intAbs c) d)
+      (succ zero)
+      (gcdComm d (intAbs c))
+      hc2;
+    val hmodb: Eq Nat (mod b d) zero = coprimeDividesMul d (intAbs c) b hd hcop2 hmodc;
+    val eb: Eq Nat b (succ (pred b)) = eqSuccPred b hb;
+    val ed: Eq Nat d (succ (pred d)) = eqSuccPred d hd;
+    val hmodd2: Eq Nat (mod d (succ (pred b))) zero = transportProp
+      Nat
+      b
+      (succ (pred b))
+      ((t: Nat) => Eq Nat (mod d t) zero)
+      eb
+      hmodd;
+    val hmodb2: Eq Nat (mod b (succ (pred d))) zero = transportProp
+      Nat
+      d
+      (succ (pred d))
+      ((t: Nat) => Eq Nat (mod b t) zero)
+      ed
+      hmodb;
+    val hdvd0: Eq Bool (divides (succ (pred b)) d) true_ = modToDivides (pred b) d hmodd2;
+    val hdvb0: Eq Bool (divides (succ (pred d)) b) true_ = modToDivides (pred d) b hmodb2;
+    val hdvd: Eq Bool (divides b d) true_ = transportProp
+      Nat
+      (succ (pred b))
+      b
+      ((t: Nat) => Eq Bool (divides t d) true_)
+      (symE Nat b (succ (pred b)) eb)
+      hdvd0;
+    val hdvb: Eq Bool (divides d b) true_ = transportProp
+      Nat
+      (succ (pred d))
+      d
+      ((t: Nat) => Eq Bool (divides t b) true_)
+      (symE Nat d (succ (pred d)) ed)
+      hdvb0;
+    val hbd: Eq Nat b d = dividesAntisym b d hb hd hdvd hdvb;
+    val epd: Eq Int (pos d) (pos b) = congE Nat Int ((t: Nat) => pos t) d b (symE Nat b d hbd);
+    val h1: Eq Int (intMultiply a (pos d)) (intMultiply a (pos b)) = congE
+      Int
+      Int
+      ((x: Int) => intMultiply a x)
+      (pos d)
+      (pos b)
+      epd;
+    val hb_eq: Eq Int (intMultiply a (pos b)) (intMultiply c (pos b)) = transE
+      Int
+      (intMultiply a (pos b))
+      (intMultiply a (pos d))
+      (intMultiply c (pos b))
+      (symE Int (intMultiply a (pos d)) (intMultiply a (pos b)) h1)
+      h;
+    val hac: Eq Int a c = intMultiplyCancelPos b a c hb hb_eq;
+    val mk1: Eq Rat (Rat.mk a b) (Rat.mk c b) = congE Int Rat ((x: Int) => Rat.mk x b) a c hac;
+    val mk2: Eq Rat (Rat.mk c b) (Rat.mk c d) = congE Nat Rat ((y: Nat) => Rat.mk c y) b d hbd;
+    transE Rat (Rat.mk a b) (Rat.mk c b) (Rat.mk c d) mk1 mk2
+    }
+// Normalization is invariant under equal cross-products.
+
+val ratNormInvariant: (a: Int)
+-> (b: Nat)
+  -> (c: Int)
+    -> (d: Nat)
+      -> Lt zero b
+        -> Lt zero d
+          -> Eq Int (intMultiply a (pos d)) (intMultiply c (pos b))
+            -> Eq Rat (ratNorm a b) (ratNorm c d) =
+  (a: Int) => (b: Nat) => (c: Int) => (d: Nat) => (hb: Lt zero b) => (hd: Lt zero d) => (h: Eq
+    Int
+    (intMultiply a (pos d))
+    (intMultiply c (pos b))) => match b returning Eq Rat (ratNorm a b) (ratNorm c d) {
+    case zero => False.rec ((_: False) => Eq Rat (ratNorm a zero) (ratNorm c d)) (ltZeroAbsurd hb)
+    case succ b_ => match d returning Eq Rat (ratNorm a (succ b_)) (ratNorm c d) {
+      case zero => False.rec
+        ((_: False) => Eq Rat (ratNorm a (succ b_)) (ratNorm c zero))
+        (ltZeroAbsurd hd)
+      case succ d_ => {
+        val n1: Int = ratNum (ratNorm a (succ b_));
+        val d1: Nat = ratDen (ratNorm a (succ b_));
+        val n2: Int = ratNum (ratNorm c (succ d_));
+        val d2: Nat = ratDen (ratNorm c (succ d_));
+        val p1: Int = pos (succ b_);
+        val p2: Int = pos (succ d_);
+        val q1: Int = pos d1;
+        val q2: Int = pos d2;
+        val aD: Int = intMultiply a q1;
+        val cD: Int = intMultiply c q2;
+        val aDd: Int = intMultiply a p2;
+        val cDb: Int = intMultiply c p1;
+        val P1: Eq Int (intMultiply n1 p1) aD = ratNormPreserves a (succ b_) (ltZeroSucc b_);
+        val P2: Eq Int (intMultiply n2 p2) cD = ratNormPreserves c (succ d_) (ltZeroSucc d_);
+        val L1: Eq
+          Int
+          (intMultiply (intMultiply n1 q2) (intMultiply p1 p2))
+          (intMultiply (intMultiply n1 p1) (intMultiply q2 p2)) = intMul4Interchange n1 q2 p1 p2;
+        val L2: Eq
+          Int
+          (intMultiply (intMultiply n1 p1) (intMultiply q2 p2))
+          (intMultiply (intMultiply a q1) (intMultiply q2 p2)) = congE
+          Int
+          Int
+          ((x: Int) => intMultiply x (intMultiply q2 p2))
+          (intMultiply n1 p1)
+          aD
+          P1;
+        val L3: Eq
+          Int
+          (intMultiply (intMultiply a q1) (intMultiply q2 p2))
+          (intMultiply (intMultiply a p2) (intMultiply q1 q2)) = intMul4Rotate a q1 q2 p2;
+        val L: Eq
+          Int
+          (intMultiply (intMultiply n1 q2) (intMultiply p1 p2))
+          (intMultiply (intMultiply a p2) (intMultiply q1 q2)) = transE
+          Int
+          (intMultiply (intMultiply n1 q2) (intMultiply p1 p2))
+          (intMultiply (intMultiply n1 p1) (intMultiply q2 p2))
+          (intMultiply (intMultiply a p2) (intMultiply q1 q2))
+          L1
+          (transE
+            Int
+            (intMultiply (intMultiply n1 p1) (intMultiply q2 p2))
+            (intMultiply (intMultiply a q1) (intMultiply q2 p2))
+            (intMultiply (intMultiply a p2) (intMultiply q1 q2))
+            L2
+            L3);
+        val R1: Eq
+          Int
+          (intMultiply (intMultiply n2 q1) (intMultiply p1 p2))
+          (intMultiply (intMultiply n2 p2) (intMultiply q1 p1)) = intMul4Rotate n2 q1 p1 p2;
+        val R2: Eq
+          Int
+          (intMultiply (intMultiply n2 p2) (intMultiply q1 p1))
+          (intMultiply (intMultiply c q2) (intMultiply q1 p1)) = congE
+          Int
+          Int
+          ((x: Int) => intMultiply x (intMultiply q1 p1))
+          (intMultiply n2 p2)
+          cD
+          P2;
+        val R3: Eq
+          Int
+          (intMultiply (intMultiply c q2) (intMultiply q1 p1))
+          (intMultiply (intMultiply c p1) (intMultiply q2 q1)) = intMul4Rotate c q2 q1 p1;
+        val R4: Eq
+          Int
+          (intMultiply (intMultiply c p1) (intMultiply q2 q1))
+          (intMultiply (intMultiply c p1) (intMultiply q1 q2)) = congE
+          Int
+          Int
+          ((x: Int) => intMultiply (intMultiply c p1) x)
+          (intMultiply q2 q1)
+          (intMultiply q1 q2)
+          (intMultiplyComm q2 q1);
+        val R: Eq
+          Int
+          (intMultiply (intMultiply n2 q1) (intMultiply p1 p2))
+          (intMultiply (intMultiply c p1) (intMultiply q1 q2)) = transE
+          Int
+          (intMultiply (intMultiply n2 q1) (intMultiply p1 p2))
+          (intMultiply (intMultiply n2 p2) (intMultiply q1 p1))
+          (intMultiply (intMultiply c p1) (intMultiply q1 q2))
+          R1
+          (transE
+            Int
+            (intMultiply (intMultiply n2 p2) (intMultiply q1 p1))
+            (intMultiply (intMultiply c q2) (intMultiply q1 p1))
+            (intMultiply (intMultiply c p1) (intMultiply q1 q2))
+            R2
+            (transE
+              Int
+              (intMultiply (intMultiply c q2) (intMultiply q1 p1))
+              (intMultiply (intMultiply c p1) (intMultiply q2 q1))
+              (intMultiply (intMultiply c p1) (intMultiply q1 q2))
+              R3
+              R4));
+        val Hc: Eq
+          Int
+          (intMultiply (intMultiply a p2) (intMultiply q1 q2))
+          (intMultiply (intMultiply c p1) (intMultiply q1 q2)) = congE
+          Int
+          Int
+          ((x: Int) => intMultiply x (intMultiply q1 q2))
+          (intMultiply a p2)
+          (intMultiply c p1)
+          h;
+        val LR: Eq
+          Int
+          (intMultiply (intMultiply n1 q2) (intMultiply p1 p2))
+          (intMultiply (intMultiply n2 q1) (intMultiply p1 p2)) = transE
+          Int
+          (intMultiply (intMultiply n1 q2) (intMultiply p1 p2))
+          (intMultiply (intMultiply a p2) (intMultiply q1 q2))
+          (intMultiply (intMultiply n2 q1) (intMultiply p1 p2))
+          L
+          (transE
+            Int
+            (intMultiply (intMultiply a p2) (intMultiply q1 q2))
+            (intMultiply (intMultiply c p1) (intMultiply q1 q2))
+            (intMultiply (intMultiply n2 q1) (intMultiply p1 p2))
+            Hc
+            (symE
+              Int
+              (intMultiply (intMultiply n2 q1) (intMultiply p1 p2))
+              (intMultiply (intMultiply c p1) (intMultiply q1 q2))
+              R));
+        val canc: Eq Int (intMultiply n1 q2) (intMultiply n2 q1) = intMultiplyCancelPos
+          (succ b_ * succ d_)
+          (intMultiply n1 q2)
+          (intMultiply n2 q1)
+          (multiplyPositive (succ b_) (succ d_) (ltZeroSucc b_) (ltZeroSucc d_))
+          LR;
+        val den1: Lt zero d1 = ratNormDenPositive a (succ b_);
+        val den2: Lt zero d2 = ratNormDenPositive c (succ d_);
+        val cop1: Eq Nat (gcd (intAbs n1) d1) (succ zero) = ratNormCoprime a (succ b_);
+        val cop2: Eq Nat (gcd (intAbs n2) d2) (succ zero) = ratNormCoprime c (succ d_);
+        ratCanonicalEq n1 d1 n2 d2 den1 den2 cop1 cop2 canc
+        }
+    }
+  }
+// ratEqb is sound on reduced pairs: a true comparison gives equality.
+
+val ratEqbSound: (a: Int)
+-> (b: Nat)
+  -> (c: Int)
+    -> (d: Nat)
+      -> Lt zero b
+        -> Lt zero d
+          -> Eq Nat (gcd (intAbs a) b) (succ zero)
+            -> Eq Nat (gcd (intAbs c) d) (succ zero)
+              -> Eq Bool (ratEqb (Rat.mk a b) (Rat.mk c d)) true_
+                -> Eq Rat (Rat.mk a b) (Rat.mk c d) =
+  (a: Int) => (b: Nat) => (c: Int) => (d: Nat) => (hb: Lt zero b) => (hd: Lt zero d) => (hc1: Eq
+    Nat
+    (gcd (intAbs a) b)
+    (succ zero)) => (hc2: Eq Nat (gcd (intAbs c) d) (succ zero)) => (he: Eq
+    Bool
+    (ratEqb (Rat.mk a b) (Rat.mk c d))
+    true_) => ratCanonicalEq
+    a
+    b
+    c
+    d
+    hb
+    hd
+    hc1
+    hc2
+    (intEqbSound (intMultiply a (pos d)) (intMultiply c (pos b)) he)
+// ratEqb is complete: equal rationals compare true.
+
+val ratEqbComplete: (x: Rat) -> (y: Rat) -> Eq Rat x y -> Eq Bool (ratEqb x y) true_ =
+  (x: Rat) => (y: Rat) => (heq: Eq Rat x y) => transportProp
+    Rat
+    x
+    y
+    ((z: Rat) => Eq Bool (ratEqb x z) true_)
+    heq
+    (ratEqbRefl x)
 
 impl Eqb[Rat] {
   fun equals(x: Rat, y: Rat): Bool = ratEqb x y;
