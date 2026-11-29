@@ -345,4 +345,27 @@ val posLeft: Lt zero (gcd six zero) =
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
+
+  group('Nat gcd of quotients', () {
+    test('concrete applications check', () {
+      final r = runSource('''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val one: Nat = succ zero
+val two: Nat = succ (succ zero)
+val three: Nat = succ (succ (succ zero))
+val four: Nat = succ (succ (succ (succ zero)))
+val five: Nat = succ (succ (succ (succ (succ zero))))
+val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+
+val q1: Eq Nat (gcd (div six (gcd six four)) (div four (gcd six four))) (succ zero) =
+  gcdDivCancel six four (ltZeroSucc five) (ltZeroSucc three)
+val q2: Eq Nat (gcd (div five (gcd five five)) (div five (gcd five five))) (succ zero) =
+  gcdDivCancel five five (ltZeroSucc four) (ltZeroSucc four)
+val q3: Eq Nat (gcd (div two (gcd two four)) (div four (gcd two four))) (succ zero) =
+  gcdDivCancel two four (ltZeroSucc one) (ltZeroSucc three)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+  });
 }

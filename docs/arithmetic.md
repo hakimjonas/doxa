@@ -152,6 +152,23 @@ projects the conjunction with `andLeft` and `andRight`, converts
 `lt zero g = true_` to `Lt zero g` with `ltTrueLt`, and matches on `g`. The
 `succ (succ j)` case contradicts `g <= succ zero`.
 
+`gcdDividesLeftAll` and `gcdDividesRightAll` give the two gcd remainders for
+every `m` and `n`. `gcdDividesLeftAll` removes the `Lt zero m` hypothesis
+from `gcdDividesLeft` by handling `m = zero` with `refl zero`;
+`gcdDividesRightAll` is the all-`m` form of `gcdDividesRight`, with `m = zero`
+handled by `modSelfAll n`. These positivity-free forms are what `ratNorm`
+needs.
+
+`gcdDivCancel` shows that for positive `a` and `b` the quotients by
+`gcd a b` are coprime:
+`gcd (div a (gcd a b)) (div b (gcd a b)) = succ zero`. The proof needs
+`Lt zero a` and `Lt zero b`, because `div a (gcd a b)` is positive only when
+the gcd is positive; `gcdDivCancelAt` then divides by that quotient.
+`divPositive`, `divPositiveAt`, and `multiplyPositive` supply the positivity
+steps. `gcdDivCancelAt` takes the split gcd and the quotient equations as
+parameters, because a val-bound stuck term does not refine the hypotheses
+when it is matched.
+
 ### Arbitrary precision
 
 `Nat` and `Int` are inductive types, so their values have no fixed width.
@@ -278,6 +295,16 @@ Concrete checks, with `v = n` written `pos n` and `v = -(n + 1)` written
 | -2 | -2 | 1 | 0 |
 
 All rows check by `refl`.
+
+`intAbsIntDivPos` and `intAbsIntDivAt` identify the magnitude of an exact
+quotient: when `mod (intAbs a) (succ m) = zero`, the magnitude of
+`intDiv a (pos (succ m))` is `div (intAbs a) (succ m)`, and the `At` form
+states the same with the divisor written as `pos n` plus the equation
+`n = succ m`. The zero-remainder hypothesis is necessary: `intDiv` rounds a
+negative dividend away from zero, so a nonzero remainder makes the magnitude
+one larger than the Nat quotient of the magnitudes. `intAbsNegPos` supplies
+`intAbs (intNegate (pos q)) = q`, the step from a negated quotient to its
+magnitude.
 
 ## Open lemmas
 

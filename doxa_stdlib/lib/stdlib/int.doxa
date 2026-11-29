@@ -2119,3 +2119,82 @@ val intMultiplyOneRight: (a: Int) -> Eq Int (intMultiply a (pos (succ zero))) a 
       (succ n * succ zero)
       (succ n)
       (multiplyOne (succ n)))
+// --- Int magnitude of the exact quotient ----------------------------------
+//
+// For an exact quotient, `intAbsIntDivPos` and `intAbsIntDivAt` identify the
+// magnitude of `intDiv a (pos n)` with `div (intAbs a) n`. Both need
+// `mod (intAbs a) (succ m) = zero`: `intDiv` rounds a negative dividend away
+// from zero, so a nonzero remainder makes the magnitude one larger than the
+// Nat quotient of the magnitudes. `intAbsIntDivAt` takes the split divisor as
+// a parameter plus the equation `n = succ m`, because a val-bound stuck term
+// does not refine the hypotheses when it is matched. `intAbsNegPos` gives the
+// magnitude of a negated positive.
+
+val intAbsNegPos: (q: Nat) -> Eq Nat (intAbs (intNegate (pos q))) q =
+  (q: Nat) => Nat.ind
+    ((k: Nat) => Eq Nat (intAbs (intNegate (pos k))) k)
+    (refl zero)
+    ((k: Nat) => (_: Eq Nat (intAbs (intNegate (pos k))) k) => refl (succ k))
+    q
+
+val intAbsIntDivPos: (a: Int)
+-> (m: Nat)
+  -> Eq Nat (mod (intAbs a) (succ m)) zero
+    -> Eq Nat (intAbs (intDiv a (pos (succ m)))) (div (intAbs a) (succ m)) =
+  (a: Int) => (m: Nat) => Int.ind
+    ((x: Int) => Eq Nat (mod (intAbs x) (succ m)) zero
+    -> Eq Nat (intAbs (intDiv x (pos (succ m)))) (div (intAbs x) (succ m)))
+    ((n: Nat) => (_: Eq Nat (mod (intAbs (pos n)) (succ m)) zero) => refl (div n (succ m)))
+    ((n: Nat) => (h: Eq Nat (mod (intAbs (neg n)) (succ m)) zero) => {
+      val u: Nat = div (succ n) (succ m);
+      val v: Nat = mod (succ n) (succ m);
+      transE
+        Nat
+        (intAbs (intDiv (neg n) (pos (succ m))))
+        (intDivNegQ u v)
+        u
+        (intAbsNegPos (intDivNegQ u v))
+        (transE
+          Nat
+          (intDivNegQ u v)
+          (intDivNegQ u zero)
+          u
+          (congE Nat Nat ((t: Nat) => intDivNegQ u t) v zero h)
+          (refl u))
+      })
+    a
+
+val intAbsIntDivAt: (a: Int)
+-> (n: Nat)
+  -> (m: Nat)
+    -> Eq Nat n (succ m)
+      -> Eq Nat (mod (intAbs a) (succ m)) zero
+        -> Eq Nat (intAbs (intDiv a (pos n))) (div (intAbs a) n) =
+  (a: Int) => (n: Nat) => (m: Nat) => (en: Eq Nat n (succ m)) => (h: Eq
+    Nat
+    (mod (intAbs a) (succ m))
+    zero) => transE
+    Nat
+    (intAbs (intDiv a (pos n)))
+    (intAbs (intDiv a (pos (succ m))))
+    (div (intAbs a) n)
+    (congE
+      Int
+      Nat
+      ((x: Int) => intAbs x)
+      (intDiv a (pos n))
+      (intDiv a (pos (succ m)))
+      (congE
+        Int
+        Int
+        ((x: Int) => intDiv a x)
+        (pos n)
+        (pos (succ m))
+        (congE Nat Int ((t: Nat) => pos t) n (succ m) en)))
+    (transE
+      Nat
+      (intAbs (intDiv a (pos (succ m))))
+      (div (intAbs a) (succ m))
+      (div (intAbs a) n)
+      (intAbsIntDivPos a m h)
+      (congE Nat Nat ((t: Nat) => div (intAbs a) t) (succ m) n (symE Nat n (succ m) en)))

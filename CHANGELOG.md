@@ -118,6 +118,12 @@ project is ready.
   `gcdGreatest`, and the coprime characterization `gcdCoprime` and
   `coprimeGcd`, with the conjunction projections `andLeft` and `andRight`
   and the helper `gcdCoprimeAt`.
+- Added the Nat quotient lemmas `gcdDividesLeftAll`, `gcdDividesRightAll`,
+  `divPositiveAt`, `divPositive`, `multiplyPositive`, `gcdDivCancelAt`, and
+  `gcdDivCancel`, and the Int magnitude lemmas `intAbsNegPos`,
+  `intAbsIntDivPos`, and `intAbsIntDivAt`. `gcdDivCancel` states that the
+  quotients by the gcd are coprime, which is the canonicality prerequisite
+  for `ratNorm`.
 - Added rational arithmetic on normalized pairs: `ratNorm`, `ratZero`,
   `ratOne`, `ratOfInt`, the operations `ratAdd`, `ratNegate`, `ratSub`, and
   `ratMultiply`, the cross-multiplication tests `ratEqb` and `ratLeq`, and

@@ -146,4 +146,23 @@ void main() {
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
+
+  test('exact quotient magnitudes', () {
+    final r = runSource(
+      _src('''
+val one: Nat = succ zero
+val two: Nat = succ (succ zero)
+val five: Nat = succ (succ (succ (succ (succ zero))))
+val negFive: Int = neg five
+
+val t1: Eq Nat (intAbs (intDiv negFive (pos two))) (div (intAbs negFive) two) =
+  intAbsIntDivPos negFive one (refl zero)
+val t2: Eq Nat (intAbs (intDiv negFive (pos two))) (div (intAbs negFive) two) =
+  intAbsIntDivAt negFive two one (refl two) (refl zero)
+val t3: Eq Nat (intAbs (intNegate (pos five))) five =
+  intAbsNegPos five
+'''),
+    );
+    expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+  });
 }
