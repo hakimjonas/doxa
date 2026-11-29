@@ -179,6 +179,12 @@ project is ready.
   helper `multiplyOneLeft` and the Rat normalization cross-product `ratNormAddCross`.
   Declared `AddMonoid[Rat]`, `AddGroup[Rat]`, and `AddCommGroup[Rat]`. The
   multiplicative and distributive laws remain.
+- Proved the rational multiplicative and distributive laws
+  `ratMultiplyOneLeft`, `ratMultiplyOneRight`, `ratMultiplyComm`,
+  `ratMultiplyAssoc`, `ratMultiplyAdd`, and `ratAddMultiply`, with the
+  normalization support `ratMultiplyNormLeft`, `ratMultiplyNormRight`,
+  `ratNormScale`, and `ratAddNormSame`. Declared `Ring[Rat]` and
+  `CommRing[Rat]`, closing the rational track.
 
 **Typeclasses**
 

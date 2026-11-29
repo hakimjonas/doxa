@@ -139,3 +139,14 @@ declaration not listed here is not a headline result.
 | Depends on | `Rat`, `ratAdd`, `ratNegate`, `ratZero`, `ratNorm`, `ratNormInvariant`, `ratNormCanonical`, `ratNormZero`, `ratAddNormLeft`, `ratAddNormRight`, `ratNormAddCross`, `intPlusAssoc`, `intPlusComm`, `intMultiplyAssoc`, `intMultiplyComm`, `intMultiplyAdd`, `intAddMultiply`, `intAddNegateLeft`, `intAddNegateRight`, `intMultiplyNegateLeft`, `intMultiplyOneRight`, `intMultiplyPosZero`, `intPlusZeroRight`, `multiplyPositive`, `multiplyOne`, `multiplyOneLeft`, `multiplyAssoc`, `multiplyComm`, `congE`, `transE`. |
 | Trust notes | The constructor equalities close by definitional proof irrelevance, as in `ratMkEq`. No axiom. |
 | Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
+
+## 13. Rational ring laws
+
+| Field | Content |
+|---|---|
+| Declaration | `ratMultiplyOneLeft`, `ratMultiplyOneRight`, `ratMultiplyComm`, `ratMultiplyAssoc`, `ratMultiplyAdd`, `ratAddMultiply`; `Ring[Rat]`, `CommRing[Rat]` |
+| Source | The ring laws; standard. |
+| Human statement | `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields. |
+| Depends on | `Rat`, `ratMultiply`, `ratAdd`, `ratOne`, `ratNorm`, `ratNormInvariant`, `ratNormCanonical`, `ratMultiplyNormLeft`, `ratMultiplyNormRight`, `ratNormScale`, `ratAddNormSame`, `intMultiplyAssoc`, `intMultiplyComm`, `intMultiplyOneLeft`, `intMultiplyOneRight`, `intMultiplyAdd`, `intAddMultiply`, `intMul4Interchange`, `multiplyPositive`, `multiplyOne`, `multiplyOneLeft`, `multiplyAssoc`, `multiplyComm`, `congE`, `transE`. |
+| Trust notes | The constructor equalities close by `ratNormInvariant`, `ratCanonicalEqAt`, and `ratMkEq`, whose proof fields close by definitional proof irrelevance. No axiom. |
+| Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
