@@ -57,6 +57,10 @@ project is ready.
   arguments, which crashed the fuel-bound gcd proof with
   `match: no arm for VConstr(Eq.refl)`. The fixture is
   `recursor_over_application.doxa`.
+- Fixed the tier-3 `VMatch` arm comparison, which shifted outer references a
+  second time. An arm body that referenced an outer binder at a level above
+  the captured env depth read past the identity environment and crashed the
+  checker. The regression test is in `conv_test.dart`.
 
 **Quotients**
 

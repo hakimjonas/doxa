@@ -476,6 +476,54 @@ data Wrap : Prop {
       expect(conv(0, a, b, dataDecls: env.dataDecls), isA<ConvOk>());
     });
   });
+
+  group('VMatch tier-3 conv scope', () {
+    test('outer arm references stay at arm scope when level > env depth', () {
+      // Captured env depth 2, with slot 0 = NVar(0). The `succ` arm body
+      // of x is `let _ = TBound(1) in TBound(0)`, a semantically
+      // transparent wrapper around the outer reference; y's body is the
+      // bare outer reference. Tier 1 and tier 2 cannot equate them, so
+      // conv drops into tier 3.
+      //
+      // `_substArmBody` resolves the outer TBound(1) to NVar(0) and
+      // emits TBound(level + nBinders - 1 - 0) = TBound(3), already at
+      // arm scope for level 3 and one arm binder. The tier-3 identity
+      // env then has depth 4. A second shift past the arm binder would
+      // produce TBound(4), one past the end.
+      var env = const ENil() as Env;
+      for (final v in const [VNeutral(NVar(0)), VNeutral(NVar(1))].reversed) {
+        env = env.extend(v);
+      }
+      final x = VMatch(const VNeutral(NVar(2)), null, const [
+        VMatchCase('succ', 1, TLet(TData('Nat', []), TBound(1), TBound(0)), [
+          null,
+        ]),
+      ], env);
+      final y = VMatch(const VNeutral(NVar(2)), null, const [
+        VMatchCase('succ', 1, TBound(1), [null]),
+      ], env);
+      expect(conv(3, x, y), isA<ConvOk>());
+      expect(conv(3, y, x), isA<ConvOk>());
+    });
+
+    test('distinct outer arm references do not convert', () {
+      // Same shape, but the two arm bodies reference different outer
+      // binders. Tier 3 must keep NVar(0) and NVar(1) distinct rather
+      // than treating the shared outer scope as a wildcard.
+      var env = const ENil() as Env;
+      for (final v in const [VNeutral(NVar(0)), VNeutral(NVar(1))].reversed) {
+        env = env.extend(v);
+      }
+      final x = VMatch(const VNeutral(NVar(2)), null, const [
+        VMatchCase('succ', 1, TBound(1), [null]),
+      ], env);
+      final y = VMatch(const VNeutral(NVar(2)), null, const [
+        VMatchCase('succ', 1, TBound(2), [null]),
+      ], env);
+      expect(conv(3, x, y), isA<ConvMismatch>());
+      expect(conv(3, y, x), isA<ConvMismatch>());
+    });
+  });
 }
 
 SExpr _parseExpr(String src) {

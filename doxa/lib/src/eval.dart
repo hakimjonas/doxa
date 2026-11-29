@@ -2343,33 +2343,24 @@ Object _drive(
                 // β-substitution vs direct user expression), so two
                 // same-depth captured envs may hold different entries
                 // and resolve the same TBound to different NVars.
-                // Shift nx/ny's outer-scope TBounds past the arm
-                // binders so the mixed-scope term becomes uniformly
-                // at armLevel-scope. After the shift, `eval` under a
-                // plain identity env of depth armLevel resolves
-                // every free TBound correctly: arm-local 0..nBinders-1
-                // map to fresh NVars at [level, level+nBinders), and
-                // outer TBounds [nBinders + level - 1 .. nBinders]
-                // map to NVar(0) .. NVar(level-1).
+                // `_substArmBody` already emits outer-scope TBounds at
+                // arm scope: a reference to `NVar(l)` becomes
+                // `TBound(level + nBinders - 1 - l)`, which lies in
+                // `[nBinders, level + nBinders)`, while arm-local
+                // TBounds `0..nBinders-1` are preserved. Evaluating
+                // nx/ny under a plain identity env of depth `armLevel`
+                // therefore resolves every free TBound correctly.
+                // Shifting the outer indices again would push them one
+                // past the end of that env.
                 final armLevel = level + x.nBinders;
-                final nxShifted = _shiftTBoundPastThreshold(
-                  nx,
-                  threshold: x.nBinders,
-                  shiftBy: x.nBinders,
-                );
-                final nyShifted = _shiftTBoundPastThreshold(
-                  ny,
-                  threshold: y.nBinders,
-                  shiftBy: y.nBinders,
-                );
                 final armIdentityEnv = _armIdentityEnv(
                   level: level,
                   nBinders: x.nBinders,
                   topBindings: topBindings,
                   dataDecls: dataDecls,
                 );
-                final v1 = eval(nxShifted, armIdentityEnv);
-                final v2 = eval(nyShifted, armIdentityEnv);
+                final v1 = eval(nx, armIdentityEnv);
+                final v2 = eval(ny, armIdentityEnv);
                 final armConv = conv(
                   armLevel,
                   v1,
