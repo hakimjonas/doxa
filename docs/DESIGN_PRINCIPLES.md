@@ -131,8 +131,10 @@ The `Source` field in [`STATEMENTS.md`](STATEMENTS.md) is the check. The credits
 paragraph in [`doxa_stdlib/README.md`](../doxa_stdlib/README.md) records the
 systems whose conventions the library follows.
 
-The project calls the rule the Perelman principle. The name is shorthand for
-accurate credit allocation; the rule is the checkable part.
+The project calls the rule the Perelman principle. The name refers to Grigori
+Perelman, who declined major awards rather than accept credit he thought
+misallocated. It is shorthand for accurate credit allocation; the rule is the
+checkable part.
 
 ### Human review is the default path
 

@@ -24,7 +24,7 @@ declaration not listed here is not a headline result.
 | Field | Content |
 |---|---|
 | Declaration | `gcdAccBoth` |
-| Source | The Euclidean algorithm with a fuel bound; the induction uses `strongInd`, which is `Acc.rec` over `natWf`. |
+| Source | The Euclidean algorithm with a fuel bound. |
 | Human statement | If `m + n <= k`, then `mod m (gcdAcc k m n) + mod n (gcdAcc k m n) = zero`. |
 | Depends on | `gcdAcc`, `Nat.mod`, `Nat.plus`, `leq`, `strongInd`. |
 | Trust notes | Uses `strongInd`, which is `Acc.rec` over `natWf`. |
@@ -79,7 +79,7 @@ declaration not listed here is not a headline result.
 | Field | Content |
 |---|---|
 | Declaration | `bezoutSpec` |
-| Source | Bezout's identity. Lean's `Nat.gcdA` and `Nat.gcdB` name the corresponding Nat coefficient functions; this development uses `Int` coefficients because the recursion subtracts. |
+| Source | Bezout's identity. Lean's `Nat.gcdA` and `Nat.gcdB` are the corresponding Int-valued coefficient functions for the natural gcd; this development also uses Int coefficients, because the recursion subtracts. |
 | Human statement | With `s = ipS (bezoutPair k p q)` and `t = ipT (bezoutPair k p q)`, `s * p + t * q = pos (gcdAcc k p q)`. |
 | Depends on | `Int`, `intPlus`, `intMultiply`, `gcdAcc`, `bezoutPair`, `divAddMod`, `intAddMultiply`, `intMultiplyAdd`, `intMultiplyNegateLeft`, `intMultiplyAssoc`, `intPlusAdjacentCancel`, `intPlusComm`, `plusZero`. |
 | Trust notes | None. |
