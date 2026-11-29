@@ -132,8 +132,12 @@ project is ready.
   `ratOne`, `ratOfInt`, the operations `ratAdd`, `ratNegate`, `ratSub`, and
   `ratMultiply`, the cross-multiplication tests `ratEqb` and `ratLeq`, and
   `Eqb[Rat]`, with `intEqb`, `intLeqRefl`, `intEqbRefl`, and the lemmas
-  `ratNormZeroDenom`, `ratEqbRefl`, and `ratLeqRefl`. The normalization
-  invariant and the ring laws are next.
+  `ratNormZeroDenom`, `ratEqbRefl`, and `ratLeqRefl`. The ring laws are
+  next.
+- Added the `Rat` normalization invariant: `ratNum`, `ratDen`,
+  `ratNormDenPositive`, `ratNormZero`, `ratNormCoprimePosZero`,
+  `ratNormCoprimePos`, `ratNormCoprimeNeg`, and `ratNormCoprime`. `ratNorm`
+  produces a positive denominator and a coprime numerator and denominator.
 
 **Typeclasses**
 

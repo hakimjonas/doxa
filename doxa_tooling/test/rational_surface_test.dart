@@ -66,4 +66,17 @@ void main() {
     expect(code, 0, reason: err.toString());
     expect(out.toString(), startsWith('OK:'));
   });
+
+  test('the rational normalization invariant checks through the CLI', () {
+    final fixture = File('test/fixtures/rational_norm_canonical.doxa');
+    final source = SourceFile(
+      filename: fixture.path,
+      text: fixture.readAsStringSync(),
+    );
+    final out = _BufferedSink();
+    final err = _BufferedSink();
+    final code = checkSource(source, out: out, err: err);
+    expect(code, 0, reason: err.toString());
+    expect(out.toString(), startsWith('OK:'));
+  });
 }
