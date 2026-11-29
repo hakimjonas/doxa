@@ -139,3 +139,14 @@ declaration not listed here is not a headline result.
 | Depends on | `Rat`, `ratAdd`, `ratZero`, `ratNorm`, `ratNormCanonical`, `intMultiplyOneRight`, `intMultiplyPosZero`, `intPlusZeroRight`, `multiplyOne`, `congE`, `transE`. |
 | Trust notes | Closes by `ratNormCanonical`; its constructor equality uses the kernel's definitional proof irrelevance on the proof fields. No axiom. |
 | Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
+
+## 13. Rational additive laws
+
+| Field | Content |
+|---|---|
+| Declaration | `ratAddZeroLeft`, `ratAddComm`, `ratAddNegateLeft`, `ratAddNegateRight`, `ratAddAssoc` |
+| Source | The additive monoid and group laws; standard. |
+| Human statement | `ratAdd ratZero x = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratNegate x) x = ratZero`, `ratAdd x (ratNegate x) = ratZero`, and `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`. Together with `ratAddZeroRight`, these are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields. |
+| Depends on | `Rat`, `ratAdd`, `ratNegate`, `ratZero`, `ratNorm`, `ratNormInvariant`, `ratNormCanonical`, `ratNormZero`, `ratAddNormLeft`, `ratAddNormRight`, `intNormAddCross`, `intPlusAssoc`, `intPlusComm`, `intMultiplyAssoc`, `intMultiplyComm`, `intMultiplyAdd`, `intAddMultiply`, `intAddNegateLeft`, `intAddNegateRight`, `intMultiplyNegateLeft`, `multiplyPositive`, `multiplyOne`, `multiplyOneLeft`, `multiplyAssoc`, `multiplyComm`, `congE`, `transE`. |
+| Trust notes | The constructor equalities close by definitional proof irrelevance, as in `ratMkEq`. No axiom. |
+| Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
