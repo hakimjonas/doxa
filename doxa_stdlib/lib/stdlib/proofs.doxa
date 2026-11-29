@@ -483,6 +483,37 @@ val leqTrans: (a: Nat)
     c
     h1
     h2
+// Antisymmetry of `<=`: mutual order gives equality.
+
+val leqAntisym: (a: Nat)
+-> (b: Nat) -> Eq Bool (a <= b) true_ -> Eq Bool (b <= a) true_ -> Eq Nat a b =
+  (a: Nat) => Nat.ind
+    ((k: Nat) => (b: Nat) -> Eq Bool (k <= b) true_ -> Eq Bool (b <= k) true_ -> Eq Nat k b)
+    ((b: Nat) => match b returning Eq Bool (zero <= b) true_
+    -> Eq Bool (b <= zero) true_ -> Eq Nat zero b {
+      case zero => (_: Eq Bool (zero <= zero) true_) => (_: Eq Bool (zero <= zero) true_) => refl
+        zero
+      case succ m => (_: Eq Bool (zero <= succ m) true_) => (h2: Eq Bool (succ m <= zero) true_) => False.rec
+        ((_: False) => Eq Nat zero (succ m))
+        (trueNeFalse (symE Bool false_ true_ h2))
+    })
+    ((k: Nat) => (ih: (b: Nat) -> Eq Bool (k <= b) true_ -> Eq Bool (b <= k) true_ -> Eq Nat k b) => (b: Nat) => match b returning Eq
+      Bool
+      (succ k <= b)
+      true_
+    -> Eq Bool (b <= succ k) true_ -> Eq Nat (succ k) b {
+      case zero => (h1: Eq Bool (succ k <= zero) true_) => (_: Eq Bool (zero <= succ k) true_) => False.rec
+        ((_: False) => Eq Nat (succ k) zero)
+        (trueNeFalse (symE Bool false_ true_ h1))
+      case succ m => (h1: Eq Bool (succ k <= succ m) true_) => (h2: Eq Bool (succ m <= succ k) true_) => congE
+        Nat
+        Nat
+        ((x: Nat) => succ x)
+        k
+        m
+        (ih m h1 h2)
+    })
+    a
 
 val leqSub: (m: Nat) -> (n: Nat) -> Eq Bool (sub m n <= m) true_ =
   (m: Nat) => Nat.ind
@@ -2237,6 +2268,200 @@ val transportProp: (A: Type) -> (x: A) -> (y: A) -> (P: A -> Prop) -> Eq A x y -
     ((z: A) => (q: P z) => q)
     e
     p
+// --- Nat order, cancellation, and products of one --------------------------
+//
+// `eqOneLeft` and `eqOneRight` show that a product equal to `succ zero` forces
+// each factor to `succ zero`. `multiplyCancelPos` cancels a positive right
+// factor from a product equality. They sit here because they use
+// `dividesLe`, `modMulZero`, `eqSuccPred`, and `transportProp`, which are all
+// declared above. `dividesAntisym` combines them with `divEqOfModZero` to show
+// that mutual divisibility between positive arguments gives equality. The
+// uniqueness proof for the normalized rational pairs needs these facts.
+
+val eqOneLeft: (a: Nat) -> (b: Nat) -> Eq Nat (a * b) (succ zero) -> Eq Nat a (succ zero) =
+  (a: Nat) => Nat.ind
+    ((k: Nat) => (b: Nat) -> Eq Nat (k * b) (succ zero) -> Eq Nat k (succ zero))
+    ((b: Nat) => (h: Eq Nat (zero * b) (succ zero)) => False.rec
+      ((_: False) => Eq Nat zero (succ zero))
+      (succNeZero zero (symE Nat zero (succ zero) h)))
+    ((a_: Nat) => (_: (b: Nat) -> Eq Nat (a_ * b) (succ zero) -> Eq Nat a_ (succ zero)) => (b: Nat) => (h: Eq
+      Nat
+      (succ a_ * b)
+      (succ zero)) => {
+      val prod: Nat = succ a_ * b;
+      val e1: Eq Nat prod (b * succ a_) = multiplyComm (succ a_) b;
+      val hmod: Eq Nat (mod prod (succ a_)) zero = transE
+        Nat
+        (mod prod (succ a_))
+        (mod (b * succ a_) (succ a_))
+        zero
+        (congE Nat Nat ((x: Nat) => mod x (succ a_)) prod (b * succ a_) e1)
+        (modMulZero b (succ a_) (ltZeroSucc a_));
+      val hdiv: Eq Bool (divides (succ a_) prod) true_ = modToDivides a_ prod hmod;
+      val hpos: Lt zero prod = transportProp
+        Nat
+        (succ zero)
+        prod
+        ((t: Nat) => Lt zero t)
+        (symE Nat prod (succ zero) h)
+        (ltZeroSucc zero);
+      val hle: Eq Bool (succ a_ <= prod) true_ = dividesLe a_ prod hpos hdiv;
+      val hle1: Eq Bool (succ a_ <= succ zero) true_ = transportProp
+        Nat
+        prod
+        (succ zero)
+        ((t: Nat) => Eq Bool (succ a_ <= t) true_)
+        h
+        hle;
+      congE Nat Nat ((x: Nat) => succ x) a_ zero (leqZeroEq a_ hle1)
+      })
+    a
+
+val eqOneRight: (a: Nat) -> (b: Nat) -> Eq Nat (a * b) (succ zero) -> Eq Nat b (succ zero) =
+  (a: Nat) => (b: Nat) => (h: Eq Nat (a * b) (succ zero)) => eqOneLeft
+    b
+    a
+    (transE Nat (b * a) (a * b) (succ zero) (multiplyComm b a) h)
+
+val multiplyCancelPos: (a: Nat)
+-> (b: Nat) -> (c: Nat) -> Lt zero c -> Eq Nat (a * c) (b * c) -> Eq Nat a b =
+  (a: Nat) => (b: Nat) => (c: Nat) => (hc: Lt zero c) => (h: Eq Nat (a * c) (b * c)) => {
+    val k: Nat = pred c;
+    val ec: Eq Nat c (succ k) = eqSuccPred c hc;
+    val h1: Eq Nat (a * c) (a * succ k) = congE Nat Nat ((x: Nat) => a * x) c (succ k) ec;
+    val h2: Eq Nat (b * c) (b * succ k) = congE Nat Nat ((x: Nat) => b * x) c (succ k) ec;
+    val hs: Eq Nat (a * succ k) (b * succ k) = transE
+      Nat
+      (a * succ k)
+      (a * c)
+      (b * succ k)
+      (symE Nat (a * c) (a * succ k) h1)
+      (transE Nat (a * c) (b * c) (b * succ k) h h2);
+    val hle1: Eq Bool (a * succ k <= b * succ k) true_ = transportProp
+      Nat
+      (a * succ k)
+      (b * succ k)
+      ((t: Nat) => Eq Bool (a * succ k <= t) true_)
+      hs
+      (leqRefl (a * succ k));
+    val hab: Eq Bool (a <= b) true_ = leqMulCancel a b k hle1;
+    val hsr: Eq Nat (b * succ k) (a * succ k) = symE Nat (a * succ k) (b * succ k) hs;
+    val hle2: Eq Bool (b * succ k <= a * succ k) true_ = transportProp
+      Nat
+      (b * succ k)
+      (a * succ k)
+      ((t: Nat) => Eq Bool (b * succ k <= t) true_)
+      hsr
+      (leqRefl (b * succ k));
+    val hba: Eq Bool (b <= a) true_ = leqMulCancel b a k hle2;
+    leqAntisym a b hab hba
+    }
+
+val dividesAntisym: (a: Nat)
+-> (b: Nat)
+  -> Lt zero a
+    -> Lt zero b -> Eq Bool (divides a b) true_ -> Eq Bool (divides b a) true_ -> Eq Nat a b =
+  (a: Nat) => (b: Nat) => (ha: Lt zero a) => (hb: Lt zero b) => (hab: Eq Bool (divides a b) true_) => (hba: Eq
+    Bool
+    (divides b a)
+    true_) => {
+    val ea: Eq Nat a (succ (pred a)) = eqSuccPred a ha;
+    val eb: Eq Nat b (succ (pred b)) = eqSuccPred b hb;
+    val habs: Eq Bool (divides (succ (pred a)) b) true_ = transportProp
+      Nat
+      a
+      (succ (pred a))
+      ((t: Nat) => Eq Bool (divides t b) true_)
+      ea
+      hab;
+    val hbas: Eq Bool (divides (succ (pred b)) a) true_ = transportProp
+      Nat
+      b
+      (succ (pred b))
+      ((t: Nat) => Eq Bool (divides t a) true_)
+      eb
+      hba;
+    val hda0: Eq Nat (mod b (succ (pred a))) zero = dividesToMod (pred a) b habs;
+    val hdb0: Eq Nat (mod a (succ (pred b))) zero = dividesToMod (pred b) a hbas;
+    val hda: Eq Nat (mod b a) zero = transportProp
+      Nat
+      (succ (pred a))
+      a
+      ((t: Nat) => Eq Nat (mod b t) zero)
+      (symE Nat a (succ (pred a)) ea)
+      hda0;
+    val hdb: Eq Nat (mod a b) zero = transportProp
+      Nat
+      (succ (pred b))
+      b
+      ((t: Nat) => Eq Nat (mod a t) zero)
+      (symE Nat b (succ (pred b)) eb)
+      hdb0;
+    val hb1: Eq Nat b (div b a * a) = divEqOfModZero b a ha hda;
+    val ha1: Eq Nat a (div a b * b) = divEqOfModZero a b hb hdb;
+    val e1: Eq Nat (div b a * a) (div b a * (div a b * b)) = congE
+      Nat
+      Nat
+      ((x: Nat) => div b a * x)
+      a
+      (div a b * b)
+      ha1;
+    val e2: Eq Nat (div b a * (div a b * b)) (div b a * div a b * b) = symE
+      Nat
+      (div b a * div a b * b)
+      (div b a * (div a b * b))
+      (multiplyAssoc (div b a) (div a b) b);
+    val hb2: Eq Nat b (div b a * div a b * b) = transE
+      Nat
+      b
+      (div b a * a)
+      (div b a * div a b * b)
+      hb1
+      (transE Nat (div b a * a) (div b a * (div a b * b)) (div b a * div a b * b) e1 e2);
+    val e3: Eq Nat (succ zero * b) b = transE
+      Nat
+      (succ zero * b)
+      (b * succ zero)
+      b
+      (multiplyComm (succ zero) b)
+      (multiplyOne b);
+    val hb3: Eq Nat (succ zero * b) (div b a * div a b * b) = transE
+      Nat
+      (succ zero * b)
+      b
+      (div b a * div a b * b)
+      e3
+      hb2;
+    val hK: Eq Nat (succ zero) (div b a * div a b) = multiplyCancelPos
+      (succ zero)
+      (div b a * div a b)
+      b
+      hb
+      hb3;
+    val hdivb: Eq Nat (div b a) (succ zero) = eqOneLeft
+      (div b a)
+      (div a b)
+      (symE Nat (succ zero) (div b a * div a b) hK);
+    val e4: Eq Nat (div b a * a) (succ zero * a) = congE
+      Nat
+      Nat
+      ((x: Nat) => x * a)
+      (div b a)
+      (succ zero)
+      hdivb;
+    val e5: Eq Nat (succ zero * a) a = transE
+      Nat
+      (succ zero * a)
+      (a * succ zero)
+      a
+      (multiplyComm (succ zero) a)
+      (multiplyOne a);
+    symE
+      Nat
+      b
+      a
+      (transE Nat b (div b a * a) a hb1 (transE Nat (div b a * a) (succ zero * a) a e4 e5))
+    }
 
 val leqCongRight: (x: Nat)
 -> (u: Nat) -> (v: Nat) -> Eq Nat u v -> Eq Bool (x <= u) true_ -> Eq Bool (x <= v) true_ =
@@ -2734,6 +2959,83 @@ val gcdGreatest: (d: Nat)
     hpos
     (dividesToMod d m h1)
     (dividesToMod d n h2)
+// `gcd` is symmetric in its two arguments.
+
+val gcdComm: (m: Nat) -> (n: Nat) -> Eq Nat (gcd m n) (gcd n m) =
+  (m: Nat) => (n: Nat) => match m returning Eq Nat (gcd m n) (gcd n m) {
+    case zero => match n returning Eq Nat (gcd zero n) (gcd n zero) {
+      case zero => refl zero
+      case succ j => refl (succ j)
+    }
+    case succ k => match n returning Eq Nat (gcd (succ k) n) (gcd n (succ k)) {
+      case zero => refl (succ k)
+      case succ j => {
+        val g1: Nat = gcd (succ k) (succ j);
+        val g2: Nat = gcd (succ j) (succ k);
+        val hp1: Lt zero g1 = gcdPositiveLeft (succ k) (succ j) (ltZeroSucc k);
+        val hp2: Lt zero g2 = gcdPositiveLeft (succ j) (succ k) (ltZeroSucc j);
+        val e1: Eq Nat g1 (succ (pred g1)) = eqSuccPred g1 hp1;
+        val e2: Eq Nat g2 (succ (pred g2)) = eqSuccPred g2 hp2;
+        val h1L: Eq Nat (mod (succ k) (succ (pred g1))) zero = transportProp
+          Nat
+          g1
+          (succ (pred g1))
+          ((t: Nat) => Eq Nat (mod (succ k) t) zero)
+          e1
+          (gcdDividesLeft (succ k) (succ j) (ltZeroSucc k));
+        val h1R: Eq Nat (mod (succ j) (succ (pred g1))) zero = transportProp
+          Nat
+          g1
+          (succ (pred g1))
+          ((t: Nat) => Eq Nat (mod (succ j) t) zero)
+          e1
+          (gcdDividesRight (succ k) (succ j));
+        val great1: Eq Bool (succ (pred g1) <= g2) true_ = gcdGreatestMod
+          (pred g1)
+          (succ j)
+          (succ k)
+          hp2
+          h1R
+          h1L;
+        val hle1: Eq Bool (g1 <= g2) true_ = transportProp
+          Nat
+          (succ (pred g1))
+          g1
+          ((t: Nat) => Eq Bool (t <= g2) true_)
+          (symE Nat g1 (succ (pred g1)) e1)
+          great1;
+        val h2L: Eq Nat (mod (succ j) (succ (pred g2))) zero = transportProp
+          Nat
+          g2
+          (succ (pred g2))
+          ((t: Nat) => Eq Nat (mod (succ j) t) zero)
+          e2
+          (gcdDividesLeft (succ j) (succ k) (ltZeroSucc j));
+        val h2R: Eq Nat (mod (succ k) (succ (pred g2))) zero = transportProp
+          Nat
+          g2
+          (succ (pred g2))
+          ((t: Nat) => Eq Nat (mod (succ k) t) zero)
+          e2
+          (gcdDividesRight (succ j) (succ k));
+        val great2: Eq Bool (succ (pred g2) <= g1) true_ = gcdGreatestMod
+          (pred g2)
+          (succ k)
+          (succ j)
+          hp1
+          h2R
+          h2L;
+        val hle2: Eq Bool (g2 <= g1) true_ = transportProp
+          Nat
+          (succ (pred g2))
+          g2
+          ((t: Nat) => Eq Bool (t <= g1) true_)
+          (symE Nat g2 (succ (pred g2)) e2)
+          great2;
+        leqAntisym g1 g2 hle1 hle2
+        }
+    }
+  }
 
 val andLeft: (a: Bool) -> (b: Bool) -> Eq Bool (and_ a b) true_ -> Eq Bool a true_ =
   (a: Bool) => (b: Bool) => Bool.ind

@@ -21,7 +21,7 @@ https://github.com/hakimjonas/doxa#status.
 | `Sigma` | `sigma.doxa` |
 | `Int` | `intBase.doxa`, `int.doxa` (division and modulo; the magnitude lemmas `intAbsNegPos`, `intAbsIntDivPos`, `intAbsIntDivAt`, `intAbsMultiplyPos`; the Bezout carrier `IntPair` with `bezoutPair` and `bezoutSpec`; Euclid's lemma `coprimeDividesMul`) |
 | `Rational` | `rational.doxa` (`Rat` normalized pairs; `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`, `ratNegate`, `ratSub`, `ratMultiply`, `ratEqb`, `ratLeq`; `Eqb[Rat]`; `ratNum`, `ratDen`, `ratNormDenPositive`, `ratNormZero`, `ratNormCoprime`, `ratNormZeroDenom`, `ratEqbRefl`, `ratLeqRefl`) |
-| `Proofs` | `proofs.doxa` (arithmetic and equality lemmas; division, divisibility, and gcd facts; the gcd fuel bound and divisibility corollaries; gcd positivity, the greatest-divisor property, and the coprime characterization; the gcd-of-quotients lemma) |
+| `Proofs` | `proofs.doxa` (arithmetic and equality lemmas; division, divisibility, and gcd facts; the gcd fuel bound and divisibility corollaries; gcd positivity, the greatest-divisor property, and the coprime characterization; the gcd-of-quotients lemma; order antisymmetry, positive-factor cancellation, product-one and divisibility antisymmetry, and gcd commutativity) |
 | `Prop` | `prop.doxa` (`And`, `Or`, `Exists`, `Not`) |
 | — | `caseStudy.doxa` (parity lemmas and `sqrt2`) |
 

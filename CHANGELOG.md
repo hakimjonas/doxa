@@ -145,6 +145,13 @@ project is ready.
   for positive `p`, `gcd p q = succ zero`, and `p` dividing `q * r`, it
   concludes that `p` divides `r`. The declarations live in `int.doxa`
   because `int.doxa` imports `proofs.doxa`.
+- Added Nat order and cancellation support in `proofs.doxa`: `leqAntisym`,
+  `multiplyCancelPos`, `eqOneLeft`, `eqOneRight`, `dividesAntisym`, and
+  `gcdComm`. The product-one lemmas force both factors of a product equal to
+  `succ zero` to `succ zero`; `dividesAntisym` turns mutual divisibility
+  between positive arguments into equality; `gcdComm` makes the Nat gcd
+  symmetric. The uniqueness proof for the normalized rational pairs needs
+  these facts.
 
 **Typeclasses**
 

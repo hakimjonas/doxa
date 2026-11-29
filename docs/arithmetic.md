@@ -189,6 +189,19 @@ declarations live in `int.doxa` rather than `proofs.doxa` because `int.doxa`
 imports `proofs.doxa` for the Nat division facts; the reverse import would
 close a cycle in the import graph, so the Nat statement is a parallel edge.
 
+The Nat order and cancellation support for the rational uniqueness proof is
+`leqAntisym`, `multiplyCancelPos`, `eqOneLeft`, `eqOneRight`,
+`dividesAntisym`, and `gcdComm`. `leqAntisym` turns mutual `<=` into equality.
+`multiplyCancelPos` cancels a positive right factor: from `Lt zero c` and
+`a * c = b * c` it concludes `a = b`, using `leqMulCancel` in the two order
+directions. `eqOneLeft` and `eqOneRight` show that a product equal to
+`succ zero` forces both factors to `succ zero`. `dividesAntisym` combines
+`divEqOfModZero`, `multiplyCancelPos`, and the product-one lemmas to show that
+mutual divisibility between positive arguments gives equality. `gcdComm`
+proves `gcd m n = gcd n m` by bounding each gcd with `gcdGreatestMod` and
+closing with `leqAntisym`. The uniqueness proof for the normalized rational
+pairs needs these facts.
+
 ### Arbitrary precision
 
 `Nat` and `Int` are inductive types, so their values have no fixed width.
