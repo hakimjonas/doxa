@@ -2125,10 +2125,31 @@ Object _drive(
             } else if (a1.isEmpty) {
               step = const _YieldC(_ok);
             } else {
-              for (var i = a1.length - 1; i >= 1; i--) {
-                stack.add(_ConvThen(_Conv(a1[i], a2[i], level)));
+              // Proof-sorted argument positions are equal by definitional
+              // proof irrelevance and need no comparison. The telescope
+              // lookup is additive: when the registry, the data
+              // declaration, the constructor, or the argument count is
+              // unavailable, every position is compared as before.
+              List<bool>? irrelevant;
+              if (dataDecls != null) {
+                final dDecl = _lookupData(dn1, dataDecls);
+                final ctorDecl = dDecl == null ? null : _lookupCtor(dDecl, cn1);
+                if (dDecl != null && ctorDecl != null) {
+                  irrelevant = _constrArgIrrelevance(
+                    dDecl,
+                    ctorDecl,
+                    a1,
+                    dataDecls,
+                    topBindings,
+                  );
+                }
               }
-              step = _Conv(a1[0], a2[0], level);
+              for (var i = a1.length - 1; i >= 0; i--) {
+                if (irrelevant == null || !irrelevant[i]) {
+                  stack.add(_ConvThen(_Conv(a1[i], a2[i], level)));
+                }
+              }
+              step = const _YieldC(_ok);
             }
 
           // VRec × VRec: same data decl (by identity, recursor bindings
@@ -7962,6 +7983,66 @@ DataDecl? _lookupData(String name, List<DataDecl>? dataDecls) {
     if (d.name == name) return d;
   }
   return null;
+}
+
+/// Look up the constructor [name] in [dataDecl].
+CtorDecl? _lookupCtor(DataDecl dataDecl, String name) {
+  for (final c in dataDecl.ctors) {
+    if (c.name == name) return c;
+  }
+  return null;
+}
+
+/// The proof-irrelevance mask for the argument list of a constructor
+/// application.
+///
+/// A `VConstr`'s [args] are `[params..., ctor args...]`. Position `i` is
+/// proof-irrelevant when its declared telescope type is `Prop`- or
+/// `SProp`-sorted. The telescope is closed under the preceding entries,
+/// so the environment is built from the first application's actual
+/// arguments in order: the parameters, then the preceding constructor
+/// arguments. This is the same environment shape the projection path
+/// uses for dependent field types.
+///
+/// Returns `null` when the argument count does not match the telescope,
+/// so the caller can fall back to strict comparison.
+List<bool>? _constrArgIrrelevance(
+  DataDecl dataDecl,
+  CtorDecl ctorDecl,
+  List<Value> args,
+  List<DataDecl> dataDecls,
+  Map<String, TopBindingEntry>? topBindings,
+) {
+  final paramCount = dataDecl.params.length;
+  if (args.length != paramCount + ctorDecl.args.length) return null;
+  final mask = List<bool>.filled(args.length, false);
+  Env env = ENil.withRegistries(
+    dataDecls: dataDecls,
+    topBindings: topBindings ?? const <String, TopBindingEntry>{},
+  );
+  for (var i = 0; i < args.length; i++) {
+    final type =
+        i < paramCount
+            ? dataDecl.params[i].type
+            : ctorDecl.args[i - paramCount].type;
+    final Value typeValue;
+    try {
+      typeValue = eval(type, env);
+    } on StateError {
+      // Direct `conv` callers may omit the top-binding registry. A
+      // telescope type that mentions a top-level name then cannot be
+      // evaluated. Treat the whole telescope as unclassifiable and fall
+      // back to strict comparison; a populated registry with a missing
+      // name is a kernel invariant violation and is rethrown.
+      if (topBindings == null) return null;
+      rethrow;
+    }
+    mask[i] =
+        _isPropSorted(typeValue, dataDecls) ||
+        _isSPropSorted(typeValue, dataDecls);
+    env = env.extend(args[i]);
+  }
+  return mask;
 }
 
 /// Extract field [fieldName] from a [VConstr] by looking up the field
