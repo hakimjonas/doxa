@@ -213,7 +213,8 @@ project is ready.
 - Added `docs/PRINCIPLES_AUDIT.md`, a dated audit of the standard library
   against the design principles, and `docs/STATEMENTS.md`, the first headline
   statement registry. Both are linked from `AGENTS.md`, `README.md`, and
-  `docs/RELEASEWORTHY.md`.
+  `docs/RELEASEWORTHY.md`. The registry records a `Source` for every entry,
+  and `docs/DESIGN_PRINCIPLES.md` states the provenance and credit rule.
 
 ## 0.8.4 (2026-11-12)
 

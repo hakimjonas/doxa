@@ -47,6 +47,12 @@ parameterized `impl [A: Type] ...` form is outside the pattern, so
 `algebra.doxa` reports 24 declaration lines. The rule applies to new work; the
 counts above are a baseline for the older files, not a pass or fail.
 
+Provenance. Every entry in [`STATEMENTS.md`](STATEMENTS.md) names a source. The
+check compared each Source row against the declaration and the existing docs.
+No entry presents a standard result as new, and no entry adds a citation the
+declaration does not support; where a precise citation was uncertain, the entry
+names the mathematical result rather than inventing one.
+
 ## Definitions compute
 
 The arithmetic modules have concrete tests and fixtures: the `Nat` division,
@@ -79,7 +85,7 @@ statement registry, and independent checker are planned in
 
 No item above blocks the ring laws. The backlog, in order:
 
-1. Populate the statement registry in [`STATEMENTS.md`](STATEMENTS.md).
+1. Keep the statement registry current as results land.
 2. Add examples and tests for `List`, `Vec`, and `Prop`.
 3. Add doc lines to headline existing theorems.
 4. Add comments to long proofs when a file is touched.

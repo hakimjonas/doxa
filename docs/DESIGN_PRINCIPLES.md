@@ -36,6 +36,7 @@ the definitions it depends on. The template for a headline statement is:
 
 ```text
 Declaration:
+Source:
 Human statement:
 Depends on:
 Trust notes:
@@ -117,6 +118,21 @@ Current. The standard library uses content-based names, so no renames are
 planned.
 
 Planned. A doc-comment convention for historical names and aliases.
+
+### Provenance and credit
+
+A result is its proof and the chain of prior work that made the proof possible.
+
+Rule. A new theorem states its mathematical source when one is known. A port
+says it is a port. A formulation that follows another system names the system.
+A standard result is named as standard, not presented as new.
+
+The `Source` field in [`STATEMENTS.md`](STATEMENTS.md) is the check. The credits
+paragraph in [`doxa_stdlib/README.md`](../doxa_stdlib/README.md) records the
+systems whose conventions the library follows.
+
+The project calls the rule the Perelman principle. The name is shorthand for
+accurate credit allocation; the rule is the checkable part.
 
 ### Human review is the default path
 

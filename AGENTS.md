@@ -100,6 +100,8 @@ The rules below are checked in review:
   identifier without an alias.
 - A new public theorem has a one-line doc comment stating the human claim. A
   headline result also gets an entry in the relevant docs file.
+- A PR that adds a headline result states its mathematical source and what is
+  new versus borrowed.
 - A new definition or operation has at least one concrete evaluation in a test
   or an example.
 - A change that adds an `opaque` declaration, a quotient use, or a headline
