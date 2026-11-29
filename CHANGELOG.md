@@ -152,6 +152,13 @@ project is ready.
   between positive arguments into equality; `gcdComm` makes the Nat gcd
   symmetric. The uniqueness proof for the normalized rational pairs needs
   these facts.
+- Added Int support for the rational uniqueness proof in `int.doxa`:
+  `intAbsMultiplyRight`, `intSignMultiplyPos`, `intEqOfAbsSign`,
+  `intMultiplyCancelPos`, `intModZeroOfDivides`, `intLeqAntisym`, and
+  `intEqbSound`. A positive right factor scales the magnitude, leaves the sign
+  unchanged, and cancels from an equality; magnitude and sign determine an
+  `Int`; a divisible dividend has zero Int remainder; `intLeq` is
+  antisymmetric; and `intEqb` is sound.
 
 **Typeclasses**
 

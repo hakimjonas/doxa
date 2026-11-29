@@ -339,6 +339,18 @@ one larger than the Nat quotient of the magnitudes. `intAbsNegPos` supplies
 `intAbs (intNegate (pos q)) = q`, the step from a negated quotient to its
 magnitude.
 
+The Int magnitude and sign lemmas support the rational uniqueness proof.
+`intAbsMultiplyRight` states `intAbs (intMultiply a (pos p)) = intAbs a * p`,
+and `intSignMultiplyPos` states that a positive right factor leaves `intSign`
+unchanged. `intEqOfAbsSign` recovers `a = c` from equal magnitudes and equal
+signs. `intMultiplyCancelPos` cancels a positive right factor: from
+`Lt zero d` and `a * (pos d) = c * (pos d)` it concludes `a = c`.
+`intModZeroOfDivides` turns `mod (intAbs a) g = zero` into
+`intMod a (pos g) = pos zero`; the zero-divisor case rewrites with `modZero`
+and closes with `succNeZero`. `intLeqAntisym` turns mutual `intLeq` into
+equality, and `intEqbSound` derives `a = c` from `intEqb a c = true_` through
+`andLeft` and `andRight`. The rational uniqueness proof uses these lemmas.
+
 ## Open lemmas
 
 Both `modLt` and `divAddMod` are proved in `doxa_stdlib/lib/stdlib/proofs.doxa`. No

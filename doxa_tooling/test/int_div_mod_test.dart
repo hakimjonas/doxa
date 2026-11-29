@@ -185,4 +185,26 @@ val b2: Eq
     );
     expect(r.code, 0, reason: 'stderr: ${r.stderr}');
   });
+
+  test('Int uniqueness support', () {
+    final r = runSource(
+      _src('''
+val u1: Eq Nat (intAbs (intMultiply m6 p2)) (intAbs m6 * n2) =
+  intAbsMultiplyRight m6 n2
+val u2: Eq Bool (intSign (intMultiply m6 p2)) (intSign m6) =
+  intSignMultiplyPos m6 n1
+val u3: Eq Int m6 m6 =
+  intEqOfAbsSign m6 m6 (refl (intAbs m6)) (refl (intSign m6))
+val u4: Eq Int m6 m6 =
+  intMultiplyCancelPos n2 m6 m6 (ltZeroSucc n1) (refl (intMultiply m6 p2))
+val u5: Eq Int (intMod m6 p2) p0 =
+  intModZeroOfDivides m6 n2 (refl zero)
+val u6: Eq Int m6 m6 =
+  intLeqAntisym m6 m6 (refl true_) (refl true_)
+val u7: Eq Int m6 m6 =
+  intEqbSound m6 m6 (refl true_)
+'''),
+    );
+    expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+  });
 }
