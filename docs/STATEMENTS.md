@@ -102,29 +102,40 @@ declaration not listed here is not a headline result.
 |---|---|
 | Declaration | `ratNormDenPositive`, `ratNormCoprime`, `ratNormZero` |
 | Source | Normalized pairs as in Lean's `Rat`, with a positive denominator and a coprime pair. |
-| Human statement | `ratNorm a d` has a positive denominator; its numerator and denominator have gcd `succ zero`, `gcd (intAbs (ratNum (ratNorm a d))) (ratDen (ratNorm a d)) = succ zero`; and `ratNorm (pos zero) d = ratZero`. |
-| Depends on | `Rat`, `ratNorm`, `ratNum`, `ratDen`, `gcd`, `div`, `gcdDivCancel`, `intAbsIntDivAt`, `divSelf`. |
-| Trust notes | None. |
+| Human statement | A `Rat` stores a positive denominator and a coprimality proof, so `Lt zero (ratDen r)` and `gcd (intAbs (ratNum r)) (ratDen r) = succ zero` for every `r`. `ratNorm a d` constructs such a value; `ratNormDenPositive` and `ratNormCoprime` are its projections, and `ratNorm (pos zero) d = ratZero`. |
+| Depends on | `Rat`, `ratNorm`, `ratNum`, `ratDen`, `ratDenPos`, `ratCoprime`, `gcd`, `div`, `gcdDivCancel`, `intAbsIntDivAt`, `divSelf`, `ratNormRawDenPos`, `ratNormRawCoprime`, `ratMkEq`. |
+| Trust notes | The normalization facts are fields of `Rat`. The raw lemmas prove them before `ratNorm` constructs the value; `ratNormZero` uses `ratMkEq`, whose proof fields close by definitional proof irrelevance. |
 | Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
 
 ## 10. Rational canonical form
 
 | Field | Content |
 |---|---|
-| Declaration | `ratCanonicalEq`, `ratNormInvariant` |
+| Declaration | `ratCanonicalEq`, `ratCanonicalEqAt`, `ratNormInvariant` |
 | Source | Uniqueness of reduced fractions; standard. |
-| Human statement | If `Lt zero b`, `Lt zero d`, both `Rat.mk` pairs are coprime, and `a * pos d = c * pos b`, then `Rat.mk a b = Rat.mk c d`. If `Lt zero b`, `Lt zero d`, and `a * pos d = c * pos b`, then `ratNorm a b = ratNorm c d`. |
-| Depends on | `Rat`, `ratNorm`, `gcd`, `intAbsMultiplyRight`, `gcdComm`, `coprimeDividesMul`, `dividesAntisym`, `intMultiplyCancelPos`, `multiplyPositive`, `intMul4Interchange`, `intMul4Rotate`. |
-| Trust notes | None. |
+| Human statement | For `x y : Rat`, if `ratNum x * pos (ratDen y) = ratNum y * pos (ratDen x)`, then `x = y`. `ratCanonicalEqAt` states the component form for two `Rat.mk` pairs with their proofs. If `Lt zero b`, `Lt zero d`, and `a * pos d = c * pos b`, then `ratNorm a b = ratNorm c d`. |
+| Depends on | `Rat`, `ratNorm`, `gcd`, `ratMkEq`, `ratCanonicalEqAt`, `intAbsMultiplyRight`, `gcdComm`, `coprimeDividesMul`, `dividesAntisym`, `intMultiplyCancelPos`, `multiplyPositive`, `intMul4Interchange`, `intMul4Rotate`. |
+| Trust notes | `ratMkEq` transports the numerator and denominator equalities and closes the two proof fields by the kernel's definitional proof irrelevance. No axiom. |
 | Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
 
 ## 11. Rational equality decision
 
 | Field | Content |
 |---|---|
-| Declaration | `ratEqbSound`, `ratEqbComplete` |
+| Declaration | `ratEqbSound`, `ratEqbSoundAt`, `ratEqbComplete` |
 | Source | Decidable equality on normalized rationals. |
-| Human statement | If `Lt zero b`, `Lt zero d`, both `Rat.mk` pairs are coprime, and `ratEqb (Rat.mk a b) (Rat.mk c d) = true_`, then `Rat.mk a b = Rat.mk c d`. If `x = y`, then `ratEqb x y = true_`. |
-| Depends on | `ratEqb`, `ratCanonicalEq`, `intEqbSound`, `ratEqbRefl`, `transportProp`. |
-| Trust notes | None. |
+| Human statement | For `x y : Rat`, if `ratEqb x y = true_` then `x = y`; if `x = y` then `ratEqb x y = true_`. `ratEqbSoundAt` states the component form for two `Rat.mk` pairs with their proofs. |
+| Depends on | `ratEqb`, `ratCanonicalEqAt`, `ratEqbSoundAt`, `ratMkEq`, `intEqbSound`, `ratEqbRefl`, `transportProp`. |
+| Trust notes | `ratEqbSound` reduces to `ratCanonicalEqAt`; the proof fields close by definitional proof irrelevance. |
+| Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
+
+## 12. Rational additive identity
+
+| Field | Content |
+|---|---|
+| Declaration | `ratAddZeroRight` |
+| Source | The additive identity law for rationals; standard. |
+| Human statement | For every `x : Rat`, `ratAdd x ratZero = x`. |
+| Depends on | `Rat`, `ratAdd`, `ratZero`, `ratNorm`, `ratNormCanonical`, `intMultiplyOneRight`, `intMultiplyPosZero`, `intPlusZeroRight`, `multiplyOne`, `congE`, `transE`. |
+| Trust notes | Closes by `ratNormCanonical`; its constructor equality uses the kernel's definitional proof irrelevance on the proof fields. No axiom. |
 | Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
