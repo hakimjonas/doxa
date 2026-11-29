@@ -2797,3 +2797,267 @@ val coprimeDividesMul: (p: Nat)
           (ltZeroSucc p_))
       }
   }
+// --- Int support for rational uniqueness -----------------------------------
+//
+// These lemmas connect the Int magnitude, sign, multiplication, modulo, and
+// order to the Nat facts the rational uniqueness proof uses. That proof needs
+// them. `intAbsMultiplyRight` and `intSignMultiplyPos` describe a positive
+// right factor, `intEqOfAbsSign` recovers an Int from its magnitude and sign,
+// `intMultiplyCancelPos` cancels a positive right factor, and
+// `intModZeroOfDivides` turns a zero magnitude remainder into a zero Int
+// remainder. `intLeqAntisym` and `intEqbSound` cover Int order and the
+// Boolean equality test.
+//
+// The magnitude of a product with a positive right factor is the product of
+// the magnitudes.
+
+val intAbsMultiplyRight: (a: Int)
+-> (p: Nat) -> Eq Nat (intAbs (intMultiply a (pos p))) (intAbs a * p) =
+  (a: Int) => (p: Nat) => transE
+    Nat
+    (intAbs (intMultiply a (pos p)))
+    (intAbs (intMultiply (pos p) a))
+    (intAbs a * p)
+    (congE
+      Int
+      Nat
+      ((x: Int) => intAbs x)
+      (intMultiply a (pos p))
+      (intMultiply (pos p) a)
+      (intMultiplyComm a (pos p)))
+    (transE
+      Nat
+      (intAbs (intMultiply (pos p) a))
+      (p * intAbs a)
+      (intAbs a * p)
+      (intAbsMultiplyPos p a)
+      (multiplyComm p (intAbs a)))
+// A positive right factor leaves the sign unchanged.
+
+val intSignMultiplyPos: (a: Int)
+-> (p: Nat) -> Eq Bool (intSign (intMultiply a (pos (succ p)))) (intSign a) =
+  (a: Int) => (p: Nat) => Int.ind
+    ((x: Int) => Eq Bool (intSign (intMultiply x (pos (succ p)))) (intSign x))
+    ((n: Nat) => refl true_)
+    ((n: Nat) => refl false_)
+    a
+// An Int is determined by its magnitude and sign.
+
+val intEqOfAbsSign: (a: Int)
+-> (c: Int) -> Eq Nat (intAbs a) (intAbs c) -> Eq Bool (intSign a) (intSign c) -> Eq Int a c =
+  (a: Int) => (c: Int) => Int.ind
+    ((x: Int) => (y: Int)
+    -> Eq Nat (intAbs x) (intAbs y) -> Eq Bool (intSign x) (intSign y) -> Eq Int x y)
+    ((n: Nat) => (y: Int) => Int.ind
+      ((z: Int) => Eq Nat (intAbs (pos n)) (intAbs z)
+      -> Eq Bool (intSign (pos n)) (intSign z) -> Eq Int (pos n) z)
+      ((m: Nat) => (ha: Eq Nat n m) => (_: Eq Bool true_ true_) => congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        n
+        m
+        ha)
+      ((m: Nat) => (_: Eq Nat n (succ m)) => (hs: Eq Bool true_ false_) => False.rec
+        ((_: False) => Eq Int (pos n) (neg m))
+        (trueNeFalse hs))
+      y)
+    ((n: Nat) => (y: Int) => Int.ind
+      ((z: Int) => Eq Nat (intAbs (neg n)) (intAbs z)
+      -> Eq Bool (intSign (neg n)) (intSign z) -> Eq Int (neg n) z)
+      ((m: Nat) => (ha: Eq Nat (succ n) m) => (hs: Eq Bool false_ true_) => False.rec
+        ((_: False) => Eq Int (neg n) (pos m))
+        (trueNeFalse (symE Bool false_ true_ hs)))
+      ((m: Nat) => (ha: Eq Nat (succ n) (succ m)) => (_: Eq Bool false_ false_) => congE
+        Nat
+        Int
+        ((t: Nat) => neg t)
+        n
+        m
+        (succInj n m ha))
+      y)
+    a
+    c
+// A positive right factor cancels from an Int equality.
+
+val intMultiplyCancelPos: (d: Nat)
+-> (a: Int)
+  -> (c: Int) -> Lt zero d -> Eq Int (intMultiply a (pos d)) (intMultiply c (pos d)) -> Eq Int a c =
+  (d: Nat) => (a: Int) => (c: Int) => (hd: Lt zero d) => (h: Eq
+    Int
+    (intMultiply a (pos d))
+    (intMultiply c (pos d))) => {
+    val k: Nat = pred d;
+    val ed: Eq Nat d (succ k) = eqSuccPred d hd;
+    val epos: Eq Int (pos d) (pos (succ k)) = congE Nat Int ((t: Nat) => pos t) d (succ k) ed;
+    val h1: Eq Int (intMultiply a (pos d)) (intMultiply a (pos (succ k))) = congE
+      Int
+      Int
+      ((x: Int) => intMultiply a x)
+      (pos d)
+      (pos (succ k))
+      epos;
+    val h2: Eq Int (intMultiply c (pos d)) (intMultiply c (pos (succ k))) = congE
+      Int
+      Int
+      ((x: Int) => intMultiply c x)
+      (pos d)
+      (pos (succ k))
+      epos;
+    val hs: Eq Int (intMultiply a (pos (succ k))) (intMultiply c (pos (succ k))) = transE
+      Int
+      (intMultiply a (pos (succ k)))
+      (intMultiply a (pos d))
+      (intMultiply c (pos (succ k)))
+      (symE Int (intMultiply a (pos d)) (intMultiply a (pos (succ k))) h1)
+      (transE
+        Int
+        (intMultiply a (pos d))
+        (intMultiply c (pos d))
+        (intMultiply c (pos (succ k)))
+        h
+        h2);
+    val habs: Eq Nat (intAbs (intMultiply a (pos (succ k)))) (intAbs (intMultiply c (pos (succ k)))) = congE
+      Int
+      Nat
+      ((x: Int) => intAbs x)
+      (intMultiply a (pos (succ k)))
+      (intMultiply c (pos (succ k)))
+      hs;
+    val habs2: Eq Nat (intAbs a * succ k) (intAbs c * succ k) = transE
+      Nat
+      (intAbs a * succ k)
+      (intAbs (intMultiply a (pos (succ k))))
+      (intAbs c * succ k)
+      (symE
+        Nat
+        (intAbs (intMultiply a (pos (succ k))))
+        (intAbs a * succ k)
+        (intAbsMultiplyRight a (succ k)))
+      (transE
+        Nat
+        (intAbs (intMultiply a (pos (succ k))))
+        (intAbs (intMultiply c (pos (succ k))))
+        (intAbs c * succ k)
+        habs
+        (intAbsMultiplyRight c (succ k)));
+    val heqabs: Eq Nat (intAbs a) (intAbs c) = multiplyCancelPos
+      (intAbs a)
+      (intAbs c)
+      (succ k)
+      (ltZeroSucc k)
+      habs2;
+    val hsign: Eq Bool (intSign a) (intSign c) = transE
+      Bool
+      (intSign a)
+      (intSign (intMultiply a (pos (succ k))))
+      (intSign c)
+      (symE Bool (intSign (intMultiply a (pos (succ k)))) (intSign a) (intSignMultiplyPos a k))
+      (transE
+        Bool
+        (intSign (intMultiply a (pos (succ k))))
+        (intSign (intMultiply c (pos (succ k))))
+        (intSign c)
+        (congE
+          Int
+          Bool
+          ((x: Int) => intSign x)
+          (intMultiply a (pos (succ k)))
+          (intMultiply c (pos (succ k)))
+          hs)
+        (intSignMultiplyPos c k));
+    intEqOfAbsSign a c heqabs hsign
+    }
+// A divisible dividend has zero Int remainder at a positive divisor.
+
+val intModZeroOfDivides: (a: Int)
+-> (g: Nat) -> Eq Nat (mod (intAbs a) g) zero -> Eq Int (intMod a (pos g)) (pos zero) =
+  (a: Int) => (g: Nat) => Int.ind
+    ((x: Int) => Eq Nat (mod (intAbs x) g) zero -> Eq Int (intMod x (pos g)) (pos zero))
+    ((n: Nat) => match g returning Eq Nat (mod n g) zero
+    -> Eq Int (intMod (pos n) (pos g)) (pos zero) {
+      case zero => (h: Eq Nat (mod n zero) zero) => congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        n
+        zero
+        (transE Nat n (mod n zero) zero (symE Nat (mod n zero) n (modZero n)) h)
+      case succ g_ => (h: Eq Nat (mod n (succ g_)) zero) => congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        (mod n (succ g_))
+        zero
+        h
+    })
+    ((n: Nat) => match g returning Eq Nat (mod (succ n) g) zero
+    -> Eq Int (intMod (neg n) (pos g)) (pos zero) {
+      case zero => (h: Eq Nat (mod (succ n) zero) zero) => False.rec
+        ((_: False) => Eq Int (intMod (neg n) (pos zero)) (pos zero))
+        (succNeZero
+          n
+          (transE
+            Nat
+            (succ n)
+            (mod (succ n) zero)
+            zero
+            (symE Nat (mod (succ n) zero) (succ n) (modZero (succ n)))
+            h))
+      case succ g_ => (h: Eq Nat (mod (succ n) (succ g_)) zero) => congE
+        Nat
+        Int
+        ((t: Nat) => pos (intModNegR (succ g_) t))
+        (mod (succ n) (succ g_))
+        zero
+        h
+    })
+    a
+// Int order is antisymmetric.
+
+val intLeqAntisym: (a: Int)
+-> (c: Int) -> Eq Bool (intLeq a c) true_ -> Eq Bool (intLeq c a) true_ -> Eq Int a c =
+  (a: Int) => (c: Int) => Int.ind
+    ((x: Int) => (y: Int) -> Eq Bool (intLeq x y) true_ -> Eq Bool (intLeq y x) true_ -> Eq Int x y)
+    ((n: Nat) => (y: Int) => Int.ind
+      ((z: Int) => Eq Bool (intLeq (pos n) z) true_
+      -> Eq Bool (intLeq z (pos n)) true_ -> Eq Int (pos n) z)
+      ((m: Nat) => (h1: Eq Bool (intLeq (pos n) (pos m)) true_) => (h2: Eq
+        Bool
+        (intLeq (pos m) (pos n))
+        true_) => congE Nat Int ((t: Nat) => pos t) n m (leqAntisym n m h1 h2))
+      ((m: Nat) => (h1: Eq Bool (intLeq (pos n) (neg m)) true_) => (_: Eq
+        Bool
+        (intLeq (neg m) (pos n))
+        true_) => False.rec
+        ((_: False) => Eq Int (pos n) (neg m))
+        (trueNeFalse (symE Bool false_ true_ h1)))
+      y)
+    ((n: Nat) => (y: Int) => Int.ind
+      ((z: Int) => Eq Bool (intLeq (neg n) z) true_
+      -> Eq Bool (intLeq z (neg n)) true_ -> Eq Int (neg n) z)
+      ((m: Nat) => (_: Eq Bool (intLeq (neg n) (pos m)) true_) => (h2: Eq
+        Bool
+        (intLeq (pos m) (neg n))
+        true_) => False.rec
+        ((_: False) => Eq Int (neg n) (pos m))
+        (trueNeFalse (symE Bool false_ true_ h2)))
+      ((m: Nat) => (h1: Eq Bool (intLeq (neg n) (neg m)) true_) => (h2: Eq
+        Bool
+        (intLeq (neg m) (neg n))
+        true_) => symE
+        Int
+        (neg m)
+        (neg n)
+        (congE Nat Int ((t: Nat) => neg t) m n (leqAntisym m n h1 h2)))
+      y)
+    a
+    c
+// intEqb is sound: a true comparison implies equality.
+
+val intEqbSound: (a: Int) -> (c: Int) -> Eq Bool (intEqb a c) true_ -> Eq Int a c =
+  (a: Int) => (c: Int) => (h: Eq Bool (intEqb a c) true_) => intLeqAntisym
+    a
+    c
+    (andLeft (intLeq a c) (intLeq c a) h)
+    (andRight (intLeq a c) (intLeq c a) h)
