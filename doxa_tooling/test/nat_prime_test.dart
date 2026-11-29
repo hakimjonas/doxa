@@ -368,4 +368,23 @@ val q3: Eq Nat (gcd (div two (gcd two four)) (div four (gcd two four))) (succ ze
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
+
+  group('Nat Euclid lemma', () {
+    test('concrete instances check', () {
+      final r = runSource('''
+import "../doxa_stdlib/lib/stdlib/int.doxa"
+
+val two: Nat = succ (succ zero)
+val three: Nat = succ (succ (succ zero))
+val four: Nat = succ (succ (succ (succ zero)))
+val eight: Nat = succ (succ (succ (succ (succ (succ (succ (succ zero)))))))
+
+val e323: Eq Nat (mod three three) zero =
+  coprimeDividesMul three two three (ltZeroSucc two) (refl (succ zero)) (refl zero)
+val e438: Eq Nat (mod eight four) zero =
+  coprimeDividesMul four three eight (ltZeroSucc three) (refl (succ zero)) (refl zero)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+  });
 }

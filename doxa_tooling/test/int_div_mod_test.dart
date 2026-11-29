@@ -165,4 +165,24 @@ val t3: Eq Nat (intAbs (intNegate (pos five))) five =
     );
     expect(r.code, 0, reason: 'stderr: ${r.stderr}');
   });
+
+  test('Bezout coefficients', () {
+    final r = runSource(
+      _src('''
+val b1: Eq
+  Int
+  (intPlus
+    (intMultiply (ipS (bezoutPair (plus n6 n4) n6 n4)) (pos n6))
+    (intMultiply (ipT (bezoutPair (plus n6 n4) n6 n4)) (pos n4)))
+  (pos (gcdAcc (plus n6 n4) n6 n4)) = bezoutSpec (plus n6 n4) n6 n4
+val b2: Eq
+  Int
+  (intPlus
+    (intMultiply (ipS (bezoutPair (plus n3 n5) n3 n5)) (pos n3))
+    (intMultiply (ipT (bezoutPair (plus n3 n5) n3 n5)) (pos n5)))
+  (pos (gcdAcc (plus n3 n5) n3 n5)) = bezoutSpec (plus n3 n5) n3 n5
+'''),
+    );
+    expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+  });
 }
