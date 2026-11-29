@@ -176,7 +176,7 @@ project is ready.
   component forms are `ratCanonicalEqAt` and `ratEqbSoundAt`.
 - Proved the rational additive laws `ratAddZeroLeft`, `ratAddComm`,
   `ratAddNegateLeft`, `ratAddNegateRight`, and `ratAddAssoc`, with the Nat
-  helper `multiplyOneLeft` and the local Int cross-product `ratNormAddCross`.
+  helper `multiplyOneLeft` and the Rat normalization cross-product `ratNormAddCross`.
   Declared `AddMonoid[Rat]`, `AddGroup[Rat]`, and `AddCommGroup[Rat]`. The
   multiplicative and distributive laws remain.
 
