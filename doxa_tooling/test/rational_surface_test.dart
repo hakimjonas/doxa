@@ -79,4 +79,17 @@ void main() {
     expect(code, 0, reason: err.toString());
     expect(out.toString(), startsWith('OK:'));
   });
+
+  test('the rational canonical-form equality checks through the CLI', () {
+    final fixture = File('test/fixtures/rational_canonical_eq.doxa');
+    final source = SourceFile(
+      filename: fixture.path,
+      text: fixture.readAsStringSync(),
+    );
+    final out = _BufferedSink();
+    final err = _BufferedSink();
+    final code = checkSource(source, out: out, err: err);
+    expect(code, 0, reason: err.toString());
+    expect(out.toString(), startsWith('OK:'));
+  });
 }

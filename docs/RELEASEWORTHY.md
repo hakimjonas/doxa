@@ -128,13 +128,15 @@ instances. `Rat` is a normalized pair with `ratNorm`, `ratZero`, `ratOne`,
 cross-multiplication tests `ratEqb` and `ratLeq`, `Eqb[Rat]`, and the lemmas
 `ratNormZeroDenom`, `ratEqbRefl`, and `ratLeqRefl`. The normalization
 invariant is proved by `ratNormDenPositive`, `ratNormCoprime`, and
-`ratNormZero`; the ring laws are not proved yet. Others can instantiate the
-classes and extend the library.
+`ratNormZero`. Canonical-form uniqueness is proved by `ratNormPreserves`,
+`ratCanonicalEq`, `ratNormInvariant`, `ratEqbSound`, and `ratEqbComplete`, so
+`ratEqb` decides equality on canonical pairs. The ring laws are not proved
+yet. Others can instantiate the classes and extend the library.
 
 ### Next
 
-Prove that `ratEqb` decides equality on canonical pairs, then the additive and
-multiplicative laws, with `AddGroup[Rat]` and `CommRing[Rat]` as the capstone.
+Prove the additive and multiplicative laws, with `AddGroup[Rat]` and
+`CommRing[Rat]` as the capstone.
 
 Then the trust pipeline: a declaration export, an audit and trust manifest, a
 statement registry and comparator, and an independent checker. This work is
