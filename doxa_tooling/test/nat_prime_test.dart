@@ -387,4 +387,29 @@ val e438: Eq Nat (mod eight four) zero =
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
+
+  group('Nat uniqueness support', () {
+    test('concrete applications check', () {
+      final r = runSource('''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val one: Nat = succ zero
+val three: Nat = succ (succ (succ zero))
+val four: Nat = succ (succ (succ (succ zero)))
+val five: Nat = succ (succ (succ (succ (succ zero))))
+val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+
+val la: Eq Nat four four = leqAntisym four four (refl true_) (refl true_)
+val mc: Eq Nat four four =
+  multiplyCancelPos four four six (ltZeroSucc five) (refl (four * six))
+val da: Eq Nat four four =
+  dividesAntisym four four (ltZeroSucc three) (ltZeroSucc three) (refl true_) (refl true_)
+val gc1: Eq Nat (gcd six four) (gcd four six) = gcdComm six four
+val gc2: Eq Nat (gcd zero five) (gcd five zero) = gcdComm zero five
+val e1: Eq Nat one one = eqOneLeft one one (refl one)
+val e2: Eq Nat one one = eqOneRight one one (refl one)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+  });
 }
