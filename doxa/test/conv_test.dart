@@ -524,6 +524,75 @@ data Wrap : Prop {
       expect(conv(3, y, x), isA<ConvMismatch>());
     });
   });
+
+  group('Proof irrelevance in constructor arguments', () {
+    const prelude = '''
+data Eq[A: Type] : A -> A -> Prop {
+  refl : (x: A) -> Eq[A] x x;
+}
+
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+data Lt : Nat -> Nat -> Prop {
+  ltSucc : (n: Nat) -> Lt n (succ n);
+  ltStep : (n: Nat) -> Lt n (succ n);
+  ltTrans : (n: Nat) -> (m: Nat) -> (k: Nat) -> Lt n m -> Lt m k -> Lt n k;
+}
+
+val two : Nat = succ (succ zero)
+
+data D1 : Type {
+  c1 : (n: Nat) -> Lt zero n -> D1;
+}
+
+data D2 : Type {
+  c2 : (n: Nat) -> D2;
+}
+''';
+
+    test('local proof variables in constructor args are proof-irrelevant', () {
+      const src = '''
+$prelude
+val irr : (h1: Lt zero two) -> (h2: Lt zero two)
+  -> Eq[D1] (D1.c1 two h1) (D1.c1 two h2) =
+  (h1: Lt zero two) => (h2: Lt zero two) => refl (D1.c1 two h1)
+''';
+      expect(() => elabProgram(_parse(src)), returnsNormally);
+    });
+
+    test('closed proof arguments in constructor args remain equal', () {
+      const src = '''
+$prelude
+val p1 : Lt zero two =
+  ltTrans zero (succ zero) two (ltSucc zero) (ltSucc (succ zero))
+
+val p2 : Lt zero two =
+  ltTrans zero (succ zero) two (ltStep zero) (ltStep (succ zero))
+
+val irrClosed : Eq[D1] (D1.c1 two p1) (D1.c1 two p2) =
+  refl (D1.c1 two p1)
+''';
+      expect(() => elabProgram(_parse(src)), returnsNormally);
+    });
+
+    test('type-sorted constructor arguments still compare strictly', () {
+      final env = elabProgram(_parse(prelude));
+      final ctx = env.toCtx();
+      Value val(String src) => eval(elabExpr(env, _parseExpr(src)), ctx.env);
+      expect(
+        conv(
+          0,
+          val('D2.c2 zero'),
+          val('D2.c2 (succ zero)'),
+          dataDecls: env.dataDecls,
+        ),
+        isA<ConvMismatch>(),
+      );
+    });
+  });
 }
 
 SExpr _parseExpr(String src) {
