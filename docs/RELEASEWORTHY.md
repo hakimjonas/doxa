@@ -146,8 +146,8 @@ library.
 
 ### Next
 
-Prove the additive and multiplicative laws, with `AddGroup[Rat]` and
-`CommRing[Rat]` as the capstone.
+Prove the multiplicative and distributive laws, with `CommRing[Rat]` as the
+capstone.
 
 Then the trust pipeline: a declaration export, an audit and trust manifest, a
 statement registry and comparator, and an independent checker. This work is

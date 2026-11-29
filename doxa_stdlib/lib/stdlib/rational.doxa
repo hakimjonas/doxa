@@ -1057,7 +1057,7 @@ val ratNormInvariant: (a: Int)
 // makes the two products below equal. The proof cancels the common
 // `pos f` from both sides and expands the sums.
 
-val intNormAddCross: (n: Int)
+val ratNormAddCross: (n: Int)
 -> (d_: Nat)
   -> (e: Int)
     -> (f: Nat)
@@ -1255,7 +1255,7 @@ val ratAddNormLeft: (n: Int)
       val d2: Nat = succ d_ * f;
       val hb: Lt zero b = multiplyPositive dL f (ratNormDenPositive n (succ d_)) hf;
       val hd: Lt zero d2 = multiplyPositive (succ d_) f (ltZeroSucc d_) hf;
-      val reduced: Eq Int (intMultiply a pd) (intMultiply c2 pdL) = intNormAddCross
+      val reduced: Eq Int (intMultiply a pd) (intMultiply c2 pdL) = ratNormAddCross
         n
         d_
         e
@@ -1364,7 +1364,7 @@ val ratAddNormRight: (e: Int)
         val core: Eq
           Int
           (intMultiply (intPlus (intMultiply nL pf) (intMultiply e pdL)) pd)
-          (intMultiply (intPlus (intMultiply n pf) (intMultiply e pd)) pdL) = intNormAddCross
+          (intMultiply (intPlus (intMultiply n pf) (intMultiply e pd)) pdL) = ratNormAddCross
           n
           d_
           e
@@ -1421,6 +1421,7 @@ val ratAddNormRight: (e: Int)
       }
   }
 // --- Additive laws ---------------------------------------------------------
+// Adding zero on the left leaves a rational unchanged.
 
 fun ratAddZeroLeft(x: Rat): Eq Rat (ratAdd ratZero x) x = match x {
   case mk a b hpos hcop => {
@@ -1493,6 +1494,7 @@ fun ratAddZeroLeft(x: Rat): Eq Rat (ratAdd ratZero x) x = match x {
       (ratNormCanonical (Rat.mk a b hpos hcop))
     }
 }
+// Rational addition is commutative.
 
 fun ratAddComm(x: Rat, y: Rat): Eq Rat (ratAdd x y) (ratAdd y x) = match x {
   case mk a b hb hc1 => match y {
@@ -1522,6 +1524,7 @@ fun ratAddComm(x: Rat, y: Rat): Eq Rat (ratAdd x y) (ratAdd y x) = match x {
       }
   }
 }
+// Rational addition is associative.
 
 fun ratAddAssoc(x: Rat, y: Rat, z: Rat): Eq Rat (ratAdd (ratAdd x y) z) (ratAdd x (ratAdd y z)) = match x {
   case mk a b hb hc1 => match y {
@@ -1748,6 +1751,7 @@ fun ratAddAssoc(x: Rat, y: Rat, z: Rat): Eq Rat (ratAdd (ratAdd x y) z) (ratAdd 
     }
   }
 }
+// Adding the negation on the left gives zero.
 
 fun ratAddNegateLeft(x: Rat): Eq Rat (ratAdd (ratNegate x) x) ratZero = match x {
   case mk a b hpos hcop => match b returning Eq
@@ -1832,6 +1836,7 @@ fun ratAddNegateLeft(x: Rat): Eq Rat (ratAdd (ratNegate x) x) ratZero = match x 
       }
   }
 }
+// Adding the negation on the right gives zero.
 
 fun ratAddNegateRight(x: Rat): Eq Rat (ratAdd x (ratNegate x)) ratZero = match x {
   case mk a b hpos hcop => match b returning Eq
