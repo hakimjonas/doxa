@@ -13,8 +13,8 @@ environment:
 
 dependencies:
   doxa: ^0.8.4
-  rumil: ^0.11.0
-  rumil_tokens: ^0.11.0
+  rumil: ^0.12.0
+  rumil_tokens: ^0.12.0
 
 executables:
   doxa: doxa
