@@ -156,6 +156,9 @@ Parked. The hold stands.
 - [`AGENTS.md`](../AGENTS.md) records the publishing hold and the agent rules.
 - [`docs/DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) records the design
   principles and the trust pipeline.
+- [`docs/PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md) records the dated
+  principles audit.
+- [`docs/STATEMENTS.md`](STATEMENTS.md) records the headline statements.
 - [`README.md`](../README.md) records the public status.
 - [`docs/RELEASE_NOTES.md`](RELEASE_NOTES.md) records the release plan and
   known limitations.

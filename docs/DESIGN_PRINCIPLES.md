@@ -36,6 +36,7 @@ the definitions it depends on. The template for a headline statement is:
 
 ```text
 Declaration:
+Source:
 Human statement:
 Depends on:
 Trust notes:
@@ -46,7 +47,8 @@ Gap. The existing library predates the rule, and the docs cover the headline
 results rather than every lemma. The rule applies to new work.
 
 Planned. A statement registry with a comparator, so a proof can be checked
-against a vetted statement.
+against a vetted statement. [`STATEMENTS.md`](STATEMENTS.md) is the
+registry's start.
 
 ### No hidden trust
 
@@ -57,7 +59,8 @@ headline proof that is only a tactic block names it in the PR body. A
 user-visible addition of that kind also appears in the CHANGELOG.
 
 Current. There is no audit command. The PR record and the docs are the current
-record of trust assumptions.
+record of trust assumptions. The dated snapshot is
+[`PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md).
 
 Planned. A `doxa audit` command that lists opaque declarations, quotient uses,
 tactic blocks, and recursion measures per declaration, and a checked-in trust
@@ -115,6 +118,23 @@ Current. The standard library uses content-based names, so no renames are
 planned.
 
 Planned. A doc-comment convention for historical names and aliases.
+
+### Provenance and credit
+
+A result is its proof and the chain of prior work that made the proof possible.
+
+Rule. A new theorem states its mathematical source when one is known. A port
+says it is a port. A formulation that follows another system names the system.
+A standard result is named as standard, not presented as new.
+
+The `Source` field in [`STATEMENTS.md`](STATEMENTS.md) is the check. The credits
+paragraph in [`doxa_stdlib/README.md`](../doxa_stdlib/README.md) records the
+systems whose conventions the library follows.
+
+The project calls the rule the Perelman principle. The name refers to Grigori
+Perelman, who declined major awards rather than accept credit he thought
+misallocated. It is shorthand for accurate credit allocation; the rule is the
+checkable part.
 
 ### Human review is the default path
 

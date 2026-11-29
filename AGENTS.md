@@ -88,7 +88,10 @@ The design principles are in
 [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md). They state the two
 goals (a credible tool and support for human mathematics), the rule that
 automation must leave a trace a human can inspect, and the planned trust
-pipeline.
+pipeline. The dated snapshot is
+[`docs/PRINCIPLES_AUDIT.md`](docs/PRINCIPLES_AUDIT.md), and
+[`docs/STATEMENTS.md`](docs/STATEMENTS.md) starts the headline statement
+registry.
 
 The rules below are checked in review:
 
@@ -97,6 +100,8 @@ The rules below are checked in review:
   identifier without an alias.
 - A new public theorem has a one-line doc comment stating the human claim. A
   headline result also gets an entry in the relevant docs file.
+- A PR that adds a headline result states its mathematical source and what is
+  new versus borrowed.
 - A new definition or operation has at least one concrete evaluation in a test
   or an example.
 - A change that adds an `opaque` declaration, a quotient use, or a headline

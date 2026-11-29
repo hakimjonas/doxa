@@ -28,6 +28,13 @@ https://github.com/hakimjonas/doxa#status.
 The library conventions are in
 [`docs/DESIGN_PRINCIPLES.md`](../docs/DESIGN_PRINCIPLES.md).
 
+The names and conventions follow prior systems. The type names `Nat`, `Int`,
+and `Rat` and the class hierarchy follow Lean and mathlib. The total division
+and modulo conventions follow Lean, Coq, and Isabelle. The quotient surface
+follows the same tradition. The verification pipeline follows the process used
+for large Lean formalizations: a declaration export, an audit and trust
+manifest, a statement registry, and an independent checker.
+
 `prelude.doxa` is the ambient prelude source (`Eq` and `Acc`). The Doxa
 kernel embeds a copy and loads it before user code, so ordinary files do not
 import it.
