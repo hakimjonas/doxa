@@ -114,6 +114,10 @@ a configuration error instead of falling back to a relative path.
   the implemented typing rules.
 - [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md) states the design
   principles for the kernel, the tooling, and the library.
+- [`docs/PRINCIPLES_AUDIT.md`](docs/PRINCIPLES_AUDIT.md) records a dated audit
+  of the standard library against the review rules.
+- [`docs/STATEMENTS.md`](docs/STATEMENTS.md) is the headline statement
+  registry.
 - [`docs/tutorial.md`](docs/tutorial.md) introduces the language through
   checked examples.
 - [`docs/proof-guide.md`](docs/proof-guide.md) describes the natural-number

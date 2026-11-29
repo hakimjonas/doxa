@@ -46,7 +46,8 @@ Gap. The existing library predates the rule, and the docs cover the headline
 results rather than every lemma. The rule applies to new work.
 
 Planned. A statement registry with a comparator, so a proof can be checked
-against a vetted statement.
+against a vetted statement. [`STATEMENTS.md`](STATEMENTS.md) is the
+registry's start.
 
 ### No hidden trust
 
@@ -57,7 +58,8 @@ headline proof that is only a tactic block names it in the PR body. A
 user-visible addition of that kind also appears in the CHANGELOG.
 
 Current. There is no audit command. The PR record and the docs are the current
-record of trust assumptions.
+record of trust assumptions. The dated snapshot is
+[`PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md).
 
 Planned. A `doxa audit` command that lists opaque declarations, quotient uses,
 tactic blocks, and recursion measures per declaration, and a checked-in trust

@@ -210,6 +210,10 @@ project is ready.
 - Added `docs/DESIGN_PRINCIPLES.md`, which states the design principles for a
   credible tool and support for human mathematics, with the review rules in
   `AGENTS.md` and the trust pipeline in `docs/RELEASEWORTHY.md`.
+- Added `docs/PRINCIPLES_AUDIT.md`, a dated audit of the standard library
+  against the design principles, and `docs/STATEMENTS.md`, the first headline
+  statement registry. Both are linked from `AGENTS.md`, `README.md`, and
+  `docs/RELEASEWORTHY.md`.
 
 ## 0.8.4 (2026-11-12)
 
