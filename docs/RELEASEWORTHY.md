@@ -123,15 +123,23 @@ them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
 `AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
 separate from `AddCommGroup`, so `sumViaComm` takes the monoid form.
 `AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` have only the `Int`
-instances. `Rat` is a normalized pair with `ratNorm`, `ratZero`, `ratOne`,
-`ratOfInt`, `ratAdd`, `ratNegate`, `ratSub`, and `ratMultiply`, the
-cross-multiplication tests `ratEqb` and `ratLeq`, `Eqb[Rat]`, and the lemmas
-`ratNormZeroDenom`, `ratEqbRefl`, and `ratLeqRefl`. The normalization
-invariant is proved by `ratNormDenPositive`, `ratNormCoprime`, and
-`ratNormZero`. Canonical-form uniqueness is proved by `ratNormPreserves`,
-`ratCanonicalEq`, `ratNormInvariant`, `ratEqbSound`, and `ratEqbComplete`, so
-`ratEqb` decides equality on canonical pairs. The ring laws are not proved
-yet. Others can instantiate the classes and extend the library.
+instances. `Rat` is a proof-carrying normalized pair: the constructor stores
+a positive denominator and a coprimality proof, so every `Rat` is canonical.
+The surface has `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`,
+`ratNegate`, `ratSub`, and `ratMultiply`, the cross-multiplication tests
+`ratEqb` and `ratLeq`, `Eqb[Rat]`, the projections `ratNum`, `ratDen`,
+`ratDenPos`, and `ratCoprime`, and the lemmas `ratNormZeroDenom`,
+`ratEqbRefl`, and `ratLeqRefl`. The normalization facts are fields:
+`ratNormDenPositive` and `ratNormCoprime` project them, and `ratNormZero`
+identifies the zero numerator. Canonical-form uniqueness is proved by
+`ratNormPreserves`, `ratCanonicalEq`, `ratNormInvariant`, `ratEqbSound`, and
+`ratEqbComplete`, so `ratEqb` decides equality on canonical pairs. The
+component forms are `ratCanonicalEqAt` and `ratEqbSoundAt`. `ratMkEq` closes
+constructor equalities by the kernel's definitional proof irrelevance, and
+`ratNormCanonical` shows that normalizing the projections of a value returns
+the value. The additive identity `ratAddZeroRight` is proved. The remaining
+additive and multiplicative laws are not proved yet. Others can instantiate
+the classes and extend the library.
 
 ### Next
 

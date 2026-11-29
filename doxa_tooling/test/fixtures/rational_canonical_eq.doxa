@@ -8,11 +8,27 @@ val three: Nat = succ two
 
 val four: Nat = succ three
 
-val five: Nat = succ four
-
 val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
 
-val invInstance: Eq Rat (ratNorm (pos one) two) (ratNorm (pos two) four) =
+val rThreeTwo: Rat = Rat.mk (pos three) two (ltZeroSucc one) (refl (succ zero))
+
+val canInstance: Eq Rat rThreeTwo rThreeTwo = ratCanonicalEq rThreeTwo rThreeTwo (refl (pos six))
+
+val eqbSoundInstance: Eq Rat rThreeTwo rThreeTwo =
+  ratEqbSound rThreeTwo rThreeTwo (ratEqbRefl rThreeTwo)
+
+val rNegOne: Rat = ratNorm (neg one) two
+
+val presInstance: Eq
+  Int
+  (intMultiply (ratNum rNegOne) (pos two))
+  (intMultiply (neg one) (pos (ratDen rNegOne))) = ratNormPreserves (neg one) two (ltZeroSucc one)
+
+val rOneTwo: Rat = ratNorm (pos one) two
+
+val rTwoFour: Rat = ratNorm (pos two) four
+
+val invInstance: Eq Rat rOneTwo rTwoFour =
   ratNormInvariant
     (pos one)
     two
@@ -21,33 +37,3 @@ val invInstance: Eq Rat (ratNorm (pos one) two) (ratNorm (pos two) four) =
     (ltZeroSucc one)
     (ltZeroSucc three)
     (refl (pos four))
-
-val presInstance: Eq
-  Int
-  (intMultiply (ratNum (ratNorm (neg five) two)) (pos two))
-  (intMultiply (neg five) (pos (ratDen (ratNorm (neg five) two)))) =
-  ratNormPreserves (neg five) two (ltZeroSucc one)
-
-val canInstance: Eq Rat (Rat.mk (pos three) two) (Rat.mk (pos three) two) =
-  ratCanonicalEq
-    (pos three)
-    two
-    (pos three)
-    two
-    (ltZeroSucc one)
-    (ltZeroSucc one)
-    (refl (succ zero))
-    (refl (succ zero))
-    (refl (pos six))
-
-val eqbSoundInstance: Eq Rat (Rat.mk (pos three) two) (Rat.mk (pos three) two) =
-  ratEqbSound
-    (pos three)
-    two
-    (pos three)
-    two
-    (ltZeroSucc one)
-    (ltZeroSucc one)
-    (refl (succ zero))
-    (refl (succ zero))
-    (ratEqbRefl (Rat.mk (pos three) two))

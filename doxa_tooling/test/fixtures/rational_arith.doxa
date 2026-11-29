@@ -1,38 +1,55 @@
 // Consumer of the stdlib rational arithmetic. Every equation is a
-// concrete computation that normalizes to the written pair.
+// concrete computation that normalizes to the written pair. Canonical
+// expected values use explicit proofs; computed values are bound and
+// placed last so the proof fields are evaluated once.
 import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
-val oneHalf: Rat = ratNorm (pos (succ zero)) (succ (succ zero))
+val oneHalf: Rat =
+  Rat.mk (pos (succ zero)) (succ (succ zero)) (ltZeroSucc (succ zero)) (refl (succ zero))
 
 val one: Rat = ratOfInt (pos (succ zero))
 
-val threeHalves: Rat = ratNorm (pos (succ (succ (succ zero)))) (succ (succ zero))
+val threeHalves: Rat =
+  Rat.mk
+    (pos (succ (succ (succ zero))))
+    (succ (succ zero))
+    (ltZeroSucc (succ zero))
+    (refl (succ zero))
 
-val sum: Eq Rat (ratAdd oneHalf one) threeHalves = refl threeHalves
+val quarter: Rat =
+  Rat.mk
+    (pos (succ zero))
+    (succ (succ (succ (succ zero))))
+    (ltZeroSucc (succ (succ (succ zero))))
+    (refl (succ zero))
 
-val product: Eq
-  Rat
-  (ratMultiply oneHalf oneHalf)
-  (Rat.mk (pos (succ zero)) (succ (succ (succ (succ zero))))) =
-  refl (Rat.mk (pos (succ zero)) (succ (succ (succ (succ zero)))))
+val negHalfCanonical: Rat =
+  Rat.mk (neg zero) (succ (succ zero)) (ltZeroSucc (succ zero)) (refl (succ zero))
 
-val eqb: Eq
-  Bool
-  (ratEqb oneHalf (ratNorm (pos (succ (succ zero))) (succ (succ (succ (succ zero))))))
-  true_ = refl true_
+val eqb: Eq Bool (ratEqb oneHalf oneHalf) true_ = refl true_
 
 val leqHalf: Eq Bool (ratLeq oneHalf one) true_ = refl true_
 
-val negHalf: Eq Rat (ratNegate oneHalf) (Rat.mk (neg zero) (succ (succ zero))) =
-  refl (Rat.mk (neg zero) (succ (succ zero)))
+fun same[A: Eqb](x: A, y: A): Bool = x == y
+
+val sameHalf: Eq Bool (same Rat oneHalf oneHalf) true_ = refl true_
 
 val minusThree: Int = neg (succ (succ zero))
 
 val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
 
-val negThreeSixths: Eq Rat (ratNorm minusThree six) (Rat.mk (neg zero) (succ (succ zero))) =
-  refl (Rat.mk (neg zero) (succ (succ zero)))
+val sumResult: Rat = ratAdd oneHalf one
 
-fun same[A: Eqb](x: A, y: A): Bool = x == y
+val sum: Eq Rat sumResult threeHalves = refl sumResult
 
-val sameHalf: Eq Bool (same Rat oneHalf oneHalf) true_ = refl true_
+val productResult: Rat = ratMultiply oneHalf oneHalf
+
+val product: Eq Rat productResult quarter = refl productResult
+
+val negHalfResult: Rat = ratNegate oneHalf
+
+val negHalf: Eq Rat negHalfResult negHalfCanonical = refl negHalfResult
+
+val negThreeSixthsResult: Rat = ratNorm minusThree six
+
+val negThreeSixths: Eq Rat negThreeSixthsResult negHalfCanonical = refl negThreeSixthsResult

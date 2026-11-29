@@ -1,118 +1,182 @@
-// Rational numbers as normalized pairs of a numerator and a nonzero
-// denominator.
+// Rational numbers as proof-carrying normalized pairs.
 //
-// `Rat.mk a b` is the raw constructor; bare `mk` is the quotient
-// injection, so the raw constructor is written qualified. `ratNorm`,
-// `ratOfInt`, `ratZero`, `ratOne`, and the operations produce canonical
-// pairs: a nonzero denominator, the sign in the numerator, and the pair
-// reduced by `gcd`. `ratEqb` and `ratLeq` compare by cross-multiplication
-// and assume a nonzero denominator.
+// `Rat.mk a b pos cop` stores a numerator, a denominator, a proof that the
+// denominator is positive, and a proof that the numerator and denominator
+// are coprime. The type has no inhabitant outside this shape, so every
+// `Rat` is canonical.
 //
-// The normalization invariant is proved: `ratNormDenPositive` gives a
-// positive denominator and `ratNormCoprime` gives a coprime numerator and
-// denominator. Canonical-form uniqueness is proved: `ratNormInvariant` shows
-// normalization has one output per equivalence class, and `ratEqbSound` and
-// `ratEqbComplete` make `ratEqb` a decision procedure for equality on
-// canonical pairs. The ring laws are not proved in this slice.
+// `ratNorm` computes the raw quotient by the gcd and constructs the
+// proof-carrying value. `ratNum`, `ratDen`, `ratDenPos`, and `ratCoprime`
+// project the four fields. The raw numerator and denominator,
+// `ratNormNum` and `ratNormDen`, and their positivity and coprimality
+// lemmas are stated before `ratNorm` so the constructor does not depend on
+// the value it builds.
+//
+// `ratEqb` and `ratLeq` compare by cross-multiplication. The canonical
+// form is unique: `ratNormPreserves`, `ratCanonicalEq`, `ratNormInvariant`,
+// `ratEqbSound`, and `ratEqbComplete` show that normalization has one
+// output per equivalence class and that `ratEqb` decides equality. The
+// constructor equality `ratMkEq` closes by the kernel's definitional proof
+// irrelevance on the two proof fields. `ratAddZeroRight` proves the additive
+// identity. Value-level lemmas use `X` and component lemmas use `XAt`, as in
+// `ratCanonicalEq`/`ratCanonicalEqAt` and `ratEqbSound`/`ratEqbSoundAt`. The
+// remaining additive and multiplicative laws are not proved in this slice.
 import "int.doxa"
 
 import "eqb.doxa"
+// --- The type --------------------------------------------------------------
 
 data Rat: Type {
-  mk: Int -> Nat -> Rat;
+  mk: (num: Int) -> (den: Nat) -> Lt zero den -> Eq Nat (gcd (intAbs num) den) (succ zero) -> Rat;
 }
-
-val ratZero: Rat = Rat.mk (pos zero) (succ zero)
-
-val ratOne: Rat = Rat.mk (pos (succ zero)) (succ zero)
-
-fun ratOfInt(a: Int): Rat = Rat.mk a (succ zero)
-
-fun ratNorm(a: Int, d: Nat): Rat = match d {
-  case zero => ratZero
-  case succ d_ => {
-    val g: Nat = gcd (intAbs a) (succ d_);
-    Rat.mk (intDiv a (pos g)) (div (succ d_) g)
-    }
-}
-
-fun ratAdd(x: Rat, y: Rat): Rat = match x {
-  case mk a b => match y {
-    case mk c d => ratNorm (intPlus (intMultiply a (pos d)) (intMultiply c (pos b))) (b * d)
-  }
-}
-
-fun ratNegate(x: Rat): Rat = match x {
-  case mk a b => ratNorm (intNegate a) b
-}
-
-fun ratSub(x: Rat, y: Rat): Rat = ratAdd x (ratNegate y)
-
-fun ratMultiply(x: Rat, y: Rat): Rat = match x {
-  case mk a b => match y {
-    case mk c d => ratNorm (intMultiply a c) (b * d)
-  }
-}
-
-fun ratEqb(x: Rat, y: Rat): Bool = match x {
-  case mk a b => match y {
-    case mk c d => intEqb (intMultiply a (pos d)) (intMultiply c (pos b))
-  }
-}
-
-fun ratLeq(x: Rat, y: Rat): Bool = match x {
-  case mk a b => match y {
-    case mk c d => intLeq (intMultiply a (pos d)) (intMultiply c (pos b))
-  }
-}
-
-fun ratNormZeroDenom(a: Int): Eq Rat (ratNorm a zero) ratZero = refl ratZero
-
-fun ratEqbRefl(x: Rat): Eq Bool (ratEqb x x) true_ =
-  Rat.ind
-    ((r: Rat) => Eq Bool (ratEqb r r) true_)
-    ((a: Int) => (b: Nat) => intEqbRefl (intMultiply a (pos b)))
-    x
-
-fun ratLeqRefl(x: Rat): Eq Bool (ratLeq x x) true_ =
-  Rat.ind
-    ((r: Rat) => Eq Bool (ratLeq r r) true_)
-    ((a: Int) => (b: Nat) => intLeqRefl (intMultiply a (pos b)))
-    x
-// --- Normalization invariant ---------------------------------------------
-//
-// `ratNormDenPositive` proves the denominator is positive and
-// `ratNormCoprime` proves the numerator and denominator are coprime.
-// `ratNormZero` identifies the zero numerator. The proofs use the gcd
-// positivity, greatest-divisor, and quotient lemmas from `proofs.doxa`.
 
 fun ratNum(r: Rat): Int = match r {
-  case mk a _ => a
+  case mk a _ _ _ => a
 }
 
 fun ratDen(r: Rat): Nat = match r {
-  case mk _ b => b
+  case mk _ b _ _ => b
 }
 
-val ratNormDenPositive: (a: Int) -> (d: Nat) -> Lt zero (ratDen (ratNorm a d)) =
-  (a: Int) => (d: Nat) => match d returning Lt zero (ratDen (ratNorm a d)) {
-    case zero => ltZeroSucc zero
-    case succ d_ => divPositive
-      (succ d_)
-      (gcd (intAbs a) (succ d_))
-      (ltZeroSucc d_)
-      (gcdPositiveRight (intAbs a) (succ d_) (ltZeroSucc d_))
-      (gcdDividesRightAll (intAbs a) (succ d_))
+fun ratDenPos(r: Rat): Lt zero (ratDen r) = match r {
+  case mk _ b h _ => h
+}
+
+fun ratCoprime(r: Rat): Eq Nat (gcd (intAbs (ratNum r)) (ratDen r)) (succ zero) = match r {
+  case mk _ _ _ c => c
+}
+// --- Small Nat and Int lemmas ----------------------------------------------
+//
+// `divOne`, `modOne`, `gcdOne`, and `intDivOne` are the one-step facts the
+// constructors and `ratNormZero` need. `gcdOne` splits on `m`; in the
+// successor case the gcd steps once to
+// `gcdAcc (m_ + 1) 1 (mod (succ m_) 1)`, and `modOne` clears the remainder.
+
+val divOne: (n: Nat) -> Eq Nat (div n (succ zero)) n =
+  Nat.ind
+    ((k: Nat) => Eq Nat (div k (succ zero)) k)
+    (refl zero)
+    ((k: Nat) => (ih: Eq Nat (div k (succ zero)) k) => transE
+      Nat
+      (succ (divAcc k (sub k zero) (succ zero)))
+      (succ (divAcc k k (succ zero)))
+      (succ k)
+      (congE
+        Nat
+        Nat
+        ((t: Nat) => succ t)
+        (divAcc k (sub k zero) (succ zero))
+        (divAcc k k (succ zero))
+        (congE Nat Nat ((t: Nat) => divAcc k t (succ zero)) (sub k zero) k (subZero k)))
+      (congE Nat Nat ((t: Nat) => succ t) (div k (succ zero)) k ih))
+
+val modOne: (n: Nat) -> Eq Nat (mod n (succ zero)) zero =
+  Nat.ind
+    ((k: Nat) => Eq Nat (mod k (succ zero)) zero)
+    (refl zero)
+    ((k: Nat) => (ih: Eq Nat (mod k (succ zero)) zero) => transE
+      Nat
+      (modAcc k (sub k zero) (succ zero))
+      (modAcc k k (succ zero))
+      zero
+      (congE Nat Nat ((t: Nat) => modAcc k t (succ zero)) (sub k zero) k (subZero k))
+      ih)
+
+val gcdOne: (m: Nat) -> Eq Nat (gcd m (succ zero)) (succ zero) =
+  (m: Nat) => match m returning Eq Nat (gcd m (succ zero)) (succ zero) {
+    case zero => refl (succ zero)
+    case succ m_ => transE
+      Nat
+      (gcdAcc (m_ + succ zero) (succ zero) (mod (succ m_) (succ zero)))
+      (gcdAcc (m_ + succ zero) (succ zero) zero)
+      (succ zero)
+      (congE
+        Nat
+        Nat
+        ((t: Nat) => gcdAcc (m_ + succ zero) (succ zero) t)
+        (mod (succ m_) (succ zero))
+        zero
+        (modOne (succ m_)))
+      (gcdAccZeroRight (m_ + succ zero) (succ zero))
   }
 
-val ratNormCoprimePosZero: (d_: Nat)
+val intDivOne: (a: Int) -> Eq Int (intDiv a (pos (succ zero))) a =
+  (a: Int) => match a returning Eq Int (intDiv a (pos (succ zero))) a {
+    case pos n => congE Nat Int ((t: Nat) => pos t) (div n (succ zero)) n (divOne n)
+    case neg n => {
+      val ed: Eq Nat (div (succ n) (succ zero)) (succ n) = divOne (succ n);
+      val em: Eq Nat (mod (succ n) (succ zero)) zero = modOne (succ n);
+      val h1: Eq
+        Nat
+        (intDivNegQ (div (succ n) (succ zero)) (mod (succ n) (succ zero)))
+        (intDivNegQ (succ n) (mod (succ n) (succ zero))) = congE
+        Nat
+        Nat
+        ((t: Nat) => intDivNegQ t (mod (succ n) (succ zero)))
+        (div (succ n) (succ zero))
+        (succ n)
+        ed;
+      val h2: Eq Nat (intDivNegQ (succ n) (mod (succ n) (succ zero))) (intDivNegQ (succ n) zero) = congE
+        Nat
+        Nat
+        ((t: Nat) => intDivNegQ (succ n) t)
+        (mod (succ n) (succ zero))
+        zero
+        em;
+      congE
+        Nat
+        Int
+        ((t: Nat) => intNegate (pos t))
+        (intDivNegQ (div (succ n) (succ zero)) (mod (succ n) (succ zero)))
+        (succ n)
+        (transE
+          Nat
+          (intDivNegQ (div (succ n) (succ zero)) (mod (succ n) (succ zero)))
+          (intDivNegQ (succ n) zero)
+          (succ n)
+          (transE
+            Nat
+            (intDivNegQ (div (succ n) (succ zero)) (mod (succ n) (succ zero)))
+            (intDivNegQ (succ n) (mod (succ n) (succ zero)))
+            (intDivNegQ (succ n) zero)
+            h1
+            h2)
+          (refl (succ n)))
+      }
+  }
+// --- Constructors ----------------------------------------------------------
+
+val ratZero: Rat = Rat.mk (pos zero) (succ zero) (ltZeroSucc zero) (refl (succ zero))
+
+val ratOne: Rat = Rat.mk (pos (succ zero)) (succ zero) (ltZeroSucc zero) (refl (succ zero))
+
+fun ratOfInt(a: Int): Rat = Rat.mk a (succ zero) (ltZeroSucc zero) (gcdOne (intAbs a))
+// --- Raw normalization -----------------------------------------------------
+//
+// `ratNormNum` and `ratNormDen` are the raw quotient pair. The positivity
+// and coprimality lemmas below prove the two constructor fields before
+// `ratNorm` uses them, so the definitions do not unfold `ratNorm`.
+
+fun ratNormNum(a: Int, d: Nat): Int = intDiv a (pos (gcd (intAbs a) d))
+
+fun ratNormDen(a: Int, d: Nat): Nat = div d (gcd (intAbs a) d)
+
+val ratNormRawDenPos: (a: Int) -> (d_: Nat) -> Lt zero (ratNormDen a (succ d_)) =
+  (a: Int) => (d_: Nat) => divPositive
+    (succ d_)
+    (gcd (intAbs a) (succ d_))
+    (ltZeroSucc d_)
+    (gcdPositiveRight (intAbs a) (succ d_) (ltZeroSucc d_))
+    (gcdDividesRightAll (intAbs a) (succ d_))
+
+val ratNormRawCoprimePosZero: (d_: Nat)
 -> Eq
     Nat
-    (gcd (intAbs (ratNum (ratNorm (pos zero) (succ d_)))) (ratDen (ratNorm (pos zero) (succ d_))))
+    (gcd (intAbs (ratNormNum (pos zero) (succ d_))) (ratNormDen (pos zero) (succ d_)))
     (succ zero) =
   (d_: Nat) => transE
     Nat
-    (gcd (intAbs (ratNum (ratNorm (pos zero) (succ d_)))) (ratDen (ratNorm (pos zero) (succ d_))))
+    (gcd (intAbs (ratNormNum (pos zero) (succ d_))) (ratNormDen (pos zero) (succ d_)))
     (gcd zero (succ zero))
     (succ zero)
     (congE
@@ -124,13 +188,11 @@ val ratNormCoprimePosZero: (d_: Nat)
       (divSelf (succ d_) (ltZeroSucc d_)))
     (refl (succ zero))
 
-val ratNormCoprimePos: (k: Nat)
+val ratNormRawCoprimePos: (k: Nat)
 -> (d_: Nat)
   -> Eq
       Nat
-      (gcd
-        (intAbs (ratNum (ratNorm (pos (succ k)) (succ d_))))
-        (ratDen (ratNorm (pos (succ k)) (succ d_))))
+      (gcd (intAbs (ratNormNum (pos (succ k)) (succ d_))) (ratNormDen (pos (succ k)) (succ d_)))
       (succ zero) =
   (k: Nat) => (d_: Nat) => {
     val g: Nat = gcd (succ k) (succ d_);
@@ -152,9 +214,7 @@ val ratNormCoprimePos: (k: Nat)
       hm;
     transE
       Nat
-      (gcd
-        (intAbs (ratNum (ratNorm (pos (succ k)) (succ d_))))
-        (ratDen (ratNorm (pos (succ k)) (succ d_))))
+      (gcd (intAbs (ratNormNum (pos (succ k)) (succ d_))) (ratNormDen (pos (succ k)) (succ d_)))
       (gcd (div (succ k) g) (div (succ d_) g))
       (succ zero)
       (congE
@@ -167,12 +227,9 @@ val ratNormCoprimePos: (k: Nat)
       (gcdDivCancel (succ k) (succ d_) (ltZeroSucc k) (ltZeroSucc d_))
     }
 
-val ratNormCoprimeNeg: (k: Nat)
+val ratNormRawCoprimeNeg: (k: Nat)
 -> (d_: Nat)
-  -> Eq
-      Nat
-      (gcd (intAbs (ratNum (ratNorm (neg k) (succ d_)))) (ratDen (ratNorm (neg k) (succ d_))))
-      (succ zero) =
+  -> Eq Nat (gcd (intAbs (ratNormNum (neg k) (succ d_))) (ratNormDen (neg k) (succ d_))) (succ zero) =
   (k: Nat) => (d_: Nat) => {
     val g: Nat = gcd (succ k) (succ d_);
     val hgpos: Lt zero g = gcdPositiveRight (succ k) (succ d_) (ltZeroSucc d_);
@@ -193,7 +250,7 @@ val ratNormCoprimeNeg: (k: Nat)
       hm;
     transE
       Nat
-      (gcd (intAbs (ratNum (ratNorm (neg k) (succ d_)))) (ratDen (ratNorm (neg k) (succ d_))))
+      (gcd (intAbs (ratNormNum (neg k) (succ d_))) (ratNormDen (neg k) (succ d_)))
       (gcd (div (succ k) g) (div (succ d_) g))
       (succ zero)
       (congE
@@ -206,47 +263,320 @@ val ratNormCoprimeNeg: (k: Nat)
       (gcdDivCancel (succ k) (succ d_) (ltZeroSucc k) (ltZeroSucc d_))
     }
 
+val ratNormRawCoprime: (a: Int)
+-> (d_: Nat) -> Eq Nat (gcd (intAbs (ratNormNum a (succ d_))) (ratNormDen a (succ d_))) (succ zero) =
+  (a: Int) => (d_: Nat) => match a returning Eq
+    Nat
+    (gcd (intAbs (ratNormNum a (succ d_))) (ratNormDen a (succ d_)))
+    (succ zero) {
+    case pos n => match n returning Eq
+      Nat
+      (gcd (intAbs (ratNormNum (pos n) (succ d_))) (ratNormDen (pos n) (succ d_)))
+      (succ zero) {
+      case zero => ratNormRawCoprimePosZero d_
+      case succ k => ratNormRawCoprimePos k d_
+    }
+    case neg k => ratNormRawCoprimeNeg k d_
+  }
+
+fun ratNorm(a: Int, d: Nat): Rat = match d {
+  case zero => ratZero
+  case succ d_ => Rat.mk
+    (ratNormNum a (succ d_))
+    (ratNormDen a (succ d_))
+    (ratNormRawDenPos a d_)
+    (ratNormRawCoprime a d_)
+}
+// --- Operations ------------------------------------------------------------
+
+fun ratAdd(x: Rat, y: Rat): Rat = match x {
+  case mk a b _ _ => match y {
+    case mk c d _ _ => ratNorm (intPlus (intMultiply a (pos d)) (intMultiply c (pos b))) (b * d)
+  }
+}
+
+fun ratNegate(x: Rat): Rat = match x {
+  case mk a b _ _ => ratNorm (intNegate a) b
+}
+
+fun ratSub(x: Rat, y: Rat): Rat = ratAdd x (ratNegate y)
+
+fun ratMultiply(x: Rat, y: Rat): Rat = match x {
+  case mk a b _ _ => match y {
+    case mk c d _ _ => ratNorm (intMultiply a c) (b * d)
+  }
+}
+
+fun ratEqb(x: Rat, y: Rat): Bool = match x {
+  case mk a b _ _ => match y {
+    case mk c d _ _ => intEqb (intMultiply a (pos d)) (intMultiply c (pos b))
+  }
+}
+
+fun ratLeq(x: Rat, y: Rat): Bool = match x {
+  case mk a b _ _ => match y {
+    case mk c d _ _ => intLeq (intMultiply a (pos d)) (intMultiply c (pos b))
+  }
+}
+
+fun ratEqbRefl(x: Rat): Eq Bool (ratEqb x x) true_ =
+  Rat.ind
+    ((r: Rat) => Eq Bool (ratEqb r r) true_)
+    ((a: Int) => (b: Nat) => (_: Lt zero b) => (_: Eq Nat (gcd (intAbs a) b) (succ zero)) => intEqbRefl
+      (intMultiply a (pos b)))
+    x
+
+fun ratLeqRefl(x: Rat): Eq Bool (ratLeq x x) true_ =
+  Rat.ind
+    ((r: Rat) => Eq Bool (ratLeq r r) true_)
+    ((a: Int) => (b: Nat) => (_: Lt zero b) => (_: Eq Nat (gcd (intAbs a) b) (succ zero)) => intLeqRefl
+      (intMultiply a (pos b)))
+    x
+// --- Normalization invariant -----------------------------------------------
+//
+// `ratNormDenPositive` and `ratNormCoprime` project the two proof fields of
+// `ratNorm`. `ratNormZero` identifies the zero numerator, and
+// `ratNormZeroDenom` covers a zero denominator. `ratNormCanonical` shows
+// that normalizing the projections of an arbitrary value returns the value.
+
+val ratNormDenPositive: (a: Int) -> (d: Nat) -> Lt zero (ratDen (ratNorm a d)) =
+  (a: Int) => (d: Nat) => ratDenPos (ratNorm a d)
+
+val ratNormCoprimePosZero: (d_: Nat)
+-> Eq
+    Nat
+    (gcd (intAbs (ratNum (ratNorm (pos zero) (succ d_)))) (ratDen (ratNorm (pos zero) (succ d_))))
+    (succ zero) = (d_: Nat) => ratNormRawCoprimePosZero d_
+
+val ratNormCoprimePos: (k: Nat)
+-> (d_: Nat)
+  -> Eq
+      Nat
+      (gcd
+        (intAbs (ratNum (ratNorm (pos (succ k)) (succ d_))))
+        (ratDen (ratNorm (pos (succ k)) (succ d_))))
+      (succ zero) = (k: Nat) => (d_: Nat) => ratNormRawCoprimePos k d_
+
+val ratNormCoprimeNeg: (k: Nat)
+-> (d_: Nat)
+  -> Eq
+      Nat
+      (gcd (intAbs (ratNum (ratNorm (neg k) (succ d_)))) (ratDen (ratNorm (neg k) (succ d_))))
+      (succ zero) = (k: Nat) => (d_: Nat) => ratNormRawCoprimeNeg k d_
+
 val ratNormCoprime: (a: Int)
 -> (d: Nat) -> Eq Nat (gcd (intAbs (ratNum (ratNorm a d))) (ratDen (ratNorm a d))) (succ zero) =
-  (a: Int) => (d: Nat) => match d returning Eq
+  (a: Int) => (d: Nat) => ratCoprime (ratNorm a d)
+// --- Constructor equality --------------------------------------------------
+//
+// Two `Rat` constructors with equal numerator and denominator are equal.
+// The proof fields are propositional, so the kernel's definitional proof
+// irrelevance closes the last comparison.
+
+val ratMkEq: (n1: Int)
+-> (n2: Int)
+  -> (d1: Nat)
+    -> (d2: Nat)
+      -> Eq Int n1 n2
+        -> Eq Nat d1 d2
+          -> (h1: Lt zero d1)
+            -> (c1: Eq Nat (gcd (intAbs n1) d1) (succ zero))
+              -> (h2: Lt zero d2)
+                -> (c2: Eq Nat (gcd (intAbs n2) d2) (succ zero))
+                  -> Eq Rat (Rat.mk n1 d1 h1 c1) (Rat.mk n2 d2 h2 c2) =
+  (n1: Int) => (n2: Int) => (d1: Nat) => (d2: Nat) => (en: Eq Int n1 n2) => (ed: Eq Nat d1 d2) => (h1: Lt
+    zero
+    d1) => (c1: Eq Nat (gcd (intAbs n1) d1) (succ zero)) => (h2: Lt zero d2) => (c2: Eq
     Nat
-    (gcd (intAbs (ratNum (ratNorm a d))) (ratDen (ratNorm a d)))
-    (succ zero) {
-    case zero => refl (succ zero)
-    case succ d_ => match a returning Eq
+    (gcd (intAbs n2) d2)
+    (succ zero)) => Eq.rec
+    Int
+    ((x1: Int) => (x2: Int) => (_: Eq Int x1 x2) => (d1: Nat)
+    -> (d2: Nat)
+      -> (_: Eq Nat d1 d2)
+        -> (h1: Lt zero d1)
+          -> (c1: Eq Nat (gcd (intAbs x1) d1) (succ zero))
+            -> (h2: Lt zero d2)
+              -> (c2: Eq Nat (gcd (intAbs x2) d2) (succ zero))
+                -> Eq Rat (Rat.mk x1 d1 h1 c1) (Rat.mk x2 d2 h2 c2))
+    n1
+    n2
+    ((z: Int) => (d1: Nat) => (d2: Nat) => (edz: Eq Nat d1 d2) => (h1: Lt zero d1) => (c1: Eq
       Nat
-      (gcd (intAbs (ratNum (ratNorm a (succ d_)))) (ratDen (ratNorm a (succ d_))))
-      (succ zero) {
-      case pos n => match n returning Eq
+      (gcd (intAbs z) d1)
+      (succ zero)) => (h2: Lt zero d2) => (c2: Eq Nat (gcd (intAbs z) d2) (succ zero)) => Eq.rec
+      Nat
+      ((y1: Nat) => (y2: Nat) => (_: Eq Nat y1 y2) => (h1: Lt zero y1)
+      -> (c1: Eq Nat (gcd (intAbs z) y1) (succ zero))
+        -> (h2: Lt zero y2)
+          -> (c2: Eq Nat (gcd (intAbs z) y2) (succ zero))
+            -> Eq Rat (Rat.mk z y1 h1 c1) (Rat.mk z y2 h2 c2))
+      d1
+      d2
+      ((w: Nat) => (h1: Lt zero w) => (c1: Eq Nat (gcd (intAbs z) w) (succ zero)) => (h2: Lt zero w) => (c2: Eq
         Nat
-        (gcd (intAbs (ratNum (ratNorm (pos n) (succ d_)))) (ratDen (ratNorm (pos n) (succ d_))))
-        (succ zero) {
-        case zero => ratNormCoprimePosZero d_
-        case succ k => ratNormCoprimePos k d_
-      }
-      case neg k => ratNormCoprimeNeg k d_
-    }
-  }
+        (gcd (intAbs z) w)
+        (succ zero)) => refl (Rat.mk z w h1 c1))
+      edz
+      h1
+      c1
+      h2
+      c2)
+    en
+    d1
+    d2
+    ed
+    h1
+    c1
+    h2
+    c2
 
 val ratNormZero: (d: Nat) -> Eq Rat (ratNorm (pos zero) d) ratZero =
   (d: Nat) => match d returning Eq Rat (ratNorm (pos zero) d) ratZero {
     case zero => refl ratZero
-    case succ d_ => congE
+    case succ d_ => ratMkEq
+      (ratNormNum (pos zero) (succ d_))
+      (pos zero)
+      (ratNormDen (pos zero) (succ d_))
+      (succ zero)
+      (refl (pos zero))
+      (divSelf (succ d_) (ltZeroSucc d_))
+      (ratNormRawDenPos (pos zero) d_)
+      (ratNormRawCoprime (pos zero) d_)
+      (ltZeroSucc zero)
+      (refl (succ zero))
+  }
+
+fun ratNormZeroDenom(a: Int): Eq Rat (ratNorm a zero) ratZero = refl ratZero
+// Normalizing a fixed numerator and denominator returns the same pair.
+
+val ratNormCanonicalAt: (a: Int)
+-> (b: Nat)
+  -> (hpos: Lt zero b)
+    -> (hcop: Eq Nat (gcd (intAbs a) b) (succ zero)) -> Eq Rat (ratNorm a b) (Rat.mk a b hpos hcop) =
+  (a: Int) => (b: Nat) => (hpos: Lt zero b) => (hcop: Eq Nat (gcd (intAbs a) b) (succ zero)) => match b returning Eq
+    Rat
+    (ratNorm a b)
+    (Rat.mk a b hpos hcop) {
+    case zero => False.rec
+      ((_: False) => Eq Rat (ratNorm a zero) (Rat.mk a zero hpos hcop))
+      (ltZeroAbsurd hpos)
+    case succ b_ => {
+      val g: Nat = gcd (intAbs a) (succ b_);
+      val numEq: Eq Int (ratNormNum a (succ b_)) a = transE
+        Int
+        (ratNormNum a (succ b_))
+        (intDiv a (pos (succ zero)))
+        a
+        (congE Nat Int ((t: Nat) => intDiv a (pos t)) g (succ zero) hcop)
+        (intDivOne a);
+      val denEq: Eq Nat (ratNormDen a (succ b_)) (succ b_) = transE
+        Nat
+        (ratNormDen a (succ b_))
+        (div (succ b_) (succ zero))
+        (succ b_)
+        (congE Nat Nat ((t: Nat) => div (succ b_) t) g (succ zero) hcop)
+        (divOne (succ b_));
+      ratMkEq
+        (ratNormNum a (succ b_))
+        a
+        (ratNormDen a (succ b_))
+        (succ b_)
+        numEq
+        denEq
+        (ratNormRawDenPos a b_)
+        (ratNormRawCoprime a b_)
+        hpos
+        hcop
+      }
+  }
+// Normalizing the projections of an arbitrary value returns the value.
+
+fun ratNormCanonical(r: Rat): Eq Rat (ratNorm (ratNum r) (ratDen r)) r = match r {
+  case mk a b hpos hcop => ratNormCanonicalAt a b hpos hcop
+}
+// Adding zero on the right leaves a rational unchanged.
+
+fun ratAddZeroRight(x: Rat): Eq Rat (ratAdd x ratZero) x = match x {
+  case mk a b hpos hcop => {
+    val e1: Eq Int (intMultiply a (pos (succ zero))) a = intMultiplyOneRight a;
+    val e2: Eq Int (intMultiply (pos zero) (pos b)) (pos zero) = intMultiplyPosZero (pos b);
+    val e12: Eq
+      Int
+      (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+      (intPlus a (intMultiply (pos zero) (pos b))) = congE
+      Int
+      Int
+      ((t: Int) => intPlus t (intMultiply (pos zero) (pos b)))
+      (intMultiply a (pos (succ zero)))
+      a
+      e1;
+    val e23: Eq Int (intPlus a (intMultiply (pos zero) (pos b))) (intPlus a (pos zero)) = congE
+      Int
+      Int
+      ((t: Int) => intPlus a t)
+      (intMultiply (pos zero) (pos b))
+      (pos zero)
+      e2;
+    val numEq: Eq Int (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b))) a = transE
+      Int
+      (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+      (intPlus a (pos zero))
+      a
+      (transE
+        Int
+        (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+        (intPlus a (intMultiply (pos zero) (pos b)))
+        (intPlus a (pos zero))
+        e12
+        e23)
+      (intPlusZeroRight a);
+    val denEq: Eq Nat (b * succ zero) b = multiplyOne b;
+    val r1: Eq
+      Rat
+      (ratNorm
+        (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+        (b * succ zero))
+      (ratNorm a (b * succ zero)) = congE
+      Int
+      Rat
+      ((t: Int) => ratNorm t (b * succ zero))
+      (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+      a
+      numEq;
+    val r2: Eq Rat (ratNorm a (b * succ zero)) (ratNorm a b) = congE
       Nat
       Rat
-      ((t: Nat) => Rat.mk (pos zero) t)
-      (div (succ d_) (succ d_))
-      (succ zero)
-      (divSelf (succ d_) (ltZeroSucc d_))
-  }
+      ((t: Nat) => ratNorm a t)
+      (b * succ zero)
+      b
+      denEq;
+    transE
+      Rat
+      (ratNorm
+        (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+        (b * succ zero))
+      (ratNorm a b)
+      (Rat.mk a b hpos hcop)
+      (transE
+        Rat
+        (ratNorm
+          (intPlus (intMultiply a (pos (succ zero))) (intMultiply (pos zero) (pos b)))
+          (b * succ zero))
+        (ratNorm a (b * succ zero))
+        (ratNorm a b)
+        r1
+        r2)
+      (ratNormCanonical (Rat.mk a b hpos hcop))
+    }
+}
 // --- Canonical form equality -----------------------------------------------
 //
 // `ratNormPreserves` keeps the cross-product with the original denominator.
-// `ratCanonicalEq` proves that two reduced pairs with equal cross-products are
-// equal, and `ratNormInvariant` lifts that to normalization, so `ratNorm` has
-// one output on each equivalence class. `ratEqbSound` and `ratEqbComplete`
-// make `ratEqb` an equality test for canonical pairs. These are the
-// canonical-form uniqueness lemmas that the `Rat` equality test relies on.
+// `ratCanonicalEq` proves that two reduced pairs with equal cross-products
+// are equal, and `ratNormInvariant` lifts that to normalization, so
+// `ratNorm` has one output on each equivalence class. `ratEqbSound` and
+// `ratEqbComplete` make `ratEqb` an equality test for canonical pairs.
 //
 // Normalization preserves the cross-product with the original denominator.
 
@@ -386,18 +716,18 @@ val ratNormPreserves: (a: Int)
         (symE Int (intMultiply a (pos d)) (intMultiply (intMultiply (pos g) n) (pos d)) hR)
       }
   }
-// Two reduced pairs with equal cross-products are equal.
+// Two reduced pairs with equal cross-products are equal (component form).
 
-val ratCanonicalEq: (a: Int)
+val ratCanonicalEqAt: (a: Int)
 -> (b: Nat)
   -> (c: Int)
     -> (d: Nat)
-      -> Lt zero b
-        -> Lt zero d
-          -> Eq Nat (gcd (intAbs a) b) (succ zero)
-            -> Eq Nat (gcd (intAbs c) d) (succ zero)
+      -> (hb: Lt zero b)
+        -> (hd: Lt zero d)
+          -> (hc1: Eq Nat (gcd (intAbs a) b) (succ zero))
+            -> (hc2: Eq Nat (gcd (intAbs c) d) (succ zero))
               -> Eq Int (intMultiply a (pos d)) (intMultiply c (pos b))
-                -> Eq Rat (Rat.mk a b) (Rat.mk c d) =
+                -> Eq Rat (Rat.mk a b hb hc1) (Rat.mk c d hd hc2) =
   (a: Int) => (b: Nat) => (c: Int) => (d: Nat) => (hb: Lt zero b) => (hd: Lt zero d) => (hc1: Eq
     Nat
     (gcd (intAbs a) b)
@@ -529,10 +859,20 @@ val ratCanonicalEq: (a: Int)
       (symE Int (intMultiply a (pos d)) (intMultiply a (pos b)) h1)
       h;
     val hac: Eq Int a c = intMultiplyCancelPos b a c hb hb_eq;
-    val mk1: Eq Rat (Rat.mk a b) (Rat.mk c b) = congE Int Rat ((x: Int) => Rat.mk x b) a c hac;
-    val mk2: Eq Rat (Rat.mk c b) (Rat.mk c d) = congE Nat Rat ((y: Nat) => Rat.mk c y) b d hbd;
-    transE Rat (Rat.mk a b) (Rat.mk c b) (Rat.mk c d) mk1 mk2
+    ratMkEq a c b d hac hbd hb hc1 hd hc2
     }
+// Two reduced values with equal cross-products are equal.
+
+fun ratCanonicalEq(x: Rat, y: Rat): (h: Eq
+  Int
+  (intMultiply (ratNum x) (pos (ratDen y)))
+  (intMultiply (ratNum y) (pos (ratDen x))))
+-> Eq Rat x y =
+  (h: Eq Int (intMultiply (ratNum x) (pos (ratDen y))) (intMultiply (ratNum y) (pos (ratDen x)))) => match x {
+    case mk a b hb hc1 => match y {
+      case mk c d hd hc2 => ratCanonicalEqAt a b c d hb hd hc1 hc2 h
+    }
+  }
 // Normalization is invariant under equal cross-products.
 
 val ratNormInvariant: (a: Int)
@@ -691,29 +1031,29 @@ val ratNormInvariant: (a: Int)
         val den2: Lt zero d2 = ratNormDenPositive c (succ d_);
         val cop1: Eq Nat (gcd (intAbs n1) d1) (succ zero) = ratNormCoprime a (succ b_);
         val cop2: Eq Nat (gcd (intAbs n2) d2) (succ zero) = ratNormCoprime c (succ d_);
-        ratCanonicalEq n1 d1 n2 d2 den1 den2 cop1 cop2 canc
+        ratCanonicalEqAt n1 d1 n2 d2 den1 den2 cop1 cop2 canc
         }
     }
   }
-// ratEqb is sound on reduced pairs: a true comparison gives equality.
+// ratEqb is sound on reduced pairs: a true comparison gives equality (component form).
 
-val ratEqbSound: (a: Int)
+val ratEqbSoundAt: (a: Int)
 -> (b: Nat)
   -> (c: Int)
     -> (d: Nat)
-      -> Lt zero b
-        -> Lt zero d
-          -> Eq Nat (gcd (intAbs a) b) (succ zero)
-            -> Eq Nat (gcd (intAbs c) d) (succ zero)
-              -> Eq Bool (ratEqb (Rat.mk a b) (Rat.mk c d)) true_
-                -> Eq Rat (Rat.mk a b) (Rat.mk c d) =
+      -> (hb: Lt zero b)
+        -> (hd: Lt zero d)
+          -> (hc1: Eq Nat (gcd (intAbs a) b) (succ zero))
+            -> (hc2: Eq Nat (gcd (intAbs c) d) (succ zero))
+              -> Eq Bool (ratEqb (Rat.mk a b hb hc1) (Rat.mk c d hd hc2)) true_
+                -> Eq Rat (Rat.mk a b hb hc1) (Rat.mk c d hd hc2) =
   (a: Int) => (b: Nat) => (c: Int) => (d: Nat) => (hb: Lt zero b) => (hd: Lt zero d) => (hc1: Eq
     Nat
     (gcd (intAbs a) b)
     (succ zero)) => (hc2: Eq Nat (gcd (intAbs c) d) (succ zero)) => (he: Eq
     Bool
-    (ratEqb (Rat.mk a b) (Rat.mk c d))
-    true_) => ratCanonicalEq
+    (ratEqb (Rat.mk a b hb hc1) (Rat.mk c d hd hc2))
+    true_) => ratCanonicalEqAt
     a
     b
     c
@@ -723,6 +1063,14 @@ val ratEqbSound: (a: Int)
     hc1
     hc2
     (intEqbSound (intMultiply a (pos d)) (intMultiply c (pos b)) he)
+// ratEqb is sound on arbitrary values.
+
+fun ratEqbSound(x: Rat, y: Rat): (h: Eq Bool (ratEqb x y) true_) -> Eq Rat x y =
+  (h: Eq Bool (ratEqb x y) true_) => match x {
+    case mk a b hb hc1 => match y {
+      case mk c d hd hc2 => ratEqbSoundAt a b c d hb hd hc1 hc2 h
+    }
+  }
 // ratEqb is complete: equal rationals compare true.
 
 val ratEqbComplete: (x: Rat) -> (y: Rat) -> Eq Rat x y -> Eq Bool (ratEqb x y) true_ =

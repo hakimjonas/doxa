@@ -164,6 +164,16 @@ project is ready.
   and `ratEqbComplete`, with the Int helpers `intMul4Interchange` and
   `intMul4Rotate`. `ratNorm` has one output per equivalence class, and
   `ratEqb` is sound and complete on canonical pairs. The ring laws remain.
+- Replaced `Rat` with a proof-carrying normalized pair. The constructor
+  stores a positive denominator and a coprimality proof, so every `Rat` is
+  canonical. `ratNum`, `ratDen`, `ratDenPos`, and `ratCoprime` project the
+  fields; `ratNorm` builds the raw quotient and its proofs;
+  `ratNormDenPositive` and `ratNormCoprime` are projections of a normalized
+  value. `ratMkEq` and `ratNormCanonical` are added, and `ratAddZeroRight`
+  proves the additive identity. The canonical-form uniqueness proofs use the
+  kernel's definitional proof irrelevance for the constructor's proof fields.
+  `ratCanonicalEq` and `ratEqbSound` are the value-level statements; their
+  component forms are `ratCanonicalEqAt` and `ratEqbSoundAt`.
 
 **Typeclasses**
 

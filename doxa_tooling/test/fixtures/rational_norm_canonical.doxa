@@ -2,29 +2,31 @@ import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
 val two: Nat = succ (succ zero)
 
-val four: Nat = succ (succ (succ (succ zero)))
+val one: Nat = succ zero
 
-val five: Nat = succ four
+val three: Nat = succ (succ (succ zero))
 
-val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+val five: Nat = succ (succ (succ (succ (succ zero))))
 
-val dposNeg: Lt zero (ratDen (ratNorm (neg five) two)) = ratNormDenPositive (neg five) two
+val rZeroFive: Rat = ratNorm (pos zero) five
 
-val copNeg: Eq
-  Nat
-  (gcd (intAbs (ratNum (ratNorm (neg five) two))) (ratDen (ratNorm (neg five) two)))
-  (succ zero) = ratNormCoprime (neg five) two
+val zn: Eq Rat rZeroFive ratZero = ratNormZero five
 
-val zn: Eq Rat (ratNorm (pos zero) five) ratZero = ratNormZero five
+val rZeroZero: Rat = ratNorm (pos zero) zero
 
-val cz: Eq
-  Nat
-  (gcd (intAbs (ratNum (ratNorm (pos zero) zero))) (ratDen (ratNorm (pos zero) zero)))
-  (succ zero) = ratNormCoprime (pos zero) zero
+val cz: Eq Nat (gcd (intAbs (ratNum rZeroZero)) (ratDen rZeroZero)) (succ zero) =
+  ratNormCoprime (pos zero) zero
 
-val dposPos: Lt zero (ratDen (ratNorm (pos six) four)) = ratNormDenPositive (pos six) four
+val rPos: Rat = ratNorm (pos three) two
 
-val copPos: Eq
-  Nat
-  (gcd (intAbs (ratNum (ratNorm (pos six) four))) (ratDen (ratNorm (pos six) four)))
-  (succ zero) = ratNormCoprime (pos six) four
+val dposPos: Lt zero (ratDen rPos) = ratNormDenPositive (pos three) two
+
+val copPos: Eq Nat (gcd (intAbs (ratNum rPos)) (ratDen rPos)) (succ zero) =
+  ratNormCoprime (pos three) two
+
+val rNeg: Rat = ratNorm (neg one) two
+
+val dposNeg: Lt zero (ratDen rNeg) = ratNormDenPositive (neg one) two
+
+val copNeg: Eq Nat (gcd (intAbs (ratNum rNeg)) (ratDen rNeg)) (succ zero) =
+  ratNormCoprime (neg one) two
