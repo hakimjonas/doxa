@@ -122,15 +122,15 @@ instances. `Rat` is a normalized pair with `ratNorm`, `ratZero`, `ratOne`,
 `ratOfInt`, `ratAdd`, `ratNegate`, `ratSub`, and `ratMultiply`, the
 cross-multiplication tests `ratEqb` and `ratLeq`, `Eqb[Rat]`, and the lemmas
 `ratNormZeroDenom`, `ratEqbRefl`, and `ratLeqRefl`. The normalization
-invariant and the ring laws are not proved yet. Others can instantiate the
+invariant is proved by `ratNormDenPositive`, `ratNormCoprime`, and
+`ratNormZero`; the ring laws are not proved yet. Others can instantiate the
 classes and extend the library.
 
 ### Next
 
-The `Rational` normalization invariant and ring laws: prove `ratNorm` produces
-a coprime pair with a nonzero denominator, that `ratEqb` decides that
-equality, then the additive and multiplicative laws, with `AddGroup[Rat]` and
-`CommRing[Rat]` as the capstone. Then proof ergonomics: notation for the naming
+Prove that `ratEqb` decides equality on canonical pairs, then the additive and
+multiplicative laws, with `AddGroup[Rat]` and `CommRing[Rat]` as the capstone.
+Then proof ergonomics: notation for the naming
 surface, the remaining gated surface, a checked termination measure, and
 `Quot.ind` for a propositional eliminator.
 

@@ -8,10 +8,9 @@
 // reduced by `gcd`. `ratEqb` and `ratLeq` compare by cross-multiplication
 // and assume a nonzero denominator.
 //
-// The normalization invariant and the ring laws are not proved in this
-// slice. `ratNormZero` needs `div (succ d_) (succ d_) = succ zero` for a
-// variable `d_`, which is stuck, so it belongs to the gcd/canonicality
-// slice.
+// The normalization invariant is proved: `ratNormDenPositive` gives a
+// positive denominator and `ratNormCoprime` gives a coprime numerator and
+// denominator. The ring laws are not proved in this slice.
 import "int.doxa"
 
 import "eqb.doxa"
@@ -77,6 +76,166 @@ fun ratLeqRefl(x: Rat): Eq Bool (ratLeq x x) true_ =
     ((r: Rat) => Eq Bool (ratLeq r r) true_)
     ((a: Int) => (b: Nat) => intLeqRefl (intMultiply a (pos b)))
     x
+// --- Normalization invariant ---------------------------------------------
+//
+// `ratNormDenPositive` proves the denominator is positive and
+// `ratNormCoprime` proves the numerator and denominator are coprime.
+// `ratNormZero` identifies the zero numerator. The proofs use the gcd
+// positivity, greatest-divisor, and quotient lemmas from `proofs.doxa`.
+
+fun ratNum(r: Rat): Int = match r {
+  case mk a _ => a
+}
+
+fun ratDen(r: Rat): Nat = match r {
+  case mk _ b => b
+}
+
+val ratNormDenPositive: (a: Int) -> (d: Nat) -> Lt zero (ratDen (ratNorm a d)) =
+  (a: Int) => (d: Nat) => match d returning Lt zero (ratDen (ratNorm a d)) {
+    case zero => ltZeroSucc zero
+    case succ d_ => divPositive
+      (succ d_)
+      (gcd (intAbs a) (succ d_))
+      (ltZeroSucc d_)
+      (gcdPositiveRight (intAbs a) (succ d_) (ltZeroSucc d_))
+      (gcdDividesRightAll (intAbs a) (succ d_))
+  }
+
+val ratNormCoprimePosZero: (d_: Nat)
+-> Eq
+    Nat
+    (gcd (intAbs (ratNum (ratNorm (pos zero) (succ d_)))) (ratDen (ratNorm (pos zero) (succ d_))))
+    (succ zero) =
+  (d_: Nat) => transE
+    Nat
+    (gcd (intAbs (ratNum (ratNorm (pos zero) (succ d_)))) (ratDen (ratNorm (pos zero) (succ d_))))
+    (gcd zero (succ zero))
+    (succ zero)
+    (congE
+      Nat
+      Nat
+      ((t: Nat) => gcd zero t)
+      (div (succ d_) (succ d_))
+      (succ zero)
+      (divSelf (succ d_) (ltZeroSucc d_)))
+    (refl (succ zero))
+
+val ratNormCoprimePos: (k: Nat)
+-> (d_: Nat)
+  -> Eq
+      Nat
+      (gcd
+        (intAbs (ratNum (ratNorm (pos (succ k)) (succ d_))))
+        (ratDen (ratNorm (pos (succ k)) (succ d_))))
+      (succ zero) =
+  (k: Nat) => (d_: Nat) => {
+    val g: Nat = gcd (succ k) (succ d_);
+    val hgpos: Lt zero g = gcdPositiveRight (succ k) (succ d_) (ltZeroSucc d_);
+    val hm0: Eq Nat (mod (succ k) g) zero = gcdDividesLeftAll (succ k) (succ d_);
+    val eg: Eq Nat g (succ (pred g)) = eqSuccPred g hgpos;
+    val hm: Eq Nat (mod (succ k) (succ (pred g))) zero = transportProp
+      Nat
+      g
+      (succ (pred g))
+      ((t: Nat) => Eq Nat (mod (succ k) t) zero)
+      eg
+      hm0;
+    val eabs: Eq Nat (intAbs (intDiv (pos (succ k)) (pos g))) (div (succ k) g) = intAbsIntDivAt
+      (pos (succ k))
+      g
+      (pred g)
+      eg
+      hm;
+    transE
+      Nat
+      (gcd
+        (intAbs (ratNum (ratNorm (pos (succ k)) (succ d_))))
+        (ratDen (ratNorm (pos (succ k)) (succ d_))))
+      (gcd (div (succ k) g) (div (succ d_) g))
+      (succ zero)
+      (congE
+        Nat
+        Nat
+        ((t: Nat) => gcd t (div (succ d_) g))
+        (intAbs (intDiv (pos (succ k)) (pos g)))
+        (div (succ k) g)
+        eabs)
+      (gcdDivCancel (succ k) (succ d_) (ltZeroSucc k) (ltZeroSucc d_))
+    }
+
+val ratNormCoprimeNeg: (k: Nat)
+-> (d_: Nat)
+  -> Eq
+      Nat
+      (gcd (intAbs (ratNum (ratNorm (neg k) (succ d_)))) (ratDen (ratNorm (neg k) (succ d_))))
+      (succ zero) =
+  (k: Nat) => (d_: Nat) => {
+    val g: Nat = gcd (succ k) (succ d_);
+    val hgpos: Lt zero g = gcdPositiveRight (succ k) (succ d_) (ltZeroSucc d_);
+    val hm0: Eq Nat (mod (succ k) g) zero = gcdDividesLeftAll (succ k) (succ d_);
+    val eg: Eq Nat g (succ (pred g)) = eqSuccPred g hgpos;
+    val hm: Eq Nat (mod (succ k) (succ (pred g))) zero = transportProp
+      Nat
+      g
+      (succ (pred g))
+      ((t: Nat) => Eq Nat (mod (succ k) t) zero)
+      eg
+      hm0;
+    val eabs: Eq Nat (intAbs (intDiv (neg k) (pos g))) (div (succ k) g) = intAbsIntDivAt
+      (neg k)
+      g
+      (pred g)
+      eg
+      hm;
+    transE
+      Nat
+      (gcd (intAbs (ratNum (ratNorm (neg k) (succ d_)))) (ratDen (ratNorm (neg k) (succ d_))))
+      (gcd (div (succ k) g) (div (succ d_) g))
+      (succ zero)
+      (congE
+        Nat
+        Nat
+        ((t: Nat) => gcd t (div (succ d_) g))
+        (intAbs (intDiv (neg k) (pos g)))
+        (div (succ k) g)
+        eabs)
+      (gcdDivCancel (succ k) (succ d_) (ltZeroSucc k) (ltZeroSucc d_))
+    }
+
+val ratNormCoprime: (a: Int)
+-> (d: Nat) -> Eq Nat (gcd (intAbs (ratNum (ratNorm a d))) (ratDen (ratNorm a d))) (succ zero) =
+  (a: Int) => (d: Nat) => match d returning Eq
+    Nat
+    (gcd (intAbs (ratNum (ratNorm a d))) (ratDen (ratNorm a d)))
+    (succ zero) {
+    case zero => refl (succ zero)
+    case succ d_ => match a returning Eq
+      Nat
+      (gcd (intAbs (ratNum (ratNorm a (succ d_)))) (ratDen (ratNorm a (succ d_))))
+      (succ zero) {
+      case pos n => match n returning Eq
+        Nat
+        (gcd (intAbs (ratNum (ratNorm (pos n) (succ d_)))) (ratDen (ratNorm (pos n) (succ d_))))
+        (succ zero) {
+        case zero => ratNormCoprimePosZero d_
+        case succ k => ratNormCoprimePos k d_
+      }
+      case neg k => ratNormCoprimeNeg k d_
+    }
+  }
+
+val ratNormZero: (d: Nat) -> Eq Rat (ratNorm (pos zero) d) ratZero =
+  (d: Nat) => match d returning Eq Rat (ratNorm (pos zero) d) ratZero {
+    case zero => refl ratZero
+    case succ d_ => congE
+      Nat
+      Rat
+      ((t: Nat) => Rat.mk (pos zero) t)
+      (div (succ d_) (succ d_))
+      (succ zero)
+      (divSelf (succ d_) (ltZeroSucc d_))
+  }
 
 impl Eqb[Rat] {
   fun equals(x: Rat, y: Rat): Bool = ratEqb x y;
