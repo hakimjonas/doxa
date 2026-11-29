@@ -2198,3 +2198,602 @@ val intAbsIntDivAt: (a: Int)
       (div (intAbs a) n)
       (intAbsIntDivPos a m h)
       (congE Nat Nat ((t: Nat) => div (intAbs a) t) (succ m) n (symE Nat n (succ m) en)))
+// --- Bezout coefficients ---------------------------------------------------
+//
+// `intAbsMultiplyPos` scales the magnitude of an `Int` by a positive factor:
+// `intAbs (intMultiply (pos p) m) = p * intAbs m`.
+//
+// `IntPair` is a plain `Type`-valued carrier with one constructor and the
+// projections `ipS` and `ipT`. `bezoutPair` follows the `gcdAcc` recursion:
+// at a successor step it replaces `(m, succ n)` by `(succ n, mod m (succ n))`,
+// and the new coefficients are `t` and `s - t * div m (succ n)`. `bezoutSpec`
+// states the extended Euclidean identity `s * p + t * q = pos (gcdAcc k p q)`.
+// Its successor case uses `divAddMod` to write
+// `p = div p (succ n) * succ n + mod p (succ n)`, expands the second
+// coefficient, and cancels the common `t * div p (succ n) * succ n` term with
+// `intPlusAdjacentCancel`.
+//
+// `bezoutSucc` reads the identity at `gcd (succ p) q`, the form the coprime
+// argument needs. `coprimeDividesMul` is Euclid's lemma: if `p` and `q` are
+// coprime and `p` divides `q * r`, then `p` divides `r`. The uniqueness proof
+// for the normalized rational pairs needs it. The lemma lives in this file,
+// after the `Int` development, because `int.doxa` imports `proofs.doxa` for
+// the Nat division facts; a `proofs.doxa` that used `Int` would close an
+// import cycle. The Nat statement is a parallel edge in this file, not a
+// change to the layering.
+
+val intAbsMultiplyPos: (p: Nat)
+-> (m: Int) -> Eq Nat (intAbs (intMultiply (pos p) m)) (p * intAbs m) =
+  (p: Nat) => Int.ind
+    ((x: Int) => Eq Nat (intAbs (intMultiply (pos p) x)) (p * intAbs x))
+    ((n: Nat) => refl (p * n))
+    ((n: Nat) => intAbsNegPos (p * succ n))
+// Cancellation for an adjacent positive and negative term:
+// `(x + y) + (z + -x) = y + z`.
+
+val intPlusAdjacentCancel: (x: Int)
+-> (y: Int) -> (z: Int) -> Eq Int (intPlus (intPlus x y) (intPlus z (intNegate x))) (intPlus y z) =
+  (x: Int) => (y: Int) => (z: Int) => {
+    val l: Int = intPlus (intPlus x y) (intPlus z (intNegate x));
+    val e1: Eq Int l (intPlus (intPlus y x) (intPlus z (intNegate x))) = congE
+      Int
+      Int
+      ((t: Int) => intPlus t (intPlus z (intNegate x)))
+      (intPlus x y)
+      (intPlus y x)
+      (intPlusComm x y);
+    val e2: Eq
+      Int
+      (intPlus (intPlus y x) (intPlus z (intNegate x)))
+      (intPlus (intPlus y x) (intPlus (intNegate x) z)) = congE
+      Int
+      Int
+      ((t: Int) => intPlus (intPlus y x) t)
+      (intPlus z (intNegate x))
+      (intPlus (intNegate x) z)
+      (intPlusComm z (intNegate x));
+    val e3: Eq
+      Int
+      (intPlus (intPlus y x) (intPlus (intNegate x) z))
+      (intPlus (intPlus (intPlus y x) (intNegate x)) z) = symE
+      Int
+      (intPlus (intPlus (intPlus y x) (intNegate x)) z)
+      (intPlus (intPlus y x) (intPlus (intNegate x) z))
+      (intPlusAssoc (intPlus y x) (intNegate x) z);
+    val e4: Eq
+      Int
+      (intPlus (intPlus (intPlus y x) (intNegate x)) z)
+      (intPlus (intPlus y (intPlus x (intNegate x))) z) = congE
+      Int
+      Int
+      ((t: Int) => intPlus t z)
+      (intPlus (intPlus y x) (intNegate x))
+      (intPlus y (intPlus x (intNegate x)))
+      (intPlusAssoc y x (intNegate x));
+    val e5: Eq
+      Int
+      (intPlus (intPlus y (intPlus x (intNegate x))) z)
+      (intPlus (intPlus y (pos zero)) z) = congE
+      Int
+      Int
+      ((t: Int) => intPlus (intPlus y t) z)
+      (intPlus x (intNegate x))
+      (pos zero)
+      (intAddNegateRight x);
+    val e6: Eq Int (intPlus (intPlus y (pos zero)) z) (intPlus y z) = congE
+      Int
+      Int
+      ((t: Int) => intPlus t z)
+      (intPlus y (pos zero))
+      y
+      (intPlusZeroRight y);
+    transE
+      Int
+      l
+      (intPlus (intPlus y x) (intPlus z (intNegate x)))
+      (intPlus y z)
+      e1
+      (transE
+        Int
+        (intPlus (intPlus y x) (intPlus z (intNegate x)))
+        (intPlus (intPlus y x) (intPlus (intNegate x) z))
+        (intPlus y z)
+        e2
+        (transE
+          Int
+          (intPlus (intPlus y x) (intPlus (intNegate x) z))
+          (intPlus (intPlus (intPlus y x) (intNegate x)) z)
+          (intPlus y z)
+          e3
+          (transE
+            Int
+            (intPlus (intPlus (intPlus y x) (intNegate x)) z)
+            (intPlus (intPlus y (intPlus x (intNegate x))) z)
+            (intPlus y z)
+            e4
+            (transE
+              Int
+              (intPlus (intPlus y (intPlus x (intNegate x))) z)
+              (intPlus (intPlus y (pos zero)) z)
+              (intPlus y z)
+              e5
+              e6))))
+    }
+
+data IntPair: Type {
+  ip: Int -> Int -> IntPair;
+}
+
+fun ipS(pair: IntPair): Int = match pair {
+  case ip s t => s
+}
+
+fun ipT(pair: IntPair): Int = match pair {
+  case ip s t => t
+}
+
+fun bezoutPair(k: Nat, p: Nat, q: Nat): IntPair = match k {
+  case zero => ip (pos (succ zero)) (pos zero)
+  case succ k_ => match q {
+    case zero => ip (pos (succ zero)) (pos zero)
+    case succ q_ => {
+      val w: IntPair = bezoutPair k_ (succ q_) (mod p (succ q_));
+      ip (ipT w) (intPlus (ipS w) (intNegate (intMultiply (ipT w) (pos (div p (succ q_))))))
+      }
+  }
+}
+
+val bezoutSpec: (k: Nat)
+-> (p: Nat)
+  -> (q: Nat)
+    -> Eq
+        Int
+        (intPlus
+          (intMultiply (ipS (bezoutPair k p q)) (pos p))
+          (intMultiply (ipT (bezoutPair k p q)) (pos q)))
+        (pos (gcdAcc k p q)) =
+  (k: Nat) => (p: Nat) => (q: Nat) => Nat.ind
+    ((k2: Nat) => (p2: Nat)
+    -> (q2: Nat)
+      -> Eq
+          Int
+          (intPlus
+            (intMultiply (ipS (bezoutPair k2 p2 q2)) (pos p2))
+            (intMultiply (ipT (bezoutPair k2 p2 q2)) (pos q2)))
+          (pos (gcdAcc k2 p2 q2)))
+    ((p2: Nat) => (q2: Nat) => congE
+      Nat
+      Int
+      ((t: Nat) => pos t)
+      (p2 + zero + zero)
+      p2
+      (transE Nat (p2 + zero + zero) (p2 + zero) p2 (plusZero (p2 + zero)) (plusZero p2)))
+    ((k_: Nat) => (ihk: (p2: Nat)
+    -> (q2: Nat)
+      -> Eq
+          Int
+          (intPlus
+            (intMultiply (ipS (bezoutPair k_ p2 q2)) (pos p2))
+            (intMultiply (ipT (bezoutPair k_ p2 q2)) (pos q2)))
+          (pos (gcdAcc k_ p2 q2))) => (p2: Nat) => (q2: Nat) => Nat.ind
+      ((q3: Nat) => Eq
+        Int
+        (intPlus
+          (intMultiply (ipS (bezoutPair (succ k_) p2 q3)) (pos p2))
+          (intMultiply (ipT (bezoutPair (succ k_) p2 q3)) (pos q3)))
+        (pos (gcdAcc (succ k_) p2 q3)))
+      (congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        (p2 + zero + zero)
+        p2
+        (transE Nat (p2 + zero + zero) (p2 + zero) p2 (plusZero (p2 + zero)) (plusZero p2)))
+      ((q_: Nat) => (_: Eq
+        Int
+        (intPlus
+          (intMultiply (ipS (bezoutPair (succ k_) p2 q_)) (pos p2))
+          (intMultiply (ipT (bezoutPair (succ k_) p2 q_)) (pos q_)))
+        (pos (gcdAcc (succ k_) p2 q_))) => {
+        val u: Nat = div p2 (succ q_);
+        val r: Nat = mod p2 (succ q_);
+        val w: IntPair = bezoutPair k_ (succ q_) r;
+        val a: Int = ipS w;
+        val b: Int = ipT w;
+        val bigX: Int = intMultiply b (pos (u * succ q_));
+        val bigZ: Int = intMultiply b (pos r);
+        val bigY: Int = intMultiply a (pos (succ q_));
+        val n: Int = intNegate (intMultiply b (pos u));
+        val t: Int = intMultiply (intPlus a n) (pos (succ q_));
+        val hih: Eq Int (intPlus bigY bigZ) (pos (gcdAcc k_ (succ q_) r)) = ihk (succ q_) r;
+        val e0: Eq Int (intMultiply b (pos p2)) (intMultiply b (pos (u * succ q_ + r))) = congE
+          Nat
+          Int
+          ((x: Nat) => intMultiply b (pos x))
+          p2
+          (u * succ q_ + r)
+          (symE Nat (u * succ q_ + r) p2 (divAddMod p2 (succ q_) (ltZeroSucc q_)));
+        val eBs: Eq Int (intMultiply b (pos p2)) (intPlus bigX bigZ) = transE
+          Int
+          (intMultiply b (pos p2))
+          (intMultiply b (pos (u * succ q_ + r)))
+          (intPlus bigX bigZ)
+          e0
+          (intAddMultiply b (pos (u * succ q_)) (pos r));
+        val eT1: Eq Int t (intPlus bigY (intMultiply n (pos (succ q_)))) = intMultiplyAdd
+          a
+          n
+          (pos (succ q_));
+        val eT2: Eq
+          Int
+          (intMultiply n (pos (succ q_)))
+          (intNegate (intMultiply (intMultiply b (pos u)) (pos (succ q_)))) = intMultiplyNegateLeft
+          (intMultiply b (pos u))
+          (pos (succ q_));
+        val eT3: Eq
+          Int
+          (intMultiply (intMultiply b (pos u)) (pos (succ q_)))
+          (intMultiply b (pos (u * succ q_))) = intMultiplyAssoc b (pos u) (pos (succ q_));
+        val eT2s: Eq Int (intMultiply n (pos (succ q_))) (intNegate bigX) = transE
+          Int
+          (intMultiply n (pos (succ q_)))
+          (intNegate (intMultiply (intMultiply b (pos u)) (pos (succ q_))))
+          (intNegate bigX)
+          eT2
+          (congE
+            Int
+            Int
+            ((x: Int) => intNegate x)
+            (intMultiply (intMultiply b (pos u)) (pos (succ q_)))
+            (intMultiply b (pos (u * succ q_)))
+            eT3);
+        val eTs: Eq Int t (intPlus bigY (intNegate bigX)) = transE
+          Int
+          t
+          (intPlus bigY (intMultiply n (pos (succ q_))))
+          (intPlus bigY (intNegate bigX))
+          eT1
+          (congE
+            Int
+            Int
+            ((x: Int) => intPlus bigY x)
+            (intMultiply n (pos (succ q_)))
+            (intNegate bigX)
+            eT2s);
+        val e1: Eq Int (intPlus (intMultiply b (pos p2)) t) (intPlus (intPlus bigX bigZ) t) = congE
+          Int
+          Int
+          ((x: Int) => intPlus x t)
+          (intMultiply b (pos p2))
+          (intPlus bigX bigZ)
+          eBs;
+        val e2: Eq
+          Int
+          (intPlus (intPlus bigX bigZ) t)
+          (intPlus (intPlus bigX bigZ) (intPlus bigY (intNegate bigX))) = congE
+          Int
+          Int
+          ((x: Int) => intPlus (intPlus bigX bigZ) x)
+          t
+          (intPlus bigY (intNegate bigX))
+          eTs;
+        val e3: Eq
+          Int
+          (intPlus (intPlus bigX bigZ) (intPlus bigY (intNegate bigX)))
+          (intPlus bigZ bigY) = intPlusAdjacentCancel bigX bigZ bigY;
+        val e4: Eq Int (intPlus bigZ bigY) (intPlus bigY bigZ) = intPlusComm bigZ bigY;
+        transE
+          Int
+          (intPlus (intMultiply b (pos p2)) t)
+          (intPlus (intPlus bigX bigZ) t)
+          (pos (gcdAcc k_ (succ q_) r))
+          e1
+          (transE
+            Int
+            (intPlus (intPlus bigX bigZ) t)
+            (intPlus (intPlus bigX bigZ) (intPlus bigY (intNegate bigX)))
+            (pos (gcdAcc k_ (succ q_) r))
+            e2
+            (transE
+              Int
+              (intPlus (intPlus bigX bigZ) (intPlus bigY (intNegate bigX)))
+              (intPlus bigZ bigY)
+              (pos (gcdAcc k_ (succ q_) r))
+              e3
+              (transE
+                Int
+                (intPlus bigZ bigY)
+                (intPlus bigY bigZ)
+                (pos (gcdAcc k_ (succ q_) r))
+                e4
+                hih)))
+        })
+      q2)
+    k
+    p
+    q
+
+fun bezoutSucc(p: Nat, q: Nat): IntPair = bezoutPair (succ p + q) (succ p) q
+
+val bezoutSuccSpec: (p: Nat)
+-> (q: Nat)
+  -> Eq
+      Int
+      (intPlus
+        (intMultiply (ipS (bezoutSucc p q)) (pos (succ p)))
+        (intMultiply (ipT (bezoutSucc p q)) (pos q)))
+      (pos (gcd (succ p) q)) = (p: Nat) => (q: Nat) => bezoutSpec (succ p + q) (succ p) q
+
+val coprimeDividesMul: (p: Nat)
+-> (q: Nat)
+  -> (r: Nat)
+    -> Lt zero p
+      -> Eq Nat (gcd p q) (succ zero) -> Eq Nat (mod (q * r) p) zero -> Eq Nat (mod r p) zero =
+  (p: Nat) => (q: Nat) => (r: Nat) => match p returning Lt zero p
+  -> Eq Nat (gcd p q) (succ zero) -> Eq Nat (mod (q * r) p) zero -> Eq Nat (mod r p) zero {
+    case zero => (hpos: Lt zero zero) => (_: Eq Nat (gcd zero q) (succ zero)) => (_: Eq
+      Nat
+      (mod (q * r) zero)
+      zero) => False.rec ((_: False) => Eq Nat (mod r zero) zero) (ltZeroAbsurd hpos)
+    case succ p_ => (_: Lt zero (succ p_)) => (hcop: Eq Nat (gcd (succ p_) q) (succ zero)) => (hmod: Eq
+      Nat
+      (mod (q * r) (succ p_))
+      zero) => {
+      val s: Int = ipS (bezoutSucc p_ q);
+      val t: Int = ipT (bezoutSucc p_ q);
+      val k: Nat = div (q * r) (succ p_);
+      val a: Int = intPlus (intMultiply s (pos r)) (intMultiply t (pos k));
+      val pp: Int = pos (succ p_);
+      val hbez0: Eq Int (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos (gcd (succ p_) q)) = bezoutSuccSpec
+        p_
+        q;
+      val hbez: Eq Int (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos (succ zero)) = transE
+        Int
+        (intPlus (intMultiply s pp) (intMultiply t (pos q)))
+        (pos (gcd (succ p_) q))
+        (pos (succ zero))
+        hbez0
+        (congE Nat Int ((x: Nat) => pos x) (gcd (succ p_) q) (succ zero) hcop);
+      val m0: Eq
+        Int
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (intMultiply (pos (succ zero)) (pos r)) = congE
+        Int
+        Int
+        ((x: Int) => intMultiply x (pos r))
+        (intPlus (intMultiply s pp) (intMultiply t (pos q)))
+        (pos (succ zero))
+        hbez;
+      val m1: Eq
+        Int
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (pos r) = transE
+        Int
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (intMultiply (pos (succ zero)) (pos r))
+        (pos r)
+        m0
+        (intMultiplyOneLeft (pos r));
+      val d1: Eq
+        Int
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (intPlus
+          (intMultiply (intMultiply s pp) (pos r))
+          (intMultiply (intMultiply t (pos q)) (pos r))) = intMultiplyAdd
+        (intMultiply s pp)
+        (intMultiply t (pos q))
+        (pos r);
+      val a1a: Eq
+        Int
+        (intMultiply (intMultiply s pp) (pos r))
+        (intMultiply s (intMultiply pp (pos r))) = intMultiplyAssoc s pp (pos r);
+      val a1b: Eq
+        Int
+        (intMultiply s (intMultiply pp (pos r)))
+        (intMultiply s (intMultiply (pos r) pp)) = congE
+        Int
+        Int
+        ((x: Int) => intMultiply s x)
+        (intMultiply pp (pos r))
+        (intMultiply (pos r) pp)
+        (intMultiplyComm pp (pos r));
+      val a1c: Eq
+        Int
+        (intMultiply s (intMultiply (pos r) pp))
+        (intMultiply (intMultiply s (pos r)) pp) = symE
+        Int
+        (intMultiply (intMultiply s (pos r)) pp)
+        (intMultiply s (intMultiply (pos r) pp))
+        (intMultiplyAssoc s (pos r) pp);
+      val a1: Eq
+        Int
+        (intMultiply (intMultiply s pp) (pos r))
+        (intMultiply (intMultiply s (pos r)) pp) = transE
+        Int
+        (intMultiply (intMultiply s pp) (pos r))
+        (intMultiply s (intMultiply pp (pos r)))
+        (intMultiply (intMultiply s (pos r)) pp)
+        a1a
+        (transE
+          Int
+          (intMultiply s (intMultiply pp (pos r)))
+          (intMultiply s (intMultiply (pos r) pp))
+          (intMultiply (intMultiply s (pos r)) pp)
+          a1b
+          a1c);
+      val hk: Eq Nat (q * r) (k * succ p_) = divEqOfModZero (q * r) (succ p_) (ltZeroSucc p_) hmod;
+      val a2a: Eq
+        Int
+        (intMultiply (intMultiply t (pos q)) (pos r))
+        (intMultiply t (intMultiply (pos q) (pos r))) = intMultiplyAssoc t (pos q) (pos r);
+      val a2b: Eq Int (intMultiply t (pos (q * r))) (intMultiply t (pos (k * succ p_))) = congE
+        Nat
+        Int
+        ((x: Nat) => intMultiply t (pos x))
+        (q * r)
+        (k * succ p_)
+        hk;
+      val a2c: Eq Int (intMultiply t (pos (k * succ p_))) (intMultiply t (intMultiply (pos k) pp)) = refl
+        (intMultiply t (pos (k * succ p_)));
+      val a2d: Eq
+        Int
+        (intMultiply t (intMultiply (pos k) pp))
+        (intMultiply (intMultiply t (pos k)) pp) = symE
+        Int
+        (intMultiply (intMultiply t (pos k)) pp)
+        (intMultiply t (intMultiply (pos k) pp))
+        (intMultiplyAssoc t (pos k) pp);
+      val a2: Eq
+        Int
+        (intMultiply (intMultiply t (pos q)) (pos r))
+        (intMultiply (intMultiply t (pos k)) pp) = transE
+        Int
+        (intMultiply (intMultiply t (pos q)) (pos r))
+        (intMultiply t (intMultiply (pos q) (pos r)))
+        (intMultiply (intMultiply t (pos k)) pp)
+        a2a
+        (transE
+          Int
+          (intMultiply t (intMultiply (pos q) (pos r)))
+          (intMultiply t (pos (q * r)))
+          (intMultiply (intMultiply t (pos k)) pp)
+          (refl (intMultiply t (pos (q * r))))
+          (transE
+            Int
+            (intMultiply t (pos (q * r)))
+            (intMultiply t (pos (k * succ p_)))
+            (intMultiply (intMultiply t (pos k)) pp)
+            a2b
+            (transE
+              Int
+              (intMultiply t (pos (k * succ p_)))
+              (intMultiply t (intMultiply (pos k) pp))
+              (intMultiply (intMultiply t (pos k)) pp)
+              a2c
+              a2d)));
+      val d2: Eq
+        Int
+        (intPlus
+          (intMultiply (intMultiply s pp) (pos r))
+          (intMultiply (intMultiply t (pos q)) (pos r)))
+        (intPlus (intMultiply (intMultiply s (pos r)) pp) (intMultiply (intMultiply t (pos k)) pp)) = transE
+        Int
+        (intPlus
+          (intMultiply (intMultiply s pp) (pos r))
+          (intMultiply (intMultiply t (pos q)) (pos r)))
+        (intPlus
+          (intMultiply (intMultiply s (pos r)) pp)
+          (intMultiply (intMultiply t (pos q)) (pos r)))
+        (intPlus (intMultiply (intMultiply s (pos r)) pp) (intMultiply (intMultiply t (pos k)) pp))
+        (congE
+          Int
+          Int
+          ((x: Int) => intPlus x (intMultiply (intMultiply t (pos q)) (pos r)))
+          (intMultiply (intMultiply s pp) (pos r))
+          (intMultiply (intMultiply s (pos r)) pp)
+          a1)
+        (congE
+          Int
+          Int
+          ((x: Int) => intPlus (intMultiply (intMultiply s (pos r)) pp) x)
+          (intMultiply (intMultiply t (pos q)) (pos r))
+          (intMultiply (intMultiply t (pos k)) pp)
+          a2);
+      val f1: Eq
+        Int
+        (intPlus (intMultiply (intMultiply s (pos r)) pp) (intMultiply (intMultiply t (pos k)) pp))
+        (intMultiply (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) pp) = symE
+        Int
+        (intMultiply (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) pp)
+        (intPlus (intMultiply (intMultiply s (pos r)) pp) (intMultiply (intMultiply t (pos k)) pp))
+        (intMultiplyAdd (intMultiply s (pos r)) (intMultiply t (pos k)) pp);
+      val f2: Eq
+        Int
+        (intMultiply (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) pp)
+        (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))) = intMultiplyComm
+        (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))
+        pp;
+      val hmain: Eq
+        Int
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))) = transE
+        Int
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (intPlus
+          (intMultiply (intMultiply s pp) (pos r))
+          (intMultiply (intMultiply t (pos q)) (pos r)))
+        (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+        d1
+        (transE
+          Int
+          (intPlus
+            (intMultiply (intMultiply s pp) (pos r))
+            (intMultiply (intMultiply t (pos q)) (pos r)))
+          (intPlus (intMultiply (intMultiply s (pos r)) pp) (intMultiply (intMultiply t (pos k)) pp))
+          (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+          d2
+          (transE
+            Int
+            (intPlus
+              (intMultiply (intMultiply s (pos r)) pp)
+              (intMultiply (intMultiply t (pos k)) pp))
+            (intMultiply (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) pp)
+            (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+            f1
+            f2));
+      val hpr: Eq
+        Int
+        (pos r)
+        (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))) = transE
+        Int
+        (pos r)
+        (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+        (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+        (symE
+          Int
+          (intMultiply (intPlus (intMultiply s pp) (intMultiply t (pos q))) (pos r))
+          (pos r)
+          m1)
+        hmain;
+      val habs: Eq
+        Nat
+        (intAbs (pos r))
+        (intAbs (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))) = congE
+        Int
+        Nat
+        ((x: Int) => intAbs x)
+        (pos r)
+        (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+        hpr;
+      val h1: Eq Nat r (succ p_ * intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))) = transE
+        Nat
+        (intAbs (pos r))
+        (intAbs (intMultiply pp (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))))
+        (succ p_ * intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+        habs
+        (intAbsMultiplyPos (succ p_) (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))));
+      val h1c: Eq Nat r (intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) * succ p_) = transE
+        Nat
+        r
+        (succ p_ * intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+        (intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) * succ p_)
+        h1
+        (multiplyComm (succ p_) (intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k)))));
+      transE
+        Nat
+        (mod r (succ p_))
+        (mod (intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) * succ p_) (succ p_))
+        zero
+        (congE
+          Nat
+          Nat
+          ((x: Nat) => mod x (succ p_))
+          r
+          (intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))) * succ p_)
+          h1c)
+        (modMulZero
+          (intAbs (intPlus (intMultiply s (pos r)) (intMultiply t (pos k))))
+          (succ p_)
+          (ltZeroSucc p_))
+      }
+  }

@@ -169,6 +169,26 @@ steps. `gcdDivCancelAt` takes the split gcd and the quotient equations as
 parameters, because a val-bound stuck term does not refine the hypotheses
 when it is matched.
 
+Bezout's identity for the Nat gcd is proved in `int.doxa` as `bezoutSpec`.
+`bezoutPair` follows the `gcdAcc` recursion and returns the two coefficients
+through the plain carrier `IntPair`, with the projections `ipS` and `ipT`. The
+spec states `s * p + t * q = pos (gcdAcc k p q)`. The successor step uses
+`divAddMod` to write `p = div p (succ n) * succ n + mod p (succ n)`, expands
+the new second coefficient `s - t * div p (succ n)`, and cancels the common
+term with `intPlusAdjacentCancel`. `bezoutSucc` and `bezoutSuccSpec` read the
+identity at `gcd (succ p) q`, and `intAbsMultiplyPos` gives
+`intAbs (intMultiply (pos p) m) = p * intAbs m`.
+
+Euclid's lemma is `coprimeDividesMul`: for `Lt zero p`,
+`gcd p q = succ zero`, and `mod (q * r) p = zero`, it concludes
+`mod r p = zero`. The proof multiplies the Bezout equation by `r`, replaces
+`q * r` by `div (q * r) p * p` with `divEqOfModZero`, factors out `p`, applies
+`intAbsMultiplyPos` to both sides, and closes with `modMulZero`. The
+uniqueness proof for the normalized rational pairs needs this lemma. The
+declarations live in `int.doxa` rather than `proofs.doxa` because `int.doxa`
+imports `proofs.doxa` for the Nat division facts; the reverse import would
+close a cycle in the import graph, so the Nat statement is a parallel edge.
+
 ### Arbitrary precision
 
 `Nat` and `Int` are inductive types, so their values have no fixed width.

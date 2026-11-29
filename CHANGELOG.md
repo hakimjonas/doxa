@@ -138,6 +138,13 @@ project is ready.
   `ratNormDenPositive`, `ratNormZero`, `ratNormCoprimePosZero`,
   `ratNormCoprimePos`, `ratNormCoprimeNeg`, and `ratNormCoprime`. `ratNorm`
   produces a positive denominator and a coprime numerator and denominator.
+- Added Bezout coefficients for the Nat gcd in `int.doxa`: `intAbsMultiplyPos`,
+  the plain `IntPair` carrier with `ipS` and `ipT`, `bezoutPair`,
+  `bezoutSpec`, `bezoutSucc`, and `bezoutSuccSpec`, with the cancellation
+  helper `intPlusAdjacentCancel`. Added Euclid's lemma `coprimeDividesMul`:
+  for positive `p`, `gcd p q = succ zero`, and `p` dividing `q * r`, it
+  concludes that `p` divides `r`. The declarations live in `int.doxa`
+  because `int.doxa` imports `proofs.doxa`.
 
 **Typeclasses**
 
