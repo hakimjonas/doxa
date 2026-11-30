@@ -1,0 +1,1250 @@
+/// Declaration export: `doxa export --out DIR FILE`.
+///
+/// Builds the `export.json` artifact from `docs/CORE.md` for the rational
+/// fragment. The exporter drives `elabDecl` and `checkDeclResult` itself so it
+/// can attribute every binding and inductive to the module that produced it.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:doxa/doxa.dart';
+// ignore: implementation_imports
+import 'package:doxa/src/elab.dart' show CorecursiveMember;
+// ignore: implementation_imports
+import 'package:doxa/src/import_path.dart'
+    show PackageImportError, resolveImportPath;
+import 'package:rumil/rumil.dart';
+
+/// The eleven modules of the first fragment, from CORE.md section 9.
+const Set<String> rationalModules = {
+  'doxa_stdlib/stdlib/prelude',
+  'doxa_stdlib/stdlib/bool',
+  'doxa_stdlib/stdlib/eq',
+  'doxa_stdlib/stdlib/nat',
+  'doxa_stdlib/stdlib/list',
+  'doxa_stdlib/stdlib/vec',
+  'doxa_stdlib/stdlib/proofs',
+  'doxa_stdlib/stdlib/int',
+  'doxa_stdlib/stdlib/eqb',
+  'doxa_stdlib/stdlib/algebra',
+  'doxa_stdlib/stdlib/rational',
+};
+
+/// The prelude module id.
+const String preludeModuleId = 'doxa_stdlib/stdlib/prelude';
+
+/// The prelude source path used in the manifest.
+const String preludeSourcePath = 'doxa_stdlib/lib/stdlib/prelude.doxa';
+
+/// An export failure with a named diagnostic.
+final class ExportError implements Exception {
+  /// The diagnostic name, for example `ExportErasedTerm`.
+  final String kind;
+
+  /// The human-readable detail.
+  final String message;
+
+  /// Creates an export failure.
+  const ExportError(this.kind, this.message);
+
+  @override
+  String toString() => '$kind: $message';
+}
+
+/// The result of one export run.
+final class ExportResult {
+  /// The written file.
+  final String path;
+
+  /// The canonical artifact text.
+  final String text;
+
+  /// The number of core declaration records.
+  final int declarationCount;
+
+  /// The SHA-256 of the canonical core.
+  final String coreSha256;
+
+  /// The content hash of each module id.
+  final Map<String, String> moduleHashes;
+
+  /// Creates an export result.
+  const ExportResult({
+    required this.path,
+    required this.text,
+    required this.declarationCount,
+    required this.coreSha256,
+    required this.moduleHashes,
+  });
+}
+
+/// Run the export for [root] and write `DIR/export.json`.
+///
+/// [allowedModules] is the fragment allowlist. Modules in the import graph
+/// that are not in the set are skipped and recorded in the manifest.
+/// [fragmentName] is the manifest's `fragment` field.
+ExportResult exportFragment({
+  required SourceFile root,
+  required Set<String> allowedModules,
+  required String fragmentName,
+  required Directory outDir,
+  bool write = true,
+}) {
+  final allowed = {...allowedModules, preludeModuleId};
+  final compilerVersion = _readVersion();
+  final importState = ImportState();
+  final rootPath = _canonicalPath(root.filename);
+  importState.currentImportPath = root.filename;
+  importState.sourceFiles[root.filename] = root;
+
+  final loader = _ExportLoader(importState, root, rootPath);
+  loader.load();
+  final artifact = loader.build(
+    allowed: allowed,
+    fragmentName: fragmentName,
+    compilerVersion: compilerVersion,
+  );
+
+  final path = '${outDir.path}/export.json';
+  if (write) {
+    outDir.createSync(recursive: true);
+    File(path).writeAsStringSync(artifact.text);
+  }
+  return ExportResult(
+    path: path,
+    text: artifact.text,
+    declarationCount: artifact.declarationCount,
+    coreSha256: artifact.coreSha256,
+    moduleHashes: artifact.moduleHashes,
+  );
+}
+
+/// Canonical JSON: object keys sorted, no insignificant whitespace.
+String canonicalJson(Object? value) => jsonEncode(_canonicalize(value));
+
+Object? _canonicalize(Object? value) {
+  if (value is Map) {
+    final keys = [for (final k in value.keys) k as String]..sort();
+    return {for (final k in keys) k: _canonicalize(value[k])};
+  }
+  if (value is List) return [for (final v in value) _canonicalize(v)];
+  return value;
+}
+
+final class _Artifact {
+  final String text;
+  final int declarationCount;
+  final String coreSha256;
+  final Map<String, String> moduleHashes;
+  const _Artifact({
+    required this.text,
+    required this.declarationCount,
+    required this.coreSha256,
+    required this.moduleHashes,
+  });
+}
+
+final class _LoadedModule {
+  final String path;
+  final String id;
+  final String displayPath;
+  final String text;
+  final SProgram program;
+  final List<_LoadedModule> deps = [];
+  final List<String> importIds = [];
+  final List<TopBinding> addedBindings = [];
+  final List<DataDecl> addedData = [];
+  bool processed = false;
+
+  _LoadedModule({
+    required this.path,
+    required this.id,
+    required this.displayPath,
+    required this.text,
+    required this.program,
+  });
+}
+
+final class _ExportLoader {
+  final ImportState importState;
+  final SourceFile root;
+  final String rootPath;
+  final Map<String, _LoadedModule> modules = {};
+  final Map<String, String> idToPath = {};
+  final List<_LoadedModule> order = [];
+  final List<String> _stack = [];
+
+  final Map<String, String> bindingModule = {};
+  final Map<String, String> dataModule = {};
+  final Map<String, String> groupOf = {};
+  final Map<String, List<String>> groupMembers = {};
+  final List<Map<String, Object?>> skipped = [];
+  final List<Map<String, Object?>> definitions = [];
+  final List<Map<String, Object?>> inductives = [];
+  final Set<String> dataNames = {};
+  final Set<String> derivedRecursors = {};
+  final Map<String, String> bindingSemanticKind = {};
+  final Map<String, Map<String, Object?>?> bindingClass = {};
+  final Map<String, String> dataSemanticKind = {};
+  final Map<String, Map<String, Object?>?> dataClass = {};
+
+  late final _LoadedModule preludeModule;
+  late final List<TopBinding> preludeBindings;
+  late final List<DataDecl> preludeDataDecls;
+
+  _ExportLoader(this.importState, this.root, this.rootPath) {
+    final isPrelude = isStdlibPreludePath(root.filename);
+    final prelude = isPrelude ? const PreludeData([], [], {}) : loadPrelude();
+    preludeBindings = prelude.bindings;
+    preludeDataDecls = prelude.dataDecls;
+    preludeModule = _LoadedModule(
+      path: preludeSourcePath,
+      id: preludeModuleId,
+      displayPath: preludeSourcePath,
+      text: preludeSource,
+      program: const SProgram(<SDecl>[]),
+    );
+    preludeModule.processed = true;
+    modules[preludeSourcePath] = preludeModule;
+    idToPath[preludeModuleId] = preludeSourcePath;
+  }
+
+  void load() {
+    _loadFile(rootPath, root, root.programText());
+  }
+
+  _LoadedModule _loadFile(String path, SourceFile source, SProgram program) {
+    final canonical = _canonicalPath(path);
+    final existing = modules[canonical];
+    if (existing != null) return existing;
+    final id = _moduleId(canonical);
+    final prior = idToPath[id];
+    if (prior != null && prior != canonical) {
+      throw ExportError(
+        'ExportDuplicateModule',
+        'module id "$id" is used by both "$prior" and "$canonical"',
+      );
+    }
+    final module = _LoadedModule(
+      path: canonical,
+      id: id,
+      displayPath: _displayPath(canonical),
+      text: source.text,
+      program: program,
+    );
+    modules[canonical] = module;
+    idToPath[id] = canonical;
+    importState.sourceFiles[canonical] = source;
+
+    _stack.add(canonical);
+    try {
+      for (final decl in program.decls) {
+        final kind = decl.kind;
+        if (kind is! SImportKind) continue;
+        final resolved = _resolve(kind.path, canonical);
+        if (_stack.contains(resolved)) {
+          throw ExportError(
+            'ExportImportCycle',
+            'import "${kind.path}" from "$canonical" creates a cycle',
+          );
+        }
+        final imported = _loadSource(resolved);
+        module.deps.add(imported);
+        module.importIds.add(imported.id);
+      }
+    } finally {
+      _stack.removeLast();
+    }
+    order.add(module);
+    return module;
+  }
+
+  _LoadedModule _loadSource(String path) {
+    final existing = modules[path];
+    if (existing != null) return existing;
+    if (!File(path).existsSync()) {
+      throw ExportError('ExportImportNotFound', 'cannot find file: $path');
+    }
+    final sourceFile = SourceFile(
+      filename: path,
+      text: File(path).readAsStringSync(),
+    );
+    final program = _parse(sourceFile.text, path);
+    return _loadFile(path, sourceFile, program);
+  }
+
+  SProgram _parse(String text, String path) {
+    final result = parseProgram(text);
+    switch (result) {
+      case Success<ParseError, SProgram>(:final value):
+        return value;
+      case Partial<ParseError, SProgram>(:final value):
+        return value;
+      case Failure<ParseError, SProgram>():
+        throw ExportError(
+          'ExportParseError',
+          reportParseFailure(
+            SourceFile(filename: path, text: text),
+            result as Failure<ParseError, Object?>,
+            color: const AnsiColor(false),
+          ),
+        );
+    }
+  }
+
+  String _resolve(String spec, String current) {
+    try {
+      return _canonicalPath(resolveImportPath(spec, current));
+    } on PackageImportError catch (e) {
+      throw ExportError(
+        'ExportImportNotFound',
+        'cannot resolve import "$spec" from "$current": $e',
+      );
+    }
+  }
+
+  _Artifact build({
+    required Set<String> allowed,
+    required String fragmentName,
+    required String compilerVersion,
+  }) {
+    // Attribute the prelude first.
+    _attributePrelude();
+    var bindings = [...preludeBindings];
+    var dataDecls = [...preludeDataDecls];
+    var classRegistry = <String, ClassInfo>{};
+    var namespaceBindings = <String, Set<String>>{};
+
+    for (final m in order) {
+      if (identical(m, preludeModule)) continue;
+      _processModule(m, bindings, dataDecls, classRegistry, namespaceBindings);
+      bindings = _bindings;
+      dataDecls = _dataDecls;
+      classRegistry = _classRegistry;
+      namespaceBindings = _namespaceBindings;
+    }
+
+    // Collect declarations from allowed modules.
+    final semantics = <Map<String, Object?>>[];
+    for (final m in [preludeModule, ...order]) {
+      final inFragment = allowed.contains(m.id);
+      if (!inFragment) continue;
+      for (final d in m.addedData) {
+        inductives.add(_inductiveRecord(m, d));
+        semantics.add(_semanticData(m, d));
+      }
+      for (final b in m.addedBindings) {
+        if (_isDerivedRecursor(b.name)) {
+          skipped.add({
+            'module': m.id,
+            'declaration': '${m.id}/${b.name}',
+            'reason': 'derived-recursor',
+          });
+          continue;
+        }
+        definitions.add(_definitionRecord(m, b));
+        semantics.add(_semanticBinding(m, b));
+      }
+    }
+    for (final m in [preludeModule, ...order]) {
+      if (allowed.contains(m.id)) continue;
+      skipped.add({
+        'module': m.id,
+        'declaration': null,
+        'reason': 'module-outside-fragment',
+      });
+    }
+
+    final declarations = [...inductives, ...definitions]
+      ..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    semantics.sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    final edgeMap = <String, Object?>{};
+    for (final d in declarations) {
+      final out = <String>{};
+      _walkIds(d, out);
+      edgeMap[d['id'] as String] = out.toList()..sort();
+    }
+    final groupRecords = [
+      for (final entry
+          in (groupMembers.entries.toList()
+            ..sort((a, b) => a.key.compareTo(b.key))))
+        {'id': entry.key, 'members': (entry.value.toList()..sort())},
+    ];
+    final core = <String, Object?>{'declarations': declarations};
+    final coreText = canonicalJson(core);
+    final coreHash = sha256.convert(utf8.encode(coreText)).toString();
+
+    final moduleRecords = <Map<String, Object?>>[];
+    final moduleHashes = <String, String>{};
+    for (final m in [preludeModule, ...order]) {
+      if (!allowed.contains(m.id)) continue;
+      final hash = sha256.convert(utf8.encode(m.text)).toString();
+      moduleHashes[m.id] = hash;
+      moduleRecords.add({'id': m.id, 'path': m.displayPath, 'sha256': hash});
+    }
+    moduleRecords.sort(
+      (a, b) => (a['id'] as String).compareTo(b['id'] as String),
+    );
+
+    final graphModules = <String, Object?>{};
+    for (final m in [preludeModule, ...order]) {
+      if (!allowed.contains(m.id)) continue;
+      final imports = <String>{...m.importIds};
+      if (!identical(m, preludeModule)) imports.add(preludeModuleId);
+      final sorted = imports.toList()..sort();
+      graphModules[m.id] = sorted;
+    }
+    skipped.sort((a, b) {
+      final am = a['module'] as String;
+      final bm = b['module'] as String;
+      final cmp = am.compareTo(bm);
+      if (cmp != 0) return cmp;
+      final ad = (a['declaration'] as String?) ?? '';
+      final bd = (b['declaration'] as String?) ?? '';
+      final dc = ad.compareTo(bd);
+      if (dc != 0) return dc;
+      return (a['reason'] as String).compareTo(b['reason'] as String);
+    });
+
+    final manifest = <String, Object?>{
+      'formatVersion': 1,
+      'compiler': {'name': 'doxa', 'version': compilerVersion},
+      'fragment': fragmentName,
+      'capabilities': [
+        'inductives',
+        'match-sugar',
+        'prelude',
+        'projections',
+        'proof-irrelevance',
+        'universes',
+      ],
+      'coreSha256': coreHash,
+      'modules': moduleRecords,
+      'skipped': skipped,
+      'groups': groupRecords,
+      'graph': {'modules': graphModules, 'edges': edgeMap},
+    };
+    final rootJson = <String, Object?>{
+      'manifest': manifest,
+      'core': core,
+      'semantic': {'declarations': semantics},
+    };
+    return _Artifact(
+      text: canonicalJson(rootJson),
+      declarationCount: declarations.length,
+      coreSha256: coreHash,
+      moduleHashes: moduleHashes,
+    );
+  }
+
+  late List<TopBinding> _bindings;
+  late List<DataDecl> _dataDecls;
+  late Map<String, ClassInfo> _classRegistry;
+  late Map<String, Set<String>> _namespaceBindings;
+
+  void _attributePrelude() {
+    for (final d in preludeDataDecls) {
+      preludeModule.addedData.add(d);
+      dataNames.add(d.name);
+      dataModule[d.name] = preludeModuleId;
+    }
+    for (final b in preludeBindings) {
+      preludeModule.addedBindings.add(b);
+      bindingModule[b.name] = preludeModuleId;
+      if (_isDerivedRecursor(b.name)) derivedRecursors.add(b.name);
+    }
+  }
+
+  void _processModule(
+    _LoadedModule m,
+    List<TopBinding> bindings,
+    List<DataDecl> dataDecls,
+    Map<String, ClassInfo> classRegistry,
+    Map<String, Set<String>> namespaceBindings,
+  ) {
+    final startBindings = bindings.length;
+    final startData = dataDecls.length;
+    _bindings = bindings;
+    _dataDecls = dataDecls;
+    _classRegistry = classRegistry;
+    _namespaceBindings = namespaceBindings;
+    importState.currentImportPath = m.path;
+    for (final decl in m.program.decls) {
+      if (decl.kind is SImportKind) continue;
+      try {
+        final env = TopEnv(
+          _bindings,
+          _dataDecls,
+          _classRegistry,
+          _namespaceBindings,
+          importState,
+        );
+        final produced = elabDecl(env, decl);
+        final runningData = [..._dataDecls, ...produced.dataDecls];
+        final runningEnv = TopEnv(
+          _bindings,
+          runningData,
+          {..._classRegistry, ...produced.classRegistry},
+          _namespaceBindings,
+          importState,
+        );
+        final finalized = checkDeclResult(runningEnv, produced);
+        // Data declarations are not passed through _finalizeDeclBindings;
+        // inline solved metas before they become part of the environment
+        // for later declarations and the export.
+        final inlinedData = [
+          for (final d in produced.dataDecls) _inlineData(d, produced.metas),
+        ];
+        for (final d in inlinedData) {
+          dataNames.add(d.name);
+          dataModule[d.name] = m.id;
+        }
+        _classRegistry = {..._classRegistry, ...produced.classRegistry};
+        _recordSemantic(m, decl, inlinedData, finalized);
+        final group = produced.corecursiveGroup;
+        if (group != null && group.members.isNotEmpty) {
+          final first =
+              produced.bindings[group.members.first.bindingIndex].name;
+          final groupId = '${m.id}/group/$first';
+          final members = <String>[];
+          for (final CorecursiveMember member in group.members) {
+            final name = produced.bindings[member.bindingIndex].name;
+            groupOf[name] = groupId;
+            members.add(name);
+          }
+          groupMembers[groupId] = members..sort();
+        }
+        _bindings = [..._bindings, ...finalized];
+        _dataDecls = [..._dataDecls, ...inlinedData];
+        _namespaceBindings = mergeNamespace(
+          _namespaceBindings,
+          produced.namespaceBindings,
+        );
+      } on ElabError catch (e) {
+        final reportSource = importState.sourceFileFor(e.span) ?? root;
+        throw ExportError(
+          'ExportElaborationError',
+          reportElabError(reportSource, e, color: const AnsiColor(false)),
+        );
+      } on DoxaCheckError catch (e) {
+        final reportSource =
+            importState.sourceFileFor(const DoxaSpan(-1, -1)) ?? root;
+        throw ExportError(
+          'ExportElaborationError',
+          reportCheckError(
+            reportSource,
+            e,
+            const DoxaSpan(-1, -1),
+            color: const AnsiColor(false),
+          ),
+        );
+      }
+    }
+    m.addedData.addAll(_dataDecls.skip(startData));
+    m.addedBindings.addAll(_bindings.skip(startBindings));
+    for (final b in m.addedBindings) {
+      bindingModule[b.name] = m.id;
+      if (_isDerivedRecursor(b.name)) derivedRecursors.add(b.name);
+      // Cross-check the pipeline's file attribution, not the source.
+      final prior = importState.definitionFiles[b.name];
+      if (prior != null && _canonicalPath(prior) != m.path) {
+        throw ExportError(
+          'ExportModuleMismatch',
+          '${b.name} was attributed to ${m.path} but the pipeline records $prior',
+        );
+      }
+      importState.definitionFiles[b.name] = m.path;
+    }
+    for (final d in m.addedData) {
+      for (final c in d.ctors) {
+        final prior = importState.definitionFiles[c.name];
+        if (prior != null && _canonicalPath(prior) != m.path) {
+          throw ExportError(
+            'ExportModuleMismatch',
+            '${c.name} was attributed to ${m.path} but the pipeline records $prior',
+          );
+        }
+        importState.definitionFiles[c.name] = m.path;
+      }
+      importState.definitionFiles[d.name] = m.path;
+    }
+  }
+
+  DataDecl _inlineData(DataDecl d, MetaContext? metas) {
+    if (metas == null) return d;
+    Term inline(Term t) => inlineSolvedMetas(t, metas);
+    return DataDecl(
+      name: d.name,
+      params: [
+        for (final p in d.params)
+          TelescopeEntry(p.name, inline(p.type), p.span),
+      ],
+      indices: [
+        for (final i in d.indices)
+          TelescopeEntry(i.name, inline(i.type), i.span),
+      ],
+      sort: inline(d.sort),
+      ctors: [
+        for (final c in d.ctors)
+          CtorDecl(
+            dataName: c.dataName,
+            name: c.name,
+            args: [
+              for (final a in c.args)
+                TelescopeEntry(a.name, inline(a.type), a.span),
+            ],
+            resultIndices: [for (final t in c.resultIndices) inline(t)],
+            resultParams: [for (final t in c.resultParams) inline(t)],
+            type: inline(c.type),
+            source: c.source,
+            span: c.span,
+          ),
+      ],
+      paramsCovariant: d.paramsCovariant,
+      source: d.source,
+      span: d.span,
+    );
+  }
+
+  Term _stripNames(Term t) => switch (t) {
+    TType() ||
+    TProp() ||
+    TSProp() ||
+    TBound() ||
+    TFree() ||
+    TTop() ||
+    TMeta() ||
+    TUnknown() => t,
+    TApp(:final fn, :final arg) => TApp(_stripNames(fn), _stripNames(arg)),
+    TLam(:final domain, :final body, :final icit) => TLam(
+      _stripNames(domain),
+      _stripNames(body),
+      icit: icit,
+    ),
+    TPi(:final domain, :final codomain, :final icit) => TPi(
+      _stripNames(domain),
+      _stripNames(codomain),
+      icit: icit,
+    ),
+    TLet(
+      :final domain,
+      :final bound,
+      :final body,
+      :final isRec,
+      :final recDecreasingArg,
+      :final recArity,
+    ) =>
+      TLet(
+        _stripNames(domain),
+        _stripNames(bound),
+        _stripNames(body),
+        isRec: isRec,
+        recDecreasingArg: recDecreasingArg,
+        recArity: recArity,
+      ),
+    TData(:final name, :final args) => TData(name, [
+      for (final a in args) _stripNames(a),
+    ]),
+    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
+      dataName,
+      ctorName,
+      [for (final a in args) _stripNames(a)],
+    ),
+    TProj(:final expr, :final fieldName) => TProj(_stripNames(expr), fieldName),
+    TRec(:final dataName, :final motiveSort) => TRec(
+      dataName,
+      motiveSort: motiveSort == null ? null : _stripNames(motiveSort),
+    ),
+    TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
+      _stripNames(scrutinee),
+      motive == null ? null : _stripNames(motive),
+      [
+        for (final c in cases)
+          TMatchCase(
+            c.ctorName,
+            c.nBinders,
+            _stripNames(c.body),
+            List<String?>.filled(c.nBinders, null),
+            span: c.span,
+          ),
+      ],
+    ),
+    TQuot(:final carrier, :final relation) => TQuot(
+      _stripNames(carrier),
+      _stripNames(relation),
+    ),
+    TQuotMk(:final arg) => TQuotMk(_stripNames(arg)),
+    TQuotLift(:final fn, :final proof) => TQuotLift(
+      _stripNames(fn),
+      _stripNames(proof),
+    ),
+    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+      _stripNames(lhs),
+      _stripNames(rhs),
+      _stripNames(proof),
+    ),
+  };
+
+  Map<String, Object?> _semanticData(_LoadedModule m, DataDecl d) {
+    final typeJson = _term(d.sort, d.name);
+    return {
+      'id': '${m.id}/${d.name}',
+      'kind': dataSemanticKind[d.name] ?? 'data',
+      'class': dataClass[d.name],
+      'statementId': null,
+      'statementHash': _hashJson(typeJson),
+      'module': m.id,
+      'span': {'start': d.span.start, 'end': d.span.end},
+      'docs': <Object?>[],
+      'registry': <Object?>[],
+      'display': {
+        'type': prettyTermCompact(_stripNames(d.sort)),
+        'normalForm': null,
+      },
+    };
+  }
+
+  Map<String, Object?> _semanticBinding(_LoadedModule m, TopBinding b) {
+    final kind = bindingSemanticKind[b.name];
+    if (kind == null) {
+      throw ExportError(
+        'ExportMissingKind',
+        'no semantic kind for ${m.id}/${b.name}',
+      );
+    }
+    return {
+      'id': '${m.id}/${b.name}',
+      'kind': kind,
+      'class': bindingClass[b.name],
+      'statementId': null,
+      'statementHash': _hashJson(_term(b.type, b.name)),
+      'module': m.id,
+      'span': {'start': b.span.start, 'end': b.span.end},
+      'docs': <Object?>[],
+      'registry': <Object?>[],
+      'display': {
+        'type': prettyTermCompact(_stripNames(b.type)),
+        'normalForm': prettyTermCompact(_stripNames(b.term)),
+      },
+    };
+  }
+
+  String _hashJson(Object? json) =>
+      sha256.convert(utf8.encode(canonicalJson(json))).toString();
+
+  void _walkIds(Object? node, Set<String> out) {
+    if (node is Map) {
+      switch (node['tag']) {
+        case 'name':
+          final id = node['id'];
+          if (id is String) out.add(id);
+        case 'data':
+          final id = node['id'];
+          if (id is String) out.add(id);
+        case 'ctor':
+          final id = node['data'];
+          if (id is String) out.add(id);
+        case 'recursor':
+          final id = node['inductive'];
+          if (id is String) out.add(id);
+      }
+      for (final value in node.values) {
+        _walkIds(value, out);
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        _walkIds(value, out);
+      }
+    }
+  }
+
+  void _recordSemantic(
+    _LoadedModule m,
+    SDecl decl,
+    List<DataDecl> producedData,
+    List<TopBinding> finalized,
+  ) {
+    final kind = decl.kind;
+    String? bindingKind;
+    String? dataKind;
+    Map<String, Object?>? classRecord;
+    String? classId;
+
+    switch (kind) {
+      case SValKind():
+        bindingKind = _isTheorem(m.text, decl.span) ? 'theorem' : 'val';
+      case STypeAliasKind():
+        bindingKind = 'type';
+      case SFunKind():
+      case SFunBlockKind():
+        bindingKind = 'fun';
+      case SDataKind():
+      case SDataBlockKind():
+        dataKind = 'data';
+      case STypeclassKind(:final name):
+        dataKind = 'typeclass';
+        classId = '${m.id}/$name';
+        final info = _classRegistry[name];
+        classRecord = {
+          'id': classId,
+          'params': info?.typeParams ?? const <String>[],
+          'superclass':
+              info?.superclassName == null
+                  ? null
+                  : _classId(info!.superclassName!),
+          'methods': [
+            for (final method in info?.methods ?? const <(String, SExpr)>[])
+              method.$1,
+          ],
+        };
+        for (final b in finalized) {
+          bindingKind = 'fun';
+          bindingClass[b.name] = {'id': classId};
+        }
+      case SImplKind(:final typeclassRef):
+        final className = _refName(typeclassRef);
+        classId = className == null ? null : _classId(className);
+        if (classId == null) {
+          throw ExportError(
+            'ExportMissingClass',
+            'cannot resolve the class of ${m.id}/${decl.name}',
+          );
+        }
+        for (final b in finalized) {
+          bindingKind = 'impl';
+          bindingClass[b.name] = {'id': classId, 'target': _implTarget(b.type)};
+        }
+      case SImportKind():
+        return;
+    }
+
+    for (final d in producedData) {
+      if (dataKind == null) continue;
+      dataSemanticKind[d.name] = dataKind;
+      if (dataKind == 'typeclass' &&
+          classRecord != null &&
+          d.name == kind.name) {
+        dataClass[d.name] = classRecord;
+      }
+    }
+    if (bindingKind == null) return;
+    for (final b in finalized) {
+      bindingSemanticKind[b.name] = bindingKind;
+    }
+  }
+
+  String? _classId(String name) {
+    final module = dataModule[name];
+    return module == null ? null : '$module/$name';
+  }
+
+  String? _refName(SExpr expr) {
+    final kind = expr.kind;
+    if (kind is SIdentKind) return kind.name;
+    if (kind is SAppKind) return _refName(kind.fn);
+    return null;
+  }
+
+  List<Object?> _implTarget(Term type) {
+    if (type is TData) {
+      return [for (final a in type.args) _term(a, 'impl')];
+    }
+    return <Object?>[];
+  }
+
+  bool _isTheorem(String text, DoxaSpan span) {
+    if (span.start < 0 || span.start >= text.length) return false;
+    return text.startsWith('theorem', span.start);
+  }
+
+  bool _isDerivedRecursor(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0) return false;
+    final suffix = name.substring(dot + 1);
+    return (suffix == 'rec' || suffix == 'ind' || suffix == 'rect') &&
+        dataNames.contains(name.substring(0, dot));
+  }
+
+  Map<String, Object?> _inductiveRecord(_LoadedModule m, DataDecl d) => {
+    'id': '${m.id}/${d.name}',
+    'kind': 'inductive',
+    'params': [
+      for (final p in d.params) {'name': p.name, 'type': _term(p.type, d.name)},
+    ],
+    'paramsCovariant': d.paramsCovariant,
+    'indices': [
+      for (final i in d.indices)
+        {'name': i.name, 'type': _term(i.type, d.name)},
+    ],
+    'sort': _term(d.sort, d.name),
+    'constructors': [
+      for (final c in d.ctors)
+        {
+          'name': c.name,
+          'type': _term(c.type, '${d.name}.${c.name}'),
+          'resultParams': [
+            for (final t in c.resultParams) _term(t, '${d.name}.${c.name}'),
+          ],
+        },
+    ],
+  };
+
+  Map<String, Object?> _definitionRecord(_LoadedModule m, TopBinding b) {
+    final decreasing = b.recDecreasingArg;
+    return {
+      'id': '${m.id}/${b.name}',
+      'kind': 'definition',
+      'type': _term(b.type, b.name),
+      'body': _term(b.term, b.name),
+      'opaque': b.isOpaque,
+      'recursion':
+          decreasing == null
+              ? null
+              : {
+                'group': groupOf[b.name],
+                'decreasingArg': decreasing,
+                'arity': b.recArity,
+              },
+    };
+  }
+
+  Map<String, Object?> _term(Term t, String where) => switch (t) {
+    TType(:final level) => {'tag': 'type', 'level': _level(level, where)},
+    TProp() => {'tag': 'prop'},
+    TSProp() =>
+      throw const ExportError(
+        'ExportSPropOutOfFragment',
+        'SProp is outside the first fragment',
+      ),
+    TBound(:final index) => {'tag': 'bound', 'index': index},
+    TApp(:final fn, :final arg) => {
+      'tag': 'app',
+      'fn': _term(fn, where),
+      'arg': _term(arg, where),
+    },
+    TLam(:final domain, :final body, :final icit) => {
+      'tag': 'lam',
+      'icit': _icit(icit),
+      'domain': _term(domain, where),
+      'body': _term(body, where),
+    },
+    TPi(:final domain, :final codomain, :final icit) => {
+      'tag': 'pi',
+      'icit': _icit(icit),
+      'domain': _term(domain, where),
+      'codomain': _term(codomain, where),
+    },
+    TData(:final name, :final args) => {
+      'tag': 'data',
+      'id': _dataId(name),
+      'args': [for (final a in args) _term(a, where)],
+    },
+    TConstr(:final dataName, :final ctorName, :final args) => {
+      'tag': 'ctor',
+      'data': _dataId(dataName),
+      'name': ctorName,
+      'args': [for (final a in args) _term(a, where)],
+    },
+    TRec(:final dataName, :final motiveSort) => _recursor(
+      dataName,
+      motiveSort == null ? null : _sortTerm(motiveSort, where),
+      where,
+    ),
+    TTop(:final name) => _top(name, where),
+    TLet(:final domain, :final bound, :final body, :final isRec) =>
+      isRec
+          ? throw const ExportError(
+            'ExportRecursiveLet',
+            'recursive let is outside the first fragment',
+          )
+          : _term(TApp(TLam(domain, body), bound), where),
+    TMatch(:final scrutinee, :final motive, :final cases) => {
+      'tag': 'match',
+      'scrutinee': _term(scrutinee, where),
+      'motive': motive == null ? null : _term(motive, where),
+      'cases': [
+        for (final c in cases)
+          {
+            'ctor': c.isWildcard ? null : c.ctorName,
+            'nBinders': c.nBinders,
+            'body': _term(c.body, where),
+          },
+      ],
+    },
+    TProj(:final expr, :final fieldName) => {
+      'tag': 'proj',
+      'expr': _term(expr, where),
+      'field': fieldName,
+    },
+    TMeta(:final id) =>
+      throw ExportError('ExportErasedTerm', 'unexpected meta $id in $where'),
+    TUnknown() =>
+      throw ExportError('ExportErasedTerm', 'unexpected unknown in $where'),
+    TFree(:final name) =>
+      throw ExportError(
+        'ExportErasedTerm',
+        'unexpected free variable "$name" in $where',
+      ),
+    TQuot() =>
+      throw const ExportError(
+        'ExportQuotientOutOfFragment',
+        'quotient formation is outside the first fragment',
+      ),
+    TQuotMk() =>
+      throw const ExportError(
+        'ExportQuotientOutOfFragment',
+        'quotient injection is outside the first fragment',
+      ),
+    TQuotLift() =>
+      throw const ExportError(
+        'ExportQuotientOutOfFragment',
+        'quotient lift is outside the first fragment',
+      ),
+    TQuotSound() =>
+      throw const ExportError(
+        'ExportQuotientOutOfFragment',
+        'quotient soundness is outside the first fragment',
+      ),
+  };
+
+  Map<String, Object?> _top(String name, String where) {
+    final dot = name.lastIndexOf('.');
+    if (dot > 0) {
+      final suffix = name.substring(dot + 1);
+      final data = name.substring(0, dot);
+      if ((suffix == 'rec' || suffix == 'ind' || suffix == 'rect') &&
+          dataNames.contains(data)) {
+        final sort = switch (suffix) {
+          'rec' => null,
+          'ind' => <String, Object?>{'tag': 'prop'},
+          _ => <String, Object?>{
+            'tag': 'type',
+            'level': {'tag': 'const', 'value': 0},
+          },
+        };
+        return _recursor(data, sort, where);
+      }
+    }
+    final module = bindingModule[name];
+    if (module == null) {
+      throw ExportError(
+        'ExportUnresolvedName',
+        'no declaration id for "$name"',
+      );
+    }
+    return {'tag': 'name', 'id': '$module/$name'};
+  }
+
+  Map<String, Object?> _recursor(
+    String dataName,
+    Map<String, Object?>? motiveSort,
+    String where,
+  ) {
+    final module = dataModule[dataName];
+    final data = dataDeclsByName[dataName];
+    if (module == null || data == null) {
+      throw ExportError(
+        'ExportUnresolvedName',
+        'no inductive declaration for "$dataName"',
+      );
+    }
+    return {
+      'tag': 'recursor',
+      'inductive': '$module/$dataName',
+      'motiveSort': motiveSort,
+      'branches': [for (final c in data.ctors) c.name],
+    };
+  }
+
+  Map<String, DataDecl> get dataDeclsByName => {
+    for (final m in [preludeModule, ...order])
+      for (final d in m.addedData) d.name: d,
+  };
+
+  String _dataId(String name) {
+    final module = dataModule[name];
+    if (module == null) {
+      throw ExportError('ExportUnresolvedName', 'no inductive id for "$name"');
+    }
+    return '$module/$name';
+  }
+
+  String _icit(Icit icit) => icit == Icit.implicit ? 'implicit' : 'explicit';
+
+  Map<String, Object?> _sortTerm(Term t, String where) {
+    if (t is TType) return {'tag': 'type', 'level': _level(t.level, where)};
+    if (t is TProp) return {'tag': 'prop'};
+    if (t is TSProp) {
+      throw const ExportError(
+        'ExportSPropOutOfFragment',
+        'SProp is outside the first fragment',
+      );
+    }
+    throw ExportError(
+      'ExportUnsupportedTerm',
+      'recursor motive sort is not a sort in $where',
+    );
+  }
+
+  Map<String, Object?> _level(Level level, String where) {
+    final concrete = _concreteLevel(level);
+    if (concrete != null) return {'tag': 'const', 'value': concrete};
+    if (level is LVar) return {'tag': 'var', 'name': level.name};
+    throw ExportError(
+      'ExportUnsupportedLevel',
+      'universe level $level is not a constant or variable in $where',
+    );
+  }
+
+  int? _concreteLevel(Level level) => switch (level) {
+    LLevel(:final level) => level,
+    LSucc(:final of) => switch (_concreteLevel(of)) {
+      final n? => n + 1,
+      null => null,
+    },
+    LMax(:final lhs, :final rhs) => switch ((
+      _concreteLevel(lhs),
+      _concreteLevel(rhs),
+    )) {
+      (final a?, final b?) => a >= b ? a : b,
+      _ => null,
+    },
+    LImax(:final lhs, :final rhs) => switch ((
+      _concreteLevel(lhs),
+      _concreteLevel(rhs),
+    )) {
+      (final a?, final b?) => b == 0 ? 0 : (a >= b ? a : b),
+      _ => null,
+    },
+    LVar() => null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Paths, versions, and source extensions.
+// ---------------------------------------------------------------------------
+
+extension on SourceFile {
+  SProgram programText() {
+    final result = parseProgram(text);
+    switch (result) {
+      case Success<ParseError, SProgram>(:final value):
+        return value;
+      case Partial<ParseError, SProgram>(:final value):
+        return value;
+      case Failure<ParseError, SProgram>():
+        throw ExportError(
+          'ExportParseError',
+          reportParseFailure(
+            this,
+            result as Failure<ParseError, Object?>,
+            color: const AnsiColor(false),
+          ),
+        );
+    }
+  }
+}
+
+String _canonicalPath(String path) {
+  final file = File(path);
+  try {
+    return file.resolveSymbolicLinksSync();
+  } on FileSystemException {
+    return file.absolute.path;
+  }
+}
+
+String _repoRoot() {
+  var dir = Directory.current.absolute;
+  while (true) {
+    if (File('${dir.path}/VERSION').existsSync() &&
+        Directory('${dir.path}/.git').existsSync()) {
+      return dir.path;
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) return Directory.current.absolute.path;
+    dir = parent;
+  }
+}
+
+String _displayPath(String path) {
+  final root = _repoRoot();
+  final abs = File(path).absolute.path;
+  if (abs == root) return '';
+  if (abs.startsWith('$root/')) return abs.substring(root.length + 1);
+  return abs;
+}
+
+String _readVersion() {
+  var dir = Directory.current.absolute;
+  while (true) {
+    final file = File('${dir.path}/VERSION');
+    if (file.existsSync()) return file.readAsStringSync().trim();
+    final parent = dir.parent;
+    if (parent.path == dir.path) return 'unknown';
+    dir = parent;
+  }
+}
+
+String _moduleId(String path) {
+  final abs = File(path).absolute.path;
+  final config = _findPackageConfig(abs);
+  if (config != null) {
+    for (final entry in _packageLibRoots(config).entries) {
+      final lib = entry.value;
+      if (abs == lib) continue;
+      if (abs.startsWith('$lib/')) {
+        final rel = abs.substring(lib.length + 1);
+        final noExt =
+            rel.endsWith('.doxa')
+                ? rel.substring(0, rel.length - '.doxa'.length)
+                : rel;
+        return '${entry.key}/$noExt';
+      }
+    }
+  }
+  final base = abs.split('/').last;
+  final stem =
+      base.endsWith('.doxa')
+          ? base.substring(0, base.length - '.doxa'.length)
+          : base;
+  return stem;
+}
+
+String? _findPackageConfig(String file) {
+  var directory = File(file).absolute.parent;
+  while (true) {
+    final candidate = File('${directory.path}/.dart_tool/package_config.json');
+    if (candidate.existsSync()) return candidate.path;
+    final parent = directory.parent;
+    if (parent.path == directory.path) return null;
+    directory = parent;
+  }
+}
+
+Map<String, String> _packageLibRoots(String configPath) {
+  final decoded = jsonDecode(File(configPath).readAsStringSync());
+  if (decoded is! Map<String, Object?>) return {};
+  final packages = decoded['packages'];
+  if (packages is! List) return {};
+  final configDir = File(configPath).parent.uri;
+  final roots = <String, String>{};
+  for (final entry in packages) {
+    if (entry is! Map) continue;
+    final name = entry['name'];
+    final rootUri = entry['rootUri'];
+    if (name is! String || rootUri is! String) continue;
+    final parsed = Uri.parse(rootUri);
+    final root =
+        parsed.hasScheme
+            ? parsed.toFilePath()
+            : configDir.resolve(rootUri).toFilePath();
+    final packageUri = entry['packageUri'];
+    final pkg = packageUri is String ? packageUri : 'lib/';
+    final lib = Uri.directory(root).resolve(pkg).toFilePath();
+    roots[name] = lib.endsWith('/') ? lib.substring(0, lib.length - 1) : lib;
+  }
+  return roots;
+}

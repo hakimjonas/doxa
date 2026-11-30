@@ -12,6 +12,7 @@ environment:
   sdk: ^3.7.0
 
 dependencies:
+  crypto: ^3.0.7
   doxa: ^0.8.4
   rumil: ^0.12.0
   rumil_tokens: ^0.12.0

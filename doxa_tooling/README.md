@@ -1,8 +1,8 @@
 # doxa_tooling
 
-`doxa_tooling` provides the `doxa` command-line executable for checking and
-formatting Doxa files, an interactive REPL, and an LSP server. It depends on
-the `doxa` kernel package.
+`doxa_tooling` provides the `doxa` command-line executable for checking,
+exporting, and formatting Doxa files, an interactive REPL, and an LSP server.
+It depends on the `doxa` kernel package.
 
 Status: experimental; there is no current release. doxa 0.8.4 was published to
 pub.dev and retracted the same day, and doxa_tooling and doxa_stdlib have never
@@ -17,7 +17,13 @@ From a source checkout:
 
 ```sh
 dart run bin/doxa.dart check ../example/proofs.doxa
+dart run bin/doxa.dart export --out /tmp/doxa-export \
+  ../doxa_stdlib/lib/stdlib/rational.doxa
 ```
+
+`doxa export` writes `DIR/export.json` in the schema from `docs/CORE.md`,
+including the declaration dependency graph, mutual groups, and the semantic
+layer. The current fragment is the import closure of `rational.doxa`.
 
 ## Language server
 

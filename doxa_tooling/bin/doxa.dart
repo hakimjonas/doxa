@@ -20,6 +20,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:doxa/doxa.dart';
+import 'package:doxa_tooling/src/export.dart'
+    show exportFragment, rationalModules, ExportError;
 import 'package:doxa_tooling/src/format.dart' show formatSource;
 import 'package:doxa_tooling/src/lsp/handler.dart';
 import 'package:doxa_tooling/src/lsp/transport.dart'
@@ -40,6 +42,10 @@ Future<void> main(List<String> args) async {
   }
   if (args.isNotEmpty && args[0] == 'fmt') {
     _runFmt(args);
+    return;
+  }
+  if (args.isNotEmpty && args[0] == 'export') {
+    _runExport(args);
     return;
   }
 
@@ -134,6 +140,37 @@ void _runFmt(List<String> args) {
   }
 }
 
+/// Run the declaration export.
+void _runExport(List<String> args) {
+  if (args.length != 4 || args[1] != '--out') {
+    _usage();
+    exit(2);
+  }
+  final out = args[2];
+  final path = args[3];
+  final file = File(path);
+  if (!file.existsSync()) {
+    stderr.writeln('doxa: file not found: $path');
+    exit(1);
+  }
+  final source = SourceFile(filename: path, text: file.readAsStringSync());
+  try {
+    final result = exportFragment(
+      root: source,
+      allowedModules: rationalModules,
+      fragmentName: 'rational-v1',
+      outDir: Directory(out),
+    );
+    stdout.writeln(
+      'exported ${result.declarationCount} declarations to ${result.path}',
+    );
+    exit(0);
+  } on ExportError catch (e) {
+    stderr.writeln('doxa: ${e.kind}: ${e.message}');
+    exit(1);
+  }
+}
+
 void _usage() {
   stderr.writeln('Usage: doxa check [--json] [--watch] FILE');
   stderr.writeln('');
@@ -159,6 +196,12 @@ void _usage() {
   stderr.writeln('');
   stderr.writeln(
     '  --stdout  Write formatted result to stdout instead of in-place.',
+  );
+  stderr.writeln('');
+  stderr.writeln('  doxa export --out DIR FILE');
+  stderr.writeln('');
+  stderr.writeln(
+    '  Write the CORE.md declaration export for FILE to DIR/export.json.',
   );
   stderr.writeln('');
   stderr.writeln('  doxa repl');
