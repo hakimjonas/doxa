@@ -133,4 +133,137 @@ data Acc[A: Type, R: A -> A -> Prop]: A -> Prop {
       expect(accIntro.resultParams, const [TBound(3), TBound(2)]);
     });
   });
+
+  group('elaborated constructor type', () {
+    late TopEnv env;
+
+    setUpAll(() {
+      env = _elab('''
+data Bool : Type {
+  true_ : Bool;
+  false_ : Bool;
+}
+
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+data Lt : Nat -> Nat -> Prop {
+  ltSucc : (n: Nat) -> Lt n (succ n);
+}
+
+data List[A: Type] : Type {
+  nil  : List[A];
+  cons : A -> List[A] -> List[A];
+}
+
+data Vec[A: Type] : Nat -> Type {
+  vnil  : Vec[A] zero;
+  vcons : (n: Nat) -> A -> Vec[A] n -> Vec[A] (succ n);
+}
+
+data Eq[A: Type] : A -> A -> Prop {
+  refl : (x: A) -> Eq A x x;
+}
+
+data Acc[A: Type, R: A -> A -> Prop]: A -> Prop {
+  accIntro: (x: A) -> ((y: A) -> R y x -> Acc A R y) -> Acc A R x;
+}
+
+data Int : Type {
+  pos : Nat -> Int;
+  neg : Nat -> Int;
+}
+
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+''');
+    });
+
+    List<TPi> pis(Term t) {
+      final result = <TPi>[];
+      while (t is TPi) {
+        result.add(t);
+        t = t.codomain;
+      }
+      return result;
+    }
+
+    TData finalData(Term t) {
+      var cursor = t;
+      while (cursor is TPi) {
+        cursor = cursor.codomain;
+      }
+      expect(cursor, isA<TData>());
+      return cursor as TData;
+    }
+
+    test('List.cons closes under A and ends in List A', () {
+      final d = env.lookupData('List')!;
+      final c = env.lookupCtor('List', 'cons')!;
+      expect(c.type, ctorSignatureTerm(d, c));
+      expect(c.resultParams, const [TBound(2)]);
+      final result = finalData(c.type);
+      expect(result.name, 'List');
+      expect(result.args, const [TBound(2)]);
+    });
+
+    test('Vec.vcons closes under A and ends in Vec A (succ n)', () {
+      final d = env.lookupData('Vec')!;
+      final c = env.lookupCtor('Vec', 'vcons')!;
+      expect(c.type, ctorSignatureTerm(d, c));
+      expect(c.resultParams, const [TBound(3)]);
+      expect(c.resultIndices, const [
+        TConstr('Nat', 'succ', [TBound(2)]),
+      ]);
+      final result = finalData(c.type);
+      expect(result.name, 'Vec');
+      expect(result.args, const [
+        TBound(3),
+        TConstr('Nat', 'succ', [TBound(2)]),
+      ]);
+    });
+
+    test('Acc.accIntro has implicit A and R and a function argument', () {
+      final d = env.lookupData('Acc')!;
+      final c = env.lookupCtor('Acc', 'accIntro')!;
+      expect(c.type, ctorSignatureTerm(d, c));
+      expect(c.resultParams, const [TBound(3), TBound(2)]);
+      final binders = pis(c.type);
+      expect(binders, hasLength(4));
+      expect(binders[0].icit, Icit.implicit);
+      expect(binders[1].icit, Icit.implicit);
+      expect(binders[2].icit, Icit.explicit);
+      expect(binders[3].icit, Icit.explicit);
+      expect(binders[3].domain, isA<TPi>());
+      final result = finalData(c.type);
+      expect(result.name, 'Acc');
+      expect(result.args, const [TBound(3), TBound(2), TBound(1)]);
+    });
+
+    test('Nat.succ has no parameter Pi and ends in Nat', () {
+      final d = env.lookupData('Nat')!;
+      final c = env.lookupCtor('Nat', 'succ')!;
+      expect(c.type, ctorSignatureTerm(d, c));
+      expect(c.resultParams, isEmpty);
+      final binders = pis(c.type);
+      expect(binders, hasLength(1));
+      expect(binders.single.icit, Icit.explicit);
+      expect(finalData(c.type).name, 'Nat');
+    });
+
+    test('every constructor equals ctorSignatureTerm in this module', () {
+      for (final d in env.dataDecls) {
+        for (final c in d.ctors) {
+          expect(
+            c.type,
+            ctorSignatureTerm(d, c),
+            reason: '${d.name}.${c.name} in the data_decl_checks test module',
+          );
+        }
+      }
+    });
+  });
 }

@@ -55,6 +55,7 @@ final DataDecl _natDecl = DataDecl(
       args: const <TelescopeEntry>[],
       resultIndices: const <Term>[],
       resultParams: const <Term>[],
+      type: const TData('Nat', <Term>[]),
       source: _natSource.ctors[0],
       span: _span,
     ),
@@ -64,6 +65,7 @@ final DataDecl _natDecl = DataDecl(
       args: const [TelescopeEntry(null, TData('Nat', <Term>[]), _span)],
       resultIndices: const <Term>[],
       resultParams: const <Term>[],
+      type: const TPi(TData('Nat', <Term>[]), TData('Nat', <Term>[])),
       source: _natSource.ctors[1],
       span: _span,
     ),
@@ -111,6 +113,11 @@ final DataDecl _vecDecl = DataDecl(
       args: const <TelescopeEntry>[],
       resultIndices: const [TConstr('Nat', 'zero', <Term>[])],
       resultParams: const [TBound(0)],
+      type: const TPi(
+        TType(LLevel(0)),
+        TData('Vec', [TBound(0), TConstr('Nat', 'zero', <Term>[])]),
+        icit: Icit.implicit,
+      ),
       source: _vecSource.ctors[0],
       span: _span,
     ),
@@ -128,6 +135,20 @@ final DataDecl _vecDecl = DataDecl(
       ],
       resultIndices: const [TConstr('Nat', 'succ', <Term>[])],
       resultParams: const [TBound(3)],
+      type: const TPi(
+        TType(LLevel(0)),
+        TPi(
+          TData('Nat', <Term>[]),
+          TPi(
+            TType(LLevel(0)),
+            TPi(
+              TData('Vec', [TType(LLevel(0)), TData('Nat', <Term>[])]),
+              TData('Vec', [TBound(3), TConstr('Nat', 'succ', <Term>[])]),
+            ),
+          ),
+        ),
+        icit: Icit.implicit,
+      ),
       source: _vecSource.ctors[1],
       span: _span,
     ),
