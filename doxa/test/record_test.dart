@@ -30,6 +30,15 @@ DataDecl _pairDecl() => const DataDecl(
       ],
       resultIndices: [],
       resultParams: [TBound(3), TBound(2)],
+      type: TPi(
+        TType(LLevel(0)),
+        TPi(
+          TType(LLevel(0)),
+          TPi(TBound(1), TPi(TBound(0), TData('Pair', [TBound(3), TBound(2)]))),
+          icit: Icit.implicit,
+        ),
+        icit: Icit.implicit,
+      ),
       source: SCtorDecl(
         'mk',
         SExpr(SIdentKind('dummy'), DoxaSpan.synthetic),

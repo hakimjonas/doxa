@@ -164,6 +164,13 @@ final class CtorDecl {
   /// for non-indexed families.
   final List<Term> resultIndices;
 
+  /// The elaborated constructor type, closed under the data parameters:
+  /// the Pi telescope over the parameters (implicit) and the
+  /// constructor's arguments (explicit), ending in `D p... r...`.
+  /// [args] is the peeled argument telescope; [resultParams] and
+  /// [resultIndices] are the result's arguments.
+  final Term type;
+
   /// The parameter terms this constructor provides, closed under params
   /// + args.
   ///
@@ -186,6 +193,7 @@ final class CtorDecl {
     required this.args,
     required this.resultIndices,
     required this.resultParams,
+    required this.type,
     required this.source,
     required this.span,
   });

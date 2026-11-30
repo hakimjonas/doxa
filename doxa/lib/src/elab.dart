@@ -8668,6 +8668,15 @@ List<CtorDecl> _elabDataCtors(
     final resultIndices = ccData.args.sublist(params.length);
     final resultParams = ccData.args.sublist(0, params.length);
 
+    // Close the constructor type under the data parameters. `ctorType` is
+    // elaborated in the parameter context; wrapping the actual parameter
+    // telescope yields the closed Pi telescope the export carries.
+    Term fullType = ctorType;
+    for (var i = params.length - 1; i >= 0; i--) {
+      final p = params[i];
+      fullType = TPi(p.type, fullType, name: p.name, icit: Icit.implicit);
+    }
+
     ctors.add(
       CtorDecl(
         dataName: kind.name,
@@ -8675,6 +8684,7 @@ List<CtorDecl> _elabDataCtors(
         args: List.unmodifiable(args),
         resultIndices: List.unmodifiable(resultIndices),
         resultParams: List.unmodifiable(resultParams),
+        type: fullType,
         source: sctor,
         span: sctor.span,
       ),
