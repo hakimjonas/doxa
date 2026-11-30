@@ -52,6 +52,9 @@ final class RegistryEntry {
   /// The `Source` cell.
   final String source;
 
+  /// The `Human statement` cell.
+  final String humanStatement;
+
   /// The `Trust notes` cell.
   final String trustNotes;
 
@@ -65,6 +68,7 @@ final class RegistryEntry {
     required this.declarationTokens,
     required this.dependsOnTokens,
     required this.source,
+    required this.humanStatement,
     required this.trustNotes,
     required this.docsEntry,
   });
@@ -190,10 +194,7 @@ AuditResult auditArtifact({
           _resolutionFinding(
             entry: entry.number,
             resolution: resolution,
-            kind:
-                resolution.matches.isEmpty
-                    ? 'unresolved-declaration'
-                    : 'ambiguous-declaration',
+            kind: _findingKind(resolution, dependency: false),
           ),
         );
         continue;
@@ -228,10 +229,7 @@ AuditResult auditArtifact({
           _resolutionFinding(
             entry: entry.number,
             resolution: resolution,
-            kind:
-                resolution.matches.isEmpty
-                    ? 'unresolved-dependency'
-                    : 'ambiguous-dependency',
+            kind: _findingKind(resolution, dependency: true),
           ),
         );
       } else if (!closure.contains(id)) {
@@ -316,6 +314,7 @@ AuditResult auditArtifact({
       'title': entry.title,
       'declarations': declarationRecords,
       'source': entry.source,
+      'humanStatement': entry.humanStatement,
       'trustNotes': entry.trustNotes,
       'docsEntry': entry.docsEntry,
       'dependsOn': dependencyRecords,
@@ -503,6 +502,7 @@ RegistryEntry _parseRegistryEntry(int number, String title, List<String> body) {
   for (final field in const [
     'Declaration',
     'Source',
+    'Human statement',
     'Depends on',
     'Trust notes',
     'Docs entry',
@@ -540,6 +540,7 @@ RegistryEntry _parseRegistryEntry(int number, String title, List<String> body) {
     declarationTokens: declarationTokens,
     dependsOnTokens: dependsOnTokens,
     source: fields['Source']!,
+    humanStatement: fields['Human statement']!,
     trustNotes: fields['Trust notes']!,
     docsEntry: fields['Docs entry']!,
   );
@@ -550,16 +551,21 @@ List<String> _cellTokens(String cell) => [
     match.group(1)!.trim(),
 ];
 
+/// Why a registry token did or did not resolve.
+enum _ResolutionKind { resolved, unresolved, ambiguous, noImpl }
+
 /// A registry token resolved against the export declaration index.
 final class _Resolution {
   final String token;
   final String? id;
   final List<String> matches;
+  final _ResolutionKind kind;
 
   const _Resolution({
     required this.token,
     required this.id,
     required this.matches,
+    this.kind = _ResolutionKind.resolved,
   });
 }
 
@@ -767,6 +773,69 @@ void _checkRecursionGroups(_ExportData data) {
 }
 
 _Resolution _resolveToken(_ExportData data, String token) {
+  final trimmed = token.trim();
+  final open = trimmed.indexOf('[');
+  if (open < 0) return _resolveName(data, trimmed);
+
+  final close = trimmed.lastIndexOf(']');
+  if (close <= open || close != trimmed.length - 1) {
+    return _Resolution(
+      token: token,
+      id: null,
+      matches: const <String>[],
+      kind: _ResolutionKind.unresolved,
+    );
+  }
+
+  final className = trimmed.substring(0, open).trim();
+  final args = _splitArguments(trimmed.substring(open + 1, close));
+  final classResolution = _resolveName(data, className);
+  if (classResolution.id == null) {
+    return _Resolution(
+      token: token,
+      id: null,
+      matches: classResolution.matches,
+      kind: classResolution.kind,
+    );
+  }
+
+  final implMatches = <String>[];
+  for (final record in data.semanticById.values) {
+    final classInfo = record['class'];
+    if (classInfo is! Map<String, Object?>) continue;
+    if (classInfo['id'] != classResolution.id) continue;
+    final target = classInfo['target'];
+    if (target is! List<Object?>) continue;
+    if (!_targetMatches(target, args, data)) continue;
+    final id = record['id'];
+    if (id is String) implMatches.add(id);
+  }
+  implMatches.sort();
+
+  if (implMatches.isEmpty) {
+    return _Resolution(
+      token: token,
+      id: null,
+      matches: const <String>[],
+      kind: _ResolutionKind.noImpl,
+    );
+  }
+  if (implMatches.length > 1) {
+    return _Resolution(
+      token: token,
+      id: null,
+      matches: implMatches,
+      kind: _ResolutionKind.ambiguous,
+    );
+  }
+  return _Resolution(
+    token: token,
+    id: implMatches.single,
+    matches: implMatches,
+  );
+}
+
+_Resolution _resolveName(_ExportData data, String token) {
   var candidate = token.trim();
   final bracket = candidate.indexOf('[');
   if (bracket >= 0) candidate = candidate.substring(0, bracket).trim();
@@ -789,9 +858,82 @@ _Resolution _resolveToken(_ExportData data, String token) {
       token: token,
       id: null,
       matches: List<String>.of(matches)..sort(),
+      kind: _ResolutionKind.ambiguous,
     );
   }
-  return _Resolution(token: token, id: null, matches: const <String>[]);
+  return _Resolution(
+    token: token,
+    id: null,
+    matches: const <String>[],
+    kind: _ResolutionKind.unresolved,
+  );
+}
+
+bool _targetMatches(List<Object?> target, List<String> args, _ExportData data) {
+  if (target.length != args.length) return false;
+  for (var i = 0; i < args.length; i++) {
+    if (!_termMatchesToken(target[i], args[i], data)) return false;
+  }
+  return true;
+}
+
+bool _termMatchesToken(Object? term, String token, _ExportData data) {
+  final trimmed = token.trim();
+  final open = trimmed.indexOf('[');
+  final name = open < 0 ? trimmed : trimmed.substring(0, open).trim();
+  final close = trimmed.lastIndexOf(']');
+  final args =
+      open < 0 || close <= open
+          ? const <String>[]
+          : _splitArguments(trimmed.substring(open + 1, close));
+  final resolved = _resolveName(data, name);
+  if (resolved.id == null) return false;
+  if (term is! Map<String, Object?>) return false;
+  final tag = term['tag'];
+  if (tag != 'data' && tag != 'name') return false;
+  if (term['id'] != resolved.id) return false;
+  final termArgs = term['args'];
+  if (args.isEmpty) {
+    return tag == 'name' || (termArgs is List<Object?> && termArgs.isEmpty);
+  }
+  if (termArgs is! List<Object?>) return false;
+  return _targetMatches(termArgs, args, data);
+}
+
+List<String> _splitArguments(String text) {
+  if (text.trim().isEmpty) return const <String>[];
+  final result = <String>[];
+  var depth = 0;
+  var start = 0;
+  for (var i = 0; i < text.length; i++) {
+    final character = text[i];
+    if (character == '[') {
+      depth++;
+    } else if (character == ']') {
+      depth--;
+    } else if (character == ',' && depth == 0) {
+      result.add(text.substring(start, i).trim());
+      start = i + 1;
+    }
+  }
+  final last = text.substring(start).trim();
+  if (last.isNotEmpty) result.add(last);
+  return result;
+}
+
+String _findingKind(_Resolution resolution, {required bool dependency}) {
+  switch (resolution.kind) {
+    case _ResolutionKind.noImpl:
+      return 'unresolved-instance';
+    case _ResolutionKind.ambiguous:
+      return resolution.token.contains('[')
+          ? 'ambiguous-instance'
+          : (dependency ? 'ambiguous-dependency' : 'ambiguous-declaration');
+    case _ResolutionKind.unresolved:
+      return dependency ? 'unresolved-dependency' : 'unresolved-declaration';
+    case _ResolutionKind.resolved:
+      return dependency ? 'unresolved-dependency' : 'unresolved-declaration';
+  }
 }
 
 Map<String, Object?> _resolutionFinding({
@@ -804,11 +946,20 @@ Map<String, Object?> _resolutionFinding({
   'token': resolution.token,
   'id': null,
   if (resolution.matches.isNotEmpty) 'candidates': resolution.matches,
-  'message':
-      resolution.matches.isEmpty
-          ? 'token does not match any export declaration'
-          : 'token matches more than one export declaration',
+  'message': _resolutionMessage(kind, resolution),
 };
+
+String _resolutionMessage(String kind, _Resolution resolution) {
+  if (kind == 'unresolved-instance') {
+    return 'no impl matches the class and target';
+  }
+  if (kind == 'ambiguous-instance') {
+    return 'more than one impl matches the class and target';
+  }
+  return resolution.matches.isEmpty
+      ? 'token does not match any export declaration'
+      : 'token matches more than one export declaration';
+}
 
 Set<String> _closure(Iterable<String> roots, Map<String, List<String>> edges) {
   final seen = <String>{};

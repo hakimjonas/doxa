@@ -244,7 +244,9 @@ project is ready.
   dependency closure, flags opaque, quotient, and SProp forms, checks the
   declaration graph's strongly connected components against the recursion
   groups, and writes a deterministic trust manifest with the registry's source,
-  trust notes, and docs entry. `--strict` exits 1 when findings are present.
+  human statement, trust notes, and docs entry. A bracketed token such as
+  `Ring[Rat]` resolves to the matching impl, not the class declaration.
+  `--strict` exits 1 when findings are present.
 - Folded the syntax reference into `SPEC.md` and added a test that checks
   `doxa` fences in the SPEC and README (#18).
 - Refreshed the tutorial and guide examples and extended the doc-block test

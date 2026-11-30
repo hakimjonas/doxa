@@ -39,6 +39,18 @@ void main() {
     expect(result.surface['opaque'], 0);
     expect(result.surface['quotient'], 0);
     expect(result.surface['sprop'], 0);
-    expect(result.surface['maxClosureSize'], 279);
+    expect(result.surface['maxClosureSize'], 294);
+
+    final entries =
+        (result.manifest['entries']! as List<Object?>)
+            .cast<Map<String, Object?>>();
+    final entry13 = entries.firstWhere((entry) => entry['number'] == 13);
+    final declarations =
+        (entry13['declarations']! as List<Object?>)
+            .cast<Map<String, Object?>>();
+    final ids = [for (final declaration in declarations) declaration['id']];
+    expect(ids, contains('doxa_stdlib/stdlib/rational/_impl_Ring_Rat'));
+    expect(ids, contains('doxa_stdlib/stdlib/rational/_impl_CommRing_Rat'));
+    expect(entry13['humanStatement'], contains('ratMultiply ratOne x = x'));
   });
 }

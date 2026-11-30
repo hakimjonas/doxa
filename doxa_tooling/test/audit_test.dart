@@ -19,6 +19,8 @@ Map<String, Object?> _artifact({
   Set<String> opaque = const {},
   Set<String> quotient = const {},
   Set<String> sprop = const {},
+  Map<String, String> kinds = const {},
+  Map<String, Map<String, Object?>> classes = const {},
   Map<String, String> groupsOf = const {},
   Map<String, List<String>> edges = const {},
   List<Map<String, Object?>> groups = const [],
@@ -66,9 +68,10 @@ Map<String, Object?> _artifact({
         for (final id in ids)
           {
             'id': id,
-            'kind': inductive.contains(id) ? 'data' : 'val',
+            'kind': kinds[id] ?? (inductive.contains(id) ? 'data' : 'val'),
             'module': _module(id),
             'statementHash': 'hash-$id',
+            if (classes.containsKey(id)) 'class': classes[id],
           },
       ],
     },
@@ -126,6 +129,7 @@ void main() {
       expect(record['number'], 1);
       expect(record['title'], 'Synthetic entry');
       expect(record['source'], 'Synthetic source.');
+      expect(record['humanStatement'], 'Synthetic statement.');
       expect(record['trustNotes'], 'None.');
       expect(record['docsEntry'], 'Synthetic docs.');
       expect(record['declarations'], [
@@ -172,16 +176,60 @@ void main() {
       expect(finding['candidates'], ['mod/a', 'other/a']);
     });
 
-    test('an instance bracket resolves to its class', () {
-      final artifact = _artifact(ids: ['mod/Ring']);
-      final result = _audit(artifact, _registry('`Ring[mod.Nat]`'));
+    test('an instance bracket resolves to the matching impl', () {
+      final artifact = _artifact(
+        ids: ['mod/Eqb', 'mod/Rat', 'mod/_impl_Eqb_Rat'],
+        kinds: {
+          'mod/Eqb': 'typeclass',
+          'mod/Rat': 'data',
+          'mod/_impl_Eqb_Rat': 'impl',
+        },
+        classes: {
+          'mod/Eqb': {
+            'id': 'mod/Eqb',
+            'params': ['A'],
+            'superclass': null,
+            'methods': <String>[],
+          },
+          'mod/_impl_Eqb_Rat': {
+            'id': 'mod/Eqb',
+            'target': [
+              {'tag': 'data', 'id': 'mod/Rat', 'args': <Object?>[]},
+            ],
+          },
+        },
+      );
+      final result = _audit(artifact, _registry('`Eqb[Rat]`'));
 
       expect(result.findings, isEmpty);
       final record =
           (result.manifest['entries']! as List<Object?>).single
               as Map<String, Object?>;
       final declarations = record['declarations']! as List<Object?>;
-      expect((declarations.single as Map<String, Object?>)['id'], 'mod/Ring');
+      expect(
+        (declarations.single as Map<String, Object?>)['id'],
+        'mod/_impl_Eqb_Rat',
+      );
+      expect((declarations.single as Map<String, Object?>)['kind'], 'impl');
+    });
+
+    test('a bracketed token with no matching impl is a finding', () {
+      final artifact = _artifact(
+        ids: ['mod/Eqb', 'mod/Rat'],
+        kinds: {'mod/Eqb': 'typeclass', 'mod/Rat': 'data'},
+      );
+      final result = _audit(artifact, _registry('`Eqb[Rat]`'));
+
+      expect(result.findings, hasLength(1));
+      expect(result.findings.single['kind'], 'unresolved-instance');
+      expect(result.findings.single['token'], 'Eqb[Rat]');
+      final record =
+          (result.manifest['entries']! as List<Object?>).single
+              as Map<String, Object?>;
+      expect(
+        (record['checks']! as Map<String, Object?>)['declarationsResolved'],
+        isFalse,
+      );
     });
 
     test('a dependency outside the closure is a finding', () {
