@@ -21,6 +21,7 @@ import 'dart:io';
 
 import 'package:doxa/doxa.dart';
 import 'package:doxa_tooling/src/audit.dart' show auditFiles, AuditError;
+import 'package:doxa_tooling/src/compare.dart' show compareFiles, CompareError;
 import 'package:doxa_tooling/src/export.dart'
     show exportFragment, rationalModules, ExportError;
 import 'package:doxa_tooling/src/format.dart' show formatSource;
@@ -51,6 +52,10 @@ Future<void> main(List<String> args) async {
   }
   if (args.isNotEmpty && args[0] == 'audit') {
     _runAudit(args);
+    return;
+  }
+  if (args.isNotEmpty && args[0] == 'compare') {
+    _runCompare(args);
     return;
   }
 
@@ -241,6 +246,67 @@ void _runAudit(List<String> args) {
   }
 }
 
+/// Run the statement lock comparison.
+void _runCompare(List<String> args) {
+  String? trustPath;
+  String? hashesPath;
+  var update = false;
+  var strict = false;
+
+  String? valueAt(int index) {
+    if (index + 1 >= args.length) return null;
+    return args[index + 1];
+  }
+
+  for (var i = 1; i < args.length; i++) {
+    switch (args[i]) {
+      case '--trust':
+        trustPath = valueAt(i);
+        if (trustPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--hashes':
+        hashesPath = valueAt(i);
+        if (hashesPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--update':
+        update = true;
+      case '--strict':
+        strict = true;
+      default:
+        _usage();
+        exit(2);
+    }
+  }
+
+  if (trustPath == null || hashesPath == null) {
+    _usage();
+    exit(2);
+  }
+
+  try {
+    final result = compareFiles(
+      trustPath: trustPath,
+      hashesPath: hashesPath,
+      update: update,
+    );
+    stdout.write(result.summary);
+    if (update) exit(0);
+    exit(strict && result.findings.isNotEmpty ? 1 : 0);
+  } on CompareError catch (error) {
+    stderr.writeln('doxa: ${error.kind}: ${error.message}');
+    exit(1);
+  } on FileSystemException catch (error) {
+    stderr.writeln('doxa: ${error.message}');
+    exit(1);
+  }
+}
+
 void _usage() {
   stderr.writeln('Usage: doxa check [--json] [--watch] FILE');
   stderr.writeln('');
@@ -284,6 +350,18 @@ void _usage() {
   stderr.writeln(
     '  trust manifest. --strict exits 1 when the audit has findings.',
   );
+  stderr.writeln('');
+  stderr.writeln(
+    '  doxa compare --trust FILE --hashes FILE [--update] [--strict]',
+  );
+  stderr.writeln('');
+  stderr.writeln(
+    '  Compare the trust manifest with the reviewed statement hash lock.',
+  );
+  stderr.writeln(
+    '  --update writes the lock from the trust manifest; --strict exits 1',
+  );
+  stderr.writeln('  when the comparison has findings.');
   stderr.writeln('');
   stderr.writeln('  doxa repl');
   stderr.writeln('');
