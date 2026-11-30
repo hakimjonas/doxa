@@ -1,0 +1,205 @@
+// Formal statements for the statement registry.
+//
+// Each declaration is the type of the corresponding library declaration.
+// The body is the statement identity; the annotation is the body's sort.
+// The 33 proof statements are Prop-valued; the two impl statements are
+// Type-valued. `doxa compare --update` writes the statement lock from this
+// file, and CI compares the export type with each body by the kernel's
+// conversion.
+import "../stdlib/rational.doxa"
+// For `Lt zero n`, `div m n * n + mod m n = m` and `Lt (mod m n) n`.
+
+val divAddMod_statement: Prop =
+  (_a: Nat) -> (_b: Nat) -> Lt zero _b -> Eq Nat (div _a _b * _b + mod _a _b) _a
+// For `Lt zero n`, `div m n * n + mod m n = m` and `Lt (mod m n) n`.
+
+val modLt_statement: Prop = (_a: Nat) -> (_b: Nat) -> Lt zero _b -> Lt (mod _a _b) _b
+// If `m + n <= k`, then `mod m (gcdAcc k m n) + mod n (gcdAcc k m n) = zero`.
+
+val gcdAccBoth_statement: Prop =
+  (_a: Nat)
+  -> (_b: Nat)
+    -> (_c: Nat)
+      -> Eq Bool (_b + _c <= _a) true_
+        -> Eq Nat (mod _b (gcdAcc _a _b _c) + mod _c (gcdAcc _a _b _c)) zero
+// Given `Lt zero (gcd m n)`, if `mod m (succ d) = zero` and `mod n (succ d) = zero`, then `succ d <= gcd m n` is `true_`. `gcdGreatest` states the same for the two `divides (succ d)` tests.
+
+val gcdGreatest_statement: Prop =
+  (_a: Nat)
+  -> (_b: Nat)
+    -> (_c: Nat)
+      -> Lt zero (gcd _b _c)
+        -> Eq Bool (divides (succ _a) _b) true_
+          -> Eq Bool (divides (succ _a) _c) true_ -> Eq Bool (succ _a <= gcd _b _c) true_
+// Given `Lt zero (gcd m n)`, if `mod m (succ d) = zero` and `mod n (succ d) = zero`, then `succ d <= gcd m n` is `true_`. `gcdGreatest` states the same for the two `divides (succ d)` tests.
+
+val gcdGreatestMod_statement: Prop =
+  (_a: Nat)
+  -> (_b: Nat)
+    -> (_c: Nat)
+      -> Lt zero (gcd _b _c)
+        -> Eq Nat (mod _b (succ _a)) zero
+          -> Eq Nat (mod _c (succ _a)) zero -> Eq Bool (succ _a <= gcd _b _c) true_
+// For every `m` and `n`, `mod m (gcd m n) = zero` and `mod n (gcd m n) = zero`.
+
+val gcdDividesLeftAll_statement: Prop = (_a: Nat) -> (_b: Nat) -> Eq Nat (mod _a (gcd _a _b)) zero
+// For every `m` and `n`, `mod m (gcd m n) = zero` and `mod n (gcd m n) = zero`.
+
+val gcdDividesRightAll_statement: Prop = (_a: Nat) -> (_b: Nat) -> Eq Nat (mod _b (gcd _a _b)) zero
+// For `Lt zero a` and `Lt zero b`, `gcd (div a (gcd a b)) (div b (gcd a b)) = succ zero`.
+
+val gcdDivCancel_statement: Prop =
+  (_a: Nat)
+  -> (_b: Nat)
+    -> Lt zero _a
+      -> Lt zero _b -> Eq Nat (gcd (div _a (gcd _a _b)) (div _b (gcd _a _b))) (succ zero)
+// `Lt zero m` implies `Lt zero (gcd m n)`, and `Lt zero n` implies `Lt zero (gcd m n)`.
+
+val gcdPositiveLeft_statement: Prop = (_a: Nat) -> (_b: Nat) -> Lt zero _a -> Lt zero (gcd _a _b)
+// `Lt zero m` implies `Lt zero (gcd m n)`, and `Lt zero n` implies `Lt zero (gcd m n)`.
+
+val gcdPositiveRight_statement: Prop = (_a: Nat) -> (_b: Nat) -> Lt zero _b -> Lt zero (gcd _a _b)
+// With `s = ipS (bezoutPair k p q)` and `t = ipT (bezoutPair k p q)`, `s * p + t * q = pos (gcdAcc k p q)`.
+
+val bezoutSpec_statement: Prop =
+  (_a: Nat)
+  -> (_b: Nat)
+    -> (_c: Nat)
+      -> Eq
+          Int
+          (intPlus
+            (intMultiply (ipS (bezoutPair _a _b _c)) (pos _b))
+            (intMultiply (ipT (bezoutPair _a _b _c)) (pos _c)))
+          (pos (gcdAcc _a _b _c))
+// If `Lt zero p`, `gcd p q = succ zero`, and `mod (q * r) p = zero`, then `mod r p = zero`.
+
+val coprimeDividesMul_statement: Prop =
+  (_a: Nat)
+  -> (_b: Nat)
+    -> (_c: Nat)
+      -> Lt zero _a
+        -> Eq Nat (gcd _a _b) (succ zero)
+          -> Eq Nat (mod (_b * _c) _a) zero -> Eq Nat (mod _c _a) zero
+// A `Rat` stores a positive denominator and a coprimality proof, so `Lt zero (ratDen r)` and `gcd (intAbs (ratNum r)) (ratDen r) = succ zero` for every `r`. `ratNorm a d` constructs such a value; `ratNormDenPositive` and `ratNormCoprime` are its projections, and `ratNorm (pos zero) d = ratZero`.
+
+val ratNormCoprime_statement: Prop =
+  (_a: Int)
+  -> (_b: Nat)
+    -> Eq Nat (gcd (intAbs (ratNum (ratNorm _a _b))) (ratDen (ratNorm _a _b))) (succ zero)
+// A `Rat` stores a positive denominator and a coprimality proof, so `Lt zero (ratDen r)` and `gcd (intAbs (ratNum r)) (ratDen r) = succ zero` for every `r`. `ratNorm a d` constructs such a value; `ratNormDenPositive` and `ratNormCoprime` are its projections, and `ratNorm (pos zero) d = ratZero`.
+
+val ratNormDenPositive_statement: Prop = (_a: Int) -> (_b: Nat) -> Lt zero (ratDen (ratNorm _a _b))
+// A `Rat` stores a positive denominator and a coprimality proof, so `Lt zero (ratDen r)` and `gcd (intAbs (ratNum r)) (ratDen r) = succ zero` for every `r`. `ratNorm a d` constructs such a value; `ratNormDenPositive` and `ratNormCoprime` are its projections, and `ratNorm (pos zero) d = ratZero`.
+
+val ratNormZero_statement: Prop = (_a: Nat) -> Eq Rat (ratNorm (pos zero) _a) ratZero
+// For `x y : Rat`, if `ratNum x * pos (ratDen y) = ratNum y * pos (ratDen x)`, then `x = y`. `ratCanonicalEqAt` states the component form for two `Rat.mk` pairs with their proofs. If `Lt zero b`, `Lt zero d`, and `a * pos d = c * pos b`, then `ratNorm a b = ratNorm c d`.
+
+val ratCanonicalEq_statement: Prop =
+  (_a: Rat)
+  -> (_b: Rat)
+    -> Eq
+        Int
+        (intMultiply (ratNum _a) (pos (ratDen _b)))
+        (intMultiply (ratNum _b) (pos (ratDen _a)))
+      -> Eq Rat _a _b
+// For `x y : Rat`, if `ratNum x * pos (ratDen y) = ratNum y * pos (ratDen x)`, then `x = y`. `ratCanonicalEqAt` states the component form for two `Rat.mk` pairs with their proofs. If `Lt zero b`, `Lt zero d`, and `a * pos d = c * pos b`, then `ratNorm a b = ratNorm c d`.
+
+val ratCanonicalEqAt_statement: Prop =
+  (_a: Int)
+  -> (_b: Nat)
+    -> (_c: Int)
+      -> (_d: Nat)
+        -> (_e: Lt zero _b)
+          -> (_f: Lt zero _d)
+            -> (_g: Eq Nat (gcd (intAbs _a) _b) (succ zero))
+              -> (_h: Eq Nat (gcd (intAbs _c) _d) (succ zero))
+                -> Eq Int (intMultiply _a (pos _d)) (intMultiply _c (pos _b))
+                  -> Eq Rat (Rat.mk _a _b _e _g) (Rat.mk _c _d _f _h)
+// For `x y : Rat`, if `ratNum x * pos (ratDen y) = ratNum y * pos (ratDen x)`, then `x = y`. `ratCanonicalEqAt` states the component form for two `Rat.mk` pairs with their proofs. If `Lt zero b`, `Lt zero d`, and `a * pos d = c * pos b`, then `ratNorm a b = ratNorm c d`.
+
+val ratNormInvariant_statement: Prop =
+  (_a: Int)
+  -> (_b: Nat)
+    -> (_c: Int)
+      -> (_d: Nat)
+        -> Lt zero _b
+          -> Lt zero _d
+            -> Eq Int (intMultiply _a (pos _d)) (intMultiply _c (pos _b))
+              -> Eq Rat (ratNorm _a _b) (ratNorm _c _d)
+// For `x y : Rat`, if `ratEqb x y = true_` then `x = y`; if `x = y` then `ratEqb x y = true_`. `ratEqbSoundAt` states the component form for two `Rat.mk` pairs with their proofs.
+
+val ratEqbComplete_statement: Prop =
+  (_a: Rat) -> (_b: Rat) -> Eq Rat _a _b -> Eq Bool (ratEqb _a _b) true_
+// For `x y : Rat`, if `ratEqb x y = true_` then `x = y`; if `x = y` then `ratEqb x y = true_`. `ratEqbSoundAt` states the component form for two `Rat.mk` pairs with their proofs.
+
+val ratEqbSound_statement: Prop =
+  (_a: Rat) -> (_b: Rat) -> Eq Bool (ratEqb _a _b) true_ -> Eq Rat _a _b
+// For `x y : Rat`, if `ratEqb x y = true_` then `x = y`; if `x = y` then `ratEqb x y = true_`. `ratEqbSoundAt` states the component form for two `Rat.mk` pairs with their proofs.
+
+val ratEqbSoundAt_statement: Prop =
+  (_a: Int)
+  -> (_b: Nat)
+    -> (_c: Int)
+      -> (_d: Nat)
+        -> (_e: Lt zero _b)
+          -> (_f: Lt zero _d)
+            -> (_g: Eq Nat (gcd (intAbs _a) _b) (succ zero))
+              -> (_h: Eq Nat (gcd (intAbs _c) _d) (succ zero))
+                -> Eq Bool (ratEqb (Rat.mk _a _b _e _g) (Rat.mk _c _d _f _h)) true_
+                  -> Eq Rat (Rat.mk _a _b _e _g) (Rat.mk _c _d _f _h)
+// `ratAdd ratZero x = x`, `ratAdd x ratZero = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`, `ratAdd (ratNegate x) x = ratZero`, and `ratAdd x (ratNegate x) = ratZero`. These are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields.
+
+val ratAddAssoc_statement: Prop =
+  (_a: Rat)
+  -> (_b: Rat) -> (_c: Rat) -> Eq Rat (ratAdd (ratAdd _a _b) _c) (ratAdd _a (ratAdd _b _c))
+// `ratAdd ratZero x = x`, `ratAdd x ratZero = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`, `ratAdd (ratNegate x) x = ratZero`, and `ratAdd x (ratNegate x) = ratZero`. These are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields.
+
+val ratAddComm_statement: Prop = (_a: Rat) -> (_b: Rat) -> Eq Rat (ratAdd _a _b) (ratAdd _b _a)
+// `ratAdd ratZero x = x`, `ratAdd x ratZero = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`, `ratAdd (ratNegate x) x = ratZero`, and `ratAdd x (ratNegate x) = ratZero`. These are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields.
+
+val ratAddNegateLeft_statement: Prop = (_a: Rat) -> Eq Rat (ratAdd (ratNegate _a) _a) ratZero
+// `ratAdd ratZero x = x`, `ratAdd x ratZero = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`, `ratAdd (ratNegate x) x = ratZero`, and `ratAdd x (ratNegate x) = ratZero`. These are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields.
+
+val ratAddNegateRight_statement: Prop = (_a: Rat) -> Eq Rat (ratAdd _a (ratNegate _a)) ratZero
+// `ratAdd ratZero x = x`, `ratAdd x ratZero = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`, `ratAdd (ratNegate x) x = ratZero`, and `ratAdd x (ratNegate x) = ratZero`. These are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields.
+
+val ratAddZeroLeft_statement: Prop = (_a: Rat) -> Eq Rat (ratAdd ratZero _a) _a
+// `ratAdd ratZero x = x`, `ratAdd x ratZero = x`, `ratAdd x y = ratAdd y x`, `ratAdd (ratAdd x y) z = ratAdd x (ratAdd y z)`, `ratAdd (ratNegate x) x = ratZero`, and `ratAdd x (ratNegate x) = ratZero`. These are the `AddMonoid`, `AddGroup`, and `AddCommGroup` fields.
+
+val ratAddZeroRight_statement: Prop = (_a: Rat) -> Eq Rat (ratAdd _a ratZero) _a
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val _impl_CommRing_Rat_statement: Type = CommRing Rat
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val _impl_Ring_Rat_statement: Type = Ring Rat
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val ratAddMultiply_statement: Prop =
+  (_a: Rat)
+  -> (_b: Rat)
+    -> (_c: Rat)
+      -> Eq Rat (ratMultiply _a (ratAdd _b _c)) (ratAdd (ratMultiply _a _b) (ratMultiply _a _c))
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val ratMultiplyAdd_statement: Prop =
+  (_a: Rat)
+  -> (_b: Rat)
+    -> (_c: Rat)
+      -> Eq Rat (ratMultiply (ratAdd _a _b) _c) (ratAdd (ratMultiply _a _c) (ratMultiply _b _c))
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val ratMultiplyAssoc_statement: Prop =
+  (_a: Rat)
+  -> (_b: Rat)
+    -> (_c: Rat) -> Eq Rat (ratMultiply (ratMultiply _a _b) _c) (ratMultiply _a (ratMultiply _b _c))
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val ratMultiplyComm_statement: Prop =
+  (_a: Rat) -> (_b: Rat) -> Eq Rat (ratMultiply _a _b) (ratMultiply _b _a)
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val ratMultiplyOneLeft_statement: Prop = (_a: Rat) -> Eq Rat (ratMultiply ratOne _a) _a
+// `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
+
+val ratMultiplyOneRight_statement: Prop = (_a: Rat) -> Eq Rat (ratMultiply _a ratOne) _a
