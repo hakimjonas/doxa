@@ -1,0 +1,299 @@
+/// The declaration export: toy golden, manifest, core records, terms,
+/// skips, canonical encoding, determinism, and v1 failure modes.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:doxa/doxa.dart';
+import 'package:doxa_tooling/src/export.dart';
+import 'package:test/test.dart';
+
+SourceFile _source(String path) =>
+    SourceFile(filename: path, text: File(path).readAsStringSync());
+
+ExportResult _exportToy(Directory out, {bool write = true}) => exportFragment(
+  root: _source('test/fixtures/export/toy.doxa'),
+  allowedModules: {'toy', preludeModuleId},
+  fragmentName: 'toy-v1',
+  outDir: out,
+  write: write,
+);
+
+Map<String, Object?> _json(ExportResult result) =>
+    jsonDecode(result.text) as Map<String, Object?>;
+
+bool _containsTag(Object? node, String tag) {
+  if (node is Map) {
+    if (node['tag'] == tag) return true;
+    for (final value in node.values) {
+      if (_containsTag(value, tag)) return true;
+    }
+    return false;
+  }
+  if (node is List) {
+    for (final value in node) {
+      if (_containsTag(value, tag)) return true;
+    }
+  }
+  return false;
+}
+
+Map<String, Object?> _decl(Map<String, Object?> artifact, String id) {
+  final decls =
+      (artifact['core'] as Map<String, Object?>)['declarations']
+          as List<dynamic>;
+  return decls.cast<Map<String, Object?>>().firstWhere((d) => d['id'] == id);
+}
+
+void main() {
+  late Directory temp;
+  late ExportResult result;
+  late Map<String, Object?> artifact;
+  late Map<String, Object?> manifest;
+
+  setUpAll(() {
+    temp = Directory.systemTemp.createTempSync('doxa-export-');
+    result = _exportToy(temp);
+    artifact = _json(result);
+    manifest = artifact['manifest'] as Map<String, Object?>;
+  });
+
+  tearDownAll(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  test('the toy export matches the golden', () {
+    final golden =
+        File('test/fixtures/export/toy.export.json').readAsStringSync();
+    expect(result.text, golden);
+  });
+
+  test('manifest fields, modules, hashes, and graph', () {
+    expect(manifest['formatVersion'], 1);
+    expect(manifest['compiler'], {
+      'name': 'doxa',
+      'version': File('../VERSION').readAsStringSync().trim(),
+    });
+    expect(manifest['fragment'], 'toy-v1');
+    expect(manifest['capabilities'], [
+      'inductives',
+      'match-sugar',
+      'prelude',
+      'projections',
+      'proof-irrelevance',
+      'universes',
+    ]);
+
+    final modules =
+        (manifest['modules'] as List<dynamic>).cast<Map<String, Object?>>();
+    expect(modules.map((m) => m['id']).toList(), [
+      'doxa_stdlib/stdlib/prelude',
+      'outside',
+      'toy',
+    ]);
+    String hash(String text) => sha256.convert(utf8.encode(text)).toString();
+    for (final module in modules) {
+      final id = module['id'] as String;
+      final text = switch (id) {
+        preludeModuleId => preludeSource,
+        'outside' =>
+          File('test/fixtures/export/outside.doxa').readAsStringSync(),
+        'toy' => File('test/fixtures/export/toy.doxa').readAsStringSync(),
+        _ => fail('unexpected module $id'),
+      };
+      expect(module['sha256'], hash(text), reason: id);
+    }
+
+    expect(manifest['graph'], {
+      'edges': <String, Object?>{},
+      'modules': {
+        preludeModuleId: <String>[],
+        'outside': [preludeModuleId],
+        'toy': [preludeModuleId, 'outside'],
+      },
+    });
+
+    final core = artifact['core'] as Map<String, Object?>;
+    expect(
+      manifest['coreSha256'],
+      sha256.convert(utf8.encode(canonicalJson(core))).toString(),
+    );
+  });
+
+  test('inductive records carry params, variance, and constructor types', () {
+    final toy = _decl(artifact, 'toy/Toy');
+    expect(toy['kind'], 'inductive');
+    expect(toy['params'], isEmpty);
+    expect(toy['paramsCovariant'], isEmpty);
+    expect(toy['indices'], isEmpty);
+    final ctors =
+        (toy['constructors'] as List<dynamic>).cast<Map<String, Object?>>();
+    expect(ctors.map((c) => c['name']).toList(), ['zero', 'succ']);
+    expect(ctors[0]['resultParams'], isEmpty);
+    expect(ctors[0]['type'], {
+      'tag': 'data',
+      'id': 'toy/Toy',
+      'args': <Object?>[],
+    });
+    expect(ctors[1]['type'], {
+      'tag': 'pi',
+      'icit': 'explicit',
+      'domain': {'tag': 'data', 'id': 'toy/Toy', 'args': <Object?>[]},
+      'codomain': {'tag': 'data', 'id': 'toy/Toy', 'args': <Object?>[]},
+    });
+
+    final show = _decl(artifact, 'toy/Show');
+    expect(show['params'], [
+      {
+        'name': 'A',
+        'type': {
+          'tag': 'type',
+          'level': {'tag': 'const', 'value': 0},
+        },
+      },
+    ]);
+    expect(show['paramsCovariant'], [false]);
+    final mkShow =
+        (show['constructors'] as List<dynamic>)
+            .cast<Map<String, Object?>>()
+            .single;
+    expect(mkShow['name'], 'mkShow');
+    expect(mkShow['resultParams'], [
+      {'tag': 'bound', 'index': 1},
+    ]);
+  });
+
+  test('definitions carry type, body, recursion, and TLet beta', () {
+    final answer = _decl(artifact, 'toy/answer');
+    expect(answer['kind'], 'definition');
+    expect(answer['opaque'], false);
+    expect(answer['recursion'], isNull);
+    final body = answer['body'] as Map<String, Object?>;
+    expect(body['tag'], 'app');
+    expect((body['fn'] as Map<String, Object?>)['tag'], 'lam');
+
+    final double = _decl(artifact, 'toy/double');
+    expect(double['recursion'], {
+      'group': 'toy/group/double',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+    expect(_containsTag(double['body'], 'match'), isTrue);
+
+    final proof = _decl(artifact, 'toy/proof');
+    final proofBody = proof['body'] as Map<String, Object?>;
+    expect(proofBody['tag'], 'ctor');
+    expect(proofBody['data'], 'doxa_stdlib/stdlib/prelude/Eq');
+    expect(proofBody['name'], 'refl');
+  });
+
+  test('class projections and impls are core declarations', () {
+    final projection = _decl(artifact, 'toy/Show.show');
+    expect(projection['kind'], 'definition');
+    expect(_containsTag(projection['body'], 'proj'), isTrue);
+    final impl = _decl(artifact, 'toy/_impl_Show_Toy');
+    final body = impl['body'] as Map<String, Object?>;
+    expect(body['tag'], 'ctor');
+    expect(body['data'], 'toy/Show');
+  });
+
+  test('derived recursors and outside modules are skipped', () {
+    final skipped =
+        (manifest['skipped'] as List<dynamic>).cast<Map<String, Object?>>();
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'toy',
+          'declaration': 'toy/Toy.rec',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'toy',
+          'declaration': 'toy/Show.ind',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'outside',
+          'declaration': null,
+          'reason': 'module-outside-fragment',
+        }),
+      ),
+    );
+  });
+
+  test('canonical encoding and determinism', () {
+    expect(result.text, canonicalJson(jsonDecode(result.text)));
+    expect(result.text.contains('\n'), isFalse);
+
+    final second = Directory.systemTemp.createTempSync('doxa-export-2-');
+    addTearDown(() => second.deleteSync(recursive: true));
+    expect(_exportToy(second).text, result.text);
+  });
+
+  test('SProp and quotient forms are export errors', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-err-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+
+    final spropPath = '${dir.path}/sprop.doxa';
+    File(spropPath).writeAsStringSync('''
+data S : SProp {
+  s : S;
+}
+''');
+    expect(
+      () => exportFragment(
+        root: _source(spropPath),
+        allowedModules: {'sprop', preludeModuleId},
+        fragmentName: 'toy-v1',
+        outDir: Directory('${dir.path}/out'),
+        write: false,
+      ),
+      throwsA(
+        isA<ExportError>().having(
+          (e) => e.kind,
+          'kind',
+          'ExportSPropOutOfFragment',
+        ),
+      ),
+    );
+
+    final quotPath = '${dir.path}/quot.doxa';
+    File(quotPath).writeAsStringSync('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val q : Quot(Nat, (x: Nat) => (y: Nat) => Eq Nat x y) = mk zero
+''');
+    expect(
+      () => exportFragment(
+        root: _source(quotPath),
+        allowedModules: {'quot', preludeModuleId},
+        fragmentName: 'toy-v1',
+        outDir: Directory('${dir.path}/out'),
+        write: false,
+      ),
+      throwsA(
+        isA<ExportError>().having(
+          (e) => e.kind,
+          'kind',
+          'ExportQuotientOutOfFragment',
+        ),
+      ),
+    );
+  });
+}

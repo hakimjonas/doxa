@@ -231,6 +231,10 @@ project is ready.
 
 **Documentation and tooling**
 
+- Added `doxa export --out DIR FILE`, which writes the versioned
+  `DIR/export.json` declaration artifact for the rational fragment: manifest,
+  canonical core records, terms, skip records, module hashes, and dependency
+  graph. `check --json` is unchanged.
 - Folded the syntax reference into `SPEC.md` and added a test that checks
   `doxa` fences in the SPEC and README (#18).
 - Refreshed the tutorial and guide examples and extended the doc-block test
