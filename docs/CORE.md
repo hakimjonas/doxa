@@ -66,10 +66,33 @@ An inductive declaration fixes:
   arguments, and a result type `D p_1 ... p_m r_1 ... r_k`, where the result
   indices `r_j` are terms under the parameters and all constructor arguments.
 
-The elaborator checks strict positivity, the result shape, and the sort rules.
-The export carries only declarations that the elaborator accepted, so the
-checker may assume those properties. The core does not repeat the positivity
-check.
+The checker rechecks the declaration; it does not trust the elaborator. The
+checks are:
+
+- Strict positivity, with the kernel's rule: an occurrence of `D` is allowed at
+  the head of a positive-position application, in the codomain of a Pi, and
+  nested only through a parameter the outer inductive marks covariant. The
+  inductive record carries each parameter's variance; the checker runs the
+  recursive head rule that `_strictlyPositiveInAny` implements in
+  `doxa/lib/src/elab.dart`.
+- Result shape: each constructor's result is `D p_1 ... p_m r_1 ... r_k`, where
+  each `p_i` is the declaration's i-th parameter as a bound variable, in order.
+  `CtorDecl.resultParams` carries these terms; the checker verifies them and
+  rejects a mismatch with `DataResultParamMismatch`.
+- Argument sorts: a `Type n` inductive admits an argument whose type has sort
+  `Type m` when `m <= n`, and admits `Prop` and `SProp` arguments. A `Prop`
+  inductive keeps its large-elimination restriction. An `SProp` inductive keeps
+  its SProp field check. A mismatch is `DataCtorArgSortMismatch`.
+- Constructor telescopes are well formed under the parameters and the preceding
+  arguments.
+
+The first fragment is expected to pass these checks. The standard library's
+`Sigma` declaration, outside the fragment, did not: it took `B` as an index and
+as a constructor argument, so `Sigma.pair` carried a `Type 1` field in a
+`Type 0` inductive. It is now the parameterized pair
+`Sigma[A: Type, B: A -> Type]`, and the checker accepts it. The kernel's
+`_elabDataCtors` in `doxa/lib/src/elab.dart` performs these checks and raises
+the two diagnostics.
 
 Every reference to `D` supplies the parameters positionally, followed by the
 indices: the core term is `D p... i...`. A constructor term `C p... a...`
@@ -109,55 +132,83 @@ For a constructor `C` with arguments `a_1 ... a_r` and result indices
 
 ```text
 (a_1 : A_1) -> ... -> (a_r : A_r) ->
-(ih_{j_1} : P i'_{1,1}[a] ... i'_{1,k}[a] a_{j_1}) -> ...
-(ih_{j_q} : P i'_{q,1}[a] ... i'_{q,k}[a] a_{j_q}) ->
+IH_1 -> ... -> IH_q ->
 P r_1[a] ... r_k[a] (C p a_1 ... a_r)
 ```
 
-The positions `j_1 ... j_q` are the constructor arguments whose type has head
-`D` after peeling Pis, in argument order. For such an argument, the type is
-`D p i'_{j,1} ... i'_{j,k}`, and the induction hypothesis is the motive at those
-sub-indices and that argument. The hypotheses come after all argument binders,
-not interleaved. Each hypothesis is a value of the motive at the argument's
-sub-indices; it is not a function taking the argument again.
+The hypotheses are in recursive-argument order. For a recursive argument `a_j`,
+peel Pis from its type. If the result is
+`(y_1 : B_1) -> ... -> (y_s : B_s) -> D p i'_{j,1} ... i'_{j,k}`, then `IH_j`
+is the function
+
+```text
+(y_1 : B_1) -> ... -> (y_s : B_s) ->
+P i'_{j,1}[y] ... i'_{j,k}[y] (a_j y_1 ... y_s)
+```
+
+The non-function case is `s = 0`, where `IH_j` is `P i'... a_j`. The
+hypotheses come after all argument binders, not interleaved. Each hypothesis is
+a function of the recursive argument's own arguments when the argument is a
+function; it is not a value of the motive at a fixed argument.
 
 The iota rule fires when the scrutinee is a canonical constructor:
 
 ```text
 D.case(B) p P i... M... (C p a_1 ... a_r)
-  ⇝ M_C a_1 ... a_r
-       (D.case(B) p P i'_{1,1}[a] ... i'_{1,k}[a] M... a_{j_1}) ...
-       (D.case(B) p P i'_{q,1}[a] ... i'_{q,k}[a] M... a_{j_q})
+  ⇝ M_C a_1 ... a_r IH'_1 ... IH'_q
 ```
 
-The sub-indices `i'_{j,*}` come from the recursive argument `a_j`'s type
-`D p i'_{j,1} ... i'_{j,k}`. If the scrutinee is not a canonical constructor,
-the eliminator application is neutral. If the scrutinee is a canonical
-constructor outside `B`, the term is not well typed.
+For `s = 0`, `IH'_j` is
+`D.case(B) p P i'_{j,1}[a] ... i'_{j,k}[a] M... a_j`. For `s > 0`, `IH'_j` wraps
+the recursive call in a lambda over the `ys`:
 
-A constructor outside `B` may be omitted only when its result indices cannot
-unify with the actual index vector at the eliminator application. The
-justification is a first-order unification problem: the constructor's
-arguments are variables, the actual indices are rigid terms, and constructors
-are rigid. If unification fails, the omitted branch is unreachable, and the
-eliminator's type is well formed without a method for that constructor. If
-unification succeeds, the method is required. Section 4 uses this rule for
-matches that omit an index-clashing arm, as in `vhead` and `vtail`.
+```text
+λ (y_1 : B_1) ... (y_s : B_s).
+  D.case(B) p P i'_{j,1}[y] ... i'_{j,k}[y] M... (a_j y_1 ... y_s)
+```
+
+The sub-indices `i'_{j,*}` come from the recursive argument `a_j`'s type. If the
+scrutinee is not a canonical constructor, the eliminator application is
+neutral. If the scrutinee is a canonical constructor outside `B`, the term is
+not well typed.
+
+The prelude's `Acc` is the worked function-typed case:
+
+```text
+accIntro : (x : A) -> ((y : A) -> R y x -> Acc A R y) -> Acc A R x
+
+M_accIntro : (x : A) -> (f : (y : A) -> R y x -> Acc A R y)
+             -> (ih : (y : A) -> (h : R y x) -> P y (f y h))
+             -> P x (accIntro x f)
+```
+
+The iota rule wraps `f y h` in the recursive call, so
+`Acc.rec ... (accIntro x f)` reduces to `M_accIntro x f (λ (y:A) (h:R y x). Acc.rec ... (f y h))`.
+`strongIndImpl` in `doxa_stdlib/lib/stdlib/proofs.doxa` uses exactly this
+method: its `f` is the accessibility function and its `ih` is the induction
+hypothesis of type `(y : Nat) -> (h : ltRel y x) -> P y`.
+
+A branch for constructor `C` may be omitted only when the actual index vector
+and `C`'s result indices are normalised to weak-head normal form and, at some
+position, the two are headed by distinct constructors. If the actual index at a
+position is a variable, a neutral term, or a stuck defined function, the branch
+is required. Unification is first-order: the constructor's argument variables
+are flexible and the actual indices are opaque. The side condition is checked at
+each application; the branch set in the artifact is never trusted.
 
 The type formula above is schematic in the outer indices. An application with
 a partial branch set is well typed only when the scrutinee's index vector
 satisfies the clash side condition for every omitted constructor, so a partial
-`D.case(B)` head is not a closed constant usable at an arbitrary index. The
-checker checks the side condition at each application.
+`D.case(B)` head is not a closed constant usable at an arbitrary index.
 
-For a present branch `C`, the method body is checked under the constructor's
-argument binders and the definitional equation `r(C) ≡ i`, where `i` is the
-scrutinee's index vector. The equation is available to conversion inside the
-branch and is not stored in the term. This is the kernel's first-order index
-refinement: in `vtail`, the `vcons` branch binds `k` and the equation
-`succ k ≡ succ n` makes `Vec A k` convertible with the expected `Vec A n`.
-The plain recursor is the special case where the branch set is total and no
-equation is needed beyond the constructor's own indices.
+For a present branch `C`, the checker adds the definitional equation
+`r(C) ≡ i` to the conversion context and decomposes it by constructor
+injectivity. In `vtail`, the `vcons` branch binds `k` and `succ k ≡ succ n`
+yields `k ≡ n`, so `Vec A k` is convertible with the expected `Vec A n`.
+`vhead` and `vtail` omit the `vnil` branch because `zero` and `succ n` are
+distinct constructor heads. If the actual index were a variable `m`, the
+`vnil` branch would be required, because `m` could be `zero`. The plain
+recursor is the special case where the branch set is total.
 
 The total eliminator is the special case `B = all constructors`. It is the
 ordinary recursor: `Nat.rec`, `List.rec`, `Vec.rec`, and so on. The derived
@@ -233,6 +284,11 @@ The expansion is the derived eliminator application described below. The
 exporter emits the node; it does not need the expected type and does not
 compute the branch set.
 
+A null motive is permitted only in a checking position, where the expected type
+is available. The exporter guarantees this. A checker that receives a
+null-motive match in an inference position reports `NullMotiveInInferPosition`;
+it does not invent a motive.
+
 A kernel match is `TMatch(scrutinee, motive, cases)`. Let the scrutinee's type
 be `D p i...`, with `D` the inductive and `i...` the actual indices.
 
@@ -274,6 +330,10 @@ The artifact may carry a projection node
 `{"tag":"proj","expr":e,"field":"f_i"}`. The checker expands it at its checking
 position using the record declaration and the field type.
 
+Class projections elaborate to `TProj`. The generated `Eqb.equals`,
+`Monoid.multiply`, `Ring.multiply`, and the other class projections in the first
+fragment contain `TProj`, so the `projections` capability is used in v1.
+
 A projection `e.f_i` is well typed when `e` has a record type `D p` with a
 single constructor `C` and no indices. Let the constructor arguments be
 `a_1 : A_1, ..., a_r : A_r`, and let `f_i` be the name of `a_i`. The expansion
@@ -285,13 +345,13 @@ D.case({C}) p (λ (t : D p). T_i) (λ a_1 ... a_r. a_i) e
 
 `T_i` is the declared type `A_i`. In v1 the field type must not depend on the
 preceding constructor arguments; a dependent field type is
-`ExportDependentProjection`. The first fragment's records are class
-dictionaries and their fields depend only on the class parameters, so the
-restriction does not exclude a fragment declaration. A later increment can
-replace the constant motive with a projection telescope.
+`ExportDependentProjection`. The first fragment's class dictionaries are
+single-constructor, index-free records whose fields depend only on the class
+parameters, so the restriction does not exclude a fragment declaration. A later
+increment can replace the constant motive with a projection telescope.
 
-If the record type has more than one constructor or has indices, the kernel
-does not create a `TProj` for it; the elaborator uses a match instead.
+If the record type has more than one constructor or has indices, the kernel does
+not create a `TProj` for it. That is not the class projection path.
 
 ## 5. Capabilities and the manifest
 
@@ -313,8 +373,9 @@ the missing capability. The capabilities are:
 
 The v1 fragment declares `inductives`, `match-sugar`, `prelude`,
 `projections`, `proof-irrelevance`, and `universes`. It does not declare
-`quotients`, `quotient-elim`, or `sprop`. The capability list is sorted
-lexicographically.
+`quotients`, `quotient-elim`, or `sprop`. The `projections` capability is used
+in v1 because class projections elaborate to `TProj`, as section 4.2 describes.
+The capability list is sorted lexicographically.
 
 ## 6. Two layers
 
@@ -328,21 +389,21 @@ ids are logical names assigned by the manifest, not filesystem paths.
 
 The semantic layer is for review tools. It carries the source declaration kind
 (`val`, `fun`, `theorem`, `type`, `data`, `typeclass`, `impl`), class
-membership, the optional statement id, the source module and byte span, docs
-and registry references, and display strings such as the pretty-printed type
-and normal form. Class and instance records live here, with references to
-their core definitions. The semantic layer may change without changing the
-core.
+membership, the optional statement id and `statementHash` (a canonical hash of
+the declaration's type), the source module and byte span, docs and registry
+references, and display strings such as the pretty-printed type and normal
+form. Class and instance records live here, with references to their core
+definitions. The semantic layer may change without changing the core.
 
 ## 7. Schema v1
 
 The export is one file, `DIR/export.json`, written by
-`doxa export --out DIR FILE`. The top-level object has three keys in this
-order: `manifest`, `core`, `semantic`.
+`doxa export --out DIR FILE`. The top-level object has three keys: `manifest`,
+`core`, and `semantic`.
 
 ### 7.1 Manifest
 
-The manifest object has these fields in this order:
+The manifest object has these fields:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -350,6 +411,7 @@ The manifest object has these fields in this order:
 | `compiler` | object | `{"name":"doxa","version":"<VERSION>"}` |
 | `fragment` | string | `rational-v1` for the first fragment |
 | `capabilities` | array of strings | sorted capability names |
+| `coreSha256` | string | SHA-256 over the canonical core bytes |
 | `modules` | array | module records, sorted by `id` |
 | `skipped` | array | skipped-module and skipped-declaration records, sorted |
 | `graph` | object | module imports and per-declaration edges |
@@ -408,10 +470,12 @@ A definition record is:
 ```
 
 `recursion` is null for a non-recursive definition. For a recursive `fun` it is
-`{"decreasingArg":n,"arity":m}`, copied from the kernel's guarded binding. The
-decreasing argument counts explicit value parameters and is the position the
-checker uses for the unfolding guard in section 8.4. An opaque definition has
-`"opaque":true`; its body is present but conversion does not unfold it.
+`{"group":idOrNull,"decreasingArg":n,"arity":m}`, copied from the kernel's
+guarded binding. `group` names the manifest's mutual-group record or is null
+for a single definition. The decreasing argument counts explicit value
+parameters and is the position the checker uses for the unfolding guard in
+section 8.4. An opaque definition has `"opaque":true`; its body is present but
+conversion does not unfold it.
 
 An inductive record is:
 
@@ -420,11 +484,12 @@ An inductive record is:
   "id":"doxa_stdlib/stdlib/nat/Nat",
   "kind":"inductive",
   "params":[],
+  "paramsCovariant":[],
   "indices":[],
   "sort":{"tag":"type","level":{"tag":"const","value":0}},
   "constructors":[
-    {"name":"zero","type":<term>},
-    {"name":"succ","type":<term>}
+    {"name":"zero","type":<term>,"resultParams":[]},
+    {"name":"succ","type":<term>,"resultParams":[]}
   ]
 }
 ```
@@ -432,8 +497,12 @@ An inductive record is:
 The constructor `type` is the full Pi telescope, including the inductive's
 parameters, ending in `D p... i...`. Constructors appear in declaration order,
 because that order fixes the method order of the derived eliminator. The
-`params` and `indices` arrays are in declaration order. The checker derives the
-eliminator from this record; no recursor declaration appears.
+`params` and `indices` arrays are in declaration order. `paramsCovariant`
+matches `params`; a true entry marks a parameter that the positivity check
+treats as covariant. Each constructor record carries `resultParams`, the
+elaborated result parameters, and the checker verifies that they are the
+declaration's parameters verbatim. The checker derives the eliminator from this
+record; no recursor declaration appears.
 
 ### 7.3 Term encoding
 
@@ -482,6 +551,7 @@ The `semantic.declarations` array is sorted by `id`. A record has:
   "kind":"fun",
   "class":null,
   "statementId":null,
+  "statementHash":null,
   "module":"doxa_stdlib/stdlib/nat",
   "span":{"start":0,"end":0},
   "docs":[],
@@ -493,9 +563,11 @@ The `semantic.declarations` array is sorted by `id`. A record has:
 `kind` is the source kind. `class` is null for an ordinary declaration. For an
 instance it is `{"id":classId,"target":[<term>...]}`. For a class declaration
 it is `{"id":classId,"params":[...],"superclass":idOrNull,"methods":[...]}`.
-`statementId` is null until a statement registry supplies one. Spans are byte
-offsets in the module source. `display` strings are for readers and are never
-read by the checker.
+`statementId` is null until a statement registry supplies one.
+`statementHash` is null until the registry fills it; when present it is a
+canonical SHA-256 of the declaration's type. Spans are byte offsets in the
+module source. `display` strings are for readers and are never read by the
+checker.
 
 Class and instance records have the same shape with `kind` `typeclass` and
 `impl`. Their dictionary inductive, projection definitions, and dictionary
@@ -511,11 +583,12 @@ Two runs on the same inputs produce byte-identical output. The rules are:
   `(module, declaration or "", reason)`.
 - Graph keys and each edge list are sorted.
 - Constructors and parameters keep declaration order.
-- Object keys appear in the order this document lists them. The encoder uses
-  that order, not a hash-map iteration order.
+- Object keys are sorted in Unicode code point order. The canonical encoding is
+  UTF-8 JSON with no insignificant whitespace.
 - No timestamps, absolute paths, host names, or run identifiers appear
-  anywhere in the file.
+  anywhere in the file. The core contains no paths or display strings.
 - Module hashes are SHA-256 over UTF-8 source bytes.
+- `coreSha256` is SHA-256 over the UTF-8 bytes of the canonical core encoding.
 
 ## 8. Conversion rules the checker must implement
 
@@ -561,6 +634,13 @@ against `B` under `x : A`. Application `f a` checks when `f` has type
 computation rule is beta: `(λ (x : A). b) a ⇝ b[x := a]`. Binder icity is
 compared by conversion.
 
+Functions are eta-equal: `λ (x : A). f x ≡ f` when `x` is not free in `f`. The
+checker compares two functions by applying both to a fresh variable and
+comparing the results. Eta composes with proof irrelevance: after eta-opening,
+two functions whose bodies are proofs of the same `Prop`-sorted type are equal.
+The kernel test is `doxa/test/conv_test.dart:440`, `irrelevance fires after
+eta-opening two Prop-returning lambdas`.
+
 ### 8.3 Derived eliminator typing and iota
 
 The checker derives `D.case(B)` from the inductive record by the rules in
@@ -580,15 +660,42 @@ recursive arguments`) and `doxa/test/indexed_induction_test.dart` (the group
 
 ### 8.4 Recursive definitions
 
-A recursive definition's body is a lambda whose self-reference is a `name`
-node with the definition's own id. Conversion unfolds such a definition only
-when the application is saturated to the definition's arity and the argument at
-`decreasingArg` is a canonical constructor. Otherwise the application is
-neutral. This is the guard the kernel implements for `VFun` in
-`doxa/lib/src/eval.dart`. A definition with `recursion` null never unfolds
-beyond ordinary delta reduction. An opaque definition does not unfold at all.
-The first fragment has no mutual blocks; a later increment needs group metadata
-for them and is out of scope here.
+A recursive definition's body is a lambda whose self-references and
+group-sibling references are `name` nodes. Each member has a decreasing
+parameter, recorded as `{"group":idOrNull,"decreasingArg":n,"arity":m}`. The
+metadata is not trusted. The checker verifies the definition before it is used:
+
+- the body is a lambda of the declared arity;
+- every self-reference or group-sibling reference is saturated to the callee's
+  arity;
+- the argument at the callee's `decreasingArg` is a strict subterm of the
+  caller's decreasing parameter under the enclosing constructor patterns;
+- the declared type matches the lambda.
+
+A definition that fails the check is refused with `RecursionUnverified` and is
+never unfolded. The kernel's source elaborator reports the corresponding
+`NonStructuralRecursion` for the same call.
+
+For a mutual block, a call edge is guarded when the callee's decreasing
+argument is a strict subterm of the caller's decreasing parameter under the
+enclosing constructor patterns. The unguarded-edge graph must be acyclic. Every
+cycle contains a guarded edge, so the measure decreases around every cycle. The
+checker verifies the graph and each subterm judgment; the group metadata is not
+trusted.
+
+The first fragment's `natWf` and `natWfHelp` are the worked example. `natWf`
+calls `natWfHelp k y h`; the callee's decreasing argument is `h`, a lambda
+binder, not a subterm of `natWf`'s decreasing parameter `n`, so the edge is
+unguarded. `natWfHelp` calls `natWf y_` on the `ltSucc y_` pattern; `y_` is a
+strict subterm of `h`, so that edge is guarded. The unguarded graph has no
+cycle.
+
+Conversion unfolds a verified recursive definition only when the application is
+saturated to the definition's arity and the argument at `decreasingArg` is a
+canonical constructor. Otherwise the application is neutral. This is the guard
+the kernel implements for `VFun` in `doxa/lib/src/eval.dart`. A definition with
+`recursion` null never unfolds beyond ordinary delta reduction. An opaque
+definition does not unfold at all.
 
 ### 8.5 Definitional proof irrelevance
 
@@ -641,10 +748,11 @@ The first fragment is the import closure of
 
 The fragment contains no quotients and no `SProp`. A module in the import graph
 that is not in the allowlist is skipped and recorded with
-`module-outside-fragment`. The fragment is a filter, not a promise about the
-rest of the library. The exporter does not claim that declarations outside the
-allowlist are exported, and it does not silently drop a module inside the
-allowlist.
+`module-outside-fragment`. The fragment is a filter and a scope, not a promise
+about the rest of the library and not a trust assumption. The checker checks
+every declaration in the artifact it receives. The exporter does not claim that
+declarations outside the allowlist are exported, and it does not silently drop
+a module inside the allowlist.
 
 If the fragment contains a quotient form, the export fails with
 `ExportQuotientOutOfFragment`. If it contains `SProp`, the export fails with
