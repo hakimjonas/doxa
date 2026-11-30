@@ -58,13 +58,16 @@ Rule. A change that adds an `opaque` declaration, a quotient use, or a
 headline proof that is only a tactic block names it in the PR body. A
 user-visible addition of that kind also appears in the CHANGELOG.
 
-Current. There is no audit command. The PR record and the docs are the current
-record of trust assumptions. The dated snapshot is
+Current. `doxa audit` reads the export and
+[`STATEMENTS.md`](STATEMENTS.md), checks registry coverage, dependency
+closure, the trust surface, and recursion groups, and writes a trust manifest.
+The surface check covers opaque declarations, quotient forms, and SProp forms
+in the registry entries' closures. The PR record and the docs remain the record
+for changes outside those closures. The dated snapshot is
 [`PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md).
 
-Planned. A `doxa audit` command that lists opaque declarations, quotient uses,
-tactic blocks, and recursion measures per declaration, and a checked-in trust
-manifest per package.
+Planned. A checked-in trust manifest per package, and a per-declaration trust
+record that also lists tactic blocks and recursion measures.
 
 ### Definitions compute
 
@@ -100,10 +103,12 @@ the source layout.
 
 Current. `doxa check --json` emits structured per-declaration data (name, kind,
 type, normal form, source span), plus semantic information and proof state. It
-is a diagnostic output. It has no version field and no dependency graph.
+is a diagnostic output with no version field and no dependency graph. `doxa
+export` writes the versioned declaration artifact specified in
+[`CORE.md`](CORE.md) section 7, including the dependency graph, recursion
+groups, and the semantic review layer.
 
-Planned. A versioned declaration and proof export in a documented format, with
-a dependency graph, for external review and independent checking.
+Planned. An independent checker for the exported fragment.
 
 ### History in docs, not identifiers
 
@@ -148,13 +153,14 @@ Planned. Dependency views and statement comparison in the editor and the CLI.
 
 ## The trust pipeline
 
-The pipeline is planned. Its order follows the dependencies.
+Steps 1 and 2 are in place. Their order follows the dependencies.
 
 1. Declaration export and dependency graph, extending the `--json` output with
-   a version and a dependency graph.
-2. Audit and trust manifest.
-3. Statement registry and comparator.
-4. Independent checker and inert checking.
+   a version and a dependency graph. In place as `doxa export`.
+2. Audit and trust manifest. In place as `doxa audit`, which checks the
+   registry against the export and writes the manifest.
+3. Statement registry and comparator. Planned.
+4. Independent checker and inert checking. Planned.
 
 The criteria for an external result are:
 

@@ -75,6 +75,14 @@ jobs:
         working-directory: ./doxa_tooling
         run: dart compile exe bin/doxa.dart -o /tmp/doxa
 
+      - name: doxa export and audit
+        run: |
+          /tmp/doxa export --out /tmp/doxa-export \
+            doxa_stdlib/lib/stdlib/rational.doxa
+          /tmp/doxa audit --export /tmp/doxa-export/export.json \
+            --registry docs/STATEMENTS.md \
+            --out /tmp/doxa-export/trust.json --strict
+
       - name: doxa fmt --check (all parseable .doxa files)
         run: |
           for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/example example \

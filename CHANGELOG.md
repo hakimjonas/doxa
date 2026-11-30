@@ -238,6 +238,13 @@ project is ready.
   `check --json` is unchanged. A module outside the fragment is omitted from
   `modules` and from the keys of `graph.modules`; its id stays in the importing
   module's import list so the dependency is recorded.
+- Added `doxa audit --export DIR/export.json --registry docs/STATEMENTS.md
+  --out DIR/trust.json [--strict]`. It resolves the registry's declaration and
+  `Depends on` tokens against the export, checks registry coverage and the
+  dependency closure, flags opaque, quotient, and SProp forms, checks the
+  declaration graph's strongly connected components against the recursion
+  groups, and writes a deterministic trust manifest with the registry's source,
+  trust notes, and docs entry. `--strict` exits 1 when findings are present.
 - Folded the syntax reference into `SPEC.md` and added a test that checks
   `doxa` fences in the SPEC and README (#18).
 - Refreshed the tutorial and guide examples and extended the doc-block test
