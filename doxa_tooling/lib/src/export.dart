@@ -185,6 +185,10 @@ final class _ExportLoader {
   final List<Map<String, Object?>> inductives = [];
   final Set<String> dataNames = {};
   final Set<String> derivedRecursors = {};
+  final Map<String, String> bindingSemanticKind = {};
+  final Map<String, Map<String, Object?>?> bindingClass = {};
+  final Map<String, String> dataSemanticKind = {};
+  final Map<String, Map<String, Object?>?> dataClass = {};
 
   late final _LoadedModule preludeModule;
   late final List<TopBinding> preludeBindings;
@@ -323,11 +327,13 @@ final class _ExportLoader {
     }
 
     // Collect declarations from allowed modules.
+    final semantics = <Map<String, Object?>>[];
     for (final m in [preludeModule, ...order]) {
       final inFragment = allowed.contains(m.id);
       if (!inFragment) continue;
       for (final d in m.addedData) {
         inductives.add(_inductiveRecord(m, d));
+        semantics.add(_semanticData(m, d));
       }
       for (final b in m.addedBindings) {
         if (_isDerivedRecursor(b.name)) {
@@ -339,6 +345,7 @@ final class _ExportLoader {
           continue;
         }
         definitions.add(_definitionRecord(m, b));
+        semantics.add(_semanticBinding(m, b));
       }
     }
     for (final m in [preludeModule, ...order]) {
@@ -352,6 +359,19 @@ final class _ExportLoader {
 
     final declarations = [...inductives, ...definitions]
       ..sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    semantics.sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    final edgeMap = <String, Object?>{};
+    for (final d in declarations) {
+      final out = <String>{};
+      _walkIds(d, out);
+      edgeMap[d['id'] as String] = out.toList()..sort();
+    }
+    final groupRecords = [
+      for (final entry
+          in (groupMembers.entries.toList()
+            ..sort((a, b) => a.key.compareTo(b.key))))
+        {'id': entry.key, 'members': (entry.value.toList()..sort())},
+    ];
     final core = <String, Object?>{'declarations': declarations};
     final coreText = canonicalJson(core);
     final coreHash = sha256.convert(utf8.encode(coreText)).toString();
@@ -359,6 +379,7 @@ final class _ExportLoader {
     final moduleRecords = <Map<String, Object?>>[];
     final moduleHashes = <String, String>{};
     for (final m in [preludeModule, ...order]) {
+      if (!allowed.contains(m.id)) continue;
       final hash = sha256.convert(utf8.encode(m.text)).toString();
       moduleHashes[m.id] = hash;
       moduleRecords.add({'id': m.id, 'path': m.displayPath, 'sha256': hash});
@@ -369,6 +390,7 @@ final class _ExportLoader {
 
     final graphModules = <String, Object?>{};
     for (final m in [preludeModule, ...order]) {
+      if (!allowed.contains(m.id)) continue;
       final imports = <String>{...m.importIds};
       if (!identical(m, preludeModule)) imports.add(preludeModuleId);
       final sorted = imports.toList()..sort();
@@ -401,12 +423,13 @@ final class _ExportLoader {
       'coreSha256': coreHash,
       'modules': moduleRecords,
       'skipped': skipped,
-      'graph': {'modules': graphModules, 'edges': <String, Object?>{}},
+      'groups': groupRecords,
+      'graph': {'modules': graphModules, 'edges': edgeMap},
     };
     final rootJson = <String, Object?>{
       'manifest': manifest,
       'core': core,
-      'semantic': {'declarations': <Object?>[]},
+      'semantic': {'declarations': semantics},
     };
     return _Artifact(
       text: canonicalJson(rootJson),
@@ -474,6 +497,12 @@ final class _ExportLoader {
         final inlinedData = [
           for (final d in produced.dataDecls) _inlineData(d, produced.metas),
         ];
+        for (final d in inlinedData) {
+          dataNames.add(d.name);
+          dataModule[d.name] = m.id;
+        }
+        _classRegistry = {..._classRegistry, ...produced.classRegistry};
+        _recordSemantic(m, decl, inlinedData, finalized);
         final group = produced.corecursiveGroup;
         if (group != null && group.members.isNotEmpty) {
           final first =
@@ -489,7 +518,6 @@ final class _ExportLoader {
         }
         _bindings = [..._bindings, ...finalized];
         _dataDecls = [..._dataDecls, ...inlinedData];
-        _classRegistry = {..._classRegistry, ...produced.classRegistry};
         _namespaceBindings = mergeNamespace(
           _namespaceBindings,
           produced.namespaceBindings,
@@ -516,10 +544,6 @@ final class _ExportLoader {
     }
     m.addedData.addAll(_dataDecls.skip(startData));
     m.addedBindings.addAll(_bindings.skip(startBindings));
-    for (final d in m.addedData) {
-      dataNames.add(d.name);
-      dataModule[d.name] = m.id;
-    }
     for (final b in m.addedBindings) {
       bindingModule[b.name] = m.id;
       if (_isDerivedRecursor(b.name)) derivedRecursors.add(b.name);
@@ -582,6 +606,257 @@ final class _ExportLoader {
       source: d.source,
       span: d.span,
     );
+  }
+
+  Term _stripNames(Term t) => switch (t) {
+    TType() ||
+    TProp() ||
+    TSProp() ||
+    TBound() ||
+    TFree() ||
+    TTop() ||
+    TMeta() ||
+    TUnknown() => t,
+    TApp(:final fn, :final arg) => TApp(_stripNames(fn), _stripNames(arg)),
+    TLam(:final domain, :final body, :final icit) => TLam(
+      _stripNames(domain),
+      _stripNames(body),
+      icit: icit,
+    ),
+    TPi(:final domain, :final codomain, :final icit) => TPi(
+      _stripNames(domain),
+      _stripNames(codomain),
+      icit: icit,
+    ),
+    TLet(
+      :final domain,
+      :final bound,
+      :final body,
+      :final isRec,
+      :final recDecreasingArg,
+      :final recArity,
+    ) =>
+      TLet(
+        _stripNames(domain),
+        _stripNames(bound),
+        _stripNames(body),
+        isRec: isRec,
+        recDecreasingArg: recDecreasingArg,
+        recArity: recArity,
+      ),
+    TData(:final name, :final args) => TData(name, [
+      for (final a in args) _stripNames(a),
+    ]),
+    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
+      dataName,
+      ctorName,
+      [for (final a in args) _stripNames(a)],
+    ),
+    TProj(:final expr, :final fieldName) => TProj(_stripNames(expr), fieldName),
+    TRec(:final dataName, :final motiveSort) => TRec(
+      dataName,
+      motiveSort: motiveSort == null ? null : _stripNames(motiveSort),
+    ),
+    TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
+      _stripNames(scrutinee),
+      motive == null ? null : _stripNames(motive),
+      [
+        for (final c in cases)
+          TMatchCase(
+            c.ctorName,
+            c.nBinders,
+            _stripNames(c.body),
+            List<String?>.filled(c.nBinders, null),
+            span: c.span,
+          ),
+      ],
+    ),
+    TQuot(:final carrier, :final relation) => TQuot(
+      _stripNames(carrier),
+      _stripNames(relation),
+    ),
+    TQuotMk(:final arg) => TQuotMk(_stripNames(arg)),
+    TQuotLift(:final fn, :final proof) => TQuotLift(
+      _stripNames(fn),
+      _stripNames(proof),
+    ),
+    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+      _stripNames(lhs),
+      _stripNames(rhs),
+      _stripNames(proof),
+    ),
+  };
+
+  Map<String, Object?> _semanticData(_LoadedModule m, DataDecl d) {
+    final typeJson = _term(d.sort, d.name);
+    return {
+      'id': '${m.id}/${d.name}',
+      'kind': dataSemanticKind[d.name] ?? 'data',
+      'class': dataClass[d.name],
+      'statementId': null,
+      'statementHash': _hashJson(typeJson),
+      'module': m.id,
+      'span': {'start': d.span.start, 'end': d.span.end},
+      'docs': <Object?>[],
+      'registry': <Object?>[],
+      'display': {
+        'type': prettyTermCompact(_stripNames(d.sort)),
+        'normalForm': null,
+      },
+    };
+  }
+
+  Map<String, Object?> _semanticBinding(_LoadedModule m, TopBinding b) {
+    final kind = bindingSemanticKind[b.name];
+    if (kind == null) {
+      throw ExportError(
+        'ExportMissingKind',
+        'no semantic kind for ${m.id}/${b.name}',
+      );
+    }
+    return {
+      'id': '${m.id}/${b.name}',
+      'kind': kind,
+      'class': bindingClass[b.name],
+      'statementId': null,
+      'statementHash': _hashJson(_term(b.type, b.name)),
+      'module': m.id,
+      'span': {'start': b.span.start, 'end': b.span.end},
+      'docs': <Object?>[],
+      'registry': <Object?>[],
+      'display': {
+        'type': prettyTermCompact(_stripNames(b.type)),
+        'normalForm': prettyTermCompact(_stripNames(b.term)),
+      },
+    };
+  }
+
+  String _hashJson(Object? json) =>
+      sha256.convert(utf8.encode(canonicalJson(json))).toString();
+
+  void _walkIds(Object? node, Set<String> out) {
+    if (node is Map) {
+      switch (node['tag']) {
+        case 'name':
+          final id = node['id'];
+          if (id is String) out.add(id);
+        case 'data':
+          final id = node['id'];
+          if (id is String) out.add(id);
+        case 'ctor':
+          final id = node['data'];
+          if (id is String) out.add(id);
+        case 'recursor':
+          final id = node['inductive'];
+          if (id is String) out.add(id);
+      }
+      for (final value in node.values) {
+        _walkIds(value, out);
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        _walkIds(value, out);
+      }
+    }
+  }
+
+  void _recordSemantic(
+    _LoadedModule m,
+    SDecl decl,
+    List<DataDecl> producedData,
+    List<TopBinding> finalized,
+  ) {
+    final kind = decl.kind;
+    String? bindingKind;
+    String? dataKind;
+    Map<String, Object?>? classRecord;
+    String? classId;
+
+    switch (kind) {
+      case SValKind():
+        bindingKind = _isTheorem(m.text, decl.span) ? 'theorem' : 'val';
+      case STypeAliasKind():
+        bindingKind = 'type';
+      case SFunKind():
+      case SFunBlockKind():
+        bindingKind = 'fun';
+      case SDataKind():
+      case SDataBlockKind():
+        dataKind = 'data';
+      case STypeclassKind(:final name):
+        dataKind = 'typeclass';
+        classId = '${m.id}/$name';
+        final info = _classRegistry[name];
+        classRecord = {
+          'id': classId,
+          'params': info?.typeParams ?? const <String>[],
+          'superclass':
+              info?.superclassName == null
+                  ? null
+                  : _classId(info!.superclassName!),
+          'methods': [
+            for (final method in info?.methods ?? const <(String, SExpr)>[])
+              method.$1,
+          ],
+        };
+        for (final b in finalized) {
+          bindingKind = 'fun';
+          bindingClass[b.name] = {'id': classId};
+        }
+      case SImplKind(:final typeclassRef):
+        final className = _refName(typeclassRef);
+        classId = className == null ? null : _classId(className);
+        if (classId == null) {
+          throw ExportError(
+            'ExportMissingClass',
+            'cannot resolve the class of ${m.id}/${decl.name}',
+          );
+        }
+        for (final b in finalized) {
+          bindingKind = 'impl';
+          bindingClass[b.name] = {'id': classId, 'target': _implTarget(b.type)};
+        }
+      case SImportKind():
+        return;
+    }
+
+    for (final d in producedData) {
+      if (dataKind == null) continue;
+      dataSemanticKind[d.name] = dataKind;
+      if (dataKind == 'typeclass' &&
+          classRecord != null &&
+          d.name == kind.name) {
+        dataClass[d.name] = classRecord;
+      }
+    }
+    if (bindingKind == null) return;
+    for (final b in finalized) {
+      bindingSemanticKind[b.name] = bindingKind;
+    }
+  }
+
+  String? _classId(String name) {
+    final module = dataModule[name];
+    return module == null ? null : '$module/$name';
+  }
+
+  String? _refName(SExpr expr) {
+    final kind = expr.kind;
+    if (kind is SIdentKind) return kind.name;
+    if (kind is SAppKind) return _refName(kind.fn);
+    return null;
+  }
+
+  List<Object?> _implTarget(Term type) {
+    if (type is TData) {
+      return [for (final a in type.args) _term(a, 'impl')];
+    }
+    return <Object?>[];
+  }
+
+  bool _isTheorem(String text, DoxaSpan span) {
+    if (span.start < 0 || span.start >= text.length) return false;
+    return text.startsWith('theorem', span.start);
   }
 
   bool _isDerivedRecursor(String name) {

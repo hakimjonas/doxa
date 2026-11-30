@@ -21,8 +21,9 @@ dart run bin/doxa.dart export --out /tmp/doxa-export \
   ../doxa_stdlib/lib/stdlib/rational.doxa
 ```
 
-`doxa export` writes `DIR/export.json` in the schema from `docs/CORE.md`.
-The current fragment is the import closure of `rational.doxa`.
+`doxa export` writes `DIR/export.json` in the schema from `docs/CORE.md`,
+including the declaration dependency graph, mutual groups, and the semantic
+layer. The current fragment is the import closure of `rational.doxa`.
 
 ## Language server
 

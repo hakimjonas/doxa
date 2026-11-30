@@ -47,6 +47,64 @@ Map<String, Object?> _decl(Map<String, Object?> artifact, String id) {
   return decls.cast<Map<String, Object?>>().firstWhere((d) => d['id'] == id);
 }
 
+Map<String, Object?> _semantic(Map<String, Object?> artifact, String id) {
+  final decls =
+      (artifact['semantic'] as Map<String, Object?>)['declarations']
+          as List<dynamic>;
+  return decls.cast<Map<String, Object?>>().firstWhere((d) => d['id'] == id);
+}
+
+const _termFields = {
+  'type',
+  'body',
+  'domain',
+  'codomain',
+  'fn',
+  'arg',
+  'motive',
+  'scrutinee',
+  'expr',
+  'args',
+  'resultParams',
+  'params',
+  'indices',
+  'sort',
+};
+
+int _decodeTerms(Object? node) {
+  if (node is Map) {
+    var count = 0;
+    if (node.containsKey('tag')) {
+      expect(node['tag'], isA<String>(), reason: 'term tag must be a string');
+      count++;
+    }
+    for (final entry in node.entries) {
+      final key = entry.key;
+      final value = entry.value;
+      if (key is String && _termFields.contains(key)) {
+        if (value is String) {
+          fail('term field "$key" is a pretty string: $value');
+        }
+        if (value == null && key != 'motive') {
+          fail('term field "$key" is null');
+        }
+        count += _decodeTerms(value);
+      } else {
+        count += _decodeTerms(value);
+      }
+    }
+    return count;
+  }
+  if (node is List) {
+    var count = 0;
+    for (final value in node) {
+      count += _decodeTerms(value);
+    }
+    return count;
+  }
+  return 0;
+}
+
 void main() {
   late Directory temp;
   late ExportResult result;
@@ -90,7 +148,6 @@ void main() {
         (manifest['modules'] as List<dynamic>).cast<Map<String, Object?>>();
     expect(modules.map((m) => m['id']).toList(), [
       'doxa_stdlib/stdlib/prelude',
-      'outside',
       'toy',
     ]);
     String hash(String text) => sha256.convert(utf8.encode(text)).toString();
@@ -98,21 +155,15 @@ void main() {
       final id = module['id'] as String;
       final text = switch (id) {
         preludeModuleId => preludeSource,
-        'outside' =>
-          File('test/fixtures/export/outside.doxa').readAsStringSync(),
         'toy' => File('test/fixtures/export/toy.doxa').readAsStringSync(),
         _ => fail('unexpected module $id'),
       };
       expect(module['sha256'], hash(text), reason: id);
     }
 
-    expect(manifest['graph'], {
-      'edges': <String, Object?>{},
-      'modules': {
-        preludeModuleId: <String>[],
-        'outside': [preludeModuleId],
-        'toy': [preludeModuleId, 'outside'],
-      },
+    expect((manifest['graph'] as Map<String, Object?>)['modules'], {
+      preludeModuleId: <String>[],
+      'toy': [preludeModuleId, 'outside'],
     });
 
     final core = artifact['core'] as Map<String, Object?>;
@@ -241,6 +292,167 @@ void main() {
     final second = Directory.systemTemp.createTempSync('doxa-export-2-');
     addTearDown(() => second.deleteSync(recursive: true));
     expect(_exportToy(second).text, result.text);
+  });
+
+  test('declaration edges include recursive and constructor references', () {
+    final graph = manifest['graph'] as Map<String, Object?>;
+    final edges = (graph['edges'] as Map<String, Object?>).map(
+      (k, v) => MapEntry(k, (v as List<dynamic>).cast<String>()),
+    );
+    final decls =
+        (artifact['core'] as Map<String, Object?>)['declarations']
+            as List<dynamic>;
+    expect(edges, hasLength(decls.length));
+    expect(edges['toy/double'], contains('toy/Toy'));
+    expect(edges['toy/double'], contains('toy/double'));
+    expect(edges['toy/Toy'], contains('toy/Toy'));
+    expect(edges['toy/Show'], contains('toy/Toy'));
+    expect(edges['toy/proof'], contains('toy/answer'));
+    expect(edges['toy/proof'], contains('$preludeModuleId/Eq'));
+  });
+
+  test('mutual groups carry members and the member recursion group', () {
+    expect(manifest['groups'], [
+      {
+        'id': 'toy/group/double',
+        'members': ['double'],
+      },
+    ]);
+    expect(_decl(artifact, 'toy/double')['recursion'], {
+      'group': 'toy/group/double',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+  });
+
+  test('semantic layer records kinds, class membership, and hashes', () {
+    expect(_semantic(artifact, 'toy/answer')['kind'], 'val');
+    expect(_semantic(artifact, 'toy/double')['kind'], 'fun');
+    expect(_semantic(artifact, 'toy/Toy')['kind'], 'data');
+
+    final show = _semantic(artifact, 'toy/Show');
+    expect(show['kind'], 'typeclass');
+    expect(show['class'], {
+      'id': 'toy/Show',
+      'params': ['A'],
+      'superclass': null,
+      'methods': ['show'],
+    });
+    expect(_semantic(artifact, 'toy/Show.show')['class'], {'id': 'toy/Show'});
+
+    final impl = _semantic(artifact, 'toy/_impl_Show_Toy');
+    expect(impl['kind'], 'impl');
+    expect(impl['class'], {
+      'id': 'toy/Show',
+      'target': [
+        {'tag': 'data', 'id': 'toy/Toy', 'args': <Object?>[]},
+      ],
+    });
+    expect(impl['statementHash'], hasLength(64));
+
+    final second = Directory.systemTemp.createTempSync('doxa-export-hash-');
+    addTearDown(() => second.deleteSync(recursive: true));
+    final secondArtifact = _json(_exportToy(second));
+    for (final record
+        in (artifact['semantic'] as Map<String, Object?>)['declarations']
+            as List<dynamic>) {
+      final id = (record as Map<String, Object?>)['id'] as String;
+      expect(
+        _semantic(secondArtifact, id)['statementHash'],
+        record['statementHash'],
+        reason: id,
+      );
+    }
+  });
+
+  test('the artifact decoder sees objects, never term strings', () {
+    final core = artifact['core'] as Map<String, Object?>;
+    expect(_decodeTerms(core), greaterThan(0));
+  });
+
+  test('the rational fragment exports selected counts and content', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-rational-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final second = Directory.systemTemp.createTempSync(
+      'doxa-export-rational2-',
+    );
+    addTearDown(() => second.deleteSync(recursive: true));
+    final source = _source('../doxa_stdlib/lib/stdlib/rational.doxa');
+    final first = exportFragment(
+      root: source,
+      allowedModules: rationalModules,
+      fragmentName: 'rational-v1',
+      outDir: dir,
+    );
+    final again = exportFragment(
+      root: source,
+      allowedModules: rationalModules,
+      fragmentName: 'rational-v1',
+      outDir: second,
+    );
+    expect(first.declarationCount, 420);
+    expect(first.text, again.text);
+    expect(first.coreSha256, again.coreSha256);
+    final json = _json(first);
+    final manifest = json['manifest'] as Map<String, Object?>;
+    expect(manifest['modules'] as List<dynamic>, hasLength(11));
+    expect(
+      (manifest['skipped'] as List<dynamic>).where(
+        (s) => (s as Map)['reason'] == 'derived-recursor',
+      ),
+      hasLength(39),
+    );
+    final edges =
+        (manifest['graph'] as Map<String, Object?>)['edges']
+            as Map<String, Object?>;
+    expect(
+      edges['doxa_stdlib/stdlib/rational/ratAdd'],
+      contains('doxa_stdlib/stdlib/rational/ratNorm'),
+    );
+    final semantics =
+        (json['semantic'] as Map<String, Object?>)['declarations']
+            as List<dynamic>;
+    expect(
+      semantics.any(
+        (s) => (s as Map)['id'] == 'doxa_stdlib/stdlib/rational/_impl_Eqb_Rat',
+      ),
+      isTrue,
+    );
+    expect(
+      semantics.any(
+        (s) =>
+            (s as Map)['id'] ==
+            'doxa_stdlib/stdlib/rational/_impl_AddMonoid_Rat',
+      ),
+      isTrue,
+    );
+    final natWfGroup =
+        (manifest['groups'] as List<dynamic>).firstWhere(
+              (g) =>
+                  (g as Map)['id'] == 'doxa_stdlib/stdlib/proofs/group/natWf',
+            )
+            as Map;
+    expect(natWfGroup['members'], ['natWf', 'natWfHelp']);
+
+    final core = json['core'] as Map<String, Object?>;
+    final coreDecls =
+        (core['declarations'] as List<dynamic>).cast<Map<String, Object?>>();
+    Map<String, Object?> byId(String id) =>
+        coreDecls.firstWhere((d) => d['id'] == id);
+    const natWf = 'doxa_stdlib/stdlib/proofs/natWf';
+    const natWfHelp = 'doxa_stdlib/stdlib/proofs/natWfHelp';
+    expect(byId(natWf)['recursion'], {
+      'group': 'doxa_stdlib/stdlib/proofs/group/natWf',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+    expect(byId(natWfHelp)['recursion'], {
+      'group': 'doxa_stdlib/stdlib/proofs/group/natWf',
+      'decreasingArg': 2,
+      'arity': 3,
+    });
+    expect(edges[natWf], contains(natWfHelp));
+    expect(edges[natWfHelp], contains(natWf));
   });
 
   test('SProp and quotient forms are export errors', () {

@@ -153,10 +153,10 @@ classes and extend the library.
 The rational track is closed: the ring laws are proved and `Ring[Rat]` and
 `CommRing[Rat]` are instances.
 
-Then the trust pipeline: a declaration export, an audit and trust manifest, a
-statement registry and comparator, and an independent checker. This work is
-cheap while the library is small and is the layer external verification
-depends on.
+The declaration export is in place. Then the trust pipeline: an audit and
+trust manifest, a statement registry and comparator, and an independent
+checker. This work is cheap while the library is small and is the layer
+external verification depends on.
 
 Then proof ergonomics: notation for the naming
 surface, the remaining gated surface, a checked termination measure, and

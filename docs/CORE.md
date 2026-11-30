@@ -414,6 +414,7 @@ The manifest object has these fields:
 | `coreSha256` | string | SHA-256 over the canonical core bytes |
 | `modules` | array | module records, sorted by `id` |
 | `skipped` | array | skipped-module and skipped-declaration records, sorted |
+| `groups` | array | mutual groups, sorted by id |
 | `graph` | object | module imports and per-declaration edges |
 
 A module record is:
@@ -434,6 +435,14 @@ module gets one record with `declaration` null. A generated `T.rec` or
 `T.rect` binding gets one record with its name and `derived-recursor`; it is
 not a declaration record because the checker derives it from the inductive.
 
+A skipped module is omitted from `modules` and from the keys of
+`graph.modules`. Its id remains in the import list of every module that
+imports it, so the dependency is recorded without exporting the module.
+
+A group record is `{"id":id,"members":[<declaration name>...]}`. Members are
+sorted by name; the group id is `<module id>/group/<first member>`. Each
+member's definition `recursion.group` is that id.
+
 The graph object has:
 
 ```json
@@ -446,8 +455,9 @@ The graph object has:
 Module import lists are direct imports, sorted. Declaration edges are the ids
 referenced by the declaration's type and body, sorted and deduplicated. A
 `name` node contributes its id; a `data` or `ctor` node contributes its
-inductive id; a `recursor` node contributes its inductive id; the branch bodies
-contribute their own edges. A self-edge records recursion and is kept.
+inductive id; a `recursor` node contributes its inductive id; the branch
+motives and bodies contribute their own edges. A self-edge records recursion
+and is kept.
 
 ### 7.2 Core declarations
 
@@ -472,9 +482,11 @@ A definition record is:
 `recursion` is null for a non-recursive definition. For a recursive `fun` it is
 `{"group":idOrNull,"decreasingArg":n,"arity":m}`, copied from the kernel's
 guarded binding. `group` names the manifest's mutual-group record or is null
-for a single definition. The decreasing argument counts explicit value
-parameters and is the position the checker uses for the unfolding guard in
-section 8.4. An opaque definition has `"opaque":true`; its body is present but
+for a single definition. The decreasing argument is the position in the full
+lambda parameter telescope, including type parameters; for a structural `fun`
+with no `{struct}` annotation it is the number of type parameters, which is
+the first value parameter. It is the position the checker uses for the
+unfolding guard in section 8.4. An opaque definition has `"opaque":true`; its body is present but
 conversion does not unfold it.
 
 An inductive record is:
@@ -563,7 +575,8 @@ The `semantic.declarations` array is sorted by `id`. A record has:
 `kind` is the source kind. `class` is null for an ordinary declaration. For an
 instance it is `{"id":classId,"target":[<term>...]}`. For a class declaration
 it is `{"id":classId,"params":[...],"superclass":idOrNull,"methods":[...]}`.
-`statementId` is null until a statement registry supplies one.
+A class projection records `{"id":classId}`. `statementId` is null until a
+statement registry supplies one.
 `statementHash` is null until the registry fills it; when present it is a
 canonical SHA-256 of the declaration's type. Spans are byte offsets in the
 module source. `display` strings are for readers and are never read by the
