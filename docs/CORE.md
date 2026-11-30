@@ -286,7 +286,7 @@ compute the branch set.
 
 A null motive is permitted only in a checking position, where the expected type
 is available. The exporter guarantees this. A checker that receives a
-null-motive match in an inference position reports `NullMotiveInInferPosition`;
+null-motive match in an inference position reports `NullMotiveInferPosition`;
 it does not invent a motive.
 
 A kernel match is `TMatch(scrutinee, motive, cases)`. Let the scrutinee's type
