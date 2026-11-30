@@ -82,6 +82,32 @@ The trust manifest has this shape:
 Each group record reports its members and whether its member set is one of
 the declaration graph's strongly connected components.
 
+`doxa compare` checks the trust manifest against the reviewed statement lock:
+
+```sh
+dart run bin/doxa.dart compare --trust /tmp/doxa-export/trust.json \
+  --hashes ../docs/statement-hashes.json --strict
+```
+
+`docs/statement-hashes.json` records one SHA-256 per unique declaration in the
+registry's `Declaration` rows:
+
+```json
+{
+  "formatVersion": 1,
+  "fragment": "rational-v1",
+  "declarations": {
+    "doxa_stdlib/stdlib/proofs/divAddMod": "<64 hex>"
+  }
+}
+```
+
+`--update` writes the lock from the trust manifest. It is a manual review
+action: run the export and audit, read the human statement, update the lock,
+and commit it with the statement change. CI never runs `--update`. The
+comparison reports unlocked, mismatched, missing, and unparsable findings.
+`--strict` exits 1 when findings are present.
+
 ## Language server
 
 `doxa lsp` publishes diagnostics and serves hover, definition, references,

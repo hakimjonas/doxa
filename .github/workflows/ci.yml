@@ -83,6 +83,11 @@ jobs:
             --registry docs/STATEMENTS.md \
             --out /tmp/doxa-export/trust.json --strict
 
+      - name: doxa compare
+        run: |
+          /tmp/doxa compare --trust /tmp/doxa-export/trust.json \
+            --hashes docs/statement-hashes.json --strict
+
       - name: doxa fmt --check (all parseable .doxa files)
         run: |
           for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/example example \
