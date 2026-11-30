@@ -25,6 +25,21 @@ project is ready.
   unknown, non-recursive, mutual-block, and `{struct}` combinations are
   rejected, and an arithmetic decreasing argument such as `sub m n` is
   rejected because the checker tracks syntactic sub-terms only.
+- Rejected a constructor argument whose sort exceeds a `Type n` data
+  declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
+  admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the
+  existing `Prop` large-elimination and `SProp` field restrictions are
+  unchanged. This rejects `data D : Type { c : Type 1 -> D; }`.
+- Rejected a constructor result that does not apply the declaration's
+  parameters as bound variables in order, with `DataResultParamMismatch`. This
+  rejects `data D[A: Type] : Type { c : D Nat; }`. `CtorDecl` now records
+  `resultParams` beside `resultIndices`.
+- Changed `Sigma` to the standard parameterized dependent pair:
+  `data Sigma[A: Type, B: A -> Type]: Type { pair: (x: A) -> B x -> Sigma A B; }`.
+  The previous declaration took `B` as an index and as a constructor argument,
+  so `Sigma.pair` carried a `Type 1` field in a `Type 0` inductive. The
+  parameterized form keeps `Sigma A B` and satisfies the new argument-sort
+  check. `pair` no longer takes `B`.
 - Replaced the `TType(0)` sentinel with an explicit unknown marker (#7).
 - Resolved top-level bindings during inductive index evaluation (#8).
 - Completed the match, induction, and tactic soundness pass (#10).

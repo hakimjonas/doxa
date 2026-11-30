@@ -902,8 +902,8 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/sigma.doxa';
       const source =
-          'data Sigma[A: Type]: (A -> Type) -> Type {\n'
-          '  pair: (B: A -> Type) -> (x: A) -> B x -> Sigma A B;\n'
+          'data Sigma[A: Type, B: A -> Type]: Type {\n'
+          '  pair: (x: A) -> B x -> Sigma A B;\n'
           '}\n';
       handler.handle(_didOpen(uri, source));
       final lines = source.split('\n');
@@ -936,7 +936,7 @@ void main() {
       final aParam = dataLine.indexOf('A');
       final ctorLine = lines[1];
       final pairName = ctorLine.indexOf('pair');
-      final bParam = ctorLine.indexOf('B');
+      final bParam = dataLine.indexOf('B');
       final xParam = ctorLine.indexOf('x');
       final aUse = ctorLine.indexOf('A', 1);
       final bUse = ctorLine.indexOf('B', bParam + 1);
@@ -945,10 +945,11 @@ void main() {
 
       expectDefinition(1, sigmaUse, 0, sigmaName);
       expectDefinition(1, aUse, 0, aParam);
-      expectDefinition(1, bUse, 1, bParam);
+      expectDefinition(1, bUse, 0, bParam);
       expectDefinition(1, xUse, 1, xParam);
       expectDefinition(1, pairName, 1, pairName);
       expectDefinition(0, aParam, 0, aParam);
+      expectDefinition(0, bParam, 0, bParam);
       expectDefinition(0, sigmaName, 0, sigmaName);
     });
 
@@ -956,15 +957,15 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/sigma.doxa';
       const source =
-          'data Sigma[A: Type]: (A -> Type) -> Type {\n'
-          '  pair: (B: A -> Type) -> (x: A) -> B x -> Sigma A B;\n'
+          'data Sigma[A: Type, B: A -> Type]: Type {\n'
+          '  pair: (x: A) -> B x -> Sigma A B;\n'
           '}\n';
       handler.handle(_didOpen(uri, source));
       final lines = source.split('\n');
 
       final ctorLine = lines[1];
       final pairName = ctorLine.indexOf('pair');
-      final bUse = ctorLine.indexOf('B', 8);
+      final bUse = ctorLine.indexOf('B');
       final result = handler.handle(
         _linePositionRequest(1, 'textDocument/hover', uri, 1, pairName),
       );
@@ -986,8 +987,8 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/sigma-references.doxa';
       const source =
-          'data Sigma[A: Type]: (A -> Type) -> Type {\n'
-          '  pair: (B: A -> Type) -> (x: A) -> B x -> Sigma A B;\n'
+          'data Sigma[A: Type, B: A -> Type]: Type {\n'
+          '  pair: (x: A) -> B x -> Sigma A B;\n'
           '}\n';
       handler.handle(_didOpen(uri, source));
       final lines = source.split('\n');
@@ -1022,35 +1023,29 @@ void main() {
       final dataLine = lines[0];
       final sigmaName = dataLine.indexOf('Sigma');
       final aParam = dataLine.indexOf('A');
+      final aParamUse = dataLine.indexOf('A', aParam + 1);
+      final bParam = dataLine.indexOf('B');
       final ctorLine = lines[1];
-      final bParam = ctorLine.indexOf('B');
       final xParam = ctorLine.indexOf('x');
       final aUse = ctorLine.indexOf('A', 1);
-      final bUse = ctorLine.indexOf('B', bParam + 1);
+      final bUse = ctorLine.indexOf('B');
       final xUse = ctorLine.indexOf('x', xParam + 1);
       final sigmaUse = ctorLine.indexOf('Sigma');
       final aUse2 = ctorLine.indexOf('A', aUse + 1);
-      final aUse3 = ctorLine.indexOf('A', aUse2 + 1);
       final bUse2 = ctorLine.indexOf('B', bUse + 1);
 
       expect(
-        referencesAt(1, bParam),
-        unorderedEquals([(1, bParam), (1, bUse), (1, bUse2)]),
+        referencesAt(0, bParam),
+        unorderedEquals([(0, bParam), (1, bUse), (1, bUse2)]),
       );
       expect(
         referencesAt(1, bUse2),
-        unorderedEquals([(1, bParam), (1, bUse), (1, bUse2)]),
+        unorderedEquals([(0, bParam), (1, bUse), (1, bUse2)]),
       );
       expect(referencesAt(1, xUse), unorderedEquals([(1, xParam), (1, xUse)]));
       expect(
-        referencesAt(1, aUse3),
-        unorderedEquals([
-          (0, aParam),
-          (0, dataLine.indexOf('A', aParam + 1)),
-          (1, aUse),
-          (1, aUse2),
-          (1, aUse3),
-        ]),
+        referencesAt(1, aUse2),
+        unorderedEquals([(0, aParam), (0, aParamUse), (1, aUse), (1, aUse2)]),
       );
       expect(
         referencesAt(1, sigmaUse),
@@ -1060,7 +1055,7 @@ void main() {
         referencesAt(0, sigmaName),
         unorderedEquals([(0, sigmaName), (1, sigmaUse)]),
       );
-      expect(referencesAt(1, bParam, includeDeclaration: false), [
+      expect(referencesAt(0, bParam, includeDeclaration: false), [
         (1, bUse),
         (1, bUse2),
       ]);
@@ -1218,8 +1213,8 @@ void main() {
 
       final binderHandler = LspHandler();
       const binderSource =
-          'data Sigma[A: Type]: (A -> Type) -> Type {\n'
-          '  pair: (B: A -> Type) -> (x: A) -> B x -> Sigma A B;\n'
+          'data Sigma[A: Type, B: A -> Type]: Type {\n'
+          '  pair: (x: A) -> B x -> Sigma A B;\n'
           '}\n';
       binderHandler.handle(
         _didOpen('file:///workspace/binder.doxa', binderSource),
@@ -1230,7 +1225,7 @@ void main() {
           'textDocument/prepareRename',
           'file:///workspace/binder.doxa',
           1,
-          binderSource.split('\n')[1].indexOf('B'),
+          binderSource.split('\n')[1].indexOf('x'),
         ),
       );
       expect(binderPrepare!['result'], isNull);

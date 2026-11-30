@@ -50,6 +50,8 @@ export 'src/elab.dart'
         RecursionInTacticBlock,
         LambdaRequiresAnnotation,
         DataSortNotASort,
+        DataCtorArgSortMismatch,
+        DataResultParamMismatch,
         MutualHeaderCycle,
         CtorResultShapeMismatch,
         PositivityViolation,

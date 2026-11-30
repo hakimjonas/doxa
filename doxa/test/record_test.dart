@@ -29,6 +29,7 @@ DataDecl _pairDecl() => const DataDecl(
         TelescopeEntry('snd', TBound(0), DoxaSpan.synthetic),
       ],
       resultIndices: [],
+      resultParams: [TBound(3), TBound(2)],
       source: SCtorDecl(
         'mk',
         SExpr(SIdentKind('dummy'), DoxaSpan.synthetic),

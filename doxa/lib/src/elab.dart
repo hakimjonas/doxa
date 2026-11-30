@@ -814,6 +814,90 @@ final class CtorResultShapeMismatch extends ElabError {
       'CtorResultShapeMismatch($dataName.$ctorName @ $span: $reason)';
 }
 
+/// A constructor argument's sort is outside the declaration's sort.
+///
+/// For a `Type n` inductive, a `Type m` argument requires `m <= n`;
+/// `Prop` and `SProp` arguments are admitted. A `Prop` inductive keeps
+/// its large-elimination restriction and has no further argument-sort
+/// restriction. An `SProp` inductive keeps its field check.
+final class DataCtorArgSortMismatch extends ElabError {
+  /// The parent inductive type's name.
+  final String dataName;
+
+  /// The offending constructor's name.
+  final String ctorName;
+
+  /// The 0-based argument position.
+  final int argIndex;
+
+  /// The declaration's sort.
+  final Term dataSort;
+
+  /// The argument type's inferred sort.
+  final Value argSort;
+
+  /// The source location of the constructor argument.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an argument-sort mismatch.
+  const DataCtorArgSortMismatch(
+    this.dataName,
+    this.ctorName,
+    this.argIndex,
+    this.dataSort,
+    this.argSort,
+    this.span,
+  );
+
+  @override
+  String toString() =>
+      'DataCtorArgSortMismatch($dataName.$ctorName, arg $argIndex: '
+      'declaration sort $dataSort, argument sort $argSort @ $span)';
+}
+
+/// A constructor result does not use the declared parameters verbatim.
+///
+/// Every constructor of `data D[params] : indices -> sort` must end in
+/// `D p_1 ... p_m r_1 ... r_k`, where `p_i` is the i-th declared
+/// parameter as a bound variable. A result such as `D Nat` for a
+/// parameter `A` is rejected.
+final class DataResultParamMismatch extends ElabError {
+  /// The parent inductive type's name.
+  final String dataName;
+
+  /// The offending constructor's name.
+  final String ctorName;
+
+  /// The 0-based parameter position.
+  final int position;
+
+  /// The parameter term the result must use.
+  final Term expected;
+
+  /// The term the result actually uses.
+  final Term actual;
+
+  /// The source location of the constructor declaration.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a result-parameter mismatch.
+  const DataResultParamMismatch(
+    this.dataName,
+    this.ctorName,
+    this.position,
+    this.expected,
+    this.actual,
+    this.span,
+  );
+
+  @override
+  String toString() =>
+      'DataResultParamMismatch($dataName.$ctorName, parameter $position: '
+      'expected $expected, got $actual @ $span)';
+}
+
 /// A name was declared more than once at the top level.
 final class DuplicateDeclaration extends ElabError {
   /// The declared name.
@@ -8417,6 +8501,28 @@ bool _termIsSPropSorted(Term t, List<DataDecl> dataDecls) {
   }
 }
 
+/// True iff an argument sort is admitted by the declaration's sort.
+///
+/// `Type n` admits `Type m` with `m <= n`, and admits `Prop` and
+/// `SProp` arguments. `Prop` keeps the large-elimination restriction
+/// and imposes no further argument-sort restriction. `SProp` keeps the
+/// constructor-field check. Non-concrete levels are rejected
+/// conservatively; the surface language writes only concrete levels.
+bool _ctorArgSortAllowed(Term dataSort, Value argSort) {
+  if (dataSort is TProp || dataSort is TSProp) return true;
+  if (dataSort is! TType) return true;
+  if (argSort is VProp || argSort is VSProp) return true;
+  if (argSort is VType) {
+    final dataLevel = dataSort.level;
+    final argLevel = argSort.level;
+    if (dataLevel is LLevel && argLevel is LLevel) {
+      return argLevel.level <= dataLevel.level;
+    }
+    return false;
+  }
+  return false;
+}
+
 /// Elaborate the ctors of a single data declaration.
 ///
 /// [scratchEnv] must already include all mutually-declared data
@@ -8505,6 +8611,44 @@ List<CtorDecl> _elabDataCtors(
       }
     }
 
+    // Argument-sort check. The sort is computed by the kernel's `infer`
+    // under the parameters and preceding arguments, not by a second
+    // sort implementation.
+    var sortCtx = ctorState.ctx;
+    for (var i = 0; i < args.length; i++) {
+      final argSort = infer(sortCtx, args[i].type);
+      if (!_ctorArgSortAllowed(header.sort, argSort)) {
+        throw DataCtorArgSortMismatch(
+          kind.name,
+          sctor.name,
+          i,
+          header.sort,
+          argSort,
+          args[i].span,
+        );
+      }
+      sortCtx = sortCtx.extend(eval(args[i].type, sortCtx.env));
+    }
+
+    // Result-parameter check: the result must apply the declared
+    // parameters as bound variables, in order. Under the full
+    // constructor telescope, parameter i (outermost first) is at
+    // TBound(args.length + (params.length - 1 - i)).
+    for (var i = 0; i < params.length; i++) {
+      final expected = TBound(args.length + (params.length - 1 - i));
+      final actual = ccData.args[i];
+      if (actual != expected) {
+        throw DataResultParamMismatch(
+          kind.name,
+          sctor.name,
+          i,
+          expected,
+          actual,
+          sctor.span,
+        );
+      }
+    }
+
     // Strict positivity: each ctor arg type must have every name in
     // [mutualNames] only in strictly-positive positions (or not at all).
     // For a single-data decl, mutualNames = {kind.name}. For a mutual
@@ -8522,6 +8666,7 @@ List<CtorDecl> _elabDataCtors(
 
     // The result's index args start after the params.
     final resultIndices = ccData.args.sublist(params.length);
+    final resultParams = ccData.args.sublist(0, params.length);
 
     ctors.add(
       CtorDecl(
@@ -8529,6 +8674,7 @@ List<CtorDecl> _elabDataCtors(
         name: sctor.name,
         args: List.unmodifiable(args),
         resultIndices: List.unmodifiable(resultIndices),
+        resultParams: List.unmodifiable(resultParams),
         source: sctor,
         span: sctor.span,
       ),

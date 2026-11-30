@@ -427,6 +427,43 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       );
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  $dataName.$ctorName: $reason');
+    case DataCtorArgSortMismatch(
+      :final dataName,
+      :final ctorName,
+      :final argIndex,
+      :final dataSort,
+      :final argSort,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: constructor argument sort exceeds the "
+        "declaration's sort",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  $dataName.$ctorName argument ${argIndex + 1} has sort '
+        '${_prettyValueAt(argSort, 0)}.',
+      );
+      sb.writeln(
+        '  The declaration is at ${prettyTermCompact(dataSort)}; a Type n '
+        'inductive admits Type m arguments only when m <= n.',
+      );
+    case DataResultParamMismatch(
+      :final dataName,
+      :final ctorName,
+      :final position,
+      :final actual,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: constructor result does not use the declared "
+        'parameters verbatim',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  $dataName.$ctorName parameter ${position + 1} must be the '
+        'declared parameter, got ${prettyTermCompact(actual)}.',
+      );
     case PositivityViolation(
       :final dataName,
       :final ctorName,
