@@ -380,7 +380,10 @@ void _usage() {
   stderr.writeln(
     '  --update writes the lock from the specification; --strict exits 1',
   );
-  stderr.writeln('  when the comparison has findings.');
+  stderr.writeln(
+    '  when the comparison has findings. The export defaults to export.json',
+  );
+  stderr.writeln('  next to the trust manifest; --export FILE overrides it.');
   stderr.writeln('');
   stderr.writeln('  doxa repl');
   stderr.writeln('');

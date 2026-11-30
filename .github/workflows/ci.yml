@@ -85,13 +85,16 @@ jobs:
 
       - name: doxa compare
         run: |
-          /tmp/doxa compare --trust /tmp/doxa-export/trust.json \
+          /tmp/doxa compare \
+            --spec doxa_stdlib/lib/spec/statements.doxa \
+            --trust /tmp/doxa-export/trust.json \
             --hashes docs/statement-hashes.json --strict
 
       - name: doxa fmt --check (all parseable .doxa files)
         run: |
-          for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/example example \
-            doxa_tooling/test/programs -name '*.doxa' -type f \
+          for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/lib/spec \
+            doxa_stdlib/example example doxa_tooling/test/programs \
+            -name '*.doxa' -type f \
             ! -path 'doxa_tooling/test/programs/negative/block_no_result.doxa' \
             ! -path 'doxa_tooling/test/programs/negative/parse_error.doxa'); do
             /tmp/doxa fmt --check "$f" || exit 1
@@ -103,6 +106,7 @@ jobs:
             ! -name 'prelude.doxa'); do
             /tmp/doxa check "$f" || exit 1
           done
+          /tmp/doxa check doxa_stdlib/lib/spec/statements.doxa
 
       - name: doxa type-check (examples)
         run: |

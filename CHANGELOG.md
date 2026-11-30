@@ -247,13 +247,16 @@ project is ready.
   human statement, trust notes, and docs entry. A bracketed token such as
   `Ring[Rat]` resolves to the matching impl, not the class declaration.
   `--strict` exits 1 when findings are present.
-- Added `doxa compare --trust DIR/trust.json --hashes
-  docs/statement-hashes.json [--update] [--strict]` and the reviewed statement
-  lock. The lock records one statement hash per unique declaration in the
-  registry's `Declaration` rows. `--update` writes it from the trust manifest
-  as a manual review action; CI only compares. The comparison reports
-  unlocked, mismatched, missing, and unparsable findings, and `--strict` exits
-  1 when findings are present.
+- Added `doxa compare --spec doxa_stdlib/lib/spec/statements.doxa --trust
+  DIR/trust.json --hashes docs/statement-hashes.json [--update] [--strict]`,
+  the reviewed specification module, and the specification-derived lock. Each
+  registry declaration has a `val <name>_statement` whose body is the declared
+  type, with `Prop` for the proof statements and `Type` for the two impls.
+  `--update` writes the lock from the specification as a manual review action;
+  CI only compares. The comparison checks the statement hash and decodes the
+  export type and compares it with the specification body by the kernel's
+  conversion. It reports missing-statement, mismatch, stale-lock, extra-lock,
+  and unparsable findings, and `--strict` exits 1 when findings are present.
 - Folded the syntax reference into `SPEC.md` and added a test that checks
   `doxa` fences in the SPEC and README (#18).
 - Refreshed the tutorial and guide examples and extended the doc-block test
