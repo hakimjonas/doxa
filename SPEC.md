@@ -257,9 +257,17 @@ data Vec[A: Type]: Nat -> Type {
 }
 ```
 
-The elaborator checks constructor result shapes and positivity. It records data
-declarations and constructors for checking, matching, projections, and derived
-eliminator bindings.
+The elaborator checks constructor result shapes, verbatim result parameters,
+argument sorts, and positivity. A `Type n` inductive admits a constructor
+argument whose type has sort `Type m` with `m <= n`; arguments whose types are
+`Prop` or `SProp` are admitted, `Prop` keeps its large-elimination restriction,
+and `SProp` keeps its field restriction. Every constructor result applies the declaration's parameters as
+bound variables, in order; a result such as `D Nat` for a parameter `A` is
+rejected as `DataResultParamMismatch`. An argument sort outside the
+declaration's sort is rejected as `DataCtorArgSortMismatch`. The elaborator
+records data declarations and constructors for checking, matching, projections,
+and derived eliminator bindings, and records each constructor's result
+parameters in `CtorDecl.resultParams`.
 
 Product-form data declarations contain fields whose result types do not refer to the data name. The parser desugars such a declaration to a single `mk` constructor:
 

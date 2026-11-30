@@ -242,7 +242,7 @@ data T : Nat { it : T; }
       // desugars to `mk : (unit: Type) -> Unit`.
       final env = elabProgram(
         _parse('''
-data Unit : Type { unit : Type; }
+data Unit : Type 1 { unit : Type; }
 '''),
       );
       expect(env.dataDecls, hasLength(1));

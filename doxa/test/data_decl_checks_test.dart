@@ -1,0 +1,136 @@
+/// Data-declaration soundness checks: constructor argument sorts and
+/// verbatim result parameters.
+library;
+
+import 'package:doxa/src/elab.dart';
+import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/surface.dart';
+import 'package:doxa/src/term.dart';
+import 'package:doxa/src/value.dart';
+import 'package:rumil/rumil.dart';
+import 'package:test/test.dart';
+
+SProgram _parse(String src) {
+  final r = parseProgram(src);
+  if (r is Success<ParseError, SProgram>) return r.value;
+  if (r is Partial<ParseError, SProgram>) return r.value;
+  fail('parse failed: $r');
+}
+
+TopEnv _elab(String src) => elabProgram(_parse(src));
+
+void main() {
+  group('constructor argument sorts', () {
+    test('a Type 1 field in a Type 0 inductive is rejected', () {
+      expect(
+        () => _elab('''
+data D : Type {
+  c : Type 1 -> D;
+}
+'''),
+        throwsA(
+          isA<DataCtorArgSortMismatch>()
+              .having((e) => e.dataName, 'dataName', 'D')
+              .having((e) => e.ctorName, 'ctorName', 'c')
+              .having((e) => e.argIndex, 'argIndex', 0)
+              .having((e) => e.dataSort, 'dataSort', const TType(LLevel(0)))
+              .having(
+                (e) => (e.argSort as VType).level,
+                'argSort level',
+                const LLevel(2),
+              ),
+        ),
+      );
+    });
+
+    test('a Prop field in a Type 0 inductive is accepted', () {
+      final env = _elab('''
+data P : Prop {
+  p : P;
+}
+
+data D : Type {
+  c : P -> D;
+}
+''');
+      expect(env.lookupData('D'), isNotNull);
+    });
+
+    test('a Type 0 field in a Type 1 inductive is accepted', () {
+      final env = _elab('''
+data E : Type 1 {
+  e : Type 0 -> E;
+}
+''');
+      expect(env.lookupData('E'), isNotNull);
+    });
+  });
+
+  group('verbatim result parameters', () {
+    test('a substituted result parameter is rejected', () {
+      expect(
+        () => _elab('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+data D[A: Type] : Type {
+  c : D Nat;
+}
+'''),
+        throwsA(
+          isA<DataResultParamMismatch>()
+              .having((e) => e.dataName, 'dataName', 'D')
+              .having((e) => e.ctorName, 'ctorName', 'c')
+              .having((e) => e.position, 'position', 0)
+              .having((e) => e.expected, 'expected', const TBound(0))
+              .having((e) => e.actual, 'actual', const TData('Nat', <Term>[])),
+        ),
+      );
+    });
+
+    test('List.cons records its A parameter', () {
+      final env = _elab('''
+data List[A: Type] : Type {
+  nil  : List[A];
+  cons : A -> List[A] -> List[A];
+}
+''');
+      final cons = env.lookupCtor('List', 'cons')!;
+      expect(cons.resultParams, const [TBound(2)]);
+      expect(cons.resultIndices, isEmpty);
+    });
+
+    test('Vec.vcons records its A parameter and succ n index', () {
+      final env = _elab('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+data Vec[A: Type] : Nat -> Type {
+  vnil  : Vec[A] zero;
+  vcons : (n: Nat) -> A -> Vec[A] n -> Vec[A] (succ n);
+}
+''');
+      final vcons = env.lookupCtor('Vec', 'vcons')!;
+      expect(vcons.resultParams, const [TBound(3)]);
+      expect(vcons.resultIndices, hasLength(1));
+      expect(
+        vcons.resultIndices.first,
+        const TConstr('Nat', 'succ', [TBound(2)]),
+      );
+    });
+
+    test('Acc.accIntro records both parameters', () {
+      final env = _elab('''
+data Acc[A: Type, R: A -> A -> Prop]: A -> Prop {
+  accIntro: (x: A) -> ((y: A) -> R y x -> Acc A R y) -> Acc A R x;
+}
+''');
+      final accIntro = env.lookupCtor('Acc', 'accIntro')!;
+      expect(accIntro.resultParams, const [TBound(3), TBound(2)]);
+    });
+  });
+}

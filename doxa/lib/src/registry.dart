@@ -164,6 +164,15 @@ final class CtorDecl {
   /// for non-indexed families.
   final List<Term> resultIndices;
 
+  /// The parameter terms this constructor provides, closed under params
+  /// + args.
+  ///
+  /// Must have the same length as the parent [DataDecl.params], and each
+  /// entry must be the corresponding parameter as a bound variable in
+  /// order. The elaboration check rejects any other shape, so the export
+  /// can carry these terms and a checker can verify the result shape.
+  final List<Term> resultParams;
+
   /// Preserved surface AST. The checker must not read this.
   final SCtorDecl source;
 
@@ -176,6 +185,7 @@ final class CtorDecl {
     required this.name,
     required this.args,
     required this.resultIndices,
+    required this.resultParams,
     required this.source,
     required this.span,
   });
