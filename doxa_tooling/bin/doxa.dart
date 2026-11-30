@@ -20,6 +20,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:doxa/doxa.dart';
+import 'package:doxa_tooling/src/audit.dart' show auditFiles, AuditError;
 import 'package:doxa_tooling/src/export.dart'
     show exportFragment, rationalModules, ExportError;
 import 'package:doxa_tooling/src/format.dart' show formatSource;
@@ -46,6 +47,10 @@ Future<void> main(List<String> args) async {
   }
   if (args.isNotEmpty && args[0] == 'export') {
     _runExport(args);
+    return;
+  }
+  if (args.isNotEmpty && args[0] == 'audit') {
+    _runAudit(args);
     return;
   }
 
@@ -171,6 +176,71 @@ void _runExport(List<String> args) {
   }
 }
 
+/// Run the trust audit.
+void _runAudit(List<String> args) {
+  String? exportPath;
+  String? registryPath;
+  String? outPath;
+  var strict = false;
+
+  String? valueAt(int index) {
+    if (index + 1 >= args.length) return null;
+    return args[index + 1];
+  }
+
+  for (var i = 1; i < args.length; i++) {
+    switch (args[i]) {
+      case '--export':
+        exportPath = valueAt(i);
+        if (exportPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--registry':
+        registryPath = valueAt(i);
+        if (registryPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--out':
+        outPath = valueAt(i);
+        if (outPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--strict':
+        strict = true;
+      default:
+        _usage();
+        exit(2);
+    }
+  }
+
+  if (exportPath == null || registryPath == null || outPath == null) {
+    _usage();
+    exit(2);
+  }
+
+  try {
+    final result = auditFiles(
+      exportPath: exportPath,
+      registryPath: registryPath,
+      outPath: outPath,
+    );
+    stdout.write(result.summary);
+    exit(strict && result.findings.isNotEmpty ? 1 : 0);
+  } on AuditError catch (error) {
+    stderr.writeln('doxa: ${error.kind}: ${error.message}');
+    exit(1);
+  } on FileSystemException catch (error) {
+    stderr.writeln('doxa: ${error.message}');
+    exit(1);
+  }
+}
+
 void _usage() {
   stderr.writeln('Usage: doxa check [--json] [--watch] FILE');
   stderr.writeln('');
@@ -202,6 +272,17 @@ void _usage() {
   stderr.writeln('');
   stderr.writeln(
     '  Write the CORE.md declaration export for FILE to DIR/export.json.',
+  );
+  stderr.writeln('');
+  stderr.writeln(
+    '  doxa audit --export FILE --registry FILE --out FILE [--strict]',
+  );
+  stderr.writeln('');
+  stderr.writeln(
+    '  Check the statement registry against the export and write the',
+  );
+  stderr.writeln(
+    '  trust manifest. --strict exits 1 when the audit has findings.',
   );
   stderr.writeln('');
   stderr.writeln('  doxa repl');
