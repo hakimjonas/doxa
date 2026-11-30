@@ -25,6 +25,63 @@ dart run bin/doxa.dart export --out /tmp/doxa-export \
 including the declaration dependency graph, mutual groups, and the semantic
 layer. The current fragment is the import closure of `rational.doxa`.
 
+`doxa audit` reads that export and `docs/STATEMENTS.md` and writes
+`DIR/trust.json`:
+
+```sh
+dart run bin/doxa.dart audit --export /tmp/doxa-export/export.json \
+  --registry ../docs/STATEMENTS.md --out /tmp/doxa-export/trust.json --strict
+```
+
+The audit resolves every registry declaration and `Depends on` token against
+the export, checks that each listed dependency is in the entry's transitive
+closure, flags opaque, quotient, and SProp forms in that closure, and checks
+the declaration graph's strongly connected components against the manifest's
+recursion groups. A bracketed token such as `Ring[Rat]` resolves to the impl
+whose class is `Ring` and whose target is `Rat`, not to the class declaration
+itself. It prints a summary on stdout. `--strict` exits 1 when the findings
+list is non-empty; without it the command is report-only and exits 0.
+
+The trust manifest has this shape:
+
+```json
+{
+  "formatVersion": 1,
+  "export": {"fragment": "...", "coreSha256": "...", "compiler": {}},
+  "registry": {"path": "...", "sha256": "..."},
+  "entries": [{
+    "number": 13,
+    "title": "...",
+    "declarations": [{"id": "...", "kind": "...", "statementHash": "..."}],
+    "source": "...",
+    "humanStatement": "...",
+    "trustNotes": "...",
+    "docsEntry": "...",
+    "dependsOn": [{"token": "...", "id": "...", "inClosure": true}],
+    "checks": {
+      "declarationsResolved": true,
+      "dependenciesInClosure": true,
+      "trustSurfaceClean": true
+    }
+  }],
+  "groups": [{"id": "...", "members": ["..."], "isScc": true}],
+  "surface": {
+    "declarations": 0,
+    "modules": 0,
+    "groups": 0,
+    "derivedRecursors": 0,
+    "opaque": 0,
+    "quotient": 0,
+    "sprop": 0,
+    "maxClosureSize": 0
+  },
+  "findings": []
+}
+```
+
+Each group record reports its members and whether its member set is one of
+the declaration graph's strongly connected components.
+
 ## Language server
 
 `doxa lsp` publishes diagnostics and serves hover, definition, references,
