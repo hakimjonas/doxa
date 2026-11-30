@@ -5,6 +5,15 @@ fun addViaGroup[A: AddGroup](x: A, y: A): A = add x y
 val addViaGroupRat: (x: Rat) -> (y: Rat) -> Eq Rat (addViaGroup Rat x y) (ratAdd x y) =
   (x: Rat) => (y: Rat) => refl (ratAdd x y)
 
+fun mulViaRing[A: Ring](x: A, y: A): A = x * y
+
+fun oneViaRing[A: Ring](): A = one
+
+val mulViaRingRat: (x: Rat) -> (y: Rat) -> Eq Rat (mulViaRing Rat x y) (ratMultiply x y) =
+  (x: Rat) => (y: Rat) => refl (ratMultiply x y)
+
+val oneViaRingRat: Eq Rat (oneViaRing Rat) ratOne = refl ratOne
+
 val two: Nat = succ (succ zero)
 
 val one: Nat = succ zero

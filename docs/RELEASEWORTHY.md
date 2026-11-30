@@ -140,14 +140,18 @@ constructor equalities by the kernel's definitional proof irrelevance, and
 the value. The additive laws are proved by `ratAddZeroLeft`,
 `ratAddZeroRight`, `ratAddComm`, `ratAddNegateLeft`, `ratAddNegateRight`, and
 `ratAddAssoc`, so `AddMonoid[Rat]`, `AddGroup[Rat]`, and
-`AddCommGroup[Rat]` are instances. The multiplicative and distributive laws
-are not proved yet. Others can instantiate the classes and extend the
-library.
+`AddCommGroup[Rat]` are instances. The multiplicative laws are
+`ratMultiplyOneLeft`, `ratMultiplyOneRight`, `ratMultiplyComm`, and
+`ratMultiplyAssoc`; the distributive laws are `ratMultiplyAdd` and
+`ratAddMultiply`. The normalization support is `ratMultiplyNormLeft`,
+`ratMultiplyNormRight`, `ratNormScale`, and `ratAddNormSame`. Thus
+`Ring[Rat]` and `CommRing[Rat]` are instances. Others can instantiate the
+classes and extend the library.
 
 ### Next
 
-Prove the multiplicative and distributive laws, with `CommRing[Rat]` as the
-capstone.
+The rational track is closed: the ring laws are proved and `Ring[Rat]` and
+`CommRing[Rat]` are instances.
 
 Then the trust pipeline: a declaration export, an audit and trust manifest, a
 statement registry and comparator, and an independent checker. This work is
