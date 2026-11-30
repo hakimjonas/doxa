@@ -4,6 +4,9 @@ This document describes behavior implemented by the current Doxa parser,
 elaborator, checker, evaluator, and command-line tool. It is the normative
 description of the surface syntax and the implemented typing rules.
 
+The core language targeted by the declaration export and the export schema are
+in [`docs/CORE.md`](docs/CORE.md).
+
 ## Pipeline
 
 `doxa check FILE` loads the ambient prelude, resolves imports, parses the
