@@ -224,6 +224,11 @@ never shifted to identify two distinct variables. A nested match does not
 re-state the equation. An equation introduced in a deeper scope is not in
 scope at a shallower one.
 
+The equation is a definitional equality: either side replaces the other in any
+position, and a chain of in-scope equations is transitive. So `t_0 ≡ t_1`
+together with `t_1 ≡ zero` gives `t_0 ≡ zero`, and `t ≡ zero` gives
+`succ t ≡ succ zero`.
+
 The total eliminator is the special case `B = all constructors`. It is the
 ordinary recursor: `Nat.rec`, `List.rec`, `Vec.rec`, and so on. The derived
 eliminator is what the schema encodes as a `recursor` head in section 7.
@@ -722,6 +727,18 @@ the scrutinee with a constructor outside the branch set, the result is the same
 typing error as for a canonical scrutinee outside the set:
 `IotaBranchOutsideSet` for a recursor application, and `NonExhaustiveMatch` for
 a match with no arm for that constructor.
+
+Conversion uses the branch equations as a definitional equality closed under
+transitivity and congruence. It rewrites each compared value along the in-scope
+equations before the structural comparison: a neutral is replaced by the other
+side of an equation that names it, and the walk repeats until no equation
+applies or a value repeats, so a cycle terminates. A rewrite that yields a
+constructor is preferred, because the structural comparison can then descend
+into the constructor's arguments. Two values are convertible when the rewrites
+meet, which makes a chain of equations transitive. The rewrite uses only
+equations at or below the comparison level and substitutes only the sides of
+in-scope equations, so a rewrite connects two values only when an in-scope
+equation relates them.
 
 Values use absolute de Bruijn levels; a match's recorded creation level is the
 construction context size, not a coordinate system. Two stuck matches with the

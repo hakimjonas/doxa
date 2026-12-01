@@ -582,6 +582,71 @@ void debugClearEquations() {
   _equations.clear();
 }
 
+/// Rewrites [value] along the in-scope branch equations.
+///
+/// Each step replaces a neutral with the other side of an equation that names
+/// it, preferring a rewrite that yields a constructor. The walk stops when no
+/// equation applies or the next value was already visited, so a cycle
+/// terminates. Only equations at or below [level] are used, and only a neutral
+/// is rewritten, so a constructor or a lambda is left as it is.
+List<Value> _equationChain(Value value, int level) {
+  final chain = <Value>[value];
+  while (true) {
+    final next = _equationRewrites(chain.last, level, chain);
+    if (next == null) return chain;
+    chain.add(next);
+  }
+}
+
+Value? _equationRewrites(Value value, int level, List<Value> visited) {
+  if (value is! VNeutral) return null;
+  Value? candidate;
+  for (var i = _equations.length - 1; i >= 0; i--) {
+    final equation = _equations[i];
+    if (equation.level > level) continue;
+    final Value? next;
+    if (_valueEquals(value, equation.left)) {
+      next = equation.right;
+    } else if (_valueEquals(value, equation.right)) {
+      next = equation.left;
+    } else {
+      continue;
+    }
+    if (next is! VNeutral && next is! VConstr) continue;
+    if (_containsValue(visited, next)) continue;
+    if (next is VConstr) return next;
+    candidate ??= next;
+  }
+  return candidate;
+}
+
+/// True when the two chains share a neutral or a constructor.
+///
+/// A value on both chains is connected to both compared values by a chain of
+/// equations, so transitivity accepts the comparison. Values of other forms
+/// are not compared here; the structural dispatch handles them.
+bool _chainsIntersect(List<Value> left, List<Value> right) {
+  for (final a in left) {
+    if (a is! VNeutral && a is! VConstr) continue;
+    for (final b in right) {
+      if (b is! VNeutral && b is! VConstr) continue;
+      if (_valueEquals(a, b)) return true;
+    }
+  }
+  return false;
+}
+
+bool _containsValue(List<Value> values, Value value) {
+  for (final candidate in values) {
+    // Identity alone bounds a walk between two stored equation sides, even if
+    // _valueEquals is not reflexive for a value form it does not inspect.
+    if (identical(candidate, value) || _valueEquals(candidate, value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// The constructor an active branch equation identifies with [scrutinee].
 ///
 /// Only an equation carrying a constructor on one side identifies a neutral
@@ -602,8 +667,14 @@ VConstr? _constructorFromEquation(Value scrutinee, int level) {
 
 /// Definitional equality.
 bool conv(Ctx ctx, Value a, Value b) {
-  final left = whnfAt(a, ctx.level);
-  final right = whnfAt(b, ctx.level);
+  final leftChain = _equationChain(whnfAt(a, ctx.level), ctx.level);
+  final rightChain = _equationChain(whnfAt(b, ctx.level), ctx.level);
+  if ((leftChain.length > 1 || rightChain.length > 1) &&
+      _chainsIntersect(leftChain, rightChain)) {
+    return true;
+  }
+  final left = leftChain.last;
+  final right = rightChain.last;
   if (left is VLam && right is VLam) {
     final fresh = VNeutral(NVar(ctx.level), const <Value>[]);
     return conv(ctx, left.body.apply(fresh), right.body.apply(fresh));

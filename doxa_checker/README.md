@@ -33,14 +33,14 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment (420 declarations) passes 237 declarations and stops
-on `doxa_stdlib/stdlib/proofs/gcdCoprimeAt`. Iota fires under a branch
-equation: a stuck match, recursor application, or recursive definition whose
-scrutinee or decreasing argument is a neutral reduces when an in-scope equation
-identifies that neutral with a constructor. `divPositiveAt` is the declaration
-that needed the rule; there the equation `q ≡ zero` reduces `multiply q n` to
-`zero`, and `haq : Eq Nat a (q * n)` checks against `Eq Nat a zero`. A
-`TypeMismatch` reports the equation and the compared values with their levels.
+The rational-v1 fragment (420 declarations) passes 273 declarations and stops
+on `doxa_stdlib/stdlib/proofs/ltLeq`. Iota fires under a branch equation: a
+stuck match, recursor application, or recursive definition whose scrutinee or
+decreasing argument is a neutral reduces when an in-scope equation identifies
+that neutral with a constructor. `divPositiveAt` is the declaration that needed
+the rule; there the equation `q ≡ zero` reduces `multiply q n` to `zero`, and
+`haq : Eq Nat a (q * n)` checks against `Eq Nat a zero`. A `TypeMismatch`
+reports the equation and the compared values with their levels.
 
 A stuck match applied to arguments records them in order and applies them to
 the branch result when the match reduces, by iota or by a branch equation.
@@ -48,10 +48,20 @@ the branch result when the match reduces, by iota or by a branch equation.
 a stuck match on a neutral, and the proof applies it to further arguments. The
 checker previously reported `NotAFunction` there.
 
-The next stop is a conversion that needs the branch equations combined:
-`TypeMismatch` at `?1`, with `left: Lt zero ?5` and
-`right: Lt zero (succ zero)` and equations at 6
-`?5 = succ ?0, ?0 = ?5, ?0 = zero`. Under the equations `?5 ≡ succ zero`, which
-the checker does not derive, because the equation store is not closed under
-congruence and transitivity. The same failure appears in a per-definition probe
-of the previous commit, so it predates this increment.
+Conversion uses the branch equations as a definitional equality closed under
+transitivity and congruence: `gcdCoprimeAt` needed a chain. With the equations
+`?5 = succ ?0` and `?0 = zero`, the checker rewrites `?5` to `succ ?0` (a
+constructor), then compares `?0` with `zero` by the second equation.
+
+The next stop is `ltLeq`: `TypeMismatch` at
+`(((leqSuccRight ?0) ?0) (leqRefl ?0))`, with equations at 4
+`?1 = ltSucc ?0, ?0 = ?1`, `left: Eq Bool ((leq ?0) succ ?0) true_` and
+`right: Eq Bool ((leq ?3) ?2) true_`. The right side mentions levels that the
+equations do not connect, so the comparison is not between two values of the
+same equation class. A per-definition probe of `5863b77` reports the same
+declaration, position, and values, so the failure predates this increment.
+
+A per-definition probe of `5863b77` also does not finish on
+`rational/ratAddAssoc`, which is past the fragment stop. The same probe with
+the equation closure disabled does not finish there either; the declaration is
+not reached by the fragment run.
