@@ -47,6 +47,32 @@ void main() {
     );
   });
 
+  test('--root skips the ambient prelude hash', () {
+    expect(
+      () => loadArtifact('test/fixtures/toy.export.json', root: '..'),
+      returnsNormally,
+    );
+  });
+
+  test('a corrupted module hash is rejected with --root', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    final modules =
+        (manifest['modules']! as List<Object?>).cast<Map<String, Object?>>();
+    final toy = modules.firstWhere((module) => module['id'] == 'toy');
+    toy['sha256'] = '0' * 64;
+    expect(
+      () => loadArtifact(_write(artifact).path, root: '..'),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'ModuleHashMismatch',
+        ),
+      ),
+    );
+  });
+
   test('an unsupported capability is rejected', () {
     final artifact = _toy();
     final manifest = artifact['manifest']! as Map<String, Object?>;

@@ -217,6 +217,12 @@ with it, at the same level, and remains valid for the lifted expected type and
 for every nested match in the arm body. The injective decomposition is stated
 at the same level.
 
+Conversion compares the branch equation and the values it is applied to at a
+common level. The equation is shifted by the same delta as those values; it is
+never shifted to identify two distinct variables. A nested match does not
+re-state the equation. An equation introduced in a deeper scope is not in
+scope at a shallower one.
+
 The total eliminator is the special case `B = all constructors`. It is the
 ordinary recursor: `Nat.rec`, `List.rec`, `Vec.rec`, and so on. The derived
 eliminator is what the schema encodes as a `recursor` head in section 7.
@@ -317,7 +323,12 @@ be `D p i...`, with `D` the inductive and `i...` the actual indices.
    indices. The hypotheses are unused by the body but they are part of the
    method type. The branch equation `r(C) ≡ i` is stated at the arm's binder
    level and is transported with the lifted expected type; the injective
-   decomposition is stated at the same level.
+   decomposition is stated at the same level. Conversion compares the
+   equation and the values it is applied to at a common level, shifting the
+   equation by the same delta as those values; it never shifts the equation to
+   identify two distinct variables. A nested match does not re-state the
+   equation, and an equation introduced in a deeper scope is not in scope at a
+   shallower one.
 3. The branch set is the set of constructors with an explicit arm. A wildcard
    arm is the only arm when it is present; the kernel requires either every
    constructor to have an explicit arm or a single wildcard arm. A wildcard

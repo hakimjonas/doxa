@@ -571,6 +571,16 @@ void _popEquations(int count) {
   _equations.removeRange(_equations.length - count, _equations.length);
 }
 
+/// Test hook: push one branch equation at [level].
+void debugPushEquation(Value left, Value right, int level) {
+  _equations.add(_Equation(left, right, level));
+}
+
+/// Test hook: clear all branch equations.
+void debugClearEquations() {
+  _equations.clear();
+}
+
 /// Definitional equality.
 bool conv(Ctx ctx, Value a, Value b) {
   final left = whnf(a);
@@ -604,7 +614,7 @@ bool conv(Ctx ctx, Value a, Value b) {
   }
   if (left is VData && right is VData) {
     if (left.name != right.name || left.args.length != right.args.length) {
-      return _irrelevance(ctx, left, right);
+      return _mismatch(ctx, left, right);
     }
     for (var i = 0; i < left.args.length; i++) {
       if (!conv(ctx, left.args[i], right.args[i])) return false;
@@ -615,7 +625,7 @@ bool conv(Ctx ctx, Value a, Value b) {
     if (left.dataName != right.dataName ||
         left.ctorName != right.ctorName ||
         left.args.length != right.args.length) {
-      return _irrelevance(ctx, left, right);
+      return _mismatch(ctx, left, right);
     }
     final data = ctx.globals.data[left.dataName];
     final ctor =
@@ -652,17 +662,17 @@ bool conv(Ctx ctx, Value a, Value b) {
     final rightHead = right.head;
     if (leftHead is NProj || rightHead is NProj) {
       if (leftHead is! NProj || rightHead is! NProj) {
-        return _irrelevance(ctx, left, right);
+        return _mismatch(ctx, left, right);
       }
       if (leftHead.field != rightHead.field ||
           !conv(ctx, leftHead.expr, rightHead.expr)) {
         return false;
       }
     } else if (!_sameHead(leftHead, rightHead)) {
-      return _irrelevance(ctx, left, right);
+      return _mismatch(ctx, left, right);
     }
     if (left.args.length != right.args.length) {
-      return _irrelevance(ctx, left, right);
+      return _mismatch(ctx, left, right);
     }
     for (var i = 0; i < left.args.length; i++) {
       if (!conv(ctx, left.args[i], right.args[i])) return false;
@@ -672,7 +682,7 @@ bool conv(Ctx ctx, Value a, Value b) {
   if (left is VFun && right is VFun) {
     if (left.def.id != right.def.id ||
         left.spine.length != right.spine.length) {
-      return _irrelevance(ctx, left, right);
+      return _mismatch(ctx, left, right);
     }
     for (var i = 0; i < left.spine.length; i++) {
       if (!conv(ctx, left.spine[i], right.spine[i])) return false;
@@ -700,9 +710,11 @@ bool conv(Ctx ctx, Value a, Value b) {
     }
     return true;
   }
-  if (_equationHolds(left, right, ctx.level)) return true;
-  return _irrelevance(ctx, left, right);
+  return _mismatch(ctx, left, right);
 }
+
+bool _mismatch(Ctx ctx, Value left, Value right) =>
+    _equationHolds(left, right, ctx.level) || _irrelevance(ctx, left, right);
 
 bool _equationHolds(Value left, Value right, int level) {
   for (var i = _equations.length - 1; i >= 0; i--) {

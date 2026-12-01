@@ -14,6 +14,12 @@ import 'value.dart';
 /// The fragments this checker implements.
 const Set<String> supportedFragments = {'rational-v1', 'toy-v1'};
 
+/// The prelude module id. The prelude source is embedded in the kernel and
+/// its module hash is the embedded source, not the on-disk file. CORE.md
+/// section 10 makes the prelude ordinary exported declarations, but the
+/// on-disk source-copy check does not apply to it.
+const String _preludeModuleId = 'doxa_stdlib/stdlib/prelude';
+
 /// The capabilities this checker implements.
 const Set<String> supportedCapabilities = {
   'inductives',
@@ -120,10 +126,10 @@ Artifact loadArtifact(String path, {String? root}) {
   final modules = _asArray(manifest['modules'], 'manifest.modules');
   for (final value in modules) {
     final module = _asMap(value, 'a module record');
-    _asString(module['id'], 'module.id');
+    final moduleId = _asString(module['id'], 'module.id');
     final modulePath = _asString(module['path'], 'module.path');
     final expected = _asString(module['sha256'], 'module.sha256');
-    if (root != null) {
+    if (root != null && moduleId != _preludeModuleId) {
       final source = File('$root/$modulePath');
       if (!source.existsSync()) {
         throw CheckerError(
