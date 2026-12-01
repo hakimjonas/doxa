@@ -485,12 +485,14 @@ A definition record is:
 it is `{"group":id,"decreasingArg":n,"arity":m}`, copied from the kernel's
 guarded binding. `group` names the manifest's recursion-group record. The group
 is never null in v1; a single recursive definition has a one-member group. The
-decreasing argument is the position in the full lambda parameter telescope,
-including type parameters; for a structural `fun` with no `{struct}` annotation
-it is the number of type parameters, which is the first value parameter. It is
-the position the checker uses for the unfolding guard in section 8.4. An opaque
-definition has `"opaque":true`; its body is present but conversion does not
-unfold it.
+decreasing argument is the position in the full elaborated lambda parameter
+telescope, including implicit type parameters and inserted typeclass
+dictionaries; for a structural `fun` with no `{struct}` annotation it is the
+number of type parameters, which is the first value parameter. The dictionary
+binders follow the value parameters, matching the elaborator's binder order. It
+is the position the checker uses for the unfolding guard in section 8.4. An
+opaque definition has `"opaque":true`; its body is present but conversion does
+not unfold it.
 
 An inductive record is:
 
@@ -679,8 +681,11 @@ recursive arguments`) and `doxa/test/indexed_induction_test.dart` (the group
 A recursive definition's body is a lambda whose self-references and
 group-sibling references are `name` nodes. Each member has a decreasing
 parameter, recorded as `{"group":id,"decreasingArg":n,"arity":m}`; a single
-recursive definition is a one-member group. The metadata is not trusted. The
-checker verifies the definition before it is used:
+recursive definition is a one-member group. `arity` counts the elaborated
+lambda binders, including implicit type parameters and inserted typeclass
+dictionaries. `decreasingArg` is the position of the designated parameter in
+that telescope. The metadata is not trusted. The checker verifies the
+definition before it is used:
 
 - the body is a lambda of the declared arity;
 - every self-reference or group-sibling reference is saturated to the callee's
