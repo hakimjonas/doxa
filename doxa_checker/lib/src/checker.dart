@@ -556,8 +556,9 @@ Value piSort(Value domainSort, Value codomainSort) {
 final class _Equation {
   final Value left;
   final Value right;
+  final int level;
 
-  const _Equation(this.left, this.right);
+  const _Equation(this.left, this.right, this.level);
 }
 
 final List<_Equation> _equations = [];
@@ -699,13 +700,14 @@ bool conv(Ctx ctx, Value a, Value b) {
     }
     return true;
   }
-  if (_equationHolds(left, right)) return true;
+  if (_equationHolds(left, right, ctx.level)) return true;
   return _irrelevance(ctx, left, right);
 }
 
-bool _equationHolds(Value left, Value right) {
+bool _equationHolds(Value left, Value right, int level) {
   for (var i = _equations.length - 1; i >= 0; i--) {
     final equation = _equations[i];
+    if (equation.level > level) continue;
     if ((_valueEquals(left, equation.left) &&
             _valueEquals(right, equation.right)) ||
         (_valueEquals(left, equation.right) &&
@@ -714,6 +716,18 @@ bool _equationHolds(Value left, Value right) {
     }
   }
   return false;
+}
+
+String _equationDiagnostics(int level) {
+  final entries = <String>[];
+  for (final equation in _equations) {
+    if (equation.level > level) continue;
+    entries.add(
+      '${prettyTerm(quote(equation.left, level))} = '
+      '${prettyTerm(quote(equation.right, level))}',
+    );
+  }
+  return entries.isEmpty ? '' : '; equations at $level: ${entries.join(', ')}';
 }
 
 bool _valueEquals(Value a, Value b) {
@@ -1375,7 +1389,7 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
       'TypeMismatch',
       'CORE 8.2',
       'the inferred type does not match the expected type at '
-          '${prettyTerm(term)}',
+          '${prettyTerm(term)}${_equationDiagnostics(ctx.level)}',
       declaration: declaration,
       left: quote(actual, ctx.level),
       right: quote(expected, ctx.level),
@@ -1451,7 +1465,10 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
     final armCtx = opened.ctx;
     final armValues = opened.values;
     final ctorValue = opened.ctorValue;
-    final equations = <_Equation>[_Equation(scrutineeValue, ctorValue)];
+    final equationLevel = armCtx.level;
+    final equations = <_Equation>[
+      _Equation(scrutineeValue, ctorValue, equationLevel),
+    ];
     if (scrutineeValue is VConstr &&
         scrutineeValue.ctorName == ctorValue.ctorName) {
       final count =
@@ -1459,11 +1476,19 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
               ? scrutineeValue.args.length
               : ctorValue.args.length;
       for (var i = 0; i < count; i++) {
-        equations.add(_Equation(scrutineeValue.args[i], ctorValue.args[i]));
+        equations.add(
+          _Equation(scrutineeValue.args[i], ctorValue.args[i], equationLevel),
+        );
       }
     }
     if (ctor.args.length == 1 && ctorValue.args.length > data.paramCount) {
-      equations.add(_Equation(ctorValue.args[data.paramCount], scrutineeValue));
+      equations.add(
+        _Equation(
+          ctorValue.args[data.paramCount],
+          scrutineeValue,
+          equationLevel,
+        ),
+      );
     }
     _pushEquations(equations);
     try {

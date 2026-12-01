@@ -210,6 +210,13 @@ distinct constructor heads. If the actual index were a variable `m`, the
 `vnil` branch would be required, because `m` could be `zero`. The plain
 recursor is the special case where the branch set is total.
 
+The branch equation `r(C) ≡ i` is stated at the arm's binder level: its terms
+are the constructor pattern and the scrutinee at that level. When the expected
+type is lifted across the arm's pattern binders, the equation is transported
+with it, at the same level, and remains valid for the lifted expected type and
+for every nested match in the arm body. The injective decomposition is stated
+at the same level.
+
 The total eliminator is the special case `B = all constructors`. It is the
 ordinary recursor: `Nat.rec`, `List.rec`, `Vec.rec`, and so on. The derived
 eliminator is what the schema encodes as a `recursor` head in section 7.
@@ -308,7 +315,9 @@ be `D p i...`, with `D` the inductive and `i...` the actual indices.
    those argument binders. Free indices at or above the arm's binder count are
    shifted by the number of hypotheses; the arm's own binders keep their
    indices. The hypotheses are unused by the body but they are part of the
-   method type.
+   method type. The branch equation `r(C) ≡ i` is stated at the arm's binder
+   level and is transported with the lifted expected type; the injective
+   decomposition is stated at the same level.
 3. The branch set is the set of constructors with an explicit arm. A wildcard
    arm is the only arm when it is present; the kernel requires either every
    constructor to have an explicit arm or a single wildcard arm. A wildcard
