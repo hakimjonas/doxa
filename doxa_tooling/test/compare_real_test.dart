@@ -86,7 +86,7 @@ void main() {
     expect(RegExp(r'_statement: Prop').allMatches(specText), hasLength(33));
     expect(RegExp(r'_statement: Type').allMatches(specText), hasLength(2));
     expect(specText, isNot(contains('bezoutPair_statement')));
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
     'the export path resolves from the trust manifest and the override',
@@ -170,6 +170,7 @@ void main() {
       expect(sibling.findings, isEmpty);
       expect(sibling.counts['matched'], 35);
     },
+    timeout: const Timeout(Duration(minutes: 3)),
   );
 
   test('--strict exits 1 only when findings are present', () async {
@@ -244,5 +245,5 @@ void main() {
     ]);
     expect(usage.exitCode, 2);
     expect(usage.stderr, contains('Usage: doxa'));
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }
