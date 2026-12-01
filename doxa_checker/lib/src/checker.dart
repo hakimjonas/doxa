@@ -1010,6 +1010,51 @@ Value _inferMatch(
 
 bool _functionMotive(Value value) => value is VLam || value is VFun;
 
+final class _OpenedArm {
+  final Ctx ctx;
+  final List<Value> values;
+  final Value ctorValue;
+
+  const _OpenedArm(this.ctx, this.values, this.ctorValue);
+}
+
+/// Binds a match arm's constructor arguments at the arm's level.
+///
+/// The arm body stays a term; its de Bruijn indices are relative to the
+/// extended context. Surface `TMatch` arms have no induction-hypothesis
+/// binders, so no shift is applied here. The derived-eliminator method
+/// expansion owns that shift.
+_OpenedArm _openArm(
+  Ctx ctx,
+  DataDecl data,
+  List<Value> params,
+  CtorDecl ctor,
+  int nBinders,
+) {
+  if (nBinders != ctor.args.length) {
+    throw CheckerError(
+      'MatchArmArity',
+      'CORE 8.3',
+      'match arm "${ctor.name}" binds $nBinders variables, the constructor '
+          'has ${ctor.args.length}',
+    );
+  }
+  var armCtx = ctx;
+  final values = <Value>[];
+  for (var j = 0; j < ctor.args.length; j++) {
+    final env = Env([...params, ...values], ctx.globals);
+    final argType = eval(ctor.args[j].type, env);
+    final fresh = VNeutral(NVar(armCtx.level), const <Value>[]);
+    armCtx = armCtx.extend(argType, fresh);
+    values.add(fresh);
+  }
+  return _OpenedArm(
+    armCtx,
+    values,
+    VConstr(data.id, ctor.name, [...params, ...values]),
+  );
+}
+
 Value _inferNullMotiveMatch(
   Ctx ctx,
   DataDecl data,
@@ -1036,17 +1081,9 @@ Value _inferNullMotiveMatch(
     result = inferType(ctx, first.body);
   } else {
     final ctor = ctx.globals.ctor(data.id, first.ctorName!)!;
-    var armCtx = ctx;
-    final armValues = <Value>[];
-    for (var j = 0; j < ctor.args.length; j++) {
-      final env = Env([...params, ...armValues], ctx.globals);
-      final argType = eval(ctor.args[j].type, env);
-      final fresh = VNeutral(NVar(armCtx.level), const <Value>[]);
-      armCtx = armCtx.extend(argType, fresh);
-      armValues.add(fresh);
-    }
+    final opened = _openArm(ctx, data, params, ctor, first.nBinders);
     checked.add(ctor.name);
-    result = inferType(armCtx, first.body);
+    result = inferType(opened.ctx, first.body);
     if (_containsLevelAtOrAbove(result, ctx.level) ||
         _mentionsScrutinee(result, scrutineeValue)) {
       throw const CheckerError(
@@ -1073,16 +1110,8 @@ Value _inferNullMotiveMatch(
       );
     }
     checked.add(ctor.name);
-    var armCtx = ctx;
-    final armValues = <Value>[];
-    for (var j = 0; j < ctor.args.length; j++) {
-      final env = Env([...params, ...armValues], ctx.globals);
-      final argType = eval(ctor.args[j].type, env);
-      final fresh = VNeutral(NVar(armCtx.level), const <Value>[]);
-      armCtx = armCtx.extend(argType, fresh);
-      armValues.add(fresh);
-    }
-    checkType(armCtx, arm.body, result);
+    final opened = _openArm(ctx, data, params, ctor, arm.nBinders);
+    checkType(opened.ctx, arm.body, result);
   }
   if (!hasWildcard && checked.length != data.ctors.length) {
     throw const CheckerError(
@@ -1257,12 +1286,7 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
     checkType(ctx, term.arg, domain, declaration: declaration);
     final argValue = eval(term.arg, ctx.env);
     final inner = ctx.extend(domain, argValue);
-    final innerExpected = _substLevel(
-      expected,
-      ctx.level,
-      argValue,
-      inner.level,
-    );
+    final innerExpected = _substLevel(expected, ctx.level, argValue, ctx.level);
     checkType(inner, fn.body, innerExpected, declaration: declaration);
     return;
   }
@@ -1344,16 +1368,10 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         declaration: declaration,
       );
     }
-    var armCtx = ctx;
-    final armValues = <Value>[];
-    for (var j = 0; j < ctor.args.length; j++) {
-      final env = Env([...params, ...armValues], ctx.globals);
-      final argType = eval(ctor.args[j].type, env);
-      final fresh = VNeutral(NVar(armCtx.level), const <Value>[]);
-      armCtx = armCtx.extend(argType, fresh);
-      armValues.add(fresh);
-    }
-    final ctorValue = VConstr(data.id, ctor.name, [...params, ...armValues]);
+    final opened = _openArm(ctx, data, params, ctor, arm.nBinders);
+    final armCtx = opened.ctx;
+    final armValues = opened.values;
+    final ctorValue = opened.ctorValue;
     Value armExpected;
     if (motiveValue != null && _functionMotive(motiveValue)) {
       final env = Env([...params, ...armValues], ctx.globals);
@@ -1368,12 +1386,7 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
     } else if (motiveValue != null) {
       // Present type motive: refine the expected type with this arm's
       // constructor pattern.
-      armExpected = _substVar(
-        resultType,
-        scrutineeValue,
-        ctorValue,
-        armCtx.level,
-      );
+      armExpected = _substVar(resultType, scrutineeValue, ctorValue, ctx.level);
     } else {
       // Null motive in a checking position: the expected type is the
       // result. The arm's own pattern variables may appear in the arm's
