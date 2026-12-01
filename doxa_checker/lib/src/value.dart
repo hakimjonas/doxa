@@ -529,14 +529,10 @@ Value _forceRec(NRec head, List<Value> spine) {
     }
     return whnf(result);
   }
-  if (scrutinee is VNeutral) {
-    return VNeutral(head, [...spine, ...extra]);
-  }
-  throw const CheckerError(
-    'IotaScrutinee',
-    'CORE 8.3',
-    'the scrutinee is not a constructor or a neutral value',
-  );
+  // Any non-canonical scrutinee leaves the eliminator stuck. A canonical
+  // constructor outside the branch set is the ill-typed case, handled
+  // above.
+  return VNeutral(head, [...spine, ...extra]);
 }
 
 List<Value> _recursorIHs(

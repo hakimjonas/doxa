@@ -1111,7 +1111,8 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
     throw CheckerError(
       'TypeMismatch',
       'CORE 8.2',
-      'the inferred type does not match the expected type',
+      'the inferred type does not match the expected type at '
+          '${prettyTerm(term)}',
       declaration: declaration,
       left: quote(actual, ctx.level),
       right: quote(expected, ctx.level),

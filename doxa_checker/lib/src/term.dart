@@ -393,3 +393,33 @@ bool _sameList<T>(List<T> a, List<T> b) {
   }
   return true;
 }
+
+/// A compact diagnostic rendering of a term.
+String prettyTerm(Term term) => switch (term) {
+  TType(:final level) => level == 0 ? 'Type' : 'Type $level',
+  TProp() => 'Prop',
+  TSProp() => 'SProp',
+  TBound(:final index) => '?$index',
+  TTop(:final name) => name,
+  TApp(:final fn, :final arg) => '(${prettyTerm(fn)} ${prettyTerm(arg)})',
+  TLam(:final domain, :final body, :final implicit) =>
+    '(${implicit ? '{' : '('}x: ${prettyTerm(domain)}${implicit ? '}' : ')'} '
+        '=> ${prettyTerm(body)})',
+  TPi(:final domain, :final codomain, :final implicit) =>
+    '(${implicit ? '{' : '('}x: ${prettyTerm(domain)}${implicit ? '}' : ')'} '
+        '-> ${prettyTerm(codomain)})',
+  TData(:final name, :final args) =>
+    args.isEmpty ? name : '$name ${args.map(prettyTerm).join(' ')}',
+  TConstr(:final ctorName, :final args) =>
+    args.isEmpty ? ctorName : '$ctorName ${args.map(prettyTerm).join(' ')}',
+  TRec(:final dataName, :final branches) =>
+    '$dataName.case(${branches.join(',')})',
+  TMatch(:final scrutinee, :final cases) =>
+    'match ${prettyTerm(scrutinee)} { '
+        '${cases.map((c) {
+          final binders = [for (var i = 0; i < c.nBinders; i++) '?$i'].join(' ');
+          return 'case ${c.ctorName ?? '_'}'
+              '${binders.isEmpty ? '' : ' $binders'} => ${prettyTerm(c.body)}';
+        }).join(' ')} }',
+  TProj(:final expr, :final field) => '${prettyTerm(expr)}.$field',
+};

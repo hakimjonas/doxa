@@ -38,8 +38,8 @@ final class CheckerError implements Exception {
     final buffer = StringBuffer('$kind ($rule)');
     if (declaration != null) buffer.write(' in $declaration');
     buffer.write(': $message');
-    if (left != null) buffer.write('\n  left: $left');
-    if (right != null) buffer.write('\n  right: $right');
+    if (left != null) buffer.write('\n  left: ${prettyTerm(left!)}');
+    if (right != null) buffer.write('\n  right: ${prettyTerm(right!)}');
     return buffer.toString();
   }
 }
