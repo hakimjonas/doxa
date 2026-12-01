@@ -54,6 +54,11 @@ void main() {
         pubspecVersion,
         '../doxa_stdlib/pubspec.yaml',
       ),
+      '../doxa_checker/pubspec.yaml': _firstMatch(
+        _read('../doxa_checker/pubspec.yaml'),
+        pubspecVersion,
+        '../doxa_checker/pubspec.yaml',
+      ),
       '../editors/vscode/package.json':
           (jsonDecode(_read('../editors/vscode/package.json'))
                   as Map<String, dynamic>)['version']

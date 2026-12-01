@@ -1,0 +1,17 @@
+name: doxa_checker
+description: Independent checker for the Doxa core export.
+version: 0.8.4
+license: GPL-3.0-or-later
+repository: https://github.com/hakimjonas/doxa
+homepage: https://github.com/hakimjonas/doxa
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  args: ^2.6.0
+  crypto: ^3.0.7
+
+dev_dependencies:
+  test: ^1.31.0
+  lints: ^6.0.0

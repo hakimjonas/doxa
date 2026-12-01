@@ -1,0 +1,157 @@
+/// Declaration records for the independent checker.
+library;
+
+import 'term.dart';
+
+/// One telescope binder.
+final class TelescopeEntry {
+  /// The diagnostic binder name, or null.
+  final String? name;
+
+  /// The binder type.
+  final Term type;
+
+  /// Whether the binder is implicit.
+  final bool implicit;
+
+  /// Creates a telescope entry.
+  const TelescopeEntry(this.name, this.type, {this.implicit = false});
+}
+
+/// An inductive declaration.
+final class DataDecl {
+  /// The export declaration id.
+  final String id;
+
+  /// The module id.
+  final String module;
+
+  /// The parameters.
+  final List<TelescopeEntry> params;
+
+  /// The indices.
+  final List<TelescopeEntry> indices;
+
+  /// The declared sort term.
+  final Term sort;
+
+  /// The constructors, in declaration order.
+  final List<CtorDecl> ctors;
+
+  /// Parameter variance, parallel to [params].
+  final List<bool> paramsCovariant;
+
+  /// The class method names in constructor-argument order, when the
+  /// declaration is a class/record projection source.
+  final List<String> fieldNames;
+
+  /// Creates an inductive declaration.
+  const DataDecl({
+    required this.id,
+    required this.module,
+    required this.params,
+    required this.indices,
+    required this.sort,
+    required this.ctors,
+    required this.paramsCovariant,
+    required this.fieldNames,
+  });
+
+  /// The number of parameters.
+  int get paramCount => params.length;
+
+  /// The number of indices.
+  int get indexCount => indices.length;
+}
+
+/// A constructor declaration.
+final class CtorDecl {
+  /// The parent inductive id.
+  final String dataName;
+
+  /// The constructor name.
+  final String name;
+
+  /// The constructor-specific arguments, after the data parameters.
+  final List<TelescopeEntry> args;
+
+  /// The result indices.
+  final List<Term> resultIndices;
+
+  /// The result parameters from the artifact.
+  final List<Term> resultParams;
+
+  /// The full constructor type.
+  final Term type;
+
+  /// Creates a constructor declaration.
+  const CtorDecl({
+    required this.dataName,
+    required this.name,
+    required this.args,
+    required this.resultIndices,
+    required this.resultParams,
+    required this.type,
+  });
+
+  /// The full arity: parameters plus constructor arguments.
+  int get fullArity => args.length;
+}
+
+/// A top-level definition.
+final class TopDef {
+  /// The export declaration id.
+  final String id;
+
+  /// The module id.
+  final String module;
+
+  /// The declared type.
+  final Term type;
+
+  /// The body.
+  final Term body;
+
+  /// Whether conversion may unfold the body.
+  final bool opaque;
+
+  /// The recursion group id, when recursive.
+  final String? group;
+
+  /// The decreasing argument position in the full lambda telescope.
+  final int? decreasingArg;
+
+  /// The full lambda arity, when recursive.
+  final int? arity;
+
+  /// Whether the recursion check has accepted this definition.
+  bool verified;
+
+  /// Creates a definition.
+  TopDef({
+    required this.id,
+    required this.module,
+    required this.type,
+    required this.body,
+    required this.opaque,
+    required this.group,
+    required this.decreasingArg,
+    required this.arity,
+    this.verified = false,
+  });
+
+  /// Whether the definition has recursion metadata.
+  bool get recursive => group != null;
+}
+
+/// A recursion group.
+final class Group {
+  /// The group id.
+  final String id;
+
+  /// The member declaration ids.
+  final List<String> members;
+
+  /// Creates a group.
+  const Group(this.id, this.members);
+}

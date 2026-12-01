@@ -53,6 +53,7 @@ and editor extensions read from it:
 | `doxa/pubspec.yaml` | `version: <VERSION>` |
 | `doxa_tooling/pubspec.yaml` | `version: <VERSION>` |
 | `doxa_stdlib/pubspec.yaml` | `version: <VERSION>` |
+| `doxa_checker/pubspec.yaml` | `version: <VERSION>` |
 | `editors/vscode/package.json` | `"version": "<VERSION>"` |
 | `editors/jetbrains/gradle.properties` | `pluginVersion = <VERSION>` |
 | `doxa_tooling/lib/src/lsp/handler.dart` | `serverInfo.version` |

@@ -1,0 +1,127 @@
+/// Checker smoke tests and the independence guard.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:doxa_checker/doxa_checker.dart';
+import 'package:doxa_checker/src/artifact.dart' show decodeTerm;
+import 'package:test/test.dart';
+
+Map<String, Object?> _toy() =>
+    jsonDecode(File('test/fixtures/toy.export.json').readAsStringSync())
+        as Map<String, Object?>;
+
+File _write(Map<String, Object?> artifact) {
+  final file = File(
+    '${Directory.systemTemp.createTempSync('doxa_checker-').path}/artifact.json',
+  );
+  file.writeAsStringSync(jsonEncode(artifact));
+  return file;
+}
+
+void main() {
+  test('the toy artifact checks', () {
+    final artifact = loadArtifact('test/fixtures/toy.export.json');
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'toy-v1');
+    expect(summary.declarations, 9);
+    expect(summary.inductives, 4);
+    expect(summary.definitions, 5);
+    expect(summary.groups, 1);
+  });
+
+  test('a core hash mismatch is rejected', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['coreSha256'] = '0' * 64;
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'CoreHashMismatch',
+        ),
+      ),
+    );
+  });
+
+  test('an unsupported capability is rejected', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['capabilities'] = [
+      ...(manifest['capabilities']! as List<Object?>),
+      'quotients',
+    ];
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'UnsupportedCapability',
+        ),
+      ),
+    );
+  });
+
+  test('an unsupported fragment is rejected', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['fragment'] = 'other-v1';
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'UnsupportedFragment',
+        ),
+      ),
+    );
+  });
+
+  test('an unknown term tag is rejected', () {
+    expect(
+      () => decodeTerm({'tag': 'bogus'}),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'UnknownTermTag',
+        ),
+      ),
+    );
+  });
+
+  test('the package has no kernel or tooling dependency', () {
+    const forbidden = [
+      'package:doxa/',
+      'package:doxa_tooling/',
+      'package:doxa_stdlib/',
+      'package:rumil',
+    ];
+    final files = <File>[
+      File('pubspec.yaml'),
+      ...Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart')),
+      ...Directory('bin')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart')),
+    ];
+    for (final file in files) {
+      final text = file.readAsStringSync();
+      for (final needle in forbidden) {
+        expect(
+          text,
+          isNot(contains(needle)),
+          reason: '${file.path} contains $needle',
+        );
+      }
+    }
+  });
+}
