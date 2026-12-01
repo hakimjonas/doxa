@@ -1109,6 +1109,21 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
     _checkMatch(ctx, term, expected, declaration: declaration);
     return;
   }
+  if (term is TApp && term.fn is TLam) {
+    final fn = term.fn as TLam;
+    final domain = eval(fn.domain, ctx.env);
+    checkType(ctx, term.arg, domain, declaration: declaration);
+    final argValue = eval(term.arg, ctx.env);
+    final inner = ctx.extend(domain, argValue);
+    final innerExpected = _substLevel(
+      expected,
+      ctx.level,
+      argValue,
+      inner.level,
+    );
+    checkType(inner, fn.body, innerExpected, declaration: declaration);
+    return;
+  }
   final actual = inferType(ctx, term);
   if (!conv(ctx, actual, expected)) {
     throw CheckerError(

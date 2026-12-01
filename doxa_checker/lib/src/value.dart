@@ -378,7 +378,7 @@ Value eval(Term term, Env env) => switch (term) {
   TSProp() => const VSProp(),
   TBound(:final index) => env.lookup(index),
   TTop(:final name) => env.globals.evalTop(name),
-  TApp(:final fn, :final arg) => apply(eval(fn, env), eval(arg, env)),
+  TApp(:final fn, :final arg) => _evalApp(fn, arg, env),
   TLam(:final domain, :final body, :final implicit) => VLam(
     eval(domain, env),
     TermClosure(body, env),
@@ -412,6 +412,25 @@ Value eval(Term term, Env env) => switch (term) {
     const <Value>[],
   ),
 };
+
+Value _evalApp(Term fn, Term arg, Env env) {
+  final function = eval(fn, env);
+  final argument = eval(arg, env);
+  try {
+    return apply(function, argument);
+  } on CheckerError catch (error) {
+    if (error.kind == 'NotAFunction') {
+      throw CheckerError(
+        error.kind,
+        error.rule,
+        '${error.message} at ${prettyTerm(TApp(fn, arg))}',
+        declaration: error.declaration,
+        left: TApp(fn, arg),
+      );
+    }
+    rethrow;
+  }
+}
 
 /// Applies a value to an argument.
 Value apply(Value fn, Value arg) {
