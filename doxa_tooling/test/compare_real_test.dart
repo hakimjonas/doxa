@@ -37,6 +37,7 @@ void main() {
       artifact: artifact,
       registryText: File('../docs/STATEMENTS.md').readAsStringSync(),
       registryPath: '../docs/STATEMENTS.md',
+      exportPath: exportPath,
     );
     File(trustPath).writeAsStringSync(audit.text);
   });
@@ -86,6 +87,90 @@ void main() {
     expect(RegExp(r'_statement: Type').allMatches(specText), hasLength(2));
     expect(specText, isNot(contains('bezoutPair_statement')));
   });
+
+  test(
+    'the export path resolves from the trust manifest and the override',
+    () async {
+      final trustDir = Directory('${temp.path}/trust-dir')..createSync();
+      final exportDir = Directory('${temp.path}/export-dir')..createSync();
+      final exportCopy = File('${exportDir.path}/export.json')
+        ..writeAsStringSync(File(exportPath).readAsStringSync());
+      final trust =
+          jsonDecode(File(trustPath).readAsStringSync())
+              as Map<String, Object?>;
+      final export = Map<String, Object?>.of(
+        trust['export']! as Map<String, Object?>,
+      );
+      export['path'] = exportCopy.path;
+      trust['export'] = export;
+      final trustCopy = File('${trustDir.path}/trust.json')
+        ..writeAsStringSync(jsonEncode(trust));
+
+      final fromManifest = compareFiles(
+        specPath: specPath,
+        trustPath: trustCopy.path,
+        hashesPath: '../docs/statement-hashes.json',
+      );
+      expect(fromManifest.findings, isEmpty);
+      expect(fromManifest.counts['matched'], 35);
+
+      final cli = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa.dart',
+        'compare',
+        '--spec',
+        specPath,
+        '--trust',
+        trustCopy.path,
+        '--hashes',
+        '../docs/statement-hashes.json',
+        '--strict',
+      ]);
+      expect(cli.exitCode, 0, reason: cli.stderr as String);
+      expect(cli.stdout, contains('matched 35'));
+
+      export['path'] = '${trustDir.path}/missing.json';
+      trust['export'] = export;
+      trustCopy.writeAsStringSync(jsonEncode(trust));
+      expect(
+        () => compareFiles(
+          specPath: specPath,
+          trustPath: trustCopy.path,
+          hashesPath: '../docs/statement-hashes.json',
+        ),
+        throwsA(
+          isA<CompareError>().having(
+            (error) => error.kind,
+            'kind',
+            'CompareExportNotFound',
+          ),
+        ),
+      );
+
+      final overridden = compareFiles(
+        specPath: specPath,
+        trustPath: trustCopy.path,
+        hashesPath: '../docs/statement-hashes.json',
+        exportPath: exportCopy.path,
+      );
+      expect(overridden.findings, isEmpty);
+      expect(overridden.counts['matched'], 35);
+
+      export.remove('path');
+      trust['export'] = export;
+      trustCopy.writeAsStringSync(jsonEncode(trust));
+      File(
+        '${trustDir.path}/export.json',
+      ).writeAsStringSync(File(exportPath).readAsStringSync());
+      final sibling = compareFiles(
+        specPath: specPath,
+        trustPath: trustCopy.path,
+        hashesPath: '../docs/statement-hashes.json',
+      );
+      expect(sibling.findings, isEmpty);
+      expect(sibling.counts['matched'], 35);
+    },
+  );
 
   test('--strict exits 1 only when findings are present', () async {
     final badLock = File('${temp.path}/bad-lock.json');

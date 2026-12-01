@@ -148,6 +148,21 @@ void main() {
       expect(result.surface['maxClosureSize'], 3);
     });
 
+    test('the trust manifest records the export path', () {
+      final artifact = _artifact(ids: ['mod/a']);
+      final result = auditArtifact(
+        artifact: artifact,
+        registryText: _registry('`a`'),
+        registryPath: 'docs/STATEMENTS.md',
+        exportPath: '/tmp/export.json',
+      );
+      final exported = result.manifest['export']! as Map<String, Object?>;
+      expect(exported['path'], '/tmp/export.json');
+      expect(exported['fragment'], 'test-v1');
+      expect(exported['coreSha256'], '0' * 64);
+      expect(exported['compiler'], {'name': 'doxa', 'version': 'test'});
+    });
+
     test('an unresolved declaration token is a finding', () {
       final artifact = _artifact(ids: ['mod/a']);
       final result = _audit(artifact, _registry('`missing`'));

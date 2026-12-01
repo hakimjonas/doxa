@@ -257,6 +257,9 @@ project is ready.
   export type and compares it with the specification body by the kernel's
   conversion. It reports missing-statement, mismatch, stale-lock, extra-lock,
   and unparsable findings, and `--strict` exits 1 when findings are present.
+  The trust manifest records `export.path`, and `doxa compare` resolves the
+  export from `--export`, the manifest path, then `export.json` next to the
+  trust manifest.
 - Folded the syntax reference into `SPEC.md` and added a test that checks
   `doxa` fences in the SPEC and README (#18).
 - Refreshed the tutorial and guide examples and extended the doc-block test

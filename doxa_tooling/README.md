@@ -47,7 +47,12 @@ The trust manifest has this shape:
 ```json
 {
   "formatVersion": 1,
-  "export": {"fragment": "...", "coreSha256": "...", "compiler": {}},
+  "export": {
+    "fragment": "...",
+    "coreSha256": "...",
+    "compiler": {},
+    "path": "..."
+  },
   "registry": {"path": "...", "sha256": "..."},
   "entries": [{
     "number": 13,
@@ -119,8 +124,10 @@ is a manual review action: run the export and audit, read the human statement,
 update the specification, run `--update`, and commit the specification and
 lock with the statement change. CI never runs `--update`. The comparison
 reports missing-statement, mismatch, stale-lock, extra-lock, and unparsable
-findings. The export is read from `export.json` next to the trust manifest;
-`--export` overrides that path. `--strict` exits 1 when findings are present.
+findings. The export is read from the trust manifest's `export.path` when it
+is present, then from `export.json` next to the trust manifest; `--export
+FILE` overrides both. `--strict` exits 1 when findings are present. The
+`--update` path does not read the export.
 
 ## Language server
 

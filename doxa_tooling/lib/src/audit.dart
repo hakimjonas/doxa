@@ -154,6 +154,7 @@ AuditResult auditFiles({
     registryText: registryFile.readAsStringSync(),
     registryPath: registryPath,
     outPath: outPath,
+    exportPath: exportPath,
   );
 }
 
@@ -165,6 +166,7 @@ AuditResult auditArtifact({
   required String registryText,
   required String registryPath,
   String? outPath,
+  String? exportPath,
 }) {
   final exportData = _loadExport(artifact);
   final entries = parseStatementRegistry(registryText)
@@ -407,6 +409,7 @@ AuditResult auditArtifact({
       'fragment': exportData.manifest['fragment'],
       'coreSha256': exportData.manifest['coreSha256'],
       'compiler': exportData.manifest['compiler'],
+      if (exportPath != null) 'path': exportPath,
     },
     'registry': {'path': registryPath, 'sha256': _sha256(registryText)},
     'entries': entryRecords,

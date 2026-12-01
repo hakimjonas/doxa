@@ -128,7 +128,8 @@ final class CompareResult {
 /// Reads the trust manifest, specification, and lock files and compares them.
 ///
 /// With [update], the lock is written from the specification instead.
-/// [exportPath] defaults to `export.json` next to [trustPath].
+/// The export path is [exportPath] when supplied, else the trust manifest's
+/// `export.path`, else `export.json` next to [trustPath].
 CompareResult compareFiles({
   required String specPath,
   required String trustPath,
@@ -160,7 +161,7 @@ CompareResult compareFiles({
   final lockFile = File(hashesPath);
   final lockText = lockFile.existsSync() ? lockFile.readAsStringSync() : null;
   final exportTypes = _loadExportTypes(
-    exportPath ?? _siblingExportPath(trustPath),
+    exportPath ?? trustData.exportPath ?? _siblingExportPath(trustPath),
     trustData,
   );
   return compareStatements(
@@ -470,12 +471,14 @@ _Conversion _convert(Term exportTerm, Term specTerm, Ctx ctx) {
 
 final class _TrustData {
   final String fragment;
+  final String? exportPath;
   final String? exportCoreSha256;
   final Map<String, String> declarations;
   final int entryCount;
 
   const _TrustData({
     required this.fragment,
+    required this.exportPath,
     required this.exportCoreSha256,
     required this.declarations,
     required this.entryCount,
@@ -491,6 +494,7 @@ _TrustData _loadTrust(Map<String, Object?> trust) {
       'the trust manifest has no export fragment',
     );
   }
+  final path = export['path'];
   final coreSha = export['coreSha256'];
   final entries = _asArray(trust['entries'], 'the trust manifest entries');
   final declarations = <String, String>{};
@@ -537,6 +541,7 @@ _TrustData _loadTrust(Map<String, Object?> trust) {
   }
   return _TrustData(
     fragment: fragment,
+    exportPath: path is String && path.isNotEmpty ? path : null,
     exportCoreSha256: coreSha is String ? coreSha : null,
     declarations: declarations,
     entryCount: entries.length,
