@@ -190,9 +190,70 @@ final class VMatch extends Value {
   /// The arms.
   final List<VMatchArm> cases;
 
+  /// The context level at which the match was created.
+  final int level;
+
   /// Creates a match value.
-  const VMatch(this.scrutinee, this.cases);
+  const VMatch(this.scrutinee, this.cases, {this.level = 0});
 }
+
+/// Shifts every local variable level in [value] by [delta].
+///
+/// Used when two values created under adjacent contexts are compared at a
+/// common level. Lambda and Pi closures keep their captured environments;
+/// the scrutinees and arm environments that reach stuck-match comparison are
+/// the values that need the adjustment.
+Value shiftLevels(Value value, int delta) {
+  if (delta == 0) return value;
+  return switch (value) {
+    VType() || VProp() || VSProp() => value,
+    VNeutral(:final head, :final args) => VNeutral(_shiftHead(head, delta), [
+      for (final arg in args) shiftLevels(arg, delta),
+    ]),
+    VData(:final name, :final args) => VData(name, [
+      for (final arg in args) shiftLevels(arg, delta),
+    ]),
+    VConstr(:final dataName, :final ctorName, :final args) => VConstr(
+      dataName,
+      ctorName,
+      [for (final arg in args) shiftLevels(arg, delta)],
+    ),
+    VFun(:final def, :final spine) => VFun(def, [
+      for (final arg in spine) shiftLevels(arg, delta),
+    ]),
+    VMatch(:final scrutinee, :final cases, :final level) =>
+      VMatch(shiftLevels(scrutinee, delta), [
+        for (final arm in cases)
+          VMatchArm(
+            arm.ctorName,
+            arm.nBinders,
+            arm.body,
+            shiftEnv(arm.env, delta),
+          ),
+      ], level: level + delta),
+    VLam(:final domain, :final body, :final implicit) => VLam(
+      shiftLevels(domain, delta),
+      body,
+      implicit: implicit,
+    ),
+    VPi(:final domain, :final codomain, :final implicit) => VPi(
+      shiftLevels(domain, delta),
+      codomain,
+      implicit: implicit,
+    ),
+  };
+}
+
+Neutral _shiftHead(Neutral head, int delta) => switch (head) {
+  NVar(:final level) => NVar(level + delta),
+  NTop() || NRec() => head,
+  NProj(:final expr, :final field) => NProj(shiftLevels(expr, delta), field),
+};
+
+/// Shifts every local level in [env] by [delta].
+Env shiftEnv(Env env, int delta) => Env([
+  for (final value in env.locals) shiftLevels(value, delta),
+], env.globals);
 
 /// A closure from a core term and environment.
 abstract class Closure {
@@ -344,7 +405,7 @@ Value eval(Term term, Env env) => switch (term) {
     VMatch(eval(scrutinee, env), [
       for (final arm in cases)
         VMatchArm(arm.ctorName, arm.nBinders, arm.body, env),
-    ]),
+    ], level: env.locals.length),
   ),
   TProj(:final expr, :final field) => VNeutral(
     NProj(eval(expr, env), field),
@@ -385,8 +446,8 @@ Value whnf(Value value) => switch (value) {
     NProj(:final expr, :final field) => _forceProj(expr, field, args),
     _ => value,
   },
-  VMatch(:final scrutinee, :final cases) => _forceMatch(
-    VMatch(scrutinee, cases),
+  VMatch(:final scrutinee, :final cases, :final level) => _forceMatch(
+    VMatch(scrutinee, cases, level: level),
   ),
   _ => value,
 };
@@ -427,7 +488,7 @@ Value _forceMatch(VMatch value) {
       'no match arm handles constructor "${scrutinee.ctorName}"',
     );
   }
-  return VMatch(scrutinee, value.cases);
+  return VMatch(scrutinee, value.cases, level: value.level);
 }
 
 Value _forceFun(TopDef def, List<Value> spine) {

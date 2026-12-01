@@ -662,16 +662,19 @@ bool conv(Ctx ctx, Value a, Value b) {
     return true;
   }
   if (left is VMatch && right is VMatch) {
-    if (!conv(ctx, left.scrutinee, right.scrutinee)) return false;
+    final common = left.level > right.level ? left.level : right.level;
+    final leftScrutinee = shiftLevels(left.scrutinee, common - left.level);
+    final rightScrutinee = shiftLevels(right.scrutinee, common - right.level);
+    if (!conv(ctx, leftScrutinee, rightScrutinee)) return false;
     if (left.cases.length != right.cases.length) return false;
     for (var i = 0; i < left.cases.length; i++) {
       final a = left.cases[i];
       final b = right.cases[i];
       if (a.ctorName != b.ctorName || a.nBinders != b.nBinders) return false;
-      var envA = a.env;
-      var envB = b.env;
+      var envA = shiftEnv(a.env, common - left.level);
+      var envB = shiftEnv(b.env, common - right.level);
       for (var j = 0; j < a.nBinders; j++) {
-        final fresh = VNeutral(NVar(ctx.level + j), const <Value>[]);
+        final fresh = VNeutral(NVar(common + j), const <Value>[]);
         envA = envA.extend(fresh);
         envB = envB.extend(fresh);
       }
@@ -1298,7 +1301,7 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         for (final arg in spine)
           _substLevel(arg, targetLevel, replacement, level),
       ]);
-    case VMatch(:final scrutinee, :final cases):
+    case VMatch(:final scrutinee, :final cases, level: final matchLevel):
       return VMatch(_substLevel(scrutinee, targetLevel, replacement, level), [
         for (final arm in cases)
           VMatchArm(
@@ -1310,7 +1313,7 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
                 _substLevel(value, targetLevel, replacement, level),
             ], arm.env.globals),
           ),
-      ]);
+      ], level: matchLevel);
     case VLam(:final domain, :final body, :final implicit):
       final fresh = VNeutral(NVar(level), const <Value>[]);
       final opened = _substLevel(

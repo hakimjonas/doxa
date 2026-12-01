@@ -4,6 +4,7 @@
 library;
 
 import 'package:doxa_checker/doxa_checker.dart';
+import 'package:doxa_checker/src/checker.dart';
 import 'package:doxa_checker/src/term.dart';
 import 'package:doxa_checker/src/value.dart';
 import 'package:test/test.dart';
@@ -58,6 +59,22 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('stuck matches at adjacent levels compare equal', () {
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    final left = VMatch(const VNeutral(NVar(10), <Value>[]), [
+      VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
+    ], level: 10);
+    final right = VMatch(const VNeutral(NVar(11), <Value>[]), [
+      VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
+    ], level: 11);
+    expect(conv(ctx, left, right), isTrue);
+
+    final different = VMatch(const VNeutral(NVar(9), <Value>[]), [
+      VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
+    ], level: 10);
+    expect(conv(ctx, left, different), isFalse);
   });
 
   test('a match on a neutral scrutinee stays stuck', () {
