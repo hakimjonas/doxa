@@ -502,8 +502,55 @@ Value whnf(Value value) => switch (value) {
   _ => value,
 };
 
+/// The conversion level of the reduction in progress, or null outside
+/// conversion.
+int? _reductionLevel;
+
+/// Resolves a neutral through an in-scope branch equation.
+///
+/// The checker installs one when it pushes a branch equation; the store stays
+/// in the checker so this library never imports it. The second argument is the
+/// conversion level, so an equation introduced in a deeper scope is not used.
+typedef BranchEquationResolver = VConstr? Function(Value neutral, int level);
+
+BranchEquationResolver? _branchEquationResolver;
+
+/// Installs the resolver iota uses to fire a stuck match on a neutral.
+void setBranchEquationResolver(BranchEquationResolver? resolver) {
+  _branchEquationResolver = resolver;
+}
+
+/// Reduces [value] to weak head normal form at conversion level [level].
+///
+/// A stuck match, eliminator, or recursive definition whose scrutinee or
+/// decreasing argument is a neutral reduces when an in-scope branch equation
+/// identifies that neutral with a constructor. Reduction outside conversion
+/// has no level; it leaves the same forms stuck.
+Value whnfAt(Value value, int level) {
+  final previous = _reductionLevel;
+  _reductionLevel = level;
+  try {
+    return whnf(value);
+  } finally {
+    _reductionLevel = previous;
+  }
+}
+
+/// The constructor an active equation identifies with [scrutinee], if any.
+///
+/// Only a neutral scrutinee is resolved, and only an equation with a
+/// constructor on the other side qualifies. An equation between two neutrals
+/// never fires.
+VConstr? _resolution(Value scrutinee) {
+  final resolver = _branchEquationResolver;
+  final level = _reductionLevel;
+  if (resolver == null || level == null || scrutinee is! VNeutral) return null;
+  return resolver(scrutinee, level);
+}
+
 Value _forceMatch(VMatch value) {
-  final scrutinee = whnf(value.scrutinee);
+  final original = whnf(value.scrutinee);
+  final scrutinee = _resolution(original) ?? original;
   if (scrutinee is VConstr) {
     final data = _activeGlobals.data[scrutinee.dataName];
     if (data == null) {
@@ -554,7 +601,12 @@ Value _forceFun(TopDef def, List<Value> spine) {
     );
   }
   final decreasing = whnf(spine[index]);
-  if (decreasing is! VConstr) return VFun(def, spine);
+  final resolved = decreasing is VConstr ? null : _resolution(decreasing);
+  final reducible = decreasing is VConstr || resolved is VConstr;
+  if (!reducible) return VFun(def, spine);
+  // The unfold applies the body to the original spine. The equation fires
+  // again when the body's own match reduces, so the resolved constructor is
+  // only the reducibility test here.
   final globals = _activeGlobals;
   var body = eval(def.body, Env(const <Value>[], globals));
   for (var i = 0; i < arity; i++) {
@@ -611,7 +663,8 @@ Value _forceRec(NRec head, List<Value> spine) {
   final params = spine.sublist(0, p);
   final motive = spine[p];
   final methods = spine.sublist(p + 1 + i, p + 1 + i + b);
-  final scrutinee = whnf(spine[p + 1 + i + b]);
+  final raw = whnf(spine[p + 1 + i + b]);
+  final scrutinee = _resolution(raw) ?? raw;
   final extra = spine.sublist(total);
   if (scrutinee is VConstr) {
     final branchIndex = head.branches.indexOf(scrutinee.ctorName);

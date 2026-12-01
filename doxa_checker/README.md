@@ -33,11 +33,17 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment (420 declarations) passes 205 declarations and stops
-on `doxa_stdlib/stdlib/proofs/divPositiveAt`, in the zero arm of `match q`.
-The branch equation is `q ≡ zero`, and the stuck `multiply q n` must reduce to
-`zero` for `haq : Eq Nat a (q * n)` to check against `Eq Nat a zero`.
-Conversion currently uses a branch equation only when both sides are stuck
-matches; it does not yet fire a one-sided stuck match from an equation on its
-scrutinee. The equation and the compared values are reported with their
-levels in the failure output.
+The rational-v1 fragment (420 declarations) passes 213 declarations and stops
+on `doxa_stdlib/stdlib/proofs/dividesAntisym`. Iota fires under a branch
+equation: a stuck match, recursor application, or recursive definition whose
+scrutinee or decreasing argument is a neutral reduces when an in-scope equation
+identifies that neutral with a constructor. `divPositiveAt` is the declaration
+that needed the rule; there the equation `q ≡ zero` reduces `multiply q n` to
+`zero`, and `haq : Eq Nat a (q * n)` checks against `Eq Nat a zero`. A
+`TypeMismatch` reports the equation and the compared values with their levels.
+
+The next stop applies a stuck match as a function: the value is a stuck match
+on a product, reported as `VMatch(level 4)`, and `apply` reports
+`NotAFunction`. The value representation has no form for a stuck application of
+a match, so this is an error rather than a neutral. The same failure occurs
+with the branch-equation rule disabled, so it predates this increment.

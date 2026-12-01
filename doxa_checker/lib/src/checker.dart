@@ -565,6 +565,7 @@ final List<_Equation> _equations = [];
 
 void _pushEquations(List<_Equation> equations) {
   _equations.addAll(equations);
+  setBranchEquationResolver(_constructorFromEquation);
 }
 
 void _popEquations(int count) {
@@ -573,7 +574,7 @@ void _popEquations(int count) {
 
 /// Test hook: push one branch equation at [level].
 void debugPushEquation(Value left, Value right, int level) {
-  _equations.add(_Equation(left, right, level));
+  _pushEquations([_Equation(left, right, level)]);
 }
 
 /// Test hook: clear all branch equations.
@@ -581,10 +582,28 @@ void debugClearEquations() {
   _equations.clear();
 }
 
+/// The constructor an active branch equation identifies with [scrutinee].
+///
+/// Only an equation carrying a constructor on one side identifies a neutral
+/// with that constructor; an equation between two neutrals never fires. The
+/// equation is used only when its level is at or below [level], the conversion
+/// level of the reduction in progress.
+VConstr? _constructorFromEquation(Value scrutinee, int level) {
+  for (var i = _equations.length - 1; i >= 0; i--) {
+    final equation = _equations[i];
+    if (equation.level > level) continue;
+    final left = equation.left;
+    final right = equation.right;
+    if (right is VConstr && _valueEquals(left, scrutinee)) return right;
+    if (left is VConstr && _valueEquals(right, scrutinee)) return left;
+  }
+  return null;
+}
+
 /// Definitional equality.
 bool conv(Ctx ctx, Value a, Value b) {
-  final left = whnf(a);
-  final right = whnf(b);
+  final left = whnfAt(a, ctx.level);
+  final right = whnfAt(b, ctx.level);
   if (left is VLam && right is VLam) {
     final fresh = VNeutral(NVar(ctx.level), const <Value>[]);
     return conv(ctx, left.body.apply(fresh), right.body.apply(fresh));

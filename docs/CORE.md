@@ -170,7 +170,8 @@ the recursive call in a lambda over the `ys`:
 The sub-indices `i'_{j,*}` come from the recursive argument `a_j`'s type. If the
 scrutinee is not a canonical constructor, the eliminator application is
 neutral. If the scrutinee is a canonical constructor outside `B`, the term is
-not well typed.
+not well typed. Section 8.3 extends the rule: a branch equation in scope can
+identify a neutral scrutinee with a constructor.
 
 The prelude's `Acc` is the worked function-typed case:
 
@@ -698,6 +699,20 @@ but different captured values are different methods; conversion compares the
 values the terms read under their captured environments. A canonical scrutinee
 with a constructor outside the branch set is a typing error; a well-typed
 artifact cannot produce it.
+
+The iota rule also fires under a branch equation. When the scrutinee is a
+neutral `t` and an in-scope branch equation states `t ≡ C a_1 ... a_r` with `C`
+a constructor, the application reduces as it does for the canonical value
+`C a_1 ... a_r`: it uses `C`'s method, binds `a_1 ... a_r` to the pattern
+binders, and builds the induction hypotheses for those arguments. With no such
+equation the application stays stuck. An equation with a neutral on both sides
+does not fire. The equation is used only when its level is at or below the
+level of the comparison that triggered the reduction, so an equation introduced
+in a deeper scope is not used at a shallower one. If the equation identifies
+the scrutinee with a constructor outside the branch set, the result is the same
+typing error as for a canonical scrutinee outside the set:
+`IotaBranchOutsideSet` for a recursor application, and `NonExhaustiveMatch` for
+a match with no arm for that constructor.
 
 Values use absolute de Bruijn levels; a match's recorded creation level is the
 construction context size, not a coordinate system. Two stuck matches with the
