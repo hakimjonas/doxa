@@ -986,7 +986,13 @@ Value _inferMatch(
     );
   }
   if (motive == null) {
-    return _inferNullMotiveMatch(ctx, data, scrutineeType, cases);
+    return _inferNullMotiveMatch(
+      ctx,
+      data,
+      scrutineeType,
+      eval(scrutinee, ctx.env),
+      cases,
+    );
   }
   final motiveValue = eval(motive, ctx.env);
   if (!_functionMotive(motiveValue)) {
@@ -1008,11 +1014,12 @@ Value _inferNullMotiveMatch(
   Ctx ctx,
   DataDecl data,
   VData scrutineeType,
+  Value scrutineeValue,
   List<MatchCase> cases,
 ) {
   if (data.indexCount > 0) {
     throw const CheckerError(
-      'MatchMotiveRequired',
+      'NullMotiveInferPosition',
       'CORE 8.3',
       'an indexed match in inference position needs a returning clause',
     );
@@ -1040,11 +1047,13 @@ Value _inferNullMotiveMatch(
     }
     checked.add(ctor.name);
     result = inferType(armCtx, first.body);
-    if (_containsLevelAtOrAbove(result, ctx.level)) {
+    if (_containsLevelAtOrAbove(result, ctx.level) ||
+        _mentionsScrutinee(result, scrutineeValue)) {
       throw const CheckerError(
-        'MatchMotiveRequired',
+        'NullMotiveDependentResult',
         'CORE 8.3',
-        'a null-motive match arm type depends on its pattern binders',
+        'a null-motive match arm type depends on the scrutinee or its '
+            'pattern binders',
       );
     }
   }
@@ -1085,32 +1094,56 @@ Value _inferNullMotiveMatch(
   return result;
 }
 
-bool _containsLevelAtOrAbove(Value value, int level) => switch (value) {
+bool _containsLevelAtOrAbove(Value value, int level) =>
+    _containsLevelWhere(value, (candidate) => candidate >= level);
+
+bool _containsLevel(Value value, int target) =>
+    _containsLevelWhere(value, (candidate) => candidate == target);
+
+bool _mentionsScrutinee(Value result, Value scrutinee) {
+  final head = scrutinee is VNeutral ? scrutinee.head : null;
+  if (head is NVar) return _containsLevel(result, head.level);
+  return false;
+}
+
+bool _containsLevelWhere(
+  Value value,
+  bool Function(int) test,
+) => switch (value) {
   VType() || VProp() || VSProp() => false,
   VNeutral(:final head, :final args) =>
-    _headContainsLevel(head, level) ||
-        args.any((arg) => _containsLevelAtOrAbove(arg, level)),
-  VData(:final args) || VConstr(:final args) => args.any(
-    (arg) => _containsLevelAtOrAbove(arg, level),
-  ),
-  VFun(:final spine) => spine.any((arg) => _containsLevelAtOrAbove(arg, level)),
+    _headContainsLevelWhere(head, test) ||
+        args.any((arg) => _containsLevelWhere(arg, test)),
+  VData(:final args) ||
+  VConstr(:final args) => args.any((arg) => _containsLevelWhere(arg, test)),
+  VFun(:final spine) => spine.any((arg) => _containsLevelWhere(arg, test)),
   VMatch(:final scrutinee, :final cases) =>
-    _containsLevelAtOrAbove(scrutinee, level) ||
+    _containsLevelWhere(scrutinee, test) ||
         cases.any(
-          (arm) => arm.env.locals.any(
-            (local) => _containsLevelAtOrAbove(local, level),
-          ),
+          (arm) =>
+              arm.env.locals.any((local) => _containsLevelWhere(local, test)),
         ),
-  VLam(:final domain) ||
-  VPi(:final domain) => _containsLevelAtOrAbove(domain, level),
+  VLam(:final domain, :final body) =>
+    _containsLevelWhere(domain, test) ||
+        _containsLevelWhere(
+          body.apply(const VNeutral(NVar(100000), <Value>[])),
+          test,
+        ),
+  VPi(:final domain, :final codomain) =>
+    _containsLevelWhere(domain, test) ||
+        _containsLevelWhere(
+          codomain.apply(const VNeutral(NVar(100000), <Value>[])),
+          test,
+        ),
 };
 
-bool _headContainsLevel(Neutral head, int outerLevel) => switch (head) {
-  NVar(:final level) => level >= outerLevel,
-  NTop() => false,
-  NProj(:final expr) => _containsLevelAtOrAbove(expr, outerLevel),
-  NRec() => false,
-};
+bool _headContainsLevelWhere(Neutral head, bool Function(int) test) =>
+    switch (head) {
+      NVar(:final level) => test(level),
+      NTop() => false,
+      NProj(:final expr) => _containsLevelWhere(expr, test),
+      NRec() => false,
+    };
 
 Value _matchResultType(
   Ctx ctx,
@@ -1332,13 +1365,20 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         result = apply(result, index);
       }
       armExpected = apply(result, ctorValue);
-    } else {
+    } else if (motiveValue != null) {
+      // Present type motive: refine the expected type with this arm's
+      // constructor pattern.
       armExpected = _substVar(
         resultType,
         scrutineeValue,
         ctorValue,
         armCtx.level,
       );
+    } else {
+      // Null motive in a checking position: the expected type is the
+      // result. The arm's own pattern variables may appear in the arm's
+      // inferred type, but the obligation is the expected type.
+      armExpected = resultType;
     }
     checkType(armCtx, arm.body, armExpected, declaration: declaration);
   }

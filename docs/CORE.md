@@ -284,9 +284,14 @@ The expansion is the derived eliminator application described below. The
 exporter emits the node; it does not need the expected type and does not
 compute the branch set.
 
-A null motive is permitted only in a checking position, where the expected type
-is available. The exporter guarantees this. A checker that receives a
-null-motive match in an inference position reports `NullMotiveInferPosition`;
+A null motive has two cases. In a checking position, the expected type `T` is
+the result; every arm is checked against `T` with its pattern variables bound,
+and the first arm's type is not the result. In an inference position, the first
+arm's body type is the result, the remaining arms check against it, and the
+result must not mention the scrutinee or any arm's pattern variable. A
+first-arm type that mentions either is not a valid inferred result: the match
+needs an expected type and is rejected with `NullMotiveDependentResult`. A
+checker that cannot infer a constant result reports `NullMotiveInferPosition`;
 it does not invent a motive.
 
 A kernel match is `TMatch(scrutinee, motive, cases)`. Let the scrutinee's type
@@ -673,6 +678,12 @@ but different captured values are different methods; conversion compares the
 values the terms read under their captured environments. A canonical scrutinee
 with a constructor outside the branch set is a typing error; a well-typed
 artifact cannot produce it.
+
+A null-motive match in a checking position uses the expected type `T`, not the
+first arm's type. The first-arm rule in section 4.1 applies only in an
+inference position, and its result must be constant in the scrutinee and the
+arm binders. The two rules are distinct: an arm's body type may mention its own
+pattern variables while the checking obligation remains `T`.
 
 The kernel tests that pin recursor typing and iota are in
 `doxa/test/recursor_dependent_pi_test.dart` (the groups `recursor type
