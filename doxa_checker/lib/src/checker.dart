@@ -553,6 +553,23 @@ Value piSort(Value domainSort, Value codomainSort) {
   );
 }
 
+final class _Equation {
+  final Value left;
+  final Value right;
+
+  const _Equation(this.left, this.right);
+}
+
+final List<_Equation> _equations = [];
+
+void _pushEquations(List<_Equation> equations) {
+  _equations.addAll(equations);
+}
+
+void _popEquations(int count) {
+  _equations.removeRange(_equations.length - count, _equations.length);
+}
+
 /// Definitional equality.
 bool conv(Ctx ctx, Value a, Value b) {
   final left = whnf(a);
@@ -682,7 +699,68 @@ bool conv(Ctx ctx, Value a, Value b) {
     }
     return true;
   }
+  if (_equationHolds(left, right)) return true;
   return _irrelevance(ctx, left, right);
+}
+
+bool _equationHolds(Value left, Value right) {
+  for (var i = _equations.length - 1; i >= 0; i--) {
+    final equation = _equations[i];
+    if ((_valueEquals(left, equation.left) &&
+            _valueEquals(right, equation.right)) ||
+        (_valueEquals(left, equation.right) &&
+            _valueEquals(right, equation.left))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool _valueEquals(Value a, Value b) {
+  if (a is VType && b is VType) return a.level == b.level;
+  if (a is VProp && b is VProp) return true;
+  if (a is VSProp && b is VSProp) return true;
+  if (a is VNeutral && b is VNeutral) {
+    return _neutralEquals(a.head, b.head) && _valueListsEqual(a.args, b.args);
+  }
+  if (a is VData && b is VData) {
+    return a.name == b.name && _valueListsEqual(a.args, b.args);
+  }
+  if (a is VConstr && b is VConstr) {
+    return a.dataName == b.dataName &&
+        a.ctorName == b.ctorName &&
+        _valueListsEqual(a.args, b.args);
+  }
+  if (a is VFun && b is VFun) {
+    return a.def.id == b.def.id && _valueListsEqual(a.spine, b.spine);
+  }
+  if (a is VMatch && b is VMatch) {
+    return _valueEquals(a.scrutinee, b.scrutinee) &&
+        a.cases.length == b.cases.length;
+  }
+  return false;
+}
+
+bool _neutralEquals(Neutral a, Neutral b) {
+  if (a is NVar && b is NVar) return a.level == b.level;
+  if (a is NTop && b is NTop) return a.name == b.name;
+  if (a is NProj && b is NProj) {
+    return a.field == b.field && _valueEquals(a.expr, b.expr);
+  }
+  if (a is NRec && b is NRec) {
+    return a.dataName == b.dataName &&
+        a.motiveSort == b.motiveSort &&
+        _listEquals(a.branches, b.branches);
+  }
+  return false;
+}
+
+bool _valueListsEqual(List<Value> a, List<Value> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!_valueEquals(a[i], b[i])) return false;
+  }
+  return true;
 }
 
 bool _sameHead(Neutral a, Neutral b) {
@@ -1013,7 +1091,7 @@ bool _functionMotive(Value value) => value is VLam || value is VFun;
 final class _OpenedArm {
   final Ctx ctx;
   final List<Value> values;
-  final Value ctorValue;
+  final VConstr ctorValue;
 
   const _OpenedArm(this.ctx, this.values, this.ctorValue);
 }
@@ -1373,38 +1451,62 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
     final armCtx = opened.ctx;
     final armValues = opened.values;
     final ctorValue = opened.ctorValue;
-    Value armExpected;
-    if (motiveValue != null && _functionMotive(motiveValue)) {
-      final env = Env([...params, ...armValues], ctx.globals);
-      final resultIndices = [
-        for (final index in ctor.resultIndices) eval(index, env),
-      ];
-      var result = motiveValue;
-      for (final index in resultIndices) {
-        result = apply(result, index);
+    final equations = <_Equation>[_Equation(scrutineeValue, ctorValue)];
+    if (scrutineeValue is VConstr &&
+        scrutineeValue.ctorName == ctorValue.ctorName) {
+      final count =
+          scrutineeValue.args.length < ctorValue.args.length
+              ? scrutineeValue.args.length
+              : ctorValue.args.length;
+      for (var i = 0; i < count; i++) {
+        equations.add(_Equation(scrutineeValue.args[i], ctorValue.args[i]));
       }
-      armExpected = apply(result, ctorValue);
-    } else if (motiveValue != null) {
-      // Present type motive: lift the expected type across the arm's
-      // pattern binders, then refine it with this constructor pattern.
-      final shifted = _shiftExpectedAcrossArm(
-        ctx,
-        armCtx,
-        resultType,
-        ctor.args.length,
-      );
-      armExpected = _substVar(shifted, scrutineeValue, ctorValue, armCtx.level);
-    } else {
-      // Null motive in a checking position: the expected type is the
-      // result. Lift it across the arm's pattern binders.
-      armExpected = _shiftExpectedAcrossArm(
-        ctx,
-        armCtx,
-        resultType,
-        ctor.args.length,
-      );
     }
-    checkType(armCtx, arm.body, armExpected, declaration: declaration);
+    if (ctor.args.length == 1 && ctorValue.args.length > data.paramCount) {
+      equations.add(_Equation(ctorValue.args[data.paramCount], scrutineeValue));
+    }
+    _pushEquations(equations);
+    try {
+      Value armExpected;
+      if (motiveValue != null && _functionMotive(motiveValue)) {
+        final env = Env([...params, ...armValues], ctx.globals);
+        final resultIndices = [
+          for (final index in ctor.resultIndices) eval(index, env),
+        ];
+        var result = motiveValue;
+        for (final index in resultIndices) {
+          result = apply(result, index);
+        }
+        armExpected = apply(result, ctorValue);
+      } else if (motiveValue != null) {
+        // Present type motive: lift the expected type across the arm's
+        // pattern binders, then refine it with this constructor pattern.
+        final shifted = _shiftExpectedAcrossArm(
+          ctx,
+          armCtx,
+          resultType,
+          ctor.args.length,
+        );
+        armExpected = _substVar(
+          shifted,
+          scrutineeValue,
+          ctorValue,
+          armCtx.level,
+        );
+      } else {
+        // Null motive in a checking position: the expected type is the
+        // result. Lift it across the arm's pattern binders.
+        armExpected = _shiftExpectedAcrossArm(
+          ctx,
+          armCtx,
+          resultType,
+          ctor.args.length,
+        );
+      }
+      checkType(armCtx, arm.body, armExpected, declaration: declaration);
+    } finally {
+      _popEquations(equations.length);
+    }
   }
   // Omitted branches must clash by constructor head.
   for (final ctor in data.ctors) {
