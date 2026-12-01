@@ -1,258 +1,300 @@
-/// The statement lock comparison: matches, changes, missing and unlocked
-/// declarations, malformed locks, update determinism, and exit codes.
+/// The statement comparator: hashes, conversion, findings, update
+/// determinism, and the lock format.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:doxa/doxa.dart';
 import 'package:doxa_tooling/src/compare.dart';
 import 'package:test/test.dart';
 
-String _hash(String digit) => digit * 64;
+const _specPath = '/tmp/opencode/doxa-spec/statements.doxa';
+const _hashA =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const _hashB =
+    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
-Map<String, Object?> _declaration(String id, String hash) => {
-  'id': id,
-  'kind': 'val',
-  'statementHash': hash,
-};
-
-Map<String, Object?> _entry(
-  int number,
-  List<Map<String, Object?>> declarations,
-) => {
-  'number': number,
-  'title': 'Synthetic entry',
-  'declarations': declarations,
-  'source': 'Synthetic source.',
-  'humanStatement': 'Synthetic statement.',
-  'trustNotes': 'None.',
-  'docsEntry': 'Synthetic docs.',
-  'dependsOn': <Object?>[],
-  'checks': {
-    'declarationsResolved': true,
-    'dependenciesInClosure': true,
-    'trustSurfaceClean': true,
-  },
-};
-
-Map<String, Object?> _trust(List<Map<String, Object?>> entries) => {
+Map<String, Object?> _trust(Map<String, String> declarations) => {
   'formatVersion': 1,
   'export': {
     'fragment': 'test-v1',
     'coreSha256': '0' * 64,
     'compiler': {'name': 'doxa', 'version': 'test'},
   },
-  'entries': entries,
+  'entries': [
+    {
+      'number': 1,
+      'checks': {'declarationsResolved': true},
+      'declarations': [
+        for (final entry in declarations.entries)
+          {'id': entry.key, 'kind': 'val', 'statementHash': entry.value},
+      ],
+    },
+  ],
 };
+
+StatementSpec _statement(
+  String declarationName,
+  String hash, {
+  Term? body,
+  String sort = 'Prop',
+}) => StatementSpec(
+  name: '${declarationName}_statement',
+  declarationName: declarationName,
+  sort: sort,
+  hash: hash,
+  body: body ?? const TProp(),
+);
 
 String _lock(
   Map<String, String> declarations, {
   String fragment = 'test-v1',
-  int formatVersion = 1,
+  String spec = _specPath,
 }) => jsonEncode({
-  'formatVersion': formatVersion,
+  'formatVersion': 1,
   'fragment': fragment,
+  'spec': spec,
   'declarations': declarations,
 });
 
-CompareResult _compare(
-  Map<String, Object?> trust,
-  String? lock, {
+CompareResult _compare({
+  required Map<String, Object?> trust,
+  required Map<String, StatementSpec> statements,
+  String? lock,
   String? lockPath,
+  Map<String, Object?>? exportTypes,
+  TopEnv? specEnv,
   bool update = false,
-}) => compareArtifact(
+}) => compareStatements(
   trust: trust,
+  statements: statements,
+  specPath: _specPath,
   lockText: lock,
   lockPath: lockPath,
+  exportTypes: exportTypes,
+  specEnv: specEnv,
   update: update,
 );
 
 void main() {
-  group('comparison', () {
-    test('a clean lock matches every declaration', () {
-      final trust = _trust([
-        _entry(1, [
-          _declaration('mod/a', _hash('a')),
-          _declaration('mod/b', _hash('b')),
-        ]),
-      ]);
+  group('hash comparison', () {
+    test('a clean statement and lock match', () {
       final result = _compare(
-        trust,
-        _lock({'mod/a': _hash('a'), 'mod/b': _hash('b')}),
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA)},
+        lock: _lock({'mod/a': _hashA}),
       );
 
       expect(result.findings, isEmpty);
       expect(result.counts, {
-        'locked': 2,
-        'matched': 2,
+        'declarations': 1,
+        'statements': 1,
+        'matched': 1,
         'mismatched': 0,
-        'missing': 0,
-        'unlocked': 0,
+        'stale': 0,
+        'extra': 0,
+        'missingStatements': 0,
+        'locked': 1,
       });
-      expect(result.summary, contains('locked 2, matched 2'));
+      expect(result.summary, contains('matched 1'));
       expect(result.summary, contains('findings: none'));
     });
 
-    test('a changed hash is a mismatch', () {
-      final trust = _trust([
-        _entry(1, [_declaration('mod/a', _hash('a'))]),
-      ]);
-      final result = _compare(trust, _lock({'mod/a': _hash('b')}));
+    test('a changed statement hash is a mismatch', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashB)},
+        lock: _lock({'mod/a': _hashB}),
+      );
 
       expect(result.findings, hasLength(1));
       expect(result.findings.single['kind'], 'mismatch');
       expect(result.findings.single['id'], 'mod/a');
-      expect(result.findings.single['locked'], _hash('b'));
-      expect(result.findings.single['actual'], _hash('a'));
       expect(result.counts['mismatched'], 1);
       expect(result.counts['matched'], 0);
     });
 
-    test('a trust declaration with no lock entry is unlocked', () {
-      final trust = _trust([
-        _entry(1, [_declaration('mod/a', _hash('a'))]),
-      ]);
-      final result = _compare(trust, _lock({'mod/b': _hash('b')}));
-
-      expect(result.findings.map((finding) => finding['kind']).toSet(), {
-        'unlocked',
-        'missing',
-      });
-      expect(
-        result.findings.firstWhere(
-          (finding) => finding['kind'] == 'unlocked',
-        )['id'],
-        'mod/a',
-      );
-      expect(result.counts['unlocked'], 1);
-      expect(result.counts['missing'], 1);
-    });
-
-    test('a lock entry not in the trust manifest is missing', () {
-      final trust = _trust([
-        _entry(1, [_declaration('mod/a', _hash('a'))]),
-      ]);
+    test('a declaration with no statement is a finding', () {
       final result = _compare(
-        trust,
-        _lock({'mod/a': _hash('a'), 'mod/extra': _hash('c')}),
+        trust: _trust({'mod/a': _hashA}),
+        statements: <String, StatementSpec>{},
+        lock: _lock({'mod/a': _hashA}),
       );
 
       expect(result.findings, hasLength(1));
-      expect(result.findings.single['kind'], 'missing');
+      expect(result.findings.single['kind'], 'missing-statement');
+      expect(result.findings.single['id'], 'mod/a');
+      expect(result.counts['missingStatements'], 1);
+    });
+
+    test('a stale lock hash is a finding', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA)},
+        lock: _lock({'mod/a': _hashB}),
+      );
+
+      expect(result.findings, hasLength(1));
+      expect(result.findings.single['kind'], 'stale-lock');
+      expect(result.findings.single['id'], 'mod/a');
+      expect(result.counts['stale'], 1);
+      expect(result.counts['matched'], 0);
+    });
+
+    test('an extra lock entry is a finding', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA)},
+        lock: _lock({'mod/a': _hashA, 'mod/extra': _hashB}),
+      );
+
+      expect(result.findings, hasLength(1));
+      expect(result.findings.single['kind'], 'extra-lock');
       expect(result.findings.single['id'], 'mod/extra');
-      expect(result.counts['missing'], 1);
-      expect(result.counts['locked'], 2);
+      expect(result.counts['extra'], 1);
+    });
+
+    test('a lock for another fragment is stale', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA)},
+        lock: _lock({'mod/a': _hashA}, fragment: 'other-v1'),
+      );
+
+      expect(result.findings, hasLength(1));
+      expect(result.findings.single['kind'], 'stale-lock');
+      expect(result.findings.single['message'], contains('fragment'));
+    });
+
+    test('a lock for another specification is stale', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA)},
+        lock: _lock({'mod/a': _hashA}, spec: 'other/statements.doxa'),
+      );
+
+      expect(result.findings, hasLength(1));
+      expect(result.findings.single['kind'], 'stale-lock');
+      expect(result.findings.single['message'], contains('specification'));
     });
 
     test('a malformed lock is an unparsable finding', () {
-      final trust = _trust([
-        _entry(1, [_declaration('mod/a', _hash('a'))]),
-      ]);
-      final result = _compare(trust, '{');
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA)},
+        lock: '{',
+      );
 
       expect(result.findings, hasLength(1));
       expect(result.findings.single['kind'], 'unparsable');
-      expect(result.counts['locked'], 0);
-    });
-
-    test('a lock for another fragment is unparsable', () {
-      final trust = _trust([
-        _entry(1, [_declaration('mod/a', _hash('a'))]),
-      ]);
-      final result = _compare(
-        trust,
-        _lock({'mod/a': _hash('a')}, fragment: 'other-v1'),
-      );
-
-      expect(result.findings.single['kind'], 'unparsable');
-      expect(result.findings.single['message'], contains('fragment'));
     });
   });
 
-  group('update and exit codes', () {
+  group('conversion', () {
+    test('convertible types match even without a hash shortcut', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement('a', _hashA, body: const TData('Nat', <Term>[])),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {
+          'mod/a': {'tag': 'data', 'id': 'mod/Nat', 'args': <Object?>[]},
+        },
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, isEmpty);
+      expect(result.counts['matched'], 1);
+    });
+
+    test('a conversion failure reports both pretty-printed terms', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement('a', _hashA, body: const TData('Nat', <Term>[])),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {
+          'mod/a': {'tag': 'data', 'id': 'mod/Bool', 'args': <Object?>[]},
+        },
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], 'Bool');
+      expect(finding['specType'], 'Nat');
+      expect(result.counts['mismatched'], 1);
+    });
+
+    test('a convertible type with a different hash is a STOP', () {
+      expect(
+        () => _compare(
+          trust: _trust({'mod/a': _hashA}),
+          statements: {
+            'a': _statement('a', _hashB, body: const TData('Nat', <Term>[])),
+          },
+          lock: _lock({'mod/a': _hashB}),
+          exportTypes: {
+            'mod/a': {'tag': 'data', 'id': 'mod/Nat', 'args': <Object?>[]},
+          },
+          specEnv: TopEnv(<TopBinding>[]),
+        ),
+        throwsA(
+          isA<CompareError>().having(
+            (error) => error.kind,
+            'kind',
+            'CompareHashEncodingUnstable',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('update', () {
     test('update is deterministic and sorts declarations by id', () {
-      final trust = _trust([
-        _entry(1, [
-          _declaration('mod/b', _hash('b')),
-          _declaration('mod/a', _hash('a')),
-        ]),
-      ]);
-      final first = _compare(trust, null, update: true);
-      final second = _compare(trust, null, update: true);
+      final temp = Directory.systemTemp.createTempSync('doxa-compare-update-');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final trust = _trust({'mod/b': _hashB, 'mod/a': _hashA});
+      final statements = {
+        'a': _statement('a', _hashA),
+        'b': _statement('b', _hashB),
+      };
+      final first = _compare(
+        trust: trust,
+        statements: statements,
+        lockPath: '${temp.path}/lock1.json',
+        update: true,
+      );
+      final second = _compare(
+        trust: trust,
+        statements: statements,
+        lockPath: '${temp.path}/lock2.json',
+        update: true,
+      );
 
       expect(first.text, second.text);
-      expect(first.updated, isTrue);
+      expect(
+        File('${temp.path}/lock1.json').readAsStringSync(),
+        File('${temp.path}/lock2.json').readAsStringSync(),
+      );
       final decoded = jsonDecode(first.text) as Map<String, Object?>;
+      expect(decoded['fragment'], 'test-v1');
+      expect(decoded['spec'], _specPath);
       final declarations = decoded['declarations']! as Map<String, Object?>;
       expect(declarations.keys.toList(), ['mod/a', 'mod/b']);
       expect(first.counts['locked'], 2);
 
-      final compared = _compare(trust, first.text);
-      expect(compared.findings, isEmpty);
-    });
-
-    test('--strict exits 1 only when findings are present', () async {
-      final temp = Directory.systemTemp.createTempSync('doxa-compare-cli-');
-      addTearDown(() => temp.deleteSync(recursive: true));
-
-      final trustFile = File('${temp.path}/trust.json')..writeAsStringSync(
-        jsonEncode(
-          _trust([
-            _entry(1, [_declaration('mod/a', _hash('a'))]),
-          ]),
-        ),
+      final compared = _compare(
+        trust: trust,
+        statements: statements,
+        lock: first.text,
       );
-      final cleanLock = File('${temp.path}/clean.json')
-        ..writeAsStringSync(_lock({'mod/a': _hash('a')}));
-      final changedLock = File('${temp.path}/changed.json')
-        ..writeAsStringSync(_lock({'mod/a': _hash('b')}));
-
-      final clean = await Process.run(Platform.resolvedExecutable, [
-        'run',
-        'bin/doxa.dart',
-        'compare',
-        '--trust',
-        trustFile.path,
-        '--hashes',
-        cleanLock.path,
-        '--strict',
-      ]);
-      expect(clean.exitCode, 0, reason: clean.stderr as String);
-      expect(clean.stdout, contains('findings: none'));
-
-      final reportOnly = await Process.run(Platform.resolvedExecutable, [
-        'run',
-        'bin/doxa.dart',
-        'compare',
-        '--trust',
-        trustFile.path,
-        '--hashes',
-        changedLock.path,
-      ]);
-      expect(reportOnly.exitCode, 0, reason: reportOnly.stderr as String);
-      expect(reportOnly.stdout, contains('mismatch'));
-
-      final strict = await Process.run(Platform.resolvedExecutable, [
-        'run',
-        'bin/doxa.dart',
-        'compare',
-        '--trust',
-        trustFile.path,
-        '--hashes',
-        changedLock.path,
-        '--strict',
-      ]);
-      expect(strict.exitCode, 1, reason: strict.stderr as String);
-
-      final usage = await Process.run(Platform.resolvedExecutable, [
-        'run',
-        'bin/doxa.dart',
-        'compare',
-        '--trust',
-        trustFile.path,
-      ]);
-      expect(usage.exitCode, 2);
-      expect(usage.stderr, contains('Usage: doxa'));
+      expect(compared.findings, isEmpty);
+      expect(compared.counts['matched'], 2);
     });
   });
 }

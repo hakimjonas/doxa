@@ -47,7 +47,12 @@ The trust manifest has this shape:
 ```json
 {
   "formatVersion": 1,
-  "export": {"fragment": "...", "coreSha256": "...", "compiler": {}},
+  "export": {
+    "fragment": "...",
+    "coreSha256": "...",
+    "compiler": {},
+    "path": "..."
+  },
   "registry": {"path": "...", "sha256": "..."},
   "entries": [{
     "number": 13,
@@ -82,31 +87,47 @@ The trust manifest has this shape:
 Each group record reports its members and whether its member set is one of
 the declaration graph's strongly connected components.
 
-`doxa compare` checks the trust manifest against the reviewed statement lock:
+`doxa compare` checks the reviewed specification against the trust manifest
+and the statement lock:
 
 ```sh
-dart run bin/doxa.dart compare --trust /tmp/doxa-export/trust.json \
+dart run bin/doxa.dart compare \
+  --spec ../doxa_stdlib/lib/spec/statements.doxa \
+  --trust /tmp/doxa-export/trust.json \
   --hashes ../docs/statement-hashes.json --strict
 ```
 
+`doxa_stdlib/lib/spec/statements.doxa` is the reviewed statement source. Each
+registry declaration has a `val <name>_statement` whose body is the declared
+type. The body's sort is the annotation: `Prop` for the proof statements and
+`Type` for the two impls. The comparator decodes the export type, takes the
+elaborated specification body, and compares them with the kernel's conversion
+under the specification module's environment. The hash check is the fast
+path; the conversion is the semantic check.
+
 `docs/statement-hashes.json` records one SHA-256 per unique declaration in the
-registry's `Declaration` rows:
+registry's `Declaration` rows, plus the fragment and the specification path:
 
 ```json
 {
   "formatVersion": 1,
   "fragment": "rational-v1",
+  "spec": "doxa_stdlib/lib/spec/statements.doxa",
   "declarations": {
     "doxa_stdlib/stdlib/proofs/divAddMod": "<64 hex>"
   }
 }
 ```
 
-`--update` writes the lock from the trust manifest. It is a manual review
-action: run the export and audit, read the human statement, update the lock,
-and commit it with the statement change. CI never runs `--update`. The
-comparison reports unlocked, mismatched, missing, and unparsable findings.
-`--strict` exits 1 when findings are present.
+`--update` writes the lock from the specification, not the trust manifest. It
+is a manual review action: run the export and audit, read the human statement,
+update the specification, run `--update`, and commit the specification and
+lock with the statement change. CI never runs `--update`. The comparison
+reports missing-statement, mismatch, stale-lock, extra-lock, and unparsable
+findings. The export is read from the trust manifest's `export.path` when it
+is present, then from `export.json` next to the trust manifest; `--export
+FILE` overrides both. `--strict` exits 1 when findings are present. The
+`--update` path does not read the export.
 
 ## Language server
 

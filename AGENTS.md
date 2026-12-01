@@ -181,10 +181,12 @@ dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/caseStudy.doxa
 dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/int.doxa
 dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/eqbInstances.doxa
 dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/algebra.doxa
+dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/spec/statements.doxa
 
 # 4. Doxa formatter on all parseable .doxa files (the same set CI uses)
-for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/example example \
-  doxa_tooling/test/programs -name '*.doxa' -type f \
+for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/lib/spec \
+  doxa_stdlib/example example doxa_tooling/test/programs \
+  -name '*.doxa' -type f \
   ! -path 'doxa_tooling/test/programs/negative/block_no_result.doxa' \
   ! -path 'doxa_tooling/test/programs/negative/parse_error.doxa'); do
   dart run doxa_tooling/bin/doxa.dart fmt --check "$f" || exit 1

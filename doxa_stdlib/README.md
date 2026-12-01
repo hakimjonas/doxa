@@ -33,7 +33,8 @@ and `Rat` and the class hierarchy follow Lean and mathlib. The total division
 and modulo conventions follow Lean, Coq, and Isabelle. The quotient surface
 follows the same tradition. The verification pipeline follows the process used
 for large Lean formalizations: a declaration export, an audit and trust
-manifest, a statement registry, and an independent checker.
+manifest, a statement specification and comparator, and an independent
+checker.
 
 `prelude.doxa` is the ambient prelude source (`Eq` and `Acc`). The Doxa
 kernel embeds a copy and loads it before user code, so ordinary files do not
@@ -45,6 +46,11 @@ The canonical sources are the flat `lib/stdlib/*.doxa` files. Every domain
 directory holds a `package.doxa` that re-exports its canonical file, so
 `import "…/Nat/package.doxa"` reaches `Nat` without duplicating the source.
 There are no symlinks and no per-domain copies.
+
+`lib/spec/statements.doxa` is the reviewed statement specification. Each
+registry declaration has a `val <name>_statement` whose body is the declared
+type, annotated with the body's sort. `doxa compare` checks the export type
+against it by the kernel's conversion.
 
 ## Locating the library from Dart
 
@@ -66,6 +72,7 @@ directly:
 
 ```sh
 dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/nat.doxa
+dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/spec/statements.doxa
 ```
 
 A Doxa program imports the sources by path:

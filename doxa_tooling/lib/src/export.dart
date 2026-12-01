@@ -70,6 +70,18 @@ final class ExportResult {
   /// The content hash of each module id.
   final Map<String, String> moduleHashes;
 
+  /// The elaborated top-level bindings, including the prelude and imports.
+  final List<TopBinding> bindings;
+
+  /// The elaborated inductive declarations.
+  final List<DataDecl> dataDecls;
+
+  /// The typeclass registry after elaboration.
+  final Map<String, ClassInfo> classRegistry;
+
+  /// The namespace index after elaboration.
+  final Map<String, Set<String>> namespaceBindings;
+
   /// Creates an export result.
   const ExportResult({
     required this.path,
@@ -77,6 +89,10 @@ final class ExportResult {
     required this.declarationCount,
     required this.coreSha256,
     required this.moduleHashes,
+    required this.bindings,
+    required this.dataDecls,
+    required this.classRegistry,
+    required this.namespaceBindings,
   });
 }
 
@@ -118,8 +134,18 @@ ExportResult exportFragment({
     declarationCount: artifact.declarationCount,
     coreSha256: artifact.coreSha256,
     moduleHashes: artifact.moduleHashes,
+    bindings: artifact.bindings,
+    dataDecls: artifact.dataDecls,
+    classRegistry: artifact.classRegistry,
+    namespaceBindings: artifact.namespaceBindings,
   );
 }
+
+/// The module id the exporter assigns to [path].
+///
+/// The id is derived from the package's `lib/` root when a package
+/// configuration is available, and from the file stem otherwise.
+String moduleIdForPath(String path) => _moduleId(_canonicalPath(path));
 
 /// Canonical JSON: object keys sorted, no insignificant whitespace.
 String canonicalJson(Object? value) => jsonEncode(_canonicalize(value));
@@ -138,11 +164,19 @@ final class _Artifact {
   final int declarationCount;
   final String coreSha256;
   final Map<String, String> moduleHashes;
+  final List<TopBinding> bindings;
+  final List<DataDecl> dataDecls;
+  final Map<String, ClassInfo> classRegistry;
+  final Map<String, Set<String>> namespaceBindings;
   const _Artifact({
     required this.text,
     required this.declarationCount,
     required this.coreSha256,
     required this.moduleHashes,
+    required this.bindings,
+    required this.dataDecls,
+    required this.classRegistry,
+    required this.namespaceBindings,
   });
 }
 
@@ -436,6 +470,10 @@ final class _ExportLoader {
       declarationCount: declarations.length,
       coreSha256: coreHash,
       moduleHashes: moduleHashes,
+      bindings: bindings,
+      dataDecls: dataDecls,
+      classRegistry: classRegistry,
+      namespaceBindings: namespaceBindings,
     );
   }
 

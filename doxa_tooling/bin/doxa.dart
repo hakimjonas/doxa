@@ -248,8 +248,10 @@ void _runAudit(List<String> args) {
 
 /// Run the statement lock comparison.
 void _runCompare(List<String> args) {
+  String? specPath;
   String? trustPath;
   String? hashesPath;
+  String? exportPath;
   var update = false;
   var strict = false;
 
@@ -260,9 +262,23 @@ void _runCompare(List<String> args) {
 
   for (var i = 1; i < args.length; i++) {
     switch (args[i]) {
+      case '--spec':
+        specPath = valueAt(i);
+        if (specPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
       case '--trust':
         trustPath = valueAt(i);
         if (trustPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--export':
+        exportPath = valueAt(i);
+        if (exportPath == null) {
           _usage();
           exit(2);
         }
@@ -284,16 +300,18 @@ void _runCompare(List<String> args) {
     }
   }
 
-  if (trustPath == null || hashesPath == null) {
+  if (specPath == null || trustPath == null || hashesPath == null) {
     _usage();
     exit(2);
   }
 
   try {
     final result = compareFiles(
+      specPath: specPath,
       trustPath: trustPath,
       hashesPath: hashesPath,
       update: update,
+      exportPath: exportPath,
     );
     stdout.write(result.summary);
     if (update) exit(0);
@@ -352,16 +370,20 @@ void _usage() {
   );
   stderr.writeln('');
   stderr.writeln(
-    '  doxa compare --trust FILE --hashes FILE [--update] [--strict]',
+    '  doxa compare --spec FILE --trust FILE --hashes FILE [--update] '
+    '[--strict]',
   );
   stderr.writeln('');
   stderr.writeln(
-    '  Compare the trust manifest with the reviewed statement hash lock.',
+    '  Compare the trust manifest with the specification and hash lock.',
   );
   stderr.writeln(
-    '  --update writes the lock from the trust manifest; --strict exits 1',
+    '  --update writes the lock from the specification; --strict exits 1',
   );
-  stderr.writeln('  when the comparison has findings.');
+  stderr.writeln(
+    '  when the comparison has findings. The export defaults to export.json',
+  );
+  stderr.writeln('  next to the trust manifest; --export FILE overrides it.');
   stderr.writeln('');
   stderr.writeln('  doxa repl');
   stderr.writeln('');

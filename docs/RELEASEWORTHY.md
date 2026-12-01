@@ -154,9 +154,10 @@ The rational track is closed: the ring laws are proved and `Ring[Rat]` and
 `CommRing[Rat]` are instances.
 
 The declaration export, the audit trust manifest, and the reviewed statement
-lock are in place. The comparator is in place as a hash lock; formal statement
-comparison and the independent checker follow. This work is cheap while the
-library is small and is the layer external verification depends on.
+specification and lock are in place. The comparator checks both the hash and
+the kernel's conversion of the export type against the specification body.
+The independent checker follows. This work is cheap while the library is
+small and is the layer external verification depends on.
 
 Then proof ergonomics: notation for the naming
 surface, the remaining gated surface, a checked termination measure, and

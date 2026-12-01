@@ -46,12 +46,14 @@ Docs entry:
 Gap. The existing library predates the rule, and the docs cover the headline
 results rather than every lemma. The rule applies to new work.
 
-Current. The registry and a reviewed statement hash lock are in place.
-[`STATEMENTS.md`](STATEMENTS.md) records the claims, and `doxa compare` checks
-the trust manifest against `docs/statement-hashes.json`.
+Current. The registry, the formal statement specification, and a
+specification-derived lock are in place. [`STATEMENTS.md`](STATEMENTS.md)
+records the claims, `doxa_stdlib/lib/spec/statements.doxa` records the
+statement terms, and `doxa compare` checks both the hash and the kernel's
+conversion of the export type against the specification body.
 
-Planned. A formal statement comparator, so a proof can be checked against the
-intended statement term rather than its current type hash.
+Planned. Editor views that show the statement, its proof, and its dependency
+closure together.
 
 ### No hidden trust
 
@@ -152,8 +154,8 @@ Rule. A PR body states which principles the change serves and any deviation.
 Review checks the statement, the name, the docs, the examples, and the trust
 notes.
 
-Planned. Dependency views and formal statement comparison in the editor and
-the CLI.
+Planned. Dependency views and statement comparison in the editor. The CLI
+comparison is in place.
 
 ## The trust pipeline
 
@@ -163,9 +165,10 @@ Steps 1 through 3 are in place. Their order follows the dependencies.
    a version and a dependency graph. In place as `doxa export`.
 2. Audit and trust manifest. In place as `doxa audit`, which checks the
    registry against the export and writes the manifest.
-3. Statement registry and comparator. In place as a reviewed statement hash
-   lock: `doxa compare` checks the trust manifest against
-   `docs/statement-hashes.json`. Formal statement comparison is the next step.
+3. Statement registry and comparator. In place as the reviewed specification
+   module `doxa_stdlib/lib/spec/statements.doxa`, a specification-derived lock,
+   and a conversion check: `doxa compare` decodes the export type and compares
+   it with the statement body under the specification module's environment.
 4. Independent checker and inert checking. Planned.
 
 The criteria for an external result are:
