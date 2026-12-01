@@ -191,6 +191,11 @@ arguments. The check counts those type arguments when it locates the
 designated value position. Implicit type parameters are supplied by
 elaboration, not by the call, and do not shift the position.
 
+The exported recursion metadata records the designated argument in the
+elaborated lambda telescope. That telescope also includes inserted typeclass
+dictionaries; the dictionary binders follow the value parameters, so the
+source value position is unchanged.
+
 A recursive call inside a `by` block is rejected with
 `RecursionInTacticBlock`, because the checker does not model the tactic
 context and cannot see the arguments the block would supply. The rejection

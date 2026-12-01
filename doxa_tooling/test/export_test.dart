@@ -451,6 +451,11 @@ void main() {
       'decreasingArg': 2,
       'arity': 3,
     });
+    expect(byId('doxa_stdlib/stdlib/algebra/sum')['recursion'], {
+      'group': 'doxa_stdlib/stdlib/algebra/group/sum',
+      'decreasingArg': 1,
+      'arity': 3,
+    });
     expect(edges[natWf], contains(natWfHelp));
     expect(edges[natWfHelp], contains(natWf));
   });

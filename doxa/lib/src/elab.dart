@@ -1526,14 +1526,17 @@ final class TopBinding {
   final DoxaSpan span;
 
   /// For a structurally-recursive `fun`, the position of the designated
-  /// decreasing argument (first explicit value param, counting type
-  /// params; see SPEC, Structural recursion) and the total parameter
-  /// count. Both null for non-recursive bindings. Threaded into
+  /// decreasing argument in the elaborated lambda telescope and the
+  /// number of binders in that telescope. The telescope includes implicit
+  /// type parameters and inserted typeclass dictionaries; the dictionary
+  /// binders follow the value parameters, matching [_funBinders]. Both
+  /// fields are null for non-recursive bindings. Threaded into
   /// [TopBindingEntry] so eval can build a guarded [VFun].
   final int? recDecreasingArg;
 
-  /// Total parameter count of a recursive `fun`'s lambda chain. Null iff
-  /// [recDecreasingArg] is null.
+  /// The number of binders in a recursive `fun`'s elaborated lambda
+  /// chain, including implicit type parameters and inserted typeclass
+  /// dictionaries. Null iff [recDecreasingArg] is null.
   final int? recArity;
 
   /// When true, this binding is opaque (never unfolds during conversion).
@@ -6785,15 +6788,16 @@ TopBinding _elabFun(
       CorecursiveMember(i, members[i].fun),
   ]);
   // Stamp guarded-reduction metadata onto each recursive member's
-  // binding. The designated decreasing argument is
-  // the first explicit value param (SPEC, Structural recursion), or the
-  // `{struct name}` annotation if present. It sits in the lambda chain
-  // AFTER all type params, so its de-Bruijn position is
-  // `typeParams.length` by default, adjusted to the annotated param's
-  // position. A member
-  // with no value params has no decreasing argument and is left
-  // unguarded (it can't recurse structurally anyway). `recArity` is
-  // the full param count.
+  // binding. The designated decreasing argument is the first explicit
+  // value param (SPEC, Structural recursion), or the `{struct name}`
+  // annotation if present. The metadata describes the ELABORATED lambda
+  // telescope, which includes implicit type parameters and inserted
+  // typeclass dictionaries. The dictionary binders follow the value
+  // parameters, so the source value position is the same as the
+  // elaborated position, but the metadata is derived from the elaborated
+  // chain rather than assumed. A member with no value params has no
+  // decreasing argument and is left unguarded (it can't recurse
+  // structurally anyway).
   final guarded = <TopBinding>[];
   for (final b in elaborated) {
     final fun = members.firstWhere((m) => m.fun.name == b.name).fun;
@@ -6802,8 +6806,10 @@ TopBinding _elabFun(
       continue;
     }
     final int decreasing;
+    final String designatedName;
     if (fun.structAnn != null) {
       decreasing = _findParamIndex(fun, fun.structAnn!);
+      designatedName = fun.structAnn!;
       if (decreasing < 0) {
         throw StructAnnotationNotFound(
           fun.name,
@@ -6817,23 +6823,51 @@ TopBinding _elabFun(
       // equal, so a canonical first parameter is the point at which
       // unfolding can proceed.
       decreasing = _findParamIndex(fun, fun.decreases!.first);
+      designatedName = fun.decreases!.first;
     } else {
       decreasing = fun.typeParams.length;
+      designatedName = fun.params.first.$1;
     }
-    final arity = fun.typeParams.length + fun.params.length;
+    final arity = _lambdaChainLength(b.term);
+    final elaboratedDecreasing =
+        _elaboratedBinderIndex(b.term, designatedName) ?? decreasing;
     guarded.add(
       TopBinding(
         name: b.name,
         type: b.type,
         term: b.term,
         span: b.span,
-        recDecreasingArg: decreasing,
+        recDecreasingArg: elaboratedDecreasing,
         recArity: arity,
         isOpaque: b.isOpaque,
       ),
     );
   }
   return (bindings: guarded, group: group);
+}
+
+/// Counts the binders in an elaborated lambda chain.
+int _lambdaChainLength(Term term) {
+  var count = 0;
+  var current = term;
+  while (current is TLam) {
+    count++;
+    current = current.body;
+  }
+  return count;
+}
+
+/// Returns the 0-based position of the lambda binder named [name], or
+/// null when the hint is absent or shadowed.
+int? _elaboratedBinderIndex(Term term, String name) {
+  var index = 0;
+  var current = term;
+  while (current is TLam) {
+    if (current.name == name) return index;
+    current = current.body;
+    index++;
+  }
+  return null;
 }
 
 /// Build `(A) => (x) => body` for a binder list `[(A, _), (x, _)]`.
