@@ -1255,6 +1255,7 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
           'the lambda domain does not convert to the expected domain',
           declaration: declaration,
           left: term.domain,
+          right: quote(target.domain, ctx.level),
         );
       }
       if (term.implicit != target.implicit) {
@@ -1384,14 +1385,24 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
       }
       armExpected = apply(result, ctorValue);
     } else if (motiveValue != null) {
-      // Present type motive: refine the expected type with this arm's
-      // constructor pattern.
-      armExpected = _substVar(resultType, scrutineeValue, ctorValue, ctx.level);
+      // Present type motive: lift the expected type across the arm's
+      // pattern binders, then refine it with this constructor pattern.
+      final shifted = _shiftExpectedAcrossArm(
+        ctx,
+        armCtx,
+        resultType,
+        ctor.args.length,
+      );
+      armExpected = _substVar(shifted, scrutineeValue, ctorValue, armCtx.level);
     } else {
       // Null motive in a checking position: the expected type is the
-      // result. The arm's own pattern variables may appear in the arm's
-      // inferred type, but the obligation is the expected type.
-      armExpected = resultType;
+      // result. Lift it across the arm's pattern binders.
+      armExpected = _shiftExpectedAcrossArm(
+        ctx,
+        armCtx,
+        resultType,
+        ctor.args.length,
+      );
     }
     checkType(armCtx, arm.body, armExpected, declaration: declaration);
   }
@@ -1408,6 +1419,18 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
       );
     }
   }
+}
+
+Value _shiftExpectedAcrossArm(
+  Ctx ctx,
+  Ctx armCtx,
+  Value expected,
+  int binders,
+) {
+  if (binders == 0) return expected;
+  final quoted = quote(expected, ctx.level);
+  final shifted = shiftTerm(quoted, binders, 0);
+  return eval(shifted, armCtx.env);
 }
 
 bool _omittedBranchClashes(
