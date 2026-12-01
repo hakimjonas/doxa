@@ -969,13 +969,6 @@ Value _inferMatch(
   Term? motive,
   List<MatchCase> cases,
 ) {
-  if (motive == null) {
-    throw const CheckerError(
-      'MatchMotiveRequired',
-      'CORE 8.3',
-      'a match in inference position needs a returning clause',
-    );
-  }
   final scrutineeType = whnf(inferType(ctx, scrutinee));
   if (scrutineeType is! VData) {
     throw const CheckerError(
@@ -992,7 +985,13 @@ Value _inferMatch(
       'the match scrutinee has no inductive declaration',
     );
   }
+  if (motive == null) {
+    return _inferNullMotiveMatch(ctx, data, scrutineeType, cases);
+  }
   final motiveValue = eval(motive, ctx.env);
+  if (!_functionMotive(motiveValue)) {
+    return motiveValue;
+  }
   return _matchResultType(
     ctx,
     data,
@@ -1002,6 +1001,116 @@ Value _inferMatch(
     scrutinee,
   );
 }
+
+bool _functionMotive(Value value) => value is VLam || value is VFun;
+
+Value _inferNullMotiveMatch(
+  Ctx ctx,
+  DataDecl data,
+  VData scrutineeType,
+  List<MatchCase> cases,
+) {
+  if (data.indexCount > 0) {
+    throw const CheckerError(
+      'MatchMotiveRequired',
+      'CORE 8.3',
+      'an indexed match in inference position needs a returning clause',
+    );
+  }
+  final p = data.paramCount;
+  final params = scrutineeType.args.sublist(0, p);
+  final first = cases.firstWhere(
+    (arm) => arm.ctorName != null,
+    orElse: () => cases.first,
+  );
+  final checked = <String>{};
+  Value result;
+  if (first.ctorName == null) {
+    result = inferType(ctx, first.body);
+  } else {
+    final ctor = ctx.globals.ctor(data.id, first.ctorName!)!;
+    var armCtx = ctx;
+    final armValues = <Value>[];
+    for (var j = 0; j < ctor.args.length; j++) {
+      final env = Env([...params, ...armValues], ctx.globals);
+      final argType = eval(ctor.args[j].type, env);
+      final fresh = VNeutral(NVar(armCtx.level), const <Value>[]);
+      armCtx = armCtx.extend(argType, fresh);
+      armValues.add(fresh);
+    }
+    checked.add(ctor.name);
+    result = inferType(armCtx, first.body);
+    if (_containsLevelAtOrAbove(result, ctx.level)) {
+      throw const CheckerError(
+        'MatchMotiveRequired',
+        'CORE 8.3',
+        'a null-motive match arm type depends on its pattern binders',
+      );
+    }
+  }
+  final hasWildcard = cases.any((arm) => arm.ctorName == null);
+  for (final arm in cases) {
+    if (identical(arm, first)) continue;
+    if (arm.ctorName == null) {
+      checkType(ctx, arm.body, result);
+      continue;
+    }
+    final ctor = ctx.globals.ctor(data.id, arm.ctorName!);
+    if (ctor == null) {
+      throw CheckerError(
+        'UnknownConstructor',
+        'CORE 8.3',
+        'match arm names unknown constructor "${arm.ctorName}"',
+      );
+    }
+    checked.add(ctor.name);
+    var armCtx = ctx;
+    final armValues = <Value>[];
+    for (var j = 0; j < ctor.args.length; j++) {
+      final env = Env([...params, ...armValues], ctx.globals);
+      final argType = eval(ctor.args[j].type, env);
+      final fresh = VNeutral(NVar(armCtx.level), const <Value>[]);
+      armCtx = armCtx.extend(argType, fresh);
+      armValues.add(fresh);
+    }
+    checkType(armCtx, arm.body, result);
+  }
+  if (!hasWildcard && checked.length != data.ctors.length) {
+    throw const CheckerError(
+      'NonExhaustiveMatch',
+      'CORE 8.3',
+      'a null-motive match omits a constructor',
+    );
+  }
+  return result;
+}
+
+bool _containsLevelAtOrAbove(Value value, int level) => switch (value) {
+  VType() || VProp() || VSProp() => false,
+  VNeutral(:final head, :final args) =>
+    _headContainsLevel(head, level) ||
+        args.any((arg) => _containsLevelAtOrAbove(arg, level)),
+  VData(:final args) || VConstr(:final args) => args.any(
+    (arg) => _containsLevelAtOrAbove(arg, level),
+  ),
+  VFun(:final spine) => spine.any((arg) => _containsLevelAtOrAbove(arg, level)),
+  VMatch(:final scrutinee, :final cases) =>
+    _containsLevelAtOrAbove(scrutinee, level) ||
+        cases.any(
+          (arm) => arm.env.locals.any(
+            (local) => _containsLevelAtOrAbove(local, level),
+          ),
+        ),
+  VLam(:final domain) ||
+  VPi(:final domain) => _containsLevelAtOrAbove(domain, level),
+};
+
+bool _headContainsLevel(Neutral head, int outerLevel) => switch (head) {
+  NVar(:final level) => level >= outerLevel,
+  NTop() => false,
+  NProj(:final expr) => _containsLevelAtOrAbove(expr, outerLevel),
+  NRec() => false,
+};
 
 Value _matchResultType(
   Ctx ctx,
@@ -1165,11 +1274,15 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
   Value resultType;
   if (match.motive != null) {
     motiveValue = eval(match.motive!, ctx.env);
-    var result = motiveValue;
-    for (final index in indices) {
-      result = apply(result, index);
+    if (_functionMotive(motiveValue)) {
+      var result = motiveValue;
+      for (final index in indices) {
+        result = apply(result, index);
+      }
+      resultType = apply(result, scrutineeValue);
+    } else {
+      resultType = motiveValue;
     }
-    resultType = apply(result, scrutineeValue);
   } else {
     resultType = expected;
   }
@@ -1209,7 +1322,7 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
     }
     final ctorValue = VConstr(data.id, ctor.name, [...params, ...armValues]);
     Value armExpected;
-    if (motiveValue != null) {
+    if (motiveValue != null && _functionMotive(motiveValue)) {
       final env = Env([...params, ...armValues], ctx.globals);
       final resultIndices = [
         for (final index in ctor.resultIndices) eval(index, env),

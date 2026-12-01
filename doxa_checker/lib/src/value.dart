@@ -413,9 +413,13 @@ Value eval(Term term, Env env) => switch (term) {
   ),
 };
 
+String? _evalOrigin;
+
 Value _evalApp(Term fn, Term arg, Env env) {
   final function = eval(fn, env);
   final argument = eval(arg, env);
+  final previous = _evalOrigin;
+  _evalOrigin = prettyTerm(TApp(fn, arg));
   try {
     return apply(function, argument);
   } on CheckerError catch (error) {
@@ -423,14 +427,40 @@ Value _evalApp(Term fn, Term arg, Env env) {
       throw CheckerError(
         error.kind,
         error.rule,
-        '${error.message} at ${prettyTerm(TApp(fn, arg))}',
+        '${error.message}; origin ${_evalOrigin ?? prettyTerm(TApp(fn, arg))}',
         declaration: error.declaration,
         left: TApp(fn, arg),
       );
     }
     rethrow;
+  } finally {
+    _evalOrigin = previous;
   }
 }
+
+/// A deterministic description of a value's shape for diagnostics.
+String describeValue(Value value) => switch (value) {
+  VType(:final level) => 'VType($level)',
+  VProp() => 'VProp',
+  VSProp() => 'VSProp',
+  VNeutral(:final head, :final args) =>
+    'VNeutral(${_describeHead(head)}, ${args.length} args)',
+  VLam() => 'VLam',
+  VPi() => 'VPi',
+  VData(:final name) => 'VData($name)',
+  VConstr(:final dataName, :final ctorName, :final args) =>
+    'VConstr($dataName.$ctorName, ${args.length} args)',
+  VFun(:final def, :final spine) => 'VFun(${def.id}, ${spine.length} args)',
+  VMatch(:final level) => 'VMatch(level $level)',
+};
+
+String _describeHead(Neutral head) => switch (head) {
+  NVar(:final level) => 'NVar($level)',
+  NTop(:final name) => 'NTop($name)',
+  NProj(:final field) => 'NProj($field)',
+  NRec(:final dataName, :final branches) =>
+    'NRec($dataName, [${branches.join(',')}])',
+};
 
 /// Applies a value to an argument.
 Value apply(Value fn, Value arg) {
@@ -446,10 +476,11 @@ Value apply(Value fn, Value arg) {
       _ => VNeutral(head, [...args, arg]),
     },
     _ =>
-      throw const CheckerError(
+      throw CheckerError(
         'NotAFunction',
         'CORE 8.2',
-        'the value in function position is not a function',
+        'the value in function position is not a function: '
+            '${describeValue(head)}; origin ${_evalOrigin ?? '(unknown)'}',
       ),
   };
 }
@@ -527,7 +558,22 @@ Value _forceFun(TopDef def, List<Value> spine) {
   final globals = _activeGlobals;
   var body = eval(def.body, Env(const <Value>[], globals));
   for (var i = 0; i < arity; i++) {
-    body = apply(body, spine[i]);
+    try {
+      body = apply(body, spine[i]);
+    } on CheckerError catch (error) {
+      if (error.kind == 'NotAFunction') {
+        throw CheckerError(
+          'NotAFunction',
+          'CORE 8.4',
+          '${error.message}; recursive ${def.id}, applying spine $i of '
+              '$arity, body ${describeValue(body)}',
+          declaration: def.id,
+          left: error.left,
+          right: error.right,
+        );
+      }
+      rethrow;
+    }
   }
   for (var i = arity; i < spine.length; i++) {
     body = apply(body, spine[i]);
@@ -588,8 +634,22 @@ Value _forceRec(NRec head, List<Value> spine) {
     }
     final specArgs = scrutinee.args.sublist(p);
     var result = methods[branchIndex];
-    for (final arg in specArgs) {
-      result = apply(result, arg);
+    for (var i = 0; i < specArgs.length; i++) {
+      try {
+        result = apply(result, specArgs[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _iotaApplyError(
+            head,
+            branchIndex,
+            'argument',
+            i,
+            result,
+            error,
+          );
+        }
+        rethrow;
+      }
     }
     final ihs = _recursorIHs(
       globals,
@@ -601,11 +661,25 @@ Value _forceRec(NRec head, List<Value> spine) {
       head,
       specArgs,
     );
-    for (final ih in ihs) {
-      result = apply(result, ih);
+    for (var i = 0; i < ihs.length; i++) {
+      try {
+        result = apply(result, ihs[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _iotaApplyError(head, branchIndex, 'IH', i, result, error);
+        }
+        rethrow;
+      }
     }
-    for (final arg in extra) {
-      result = apply(result, arg);
+    for (var i = 0; i < extra.length; i++) {
+      try {
+        result = apply(result, extra[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _iotaApplyError(head, branchIndex, 'extra', i, result, error);
+        }
+        rethrow;
+      }
     }
     return whnf(result);
   }
@@ -614,6 +688,24 @@ Value _forceRec(NRec head, List<Value> spine) {
   // above.
   return VNeutral(head, [...spine, ...extra]);
 }
+
+CheckerError _iotaApplyError(
+  NRec head,
+  int methodIndex,
+  String position,
+  int index,
+  Value value,
+  CheckerError error,
+) => CheckerError(
+  'NotAFunction',
+  'CORE 8.3',
+  '${error.message}; eliminator ${head.dataName}, branches '
+      '${head.branches}, method $methodIndex, $position $index, '
+      'value ${describeValue(value)}, origin ${_evalOrigin ?? '(unknown)'}',
+  declaration: error.declaration,
+  left: error.left,
+  right: error.right,
+);
 
 List<Value> _recursorIHs(
   Globals globals,
@@ -663,6 +755,8 @@ List<Value> _recursorIHs(
           base,
           argValue,
           priorArgs,
+          ctor.name,
+          j,
           0,
           const <Value>[],
         ),
@@ -683,6 +777,8 @@ Value _buildFunctionIH(
   TData base,
   Value argValue,
   List<Value> priorArgs,
+  String ctorName,
+  int argIndex,
   int index,
   List<Value> bound,
 ) {
@@ -693,7 +789,23 @@ Value _buildFunctionIH(
     ];
     var applied = argValue;
     for (final value in bound) {
-      applied = apply(applied, value);
+      try {
+        applied = apply(applied, value);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw CheckerError(
+            'NotAFunction',
+            'CORE 8.3',
+            '${error.message}; IH for ${data.id}.$ctorName argument '
+                '$argIndex, arg value ${describeValue(argValue)}, '
+                'bound ${bound.length}',
+            declaration: error.declaration,
+            left: error.left,
+            right: error.right,
+          );
+        }
+        rethrow;
+      }
     }
     return _recursiveCall(
       globals,
@@ -722,6 +834,8 @@ Value _buildFunctionIH(
         base,
         argValue,
         priorArgs,
+        ctorName,
+        argIndex,
         index + 1,
         [...bound, value],
       ),
