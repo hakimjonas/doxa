@@ -736,6 +736,10 @@ bool conv(Ctx ctx, Value a, Value b) {
       }
       if (!conv(ctx, eval(a.body, envA), eval(b.body, envB))) return false;
     }
+    if (left.spine.length != right.spine.length) return false;
+    for (var i = 0; i < left.spine.length; i++) {
+      if (!conv(ctx, left.spine[i], right.spine[i])) return false;
+    }
     return true;
   }
   return _mismatch(ctx, left, right);
@@ -804,7 +808,8 @@ bool _valueEquals(Value a, Value b) {
   }
   if (a is VMatch && b is VMatch) {
     return _valueEquals(a.scrutinee, b.scrutinee) &&
-        a.cases.length == b.cases.length;
+        a.cases.length == b.cases.length &&
+        _valueListsEqual(a.spine, b.spine);
   }
   return false;
 }
@@ -1292,8 +1297,9 @@ bool _containsLevelWhere(
   VData(:final args) ||
   VConstr(:final args) => args.any((arg) => _containsLevelWhere(arg, test)),
   VFun(:final spine) => spine.any((arg) => _containsLevelWhere(arg, test)),
-  VMatch(:final scrutinee, :final cases) =>
+  VMatch(:final scrutinee, :final cases, :final spine) =>
     _containsLevelWhere(scrutinee, test) ||
+        spine.any((arg) => _containsLevelWhere(arg, test)) ||
         cases.any(
           (arm) =>
               arm.env.locals.any((local) => _containsLevelWhere(local, test)),
@@ -1686,19 +1692,32 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         for (final arg in spine)
           _substLevel(arg, targetLevel, replacement, level),
       ]);
-    case VMatch(:final scrutinee, :final cases, level: final matchLevel):
-      return VMatch(_substLevel(scrutinee, targetLevel, replacement, level), [
-        for (final arm in cases)
-          VMatchArm(
-            arm.ctorName,
-            arm.nBinders,
-            arm.body,
-            Env([
-              for (final value in arm.env.locals)
-                _substLevel(value, targetLevel, replacement, level),
-            ], arm.env.globals),
-          ),
-      ], level: matchLevel);
+    case VMatch(
+      :final scrutinee,
+      :final cases,
+      :final spine,
+      level: final matchLevel,
+    ):
+      return VMatch(
+        _substLevel(scrutinee, targetLevel, replacement, level),
+        [
+          for (final arm in cases)
+            VMatchArm(
+              arm.ctorName,
+              arm.nBinders,
+              arm.body,
+              Env([
+                for (final value in arm.env.locals)
+                  _substLevel(value, targetLevel, replacement, level),
+              ], arm.env.globals),
+            ),
+        ],
+        level: matchLevel,
+        spine: [
+          for (final arg in spine)
+            _substLevel(arg, targetLevel, replacement, level),
+        ],
+      );
     case VLam(:final domain, :final body, :final implicit):
       final fresh = VNeutral(NVar(level), const <Value>[]);
       final opened = _substLevel(

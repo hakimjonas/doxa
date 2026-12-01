@@ -193,8 +193,20 @@ final class VMatch extends Value {
   /// The context level at which the match was created.
   final int level;
 
+  /// Arguments applied to the match while it is stuck.
+  ///
+  /// A stuck match is a function when its arm bodies have a function type.
+  /// The arguments are recorded in application order and applied to the branch
+  /// result, in the same order, when the match reduces.
+  final List<Value> spine;
+
   /// Creates a match value.
-  const VMatch(this.scrutinee, this.cases, {this.level = 0});
+  const VMatch(
+    this.scrutinee,
+    this.cases, {
+    this.level = 0,
+    this.spine = const <Value>[],
+  });
 }
 
 /// Shifts every local variable level in [value] by [delta].
@@ -221,16 +233,21 @@ Value shiftLevels(Value value, int delta) {
     VFun(:final def, :final spine) => VFun(def, [
       for (final arg in spine) shiftLevels(arg, delta),
     ]),
-    VMatch(:final scrutinee, :final cases, :final level) =>
-      VMatch(shiftLevels(scrutinee, delta), [
-        for (final arm in cases)
-          VMatchArm(
-            arm.ctorName,
-            arm.nBinders,
-            arm.body,
-            shiftEnv(arm.env, delta),
-          ),
-      ], level: level + delta),
+    VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
+      VMatch(
+        shiftLevels(scrutinee, delta),
+        [
+          for (final arm in cases)
+            VMatchArm(
+              arm.ctorName,
+              arm.nBinders,
+              arm.body,
+              shiftEnv(arm.env, delta),
+            ),
+        ],
+        level: level + delta,
+        spine: [for (final arg in spine) shiftLevels(arg, delta)],
+      ),
     VLam(:final domain, :final body, :final implicit) => VLam(
       shiftLevels(domain, delta),
       body,
@@ -451,7 +468,8 @@ String describeValue(Value value) => switch (value) {
   VConstr(:final dataName, :final ctorName, :final args) =>
     'VConstr($dataName.$ctorName, ${args.length} args)',
   VFun(:final def, :final spine) => 'VFun(${def.id}, ${spine.length} args)',
-  VMatch(:final level) => 'VMatch(level $level)',
+  VMatch(:final level, :final spine) =>
+    'VMatch(level $level, ${spine.length} args)',
 };
 
 String _describeHead(Neutral head) => switch (head) {
@@ -468,6 +486,8 @@ Value apply(Value fn, Value arg) {
   return switch (head) {
     VLam(:final body) => body.apply(arg),
     VFun(:final def, :final spine) => _applyFun(def, [...spine, arg]),
+    VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
+      VMatch(scrutinee, cases, level: level, spine: [...spine, arg]),
     VNeutral(:final head, :final args) => switch (head) {
       NRec(:final dataName, :final motiveSort, :final branches) => _forceRec(
         NRec(dataName, motiveSort, branches),
@@ -496,9 +516,8 @@ Value whnf(Value value) => switch (value) {
     NProj(:final expr, :final field) => _forceProj(expr, field, args),
     _ => value,
   },
-  VMatch(:final scrutinee, :final cases, :final level) => _forceMatch(
-    VMatch(scrutinee, cases, level: level),
-  ),
+  VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
+    _forceMatch(VMatch(scrutinee, cases, level: level, spine: spine)),
   _ => value,
 };
 
@@ -577,7 +596,11 @@ Value _forceMatch(VMatch value) {
       for (final arg in specArgs) {
         env = env.extend(arg);
       }
-      return whnf(eval(arm.body, env));
+      var result = eval(arm.body, env);
+      for (final arg in value.spine) {
+        result = apply(result, arg);
+      }
+      return whnf(result);
     }
     throw CheckerError(
       'NonExhaustiveMatch',
@@ -585,7 +608,7 @@ Value _forceMatch(VMatch value) {
       'no match arm handles constructor "${scrutinee.ctorName}"',
     );
   }
-  return VMatch(scrutinee, value.cases, level: value.level);
+  return VMatch(scrutinee, value.cases, level: value.level, spine: value.spine);
 }
 
 Value _forceFun(TopDef def, List<Value> spine) {
@@ -991,7 +1014,7 @@ Term quote(Value value, int level) => switch (value) {
   VFun(:final def, :final spine) => _applyTerm(TTop(def.id), [
     for (final arg in spine) quote(arg, level),
   ]),
-  VMatch(:final scrutinee, :final cases) =>
+  VMatch(:final scrutinee, :final cases, :final spine) => _applyTerm(
     TMatch(quote(scrutinee, level), null, [
       for (final arm in cases)
         MatchCase(
@@ -1003,6 +1026,8 @@ Term quote(Value value, int level) => switch (value) {
           ),
         ),
     ]),
+    [for (final arg in spine) quote(arg, level)],
+  ),
 };
 
 Env _extendWithFresh(Env env, int level, int count) {

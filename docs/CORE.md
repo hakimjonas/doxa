@@ -678,6 +678,15 @@ against `B` under `x : A`. Application `f a` checks when `f` has type
 computation rule is beta: `(λ (x : A). b) a ⇝ b[x := a]`. Binder icity is
 compared by conversion.
 
+An application whose function is a stuck match is neutral. The match stays
+stuck on its neutral scrutinee and records the applied arguments in order. It
+stays neutral until the match reduces, by iota or by the branch-equation rule
+in section 8.3; when it reduces, the recorded arguments are applied to the
+branch result in the order they were recorded. Only a stuck match needs this
+rule: a lambda beta-reduces, and a neutral or stuck definition keeps its own
+spine. A value with no function type does not occur in function position in a
+well-typed term, so the checker reports a typing error there.
+
 Functions are eta-equal: `λ (x : A). f x ≡ f` when `x` is not free in `f`. The
 checker compares two functions by applying both to a fresh variable and
 comparing the results. Eta composes with proof irrelevance: after eta-opening,
@@ -692,13 +701,13 @@ section 2.3. It checks the method types against the constructor telescopes,
 checks the motive against `s'`, and checks that every omitted constructor's
 result indices clash with the actual indices. The iota rule is the one in
 section 2.3. A stuck eliminator application compares by inductive id, branch
-set, parameters, motive, methods, indices, and scrutinee, pointwise and in
-order. An arm's method is a term whose free variables resolve in the
-environment captured when the match was evaluated. Two arms with equal terms
-but different captured values are different methods; conversion compares the
-values the terms read under their captured environments. A canonical scrutinee
-with a constructor outside the branch set is a typing error; a well-typed
-artifact cannot produce it.
+set, parameters, motive, methods, indices, scrutinee, and the arguments
+recorded on it, pointwise and in order. An arm's method is a term whose free
+variables resolve in the environment captured when the match was evaluated.
+Two arms with equal terms but different captured values are different methods;
+conversion compares the values the terms read under their captured
+environments. A canonical scrutinee with a constructor outside the branch set
+is a typing error; a well-typed artifact cannot produce it.
 
 The iota rule also fires under a branch equation. When the scrutinee is a
 neutral `t` and an in-scope branch equation states `t ≡ C a_1 ... a_r` with `C`
