@@ -690,17 +690,26 @@ bool conv(Ctx ctx, Value a, Value b) {
     return true;
   }
   if (left is VMatch && right is VMatch) {
-    final common = left.level > right.level ? left.level : right.level;
-    final leftScrutinee = shiftLevels(left.scrutinee, common - left.level);
-    final rightScrutinee = shiftLevels(right.scrutinee, common - right.level);
-    if (!conv(ctx, leftScrutinee, rightScrutinee)) return false;
+    // Values use absolute de Bruijn levels. VMatch.level is only the
+    // construction context size; it is not a coordinate system. Two matches
+    // with the same scrutinee and alpha-equivalent arms convert regardless of
+    // their levels. Compare the scrutinees directly (no shift: v1 at level 4
+    // and v1 at level 29 are the same absolute value), then align the arm
+    // bodies by prepending placeholders to the shorter captured environment.
+    // Prepending keeps the tail (innermost) entries at the same de Bruijn
+    // index, so no free variable is rewritten to a different variable.
+    if (!conv(ctx, left.scrutinee, right.scrutinee)) return false;
     if (left.cases.length != right.cases.length) return false;
+    final matchLevel = left.level > right.level ? left.level : right.level;
     for (var i = 0; i < left.cases.length; i++) {
       final a = left.cases[i];
       final b = right.cases[i];
       if (a.ctorName != b.ctorName || a.nBinders != b.nBinders) return false;
-      var envA = shiftEnv(a.env, common - left.level);
-      var envB = shiftEnv(b.env, common - right.level);
+      var common = matchLevel;
+      if (a.env.locals.length > common) common = a.env.locals.length;
+      if (b.env.locals.length > common) common = b.env.locals.length;
+      var envA = _alignArmEnv(a.env, common);
+      var envB = _alignArmEnv(b.env, common);
       for (var j = 0; j < a.nBinders; j++) {
         final fresh = VNeutral(NVar(common + j), const <Value>[]);
         envA = envA.extend(fresh);
@@ -711,6 +720,20 @@ bool conv(Ctx ctx, Value a, Value b) {
     return true;
   }
   return _mismatch(ctx, left, right);
+}
+
+/// Prepends placeholders to [env] so its tail sits at [common] locals.
+///
+/// De Bruijn lookup counts from the innermost entry, so padding the front
+/// leaves every existing index pointing at the same absolute value. A body
+/// created at a smaller level never reaches the placeholders.
+Env _alignArmEnv(Env env, int common) {
+  final missing = common - env.locals.length;
+  if (missing <= 0) return env;
+  return Env([
+    for (var i = 0; i < missing; i++) VNeutral(NVar(i), const <Value>[]),
+    ...env.locals,
+  ], env.globals);
 }
 
 bool _mismatch(Ctx ctx, Value left, Value right) =>

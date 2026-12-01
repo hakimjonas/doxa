@@ -61,19 +61,25 @@ void main() {
     );
   });
 
-  test('stuck matches at adjacent levels compare equal', () {
+  test('the same stuck match converts across construction levels', () {
     final ctx = Ctx(const <Value>[], const <Value>[], globals);
-    final left = VMatch(const VNeutral(NVar(10), <Value>[]), [
+    final left = VMatch(const VNeutral(NVar(1), <Value>[]), [
       VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
-    ], level: 10);
-    final right = VMatch(const VNeutral(NVar(11), <Value>[]), [
+    ], level: 4);
+    final right = VMatch(const VNeutral(NVar(1), <Value>[]), [
       VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
-    ], level: 11);
+    ], level: 29);
     expect(conv(ctx, left, right), isTrue);
+  });
 
-    final different = VMatch(const VNeutral(NVar(9), <Value>[]), [
+  test('stuck matches with different scrutinees do not convert', () {
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    final left = VMatch(const VNeutral(NVar(1), <Value>[]), [
       VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
-    ], level: 10);
+    ], level: 4);
+    final different = VMatch(const VNeutral(NVar(2), <Value>[]), [
+      VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
+    ], level: 29);
     expect(conv(ctx, left, different), isFalse);
   });
 

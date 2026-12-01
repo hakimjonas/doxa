@@ -28,12 +28,16 @@ representation, environment, conversion, and diagnostics.
 
 ## Status
 
-Checkpoint A is implemented: artifact parsing, the core hash, the inductive
-records, the derived eliminator type, group shape, and the toy-artifact
-checks. The fragment run stops on
-`doxa_stdlib/stdlib/algebra/sum`: the export records `arity: 2` and
-`decreasingArg: 1`, while the core body has three lambdas (the type parameter,
-the inserted `AddMonoid` dictionary, and the list) and the recursive call has
-three arguments. CORE.md 7.2/8.4 defines `arity` as the full lambda arity and
-`decreasingArg` as the position in that full telescope, so the checker refuses
-the metadata rather than guessing how inserted dictionaries are counted.
+Checkpoints A and the conversion/typing path of B are implemented: artifact
+parsing, the core and module hashes, the inductive records, the derived
+eliminator type, the branch-equation context, conversion with absolute de
+Bruijn levels, typing, group shape, and the toy-artifact checks.
+
+The rational-v1 fragment (420 declarations) passes 205 declarations and stops
+on `doxa_stdlib/stdlib/proofs/divPositiveAt`, in the zero arm of `match q`.
+The branch equation is `q ≡ zero`, and the stuck `multiply q n` must reduce to
+`zero` for `haq : Eq Nat a (q * n)` to check against `Eq Nat a zero`.
+Conversion currently uses a branch equation only when both sides are stuck
+matches; it does not yet fire a one-sided stuck match from an equation on its
+scrutinee. The equation and the compared values are reported with their
+levels in the failure output.

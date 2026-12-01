@@ -699,6 +699,13 @@ values the terms read under their captured environments. A canonical scrutinee
 with a constructor outside the branch set is a typing error; a well-typed
 artifact cannot produce it.
 
+Values use absolute de Bruijn levels; a match's recorded creation level is the
+construction context size, not a coordinate system. Two stuck matches with the
+same scrutinee and alpha-equivalent arms convert regardless of that level.
+Conversion compares the scrutinees directly and aligns the arm bodies by
+padding the shorter captured environment at the front, so every existing de
+Bruijn index still names the same absolute value.
+
 A null-motive match in a checking position uses the expected type `T`, not the
 first arm's type. The first-arm rule in section 4.1 applies only in an
 inference position, and its result must be constant in the scrutinee and the

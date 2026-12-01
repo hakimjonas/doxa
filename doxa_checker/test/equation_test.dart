@@ -53,6 +53,7 @@ void main() {
     final right = VMatch(rightScrutinee, [
       VMatchArm('zero', 0, const TProp(), Env(const <Value>[], globals)),
     ], level: 11);
+    expect(conv(ctxAt(11), left, right), isFalse);
     debugPushEquation(leftScrutinee, rightScrutinee, 11);
     expect(conv(ctxAt(11), left, right), isTrue);
   });
