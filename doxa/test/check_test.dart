@@ -566,4 +566,43 @@ val f = (n: Nat) => match n {
       );
     });
   });
+
+  group('VMatch conversion and the captured environment', () {
+    test('a stuck match that differs only in its captured environment is '
+        'rejected', () {
+      // intMultiply matches on its first argument and matches on the second
+      // one only inside the `succ` arm. The two applications below share the
+      // arm-body term and differ only in the captured second argument, so the
+      // arm bodies denote different matches and the Eq type does not hold.
+      expect(
+        () => checkProgram(
+          _parseProg('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+data Eq[A: Type] : A -> A -> Prop {
+  refl : (x: A) -> Eq A x x;
+}
+
+fun intMultiply(b: Nat, x: Nat): Nat = match b {
+  case zero => zero
+  case succ b_ => match x {
+    case zero => zero
+    case succ _ => succ zero
+  }
+}
+
+val reflNat: (a: Nat) -> Eq Nat a a = (a: Nat) => refl a
+
+val probe: (b: Nat) -> (x: Nat) -> (y: Nat)
+  -> Eq Nat (intMultiply b x) (intMultiply b y) =
+  (b: Nat) => (x: Nat) => (y: Nat) => reflNat (intMultiply b x)
+'''),
+        ),
+        throwsA(isA<TypeMismatch>()),
+      );
+    });
+  });
 }

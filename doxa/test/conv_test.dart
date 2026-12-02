@@ -525,6 +525,39 @@ data Wrap : Prop {
     });
   });
 
+  group('VMatch fast path is environment-aware', () {
+    // The fast path accepts two stuck matches whose arm bodies are the same
+    // term only when the captured entries those bodies read hold the same
+    // values. The arm body `TBound(1)` with one binder reads `env.lookup(0)`.
+
+    VMatch matchWith(Env env) => VMatch(const VNeutral(NVar(2)), null, const [
+      VMatchCase('succ', 1, TBound(1), [null]),
+    ], env);
+
+    test('identical bodies over different captured entries do not convert', () {
+      final envA = (const ENil() as Env).extend(const VNeutral(NVar(0)));
+      final envB = (const ENil() as Env).extend(const VNeutral(NVar(1)));
+      expect(conv(3, matchWith(envA), matchWith(envB)), isA<ConvMismatch>());
+      expect(conv(3, matchWith(envB), matchWith(envA)), isA<ConvMismatch>());
+    });
+
+    test('identical bodies over the same captured entry still convert', () {
+      final env = (const ENil() as Env).extend(const VNeutral(NVar(0)));
+      expect(conv(3, matchWith(env), matchWith(env)), isA<ConvOk>());
+    });
+
+    test('a closed arm body keeps the fast path over different '
+        'environments', () {
+      VMatch closedWith(Env env) =>
+          VMatch(const VNeutral(NVar(2)), null, const [
+            VMatchCase('succ', 1, TConstr('Nat', 'zero', <Term>[]), [null]),
+          ], env);
+      final envA = (const ENil() as Env).extend(const VNeutral(NVar(0)));
+      final envB = (const ENil() as Env).extend(const VNeutral(NVar(1)));
+      expect(conv(3, closedWith(envA), closedWith(envB)), isA<ConvOk>());
+    });
+  });
+
   group('Proof irrelevance in constructor arguments', () {
     const prelude = '''
 data Eq[A: Type] : A -> A -> Prop {

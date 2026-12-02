@@ -2259,13 +2259,22 @@ Object _drive(
                   casesOk = false;
                   break;
                 }
-                // Tier 1 fast path: identical body terms are always
-                // equal (regardless of env), after inlining solved
-                // BARE metas via the shared meta-context, so two
-                // bodies that differ only by "meta not yet unfolded
-                // on one side but solved identically in both
-                // contexts" still catch the fast path without
-                // paying for `_substArmBody`.
+                // Tier 1 fast path: identical body terms are equal
+                // when the captured environment entries the body
+                // reads hold the same values on both sides, after
+                // inlining solved BARE metas via the shared
+                // meta-context, so two bodies that differ only by
+                // "meta not yet unfolded on one side but solved
+                // identically in both contexts" still catch the fast
+                // path without paying for `_substArmBody`.
+                //
+                // The environment check is required for soundness: the
+                // arm body is a term whose free indices resolve in the
+                // captured environment, so equal bodies under
+                // environments with different entries denote different
+                // values. A closed body reads no entries and keeps the
+                // fast path. Entries that are convertible rather than
+                // identical fall through to the env-substituting tiers.
                 //
                 // Use `inlineSolvedBareMetas`, NOT
                 // `inlineSolvedMetas`. The tier-1 inline at a
@@ -2289,7 +2298,10 @@ Object _drive(
                     metas == null
                         ? y.body
                         : inlineSolvedBareMetas(y.body, metas);
-                if (xBody == yBody) continue;
+                if (xBody == yBody &&
+                    _sameCapturedEntries(xBody, x.nBinders, env1, env2)) {
+                  continue;
+                }
 
                 // Tier 2 & 3 both need env-relative substitution:
                 // each side's captured forced env is the only
@@ -6404,6 +6416,84 @@ bool _envIsTrivialIdentity(Env env) {
 /// constructors, or further stuck computations passed as binder
 /// values); acceptable trade-off for correctness.
 ///
+/// True when the free variables [body] reads from its captured environment
+/// hold the same values in [env1] and [env2].
+///
+/// The arm body binds the innermost [nBinders] indices; a free index
+/// `nBinders + k` reads `env.lookup(k)`. The two bodies are structurally
+/// equal, so one free-index walk covers both sides. Identity of the entries
+/// is sufficient: the body then denotes the same value under both
+/// environments. Entries that are only convertible, not identical, fall
+/// through to the environment-substituting tiers.
+bool _sameCapturedEntries(Term body, int nBinders, Env env1, Env env2) {
+  final free = <int>{};
+  _collectFreeIndices(body, nBinders, free);
+  for (final k in free) {
+    if (k >= env1.depth || k >= env2.depth) return false;
+    if (!identical(env1.lookup(k), env2.lookup(k))) return false;
+  }
+  return true;
+}
+
+/// Collects the free de Bruijn indices of [term] into [out].
+///
+/// [binders] is the number of local binders crossed so far; an index at or
+/// above it is free relative to the term's captured environment, recorded by
+/// its environment position `index - binders`.
+void _collectFreeIndices(Term term, int binders, Set<int> out) {
+  switch (term) {
+    case TBound(:final index):
+      if (index >= binders) out.add(index - binders);
+    case TApp(:final fn, :final arg):
+      _collectFreeIndices(fn, binders, out);
+      _collectFreeIndices(arg, binders, out);
+    case TProj(:final expr):
+      _collectFreeIndices(expr, binders, out);
+    case TLam(:final domain, :final body):
+      _collectFreeIndices(domain, binders, out);
+      _collectFreeIndices(body, binders + 1, out);
+    case TPi(:final domain, :final codomain):
+      _collectFreeIndices(domain, binders, out);
+      _collectFreeIndices(codomain, binders + 1, out);
+    case TLet(:final domain, :final bound, :final body):
+      _collectFreeIndices(domain, binders, out);
+      _collectFreeIndices(bound, binders, out);
+      _collectFreeIndices(body, binders + 1, out);
+    case TData(:final args) || TConstr(:final args):
+      for (final arg in args) {
+        _collectFreeIndices(arg, binders, out);
+      }
+    case TRec(:final motiveSort):
+      if (motiveSort != null) _collectFreeIndices(motiveSort, binders, out);
+    case TMatch(:final scrutinee, :final motive, :final cases):
+      _collectFreeIndices(scrutinee, binders, out);
+      if (motive != null) _collectFreeIndices(motive, binders, out);
+      for (final c in cases) {
+        _collectFreeIndices(c.body, binders + c.nBinders, out);
+      }
+    case TQuot(:final carrier, :final relation):
+      _collectFreeIndices(carrier, binders, out);
+      _collectFreeIndices(relation, binders, out);
+    case TQuotMk(:final arg):
+      _collectFreeIndices(arg, binders, out);
+    case TQuotLift(:final fn, :final proof):
+      _collectFreeIndices(fn, binders, out);
+      _collectFreeIndices(proof, binders, out);
+    case TQuotSound(:final lhs, :final rhs, :final proof):
+      _collectFreeIndices(lhs, binders, out);
+      _collectFreeIndices(rhs, binders, out);
+      _collectFreeIndices(proof, binders, out);
+    case TType() ||
+        TUnknown() ||
+        TProp() ||
+        TSProp() ||
+        TFree() ||
+        TTop() ||
+        TMeta():
+      break;
+  }
+}
+
 /// ## TMeta spine scope-aware substitution
 ///
 /// When [metas] is supplied and the walker encounters a
