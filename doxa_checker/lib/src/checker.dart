@@ -1735,7 +1735,186 @@ Value _substVar(Value value, Value target, Value replacement, int level) {
   return value;
 }
 
+/// Whether [value] can read the absolute de Bruijn level [target].
+///
+/// The walk is conservative. A value the checker cannot inspect reports true,
+/// so the substitution keeps its eager path instead of guessing. Shared values
+/// are visited once.
+bool _mayReadLevel(Value value, int target, Set<Object> seen) {
+  if (!seen.add(value)) return false;
+  switch (value) {
+    case VType() || VProp() || VSProp():
+      return false;
+    case VNeutral(:final head, :final args):
+      for (final arg in args) {
+        if (_mayReadLevel(arg, target, seen)) return true;
+      }
+      return switch (head) {
+        NVar(:final level) => level == target,
+        NProj(:final expr) => _mayReadLevel(expr, target, seen),
+        NRec() => true,
+        NTop() => false,
+      };
+    case VData(:final args):
+      for (final arg in args) {
+        if (_mayReadLevel(arg, target, seen)) return true;
+      }
+      return false;
+    case VConstr(:final args):
+      for (final arg in args) {
+        if (_mayReadLevel(arg, target, seen)) return true;
+      }
+      return false;
+    case VFun(:final spine):
+      for (final arg in spine) {
+        if (_mayReadLevel(arg, target, seen)) return true;
+      }
+      return false;
+    case VMatch(:final scrutinee, :final cases, :final spine):
+      if (_mayReadLevel(scrutinee, target, seen)) return true;
+      for (final arg in spine) {
+        if (_mayReadLevel(arg, target, seen)) return true;
+      }
+      for (final arm in cases) {
+        for (final local in arm.env.locals) {
+          if (_mayReadLevel(local, target, seen)) return true;
+        }
+        if (_termMayReadLevel(
+          arm.body,
+          0,
+          arm.env,
+          arm.nBinders,
+          target,
+          seen,
+        )) {
+          return true;
+        }
+      }
+      return false;
+    case VLam(:final domain, :final body):
+      return _mayReadLevel(domain, target, seen) ||
+          _closureMayReadLevel(body, target, seen);
+    case VPi(:final domain, :final codomain):
+      return _mayReadLevel(domain, target, seen) ||
+          _closureMayReadLevel(codomain, target, seen);
+  }
+}
+
+/// Whether [term] can read [target] when evaluated in [env].
+///
+/// [extra] counts the binders the consumer adds above [env], for a closure body
+/// or a match arm. A bound index below [depth] names one of the term's own
+/// binders. A free index names one of the [extra] binders or an entry of [env];
+/// an entry is followed into the value it holds.
+bool _termMayReadLevel(
+  Term term,
+  int depth,
+  Env env,
+  int extra,
+  int target,
+  Set<Object> seen,
+) {
+  switch (term) {
+    case TType() || TProp() || TSProp() || TTop():
+      return false;
+    case TBound(:final index):
+      if (index < depth) return false;
+      final outer = index - depth;
+      final position = env.locals.length + extra - 1 - outer;
+      if (position < 0 || position >= env.locals.length + extra) return true;
+      if (position >= env.locals.length) return position == target;
+      return _mayReadLevel(env.locals[position], target, seen);
+    case TApp(:final fn, :final arg):
+      return _termMayReadLevel(fn, depth, env, extra, target, seen) ||
+          _termMayReadLevel(arg, depth, env, extra, target, seen);
+    case TLam(:final domain, :final body):
+      return _termMayReadLevel(domain, depth, env, extra, target, seen) ||
+          _termMayReadLevel(body, depth + 1, env, extra, target, seen);
+    case TPi(:final domain, :final codomain):
+      return _termMayReadLevel(domain, depth, env, extra, target, seen) ||
+          _termMayReadLevel(codomain, depth + 1, env, extra, target, seen);
+    case TData(:final args):
+      for (final arg in args) {
+        if (_termMayReadLevel(arg, depth, env, extra, target, seen)) {
+          return true;
+        }
+      }
+      return false;
+    case TConstr(:final args):
+      for (final arg in args) {
+        if (_termMayReadLevel(arg, depth, env, extra, target, seen)) {
+          return true;
+        }
+      }
+      return false;
+    case TRec(:final motiveSort):
+      return motiveSort != null &&
+          _termMayReadLevel(motiveSort, depth, env, extra, target, seen);
+    case TMatch(:final scrutinee, :final motive, :final cases):
+      if (_termMayReadLevel(scrutinee, depth, env, extra, target, seen)) {
+        return true;
+      }
+      if (motive != null &&
+          _termMayReadLevel(motive, depth, env, extra, target, seen)) {
+        return true;
+      }
+      for (final c in cases) {
+        if (_termMayReadLevel(
+          c.body,
+          depth + c.nBinders,
+          env,
+          extra,
+          target,
+          seen,
+        )) {
+          return true;
+        }
+      }
+      return false;
+    case TProj(:final expr):
+      return _termMayReadLevel(expr, depth, env, extra, target, seen);
+  }
+}
+
+/// Whether [closure] can read [target].
+///
+/// A term closure is inspected term by term. A function closure is opaque; it
+/// reports true, and the substitution opens it the way it always has. The
+/// exported values built by evaluation are term closures, so the bound covers
+/// them and an opaque closure only costs the old path.
+bool _closureMayReadLevel(Closure closure, int target, Set<Object> seen) {
+  if (closure is TermClosure) {
+    return _termMayReadLevel(closure.body, 0, closure.env, 1, target, seen);
+  }
+  return true;
+}
+
+/// The number of value nodes the level substitution has visited.
+///
+/// A test resets it before a measurement and reads it after. The occurrence
+/// check that skips a binder is not counted.
+int debugSubstitutionVisits = 0;
+
+/// Substitutes [replacement] for the value at [targetLevel] in [value].
+///
+/// A test hook: the checker calls the substitution directly.
+Value debugSubstituteAt(
+  Value value,
+  int targetLevel,
+  Value replacement,
+  int level,
+) => _substLevel(value, targetLevel, replacement, level);
+
+/// Returns [value] with [replacement] substituted for the value at
+/// [targetLevel].
+///
+/// A binder is skipped when its body and captured environment cannot read
+/// [targetLevel]. Skipping is sound because the closure keeps the same term and
+/// environment: applying it evaluates the same term with the same captured
+/// values, and the substitution would have replaced nothing in either. A binder
+/// that can read the target is opened and substituted as before.
 Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
+  debugSubstitutionVisits++;
   switch (value) {
     case VType() || VProp() || VSProp():
       return value;
@@ -1803,6 +1982,10 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         ],
       );
     case VLam(:final domain, :final body, :final implicit):
+      final newDomain = _substLevel(domain, targetLevel, replacement, level);
+      if (!_closureMayReadLevel(body, targetLevel, Set<Object>.identity())) {
+        return VLam(newDomain, body, implicit: implicit);
+      }
       final fresh = VNeutral(NVar(level), const <Value>[]);
       final opened = _substLevel(
         body.apply(fresh),
@@ -1811,11 +1994,19 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         level + 1,
       );
       return VLam(
-        _substLevel(domain, targetLevel, replacement, level),
+        newDomain,
         FnClosure((arg) => _substLevel(opened, level, arg, level)),
         implicit: implicit,
       );
     case VPi(:final domain, :final codomain, :final implicit):
+      final newDomain = _substLevel(domain, targetLevel, replacement, level);
+      if (!_closureMayReadLevel(
+        codomain,
+        targetLevel,
+        Set<Object>.identity(),
+      )) {
+        return VPi(newDomain, codomain, implicit: implicit);
+      }
       final fresh = VNeutral(NVar(level), const <Value>[]);
       final opened = _substLevel(
         codomain.apply(fresh),
@@ -1824,7 +2015,7 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         level + 1,
       );
       return VPi(
-        _substLevel(domain, targetLevel, replacement, level),
+        newDomain,
         FnClosure((arg) => _substLevel(opened, level, arg, level)),
         implicit: implicit,
       );

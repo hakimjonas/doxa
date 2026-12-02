@@ -33,15 +33,14 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment (420 declarations) passes 380 declarations and stops
-on `doxa_stdlib/stdlib/rational/ratNormInvariant` (definition 381). Iota fires
-under a branch equation: a stuck match, recursor application, or recursive
-definition whose
-scrutinee or decreasing argument is a neutral reduces when an in-scope equation
-identifies that neutral with a constructor. `divPositiveAt` is the declaration
-that needed the rule; there the equation `q ≡ zero` reduces `multiply q n` to
-`zero`, and `haq : Eq Nat a (q * n)` checks against `Eq Nat a zero`. A
-`TypeMismatch` reports the equation and the compared values with their levels.
+The rational-v1 fragment passes all 420 declarations in about three seconds.
+Iota fires under a branch equation: a stuck match, recursor application, or
+recursive definition whose scrutinee or decreasing argument is a neutral
+reduces when an in-scope equation identifies that neutral with a constructor.
+`divPositiveAt` is the declaration that needed the rule; there the equation
+`q ≡ zero` reduces `multiply q n` to `zero`, and `haq : Eq Nat a (q * n)`
+checks against `Eq Nat a zero`. A `TypeMismatch` reports the equation and the
+compared values with their levels.
 
 A stuck match applied to arguments records them in order and applies them to
 the branch result when the match reduces, by iota or by a branch equation.
@@ -77,26 +76,26 @@ on an equation-resolved constructor only when the constructor belongs to the
 decreasing argument's inductive; a wrong-inductive resolution leaves the
 definition stuck.
 
-The next stop is `rational/ratNormInvariant` (definition 381). The declaration
-does not finish: a single run was still inside it after five minutes, where the
-previous 380 declarations take about four seconds together. The cost is in
-`_substLevel` (`lib/src/checker.dart`), reached from the checking branch for an
-application whose function is a lambda (`checkType`, line 1497). The export
-encodes each `val` in an arm as such an application, so each of the 30 `val`
-bindings in the `succ d_` arm (lines 915 to 1053) substitutes into the arm's
-expected type, `Eq Rat (ratNorm a (succ b_)) (ratNorm c (succ d_))`. Both `Rat`
-arguments are evaluated values: one is a `Rat.mk` constructor, the other is a
-stuck match, and their fields and case environments carry the stuck `gcd`/`div`
-computations and the lambdas stored there.
+The last stop was `rational/ratNormInvariant` (definition 381). The export
+encodes each `val` in an arm as an application whose function is a lambda, so
+each of the 30 `val` bindings in the `succ d_` arm (lines 915 to 1053)
+substituted into the arm's expected type,
+`Eq Rat (ratNorm a (succ b_)) (ratNorm c (succ d_))`. Both `Rat` arguments are
+evaluated values: one is a `Rat.mk` constructor, the other is a stuck match,
+and their fields and case environments carry the stuck `gcd`/`div` computations
+and the lambdas stored there.
 
 One substitution measured 4,361 unfolded paths and 78 lambdas in its operand,
-and visited 482 million nodes through 42.7 million lambda openings, with more
-than 500,000 distinct values and at most 111 visits to any one value. That is
-growth through generation, not a cycle: the `VLam` case opens every body with
-`body.apply(fresh)` and rebuilds it as
-`FnClosure((arg) => _substLevel(opened, ...))`, so each rebuilt closure
-re-substitutes its whole opened body when it is applied, and the copying cost
-compounds with the nesting inside the proof fields. The expected type is copied
-once per `val`, so the arm pays that cost 30 times. A bounded substitution over
-binder closures is the next change; this increment only records the
-measurement and does not alter the substitution.
+and visited 482 million nodes through 42.7 million lambda openings. The growth
+was generation, not a cycle: the `VLam` case opened every body and rebuilt it
+as a substitution closure.
+
+The substitution now skips a binder when its body and captured environment
+cannot read the target level. A term closure is inspected for the free level;
+an opaque function closure reports that it may read the level, so the eager
+path runs. A skipped binder keeps its original closure, so applying it
+evaluates the same term against the same captured values. The direct cost test
+drops from 8,388,609 visits to under 2,000, and the fragment passes 420
+declarations in about three seconds. `test/substitution_bound_test.dart` pins
+the skip, the eager fallback, and the agreement with the eager substitution on
+lambdas, matches, projections, constructors, and both checker call sites.
