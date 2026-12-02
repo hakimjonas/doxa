@@ -33,9 +33,10 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment (420 declarations) passes 364 declarations and stops
-on `doxa_stdlib/stdlib/rational/ratAddNormRight`. Iota fires under a branch
-equation: a stuck match, recursor application, or recursive definition whose
+The rational-v1 fragment (420 declarations) passes 380 declarations and stops
+on `doxa_stdlib/stdlib/rational/ratNormInvariant` (definition 381). Iota fires
+under a branch equation: a stuck match, recursor application, or recursive
+definition whose
 scrutinee or decreasing argument is a neutral reduces when an in-scope equation
 identifies that neutral with a constructor. `divPositiveAt` is the declaration
 that needed the rule; there the equation `q ≡ zero` reduces `multiply q n` to
@@ -76,7 +77,25 @@ on an equation-resolved constructor only when the constructor belongs to the
 decreasing argument's inductive; a wrong-inductive resolution leaves the
 definition stuck.
 
-The next stop is `rational/ratAddNormRight` (definition 345): `TypeMismatch` at
-`?0`, equations at 25 `?19 = succ ?17, ?17 = ?19`. It is a new declaration that
-the earlier non-termination never reached; it is recorded here and not
-diagnosed in this increment.
+The next stop is `rational/ratNormInvariant` (definition 381). The declaration
+does not finish: a single run was still inside it after five minutes, where the
+previous 380 declarations take about four seconds together. The cost is in
+`_substLevel` (`lib/src/checker.dart`), reached from the checking branch for an
+application whose function is a lambda (`checkType`, line 1497). The export
+encodes each `val` in an arm as such an application, so each of the 30 `val`
+bindings in the `succ d_` arm (lines 915 to 1053) substitutes into the arm's
+expected type, `Eq Rat (ratNorm a (succ b_)) (ratNorm c (succ d_))`. Both `Rat`
+arguments reduce to `Rat.mk` values whose proof fields carry the stuck
+`gcd`/`div` matches and the lambdas passed to `congE`.
+
+One substitution measured 4,361 unfolded paths and 78 lambdas in its operand,
+and visited 482 million nodes through 42.7 million lambda openings, with more
+than 500,000 distinct values and at most 111 visits to any one value. That is
+growth through generation, not a cycle: the `VLam` case opens every body with
+`body.apply(fresh)` and rebuilds it as
+`FnClosure((arg) => _substLevel(opened, ...))`, so each rebuilt closure
+re-substitutes its whole opened body when it is applied, and the copying cost
+compounds with the nesting inside the proof fields. The expected type is copied
+once per `val`, so the arm pays that cost 30 times. A bounded substitution over
+binder closures is the next change; this increment only records the
+measurement and does not alter the substitution.
