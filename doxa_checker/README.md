@@ -33,8 +33,8 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment (420 declarations) passes 358 declarations and stops
-on `doxa_stdlib/stdlib/rational/ratAddAssoc`. Iota fires under a branch
+The rational-v1 fragment (420 declarations) passes 364 declarations and stops
+on `doxa_stdlib/stdlib/rational/ratAddNormRight`. Iota fires under a branch
 equation: a stuck match, recursor application, or recursive definition whose
 scrutinee or decreasing argument is a neutral reduces when an in-scope equation
 identifies that neutral with a constructor. `divPositiveAt` is the declaration
@@ -60,9 +60,21 @@ branch has result indices `k` and `succ k`, so the expected `Eq Bool (m <= n)
 true_` is met through `k ≡ m` and `succ k ≡ n`. The same rule makes `ltSuccLeq`,
 `ltSuccMono`, `ltZeroOfLt`, and `natWfHelp` pass.
 
-The next stop is `rational/ratAddAssoc` (definition 339), which does not
-finish: with the heap capped at 512 MB it exhausts the heap while quoting the
-expected type of a nested match. That is the tracked non-termination: a
-per-definition probe of `5863b77` does not finish on the declaration, and
-neither does the same probe with the equation closure disabled. It is not fixed
-in this increment.
+The expected type is re-based at the arm's level by a direct value-level
+relift, not by quoting the value and evaluating the term. `ratAddAssoc` is the
+declaration that needed the change: the earlier lift re-evaluated the arm
+bodies of a nested stuck match without sharing, and the same body with the same
+absolute environment recurred at increasing depth.
+
+A match compared in a deeper context binds its pattern variables at or above
+the comparison level. Before the rule, a match constructed at level 2 and
+compared at level 4 bound its pattern to the in-scope variable `v2`, so an
+equation on `v2` fired inside the arm body. A recursive definition also unfolds
+on an equation-resolved constructor only when the constructor belongs to the
+decreasing argument's inductive; a wrong-inductive resolution leaves the
+definition stuck.
+
+The next stop is `rational/ratAddNormRight` (definition 345): `TypeMismatch` at
+`?0`, equations at 25 `?19 = succ ?17, ?17 = ?19`. It is a new declaration that
+the earlier non-termination never reached; it is recorded here and not
+diagnosed in this increment.

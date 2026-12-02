@@ -272,6 +272,83 @@ Env shiftEnv(Env env, int delta) => Env([
   for (final value in env.locals) shiftLevels(value, delta),
 ], env.globals);
 
+/// Prepends placeholders to [env] until it holds [level] locals.
+///
+/// De Bruijn lookup counts from the innermost entry, so prepending leaves
+/// every existing entry at the same index; a body created under the smaller
+/// environment never reaches the placeholders.
+Env padEnvToLevel(Env env, int level) {
+  final missing = level - env.locals.length;
+  if (missing <= 0) return env;
+  return Env([
+    for (var i = 0; i < missing; i++) VNeutral(NVar(i), const <Value>[]),
+    ...env.locals,
+  ], env.globals);
+}
+
+/// Re-bases [value] at context level [level] without evaluating its terms.
+///
+/// Values are absolute, so neutrals, constructors, data, and sorts keep their
+/// levels. A closure or match arm captured under a smaller environment is
+/// prepended with placeholders until it sits at [level]. Every match is
+/// recorded at [level], the construction context size of the re-based value.
+Value reliftValue(Value value, int level) => switch (value) {
+  VType() || VProp() || VSProp() => value,
+  VNeutral(:final head, :final args) => VNeutral(_reliftHead(head, level), [
+    for (final arg in args) reliftValue(arg, level),
+  ]),
+  VData(:final name, :final args) => VData(name, [
+    for (final arg in args) reliftValue(arg, level),
+  ]),
+  VConstr(:final dataName, :final ctorName, :final args) => VConstr(
+    dataName,
+    ctorName,
+    [for (final arg in args) reliftValue(arg, level)],
+  ),
+  VFun(:final def, :final spine) => VFun(def, [
+    for (final arg in spine) reliftValue(arg, level),
+  ]),
+  VLam(:final domain, :final body, :final implicit) => VLam(
+    reliftValue(domain, level),
+    _reliftClosure(body, level),
+    implicit: implicit,
+  ),
+  VPi(:final domain, :final codomain, :final implicit) => VPi(
+    reliftValue(domain, level),
+    _reliftClosure(codomain, level),
+    implicit: implicit,
+  ),
+  VMatch(:final scrutinee, :final cases, :final spine) => VMatch(
+    reliftValue(scrutinee, level),
+    [
+      for (final arm in cases)
+        VMatchArm(
+          arm.ctorName,
+          arm.nBinders,
+          arm.body,
+          padEnvToLevel(arm.env, level),
+        ),
+    ],
+    level: level,
+    spine: [for (final arg in spine) reliftValue(arg, level)],
+  ),
+};
+
+Neutral _reliftHead(Neutral head, int level) => switch (head) {
+  NVar() || NTop() || NRec() => head,
+  NProj(:final expr, :final field) => NProj(reliftValue(expr, level), field),
+};
+
+Closure _reliftClosure(Closure closure, int level) => switch (closure) {
+  TermClosure(:final body, :final env) => TermClosure(
+    body,
+    padEnvToLevel(env, level),
+  ),
+  // A function closure captures its values directly; it has no environment
+  // and no de Bruijn indices to re-base.
+  _ => closure,
+};
+
 /// A closure from a core term and environment.
 abstract class Closure {
   /// Applies the closure.
@@ -624,9 +701,17 @@ Value _forceFun(TopDef def, List<Value> spine) {
     );
   }
   final decreasing = whnf(spine[index]);
-  final resolved = decreasing is VConstr ? null : _resolution(decreasing);
-  final reducible = decreasing is VConstr || resolved is VConstr;
-  if (!reducible) return VFun(def, spine);
+  if (decreasing is! VConstr) {
+    final resolved = _resolution(decreasing);
+    if (resolved == null) return VFun(def, spine);
+    // An equation may identify the argument with a constructor of any
+    // inductive. Unfolding is only sound when that constructor belongs to the
+    // parameter's inductive; otherwise the definition stays stuck.
+    final inductive = _decreasingInductive(def, index, spine);
+    if (inductive == null || inductive.name != resolved.dataName) {
+      return VFun(def, spine);
+    }
+  }
   // The unfold applies the body to the original spine. The equation fires
   // again when the body's own match reduces, so the resolved constructor is
   // only the reducibility test here.
@@ -654,6 +739,18 @@ Value _forceFun(TopDef def, List<Value> spine) {
     body = apply(body, spine[i]);
   }
   return whnf(body);
+}
+
+/// The inductive of [def]'s decreasing parameter, or null when it is unknown.
+VData? _decreasingInductive(TopDef def, int index, List<Value> spine) {
+  var type = whnf(eval(def.type, Env(const <Value>[], _activeGlobals)));
+  for (var i = 0; i < index; i++) {
+    if (type is! VPi) return null;
+    type = whnf(type.codomain.apply(spine[i]));
+  }
+  if (type is! VPi) return null;
+  final domain = whnf(type.domain);
+  return domain is VData ? domain : null;
 }
 
 /// A recursive value does not carry its globals. The checker always uses a

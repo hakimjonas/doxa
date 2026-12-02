@@ -798,8 +798,12 @@ bool conv(Ctx ctx, Value a, Value b) {
       var common = matchLevel;
       if (a.env.locals.length > common) common = a.env.locals.length;
       if (b.env.locals.length > common) common = b.env.locals.length;
-      var envA = _alignArmEnv(a.env, common);
-      var envB = _alignArmEnv(b.env, common);
+      // The binders are abstract, so only freshness relative to the
+      // comparison context matters. A match constructed at a shallower level
+      // would otherwise bind its pattern variables to in-scope variables.
+      if (ctx.level > common) common = ctx.level;
+      var envA = padEnvToLevel(a.env, common);
+      var envB = padEnvToLevel(b.env, common);
       for (var j = 0; j < a.nBinders; j++) {
         final fresh = VNeutral(NVar(common + j), const <Value>[]);
         envA = envA.extend(fresh);
@@ -814,20 +818,6 @@ bool conv(Ctx ctx, Value a, Value b) {
     return true;
   }
   return _mismatch(ctx, left, right);
-}
-
-/// Prepends placeholders to [env] so its tail sits at [common] locals.
-///
-/// De Bruijn lookup counts from the innermost entry, so padding the front
-/// leaves every existing index pointing at the same absolute value. A body
-/// created at a smaller level never reaches the placeholders.
-Env _alignArmEnv(Env env, int common) {
-  final missing = common - env.locals.length;
-  if (missing <= 0) return env;
-  return Env([
-    for (var i = 0; i < missing; i++) VNeutral(NVar(i), const <Value>[]),
-    ...env.locals,
-  ], env.globals);
 }
 
 bool _mismatch(Ctx ctx, Value left, Value right) =>
@@ -1649,7 +1639,6 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         // Present type motive: lift the expected type across the arm's
         // pattern binders, then refine it with this constructor pattern.
         final shifted = _shiftExpectedAcrossArm(
-          ctx,
           armCtx,
           resultType,
           ctor.args.length,
@@ -1664,7 +1653,6 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         // Null motive in a checking position: the expected type is the
         // result. Lift it across the arm's pattern binders.
         armExpected = _shiftExpectedAcrossArm(
-          ctx,
           armCtx,
           resultType,
           ctor.args.length,
@@ -1714,16 +1702,15 @@ void _addInjectiveEquation(
   }
 }
 
-Value _shiftExpectedAcrossArm(
-  Ctx ctx,
-  Ctx armCtx,
-  Value expected,
-  int binders,
-) {
+/// Re-bases [expected] at the arm's level across its pattern binders.
+///
+/// The value is re-based directly; no term is quoted and no arm body is
+/// evaluated. Captured environments are padded at the front, which keeps their
+/// tail de Bruijn indices on the same absolute values, and every match is
+/// recorded at the arm level.
+Value _shiftExpectedAcrossArm(Ctx armCtx, Value expected, int binders) {
   if (binders == 0) return expected;
-  final quoted = quote(expected, ctx.level);
-  final shifted = shiftTerm(quoted, binders, 0);
-  return eval(shifted, armCtx.env);
+  return reliftValue(expected, armCtx.level);
 }
 
 bool _omittedBranchClashes(
