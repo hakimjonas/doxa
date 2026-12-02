@@ -1,0 +1,1158 @@
+/// Values and evaluation for the independent checker.
+library;
+
+import 'diagnostic.dart';
+import 'env.dart';
+import 'term.dart';
+
+/// A core value.
+sealed class Value {
+  /// Base constructor.
+  const Value();
+}
+
+/// `Type n`.
+final class VType extends Value {
+  /// The level.
+  final int level;
+
+  /// Creates a universe value.
+  const VType(this.level);
+}
+
+/// `Prop`.
+final class VProp extends Value {
+  /// Creates a proposition sort.
+  const VProp();
+}
+
+/// `SProp`.
+final class VSProp extends Value {
+  /// Creates a strict proposition sort.
+  const VSProp();
+}
+
+/// A neutral head.
+sealed class Neutral {
+  /// Base constructor.
+  const Neutral();
+}
+
+/// A local variable.
+final class NVar extends Neutral {
+  /// The de Bruijn level.
+  final int level;
+
+  /// Creates a local variable.
+  const NVar(this.level);
+}
+
+/// A global declaration.
+final class NTop extends Neutral {
+  /// The declaration id.
+  final String name;
+
+  /// Creates a global reference.
+  const NTop(this.name);
+}
+
+/// A stuck projection.
+final class NProj extends Neutral {
+  /// The record expression.
+  final Value expr;
+
+  /// The field name.
+  final String field;
+
+  /// Creates a stuck projection.
+  const NProj(this.expr, this.field);
+}
+
+/// A stuck derived eliminator.
+final class NRec extends Neutral {
+  /// The inductive id.
+  final String dataName;
+
+  /// The motive-sort override.
+  final Term? motiveSort;
+
+  /// The branch set.
+  final List<String> branches;
+
+  /// Creates a stuck eliminator head.
+  const NRec(this.dataName, this.motiveSort, this.branches);
+}
+
+/// A neutral value applied to a spine.
+final class VNeutral extends Value {
+  /// The head.
+  final Neutral head;
+
+  /// The spine.
+  final List<Value> args;
+
+  /// Creates a neutral value.
+  const VNeutral(this.head, this.args);
+}
+
+/// A lambda value.
+final class VLam extends Value {
+  /// The domain.
+  final Value domain;
+
+  /// The body closure.
+  final Closure body;
+
+  /// Whether the binder is implicit.
+  final bool implicit;
+
+  /// Creates a lambda value.
+  const VLam(this.domain, this.body, {this.implicit = false});
+}
+
+/// A Pi value.
+final class VPi extends Value {
+  /// The domain.
+  final Value domain;
+
+  /// The codomain closure.
+  final Closure codomain;
+
+  /// Whether the binder is implicit.
+  final bool implicit;
+
+  /// Creates a Pi value.
+  const VPi(this.domain, this.codomain, {this.implicit = false});
+}
+
+/// A data type application.
+final class VData extends Value {
+  /// The inductive id.
+  final String name;
+
+  /// Parameters followed by indices.
+  final List<Value> args;
+
+  /// Creates a data value.
+  const VData(this.name, this.args);
+}
+
+/// A constructor application.
+final class VConstr extends Value {
+  /// The inductive id.
+  final String dataName;
+
+  /// The constructor name.
+  final String ctorName;
+
+  /// Parameters followed by constructor arguments.
+  final List<Value> args;
+
+  /// Creates a constructor value.
+  const VConstr(this.dataName, this.ctorName, this.args);
+}
+
+/// A stuck recursive definition.
+final class VFun extends Value {
+  /// The definition.
+  final TopDef def;
+
+  /// The applied spine.
+  final List<Value> spine;
+
+  /// Creates a stuck recursive value.
+  const VFun(this.def, this.spine);
+}
+
+/// One evaluated match arm.
+final class VMatchArm {
+  /// The constructor name, or null for a wildcard.
+  final String? ctorName;
+
+  /// The number of pattern binders.
+  final int nBinders;
+
+  /// The arm body.
+  final Term body;
+
+  /// The captured arm environment.
+  final Env env;
+
+  /// Creates an evaluated arm.
+  const VMatchArm(this.ctorName, this.nBinders, this.body, this.env);
+}
+
+/// A match value.
+final class VMatch extends Value {
+  /// The scrutinee.
+  final Value scrutinee;
+
+  /// The arms.
+  final List<VMatchArm> cases;
+
+  /// The context level at which the match was created.
+  final int level;
+
+  /// Arguments applied to the match while it is stuck.
+  ///
+  /// A stuck match is a function when its arm bodies have a function type.
+  /// The arguments are recorded in application order and applied to the branch
+  /// result, in the same order, when the match reduces.
+  final List<Value> spine;
+
+  /// Creates a match value.
+  const VMatch(
+    this.scrutinee,
+    this.cases, {
+    this.level = 0,
+    this.spine = const <Value>[],
+  });
+}
+
+/// Shifts every local variable level in [value] by [delta].
+///
+/// Used when two values created under adjacent contexts are compared at a
+/// common level. Lambda and Pi closures keep their captured environments;
+/// the scrutinees and arm environments that reach stuck-match comparison are
+/// the values that need the adjustment.
+Value shiftLevels(Value value, int delta) {
+  if (delta == 0) return value;
+  return switch (value) {
+    VType() || VProp() || VSProp() => value,
+    VNeutral(:final head, :final args) => VNeutral(_shiftHead(head, delta), [
+      for (final arg in args) shiftLevels(arg, delta),
+    ]),
+    VData(:final name, :final args) => VData(name, [
+      for (final arg in args) shiftLevels(arg, delta),
+    ]),
+    VConstr(:final dataName, :final ctorName, :final args) => VConstr(
+      dataName,
+      ctorName,
+      [for (final arg in args) shiftLevels(arg, delta)],
+    ),
+    VFun(:final def, :final spine) => VFun(def, [
+      for (final arg in spine) shiftLevels(arg, delta),
+    ]),
+    VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
+      VMatch(
+        shiftLevels(scrutinee, delta),
+        [
+          for (final arm in cases)
+            VMatchArm(
+              arm.ctorName,
+              arm.nBinders,
+              arm.body,
+              shiftEnv(arm.env, delta),
+            ),
+        ],
+        level: level + delta,
+        spine: [for (final arg in spine) shiftLevels(arg, delta)],
+      ),
+    VLam(:final domain, :final body, :final implicit) => VLam(
+      shiftLevels(domain, delta),
+      body,
+      implicit: implicit,
+    ),
+    VPi(:final domain, :final codomain, :final implicit) => VPi(
+      shiftLevels(domain, delta),
+      codomain,
+      implicit: implicit,
+    ),
+  };
+}
+
+Neutral _shiftHead(Neutral head, int delta) => switch (head) {
+  NVar(:final level) => NVar(level + delta),
+  NTop() || NRec() => head,
+  NProj(:final expr, :final field) => NProj(shiftLevels(expr, delta), field),
+};
+
+/// Shifts every local level in [env] by [delta].
+Env shiftEnv(Env env, int delta) => Env([
+  for (final value in env.locals) shiftLevels(value, delta),
+], env.globals);
+
+/// Prepends placeholders to [env] until it holds [level] locals.
+///
+/// De Bruijn lookup counts from the innermost entry, so prepending leaves
+/// every existing entry at the same index; a body created under the smaller
+/// environment never reaches the placeholders.
+Env padEnvToLevel(Env env, int level) {
+  final missing = level - env.locals.length;
+  if (missing <= 0) return env;
+  return Env([
+    for (var i = 0; i < missing; i++) VNeutral(NVar(i), const <Value>[]),
+    ...env.locals,
+  ], env.globals);
+}
+
+/// Re-bases [value] at context level [level] without evaluating its terms.
+///
+/// Values are absolute, so neutrals, constructors, data, and sorts keep their
+/// levels. A closure or match arm captured under a smaller environment is
+/// prepended with placeholders until it sits at [level]. Every match is
+/// recorded at [level], the construction context size of the re-based value.
+Value reliftValue(Value value, int level) => switch (value) {
+  VType() || VProp() || VSProp() => value,
+  VNeutral(:final head, :final args) => VNeutral(_reliftHead(head, level), [
+    for (final arg in args) reliftValue(arg, level),
+  ]),
+  VData(:final name, :final args) => VData(name, [
+    for (final arg in args) reliftValue(arg, level),
+  ]),
+  VConstr(:final dataName, :final ctorName, :final args) => VConstr(
+    dataName,
+    ctorName,
+    [for (final arg in args) reliftValue(arg, level)],
+  ),
+  VFun(:final def, :final spine) => VFun(def, [
+    for (final arg in spine) reliftValue(arg, level),
+  ]),
+  VLam(:final domain, :final body, :final implicit) => VLam(
+    reliftValue(domain, level),
+    _reliftClosure(body, level),
+    implicit: implicit,
+  ),
+  VPi(:final domain, :final codomain, :final implicit) => VPi(
+    reliftValue(domain, level),
+    _reliftClosure(codomain, level),
+    implicit: implicit,
+  ),
+  VMatch(:final scrutinee, :final cases, :final spine) => VMatch(
+    reliftValue(scrutinee, level),
+    [
+      for (final arm in cases)
+        VMatchArm(
+          arm.ctorName,
+          arm.nBinders,
+          arm.body,
+          padEnvToLevel(arm.env, level),
+        ),
+    ],
+    level: level,
+    spine: [for (final arg in spine) reliftValue(arg, level)],
+  ),
+};
+
+Neutral _reliftHead(Neutral head, int level) => switch (head) {
+  NVar() || NTop() || NRec() => head,
+  NProj(:final expr, :final field) => NProj(reliftValue(expr, level), field),
+};
+
+Closure _reliftClosure(Closure closure, int level) => switch (closure) {
+  TermClosure(:final body, :final env) => TermClosure(
+    body,
+    padEnvToLevel(env, level),
+  ),
+  // A function closure captures its values directly; it has no environment
+  // and no de Bruijn indices to re-base.
+  _ => closure,
+};
+
+/// A closure from a core term and environment.
+abstract class Closure {
+  /// Applies the closure.
+  Value apply(Value arg);
+}
+
+/// A closure over a term.
+final class TermClosure extends Closure {
+  /// The body.
+  final Term body;
+
+  /// The captured environment.
+  final Env env;
+
+  /// Creates a term closure.
+  TermClosure(this.body, this.env);
+
+  @override
+  Value apply(Value arg) => eval(body, env.extend(arg));
+}
+
+/// A closure over a Dart function.
+final class FnClosure extends Closure {
+  /// The function.
+  final Value Function(Value) fn;
+
+  /// Creates a function closure.
+  FnClosure(this.fn);
+
+  @override
+  Value apply(Value arg) => fn(arg);
+}
+
+/// A local evaluation environment.
+final class Env {
+  /// Local values, innermost last.
+  final List<Value> locals;
+
+  /// The global environment.
+  final Globals globals;
+
+  /// Creates an environment.
+  const Env(this.locals, this.globals);
+
+  /// Looks up a de Bruijn index.
+  Value lookup(int index) {
+    final position = locals.length - 1 - index;
+    if (position < 0 || position >= locals.length) {
+      throw CheckerError(
+        'UnboundVariable',
+        'CORE 2.1',
+        'de Bruijn index $index is outside the environment of '
+            '${locals.length} locals',
+      );
+    }
+    return locals[position];
+  }
+
+  /// Extends the environment with one binder.
+  Env extend(Value value) => Env([...locals, value], globals);
+}
+
+/// The global declaration environment.
+final class Globals {
+  /// Definitions by id.
+  final Map<String, TopDef> defs;
+
+  /// Inductives by id.
+  final Map<String, DataDecl> data;
+
+  /// Constructors by inductive id and constructor name.
+  final Map<String, Map<String, CtorDecl>> ctors;
+
+  /// Groups by id.
+  final Map<String, Group> groups;
+
+  /// Definitions by their bare declaration name.
+  late final Map<String, TopDef> defsByBareName = {
+    for (final def in defs.values)
+      def.id.substring(def.id.lastIndexOf('/') + 1): def,
+  };
+
+  final Map<String, Value> _cache = {};
+
+  /// Creates a global environment.
+  Globals({
+    required this.defs,
+    required this.data,
+    required this.ctors,
+    required this.groups,
+  });
+
+  /// Looks up a constructor.
+  CtorDecl? ctor(String dataName, String ctorName) =>
+      ctors[dataName]?[ctorName];
+
+  /// Evaluates a global reference.
+  Value evalTop(String id) {
+    final def = defs[id];
+    if (def == null) {
+      throw CheckerError(
+        'UnknownDeclaration',
+        'CORE 2.1',
+        'no declaration "$id" in the global environment',
+      );
+    }
+    if (def.opaque) return VNeutral(NTop(id), const <Value>[]);
+    if (def.recursive) return VFun(def, const <Value>[]);
+    final cached = _cache[id];
+    if (cached != null) return cached;
+    final value = eval(def.body, Env(const <Value>[], this));
+    _cache[id] = value;
+    return value;
+  }
+}
+
+/// Evaluates a term.
+Value eval(Term term, Env env) => switch (term) {
+  TType(:final level) => VType(level),
+  TProp() => const VProp(),
+  TSProp() => const VSProp(),
+  TBound(:final index) => env.lookup(index),
+  TTop(:final name) => env.globals.evalTop(name),
+  TApp(:final fn, :final arg) => _evalApp(fn, arg, env),
+  TLam(:final domain, :final body, :final implicit) => VLam(
+    eval(domain, env),
+    TermClosure(body, env),
+    implicit: implicit,
+  ),
+  TPi(:final domain, :final codomain, :final implicit) => VPi(
+    eval(domain, env),
+    TermClosure(codomain, env),
+    implicit: implicit,
+  ),
+  TData(:final name, :final args) => VData(name, [
+    for (final arg in args) eval(arg, env),
+  ]),
+  TConstr(:final dataName, :final ctorName, :final args) => VConstr(
+    dataName,
+    ctorName,
+    [for (final arg in args) eval(arg, env)],
+  ),
+  TRec(:final dataName, :final motiveSort, :final branches) => VNeutral(
+    NRec(dataName, motiveSort, branches),
+    const <Value>[],
+  ),
+  TMatch(:final scrutinee, :final cases) => _forceMatch(
+    VMatch(eval(scrutinee, env), [
+      for (final arm in cases)
+        VMatchArm(arm.ctorName, arm.nBinders, arm.body, env),
+    ], level: env.locals.length),
+  ),
+  TProj(:final expr, :final field) => VNeutral(
+    NProj(eval(expr, env), field),
+    const <Value>[],
+  ),
+};
+
+String? _evalOrigin;
+
+Value _evalApp(Term fn, Term arg, Env env) {
+  final function = eval(fn, env);
+  final argument = eval(arg, env);
+  final previous = _evalOrigin;
+  _evalOrigin = prettyTerm(TApp(fn, arg));
+  try {
+    return apply(function, argument);
+  } on CheckerError catch (error) {
+    if (error.kind == 'NotAFunction') {
+      throw CheckerError(
+        error.kind,
+        error.rule,
+        '${error.message}; origin ${_evalOrigin ?? prettyTerm(TApp(fn, arg))}',
+        declaration: error.declaration,
+        left: TApp(fn, arg),
+      );
+    }
+    rethrow;
+  } finally {
+    _evalOrigin = previous;
+  }
+}
+
+/// A deterministic description of a value's shape for diagnostics.
+String describeValue(Value value) => switch (value) {
+  VType(:final level) => 'VType($level)',
+  VProp() => 'VProp',
+  VSProp() => 'VSProp',
+  VNeutral(:final head, :final args) =>
+    'VNeutral(${_describeHead(head)}, ${args.length} args)',
+  VLam() => 'VLam',
+  VPi() => 'VPi',
+  VData(:final name) => 'VData($name)',
+  VConstr(:final dataName, :final ctorName, :final args) =>
+    'VConstr($dataName.$ctorName, ${args.length} args)',
+  VFun(:final def, :final spine) => 'VFun(${def.id}, ${spine.length} args)',
+  VMatch(:final level, :final spine) =>
+    'VMatch(level $level, ${spine.length} args)',
+};
+
+String _describeHead(Neutral head) => switch (head) {
+  NVar(:final level) => 'NVar($level)',
+  NTop(:final name) => 'NTop($name)',
+  NProj(:final field) => 'NProj($field)',
+  NRec(:final dataName, :final branches) =>
+    'NRec($dataName, [${branches.join(',')}])',
+};
+
+/// Applies a value to an argument.
+Value apply(Value fn, Value arg) {
+  final head = whnf(fn);
+  return switch (head) {
+    VLam(:final body) => body.apply(arg),
+    VFun(:final def, :final spine) => _applyFun(def, [...spine, arg]),
+    VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
+      VMatch(scrutinee, cases, level: level, spine: [...spine, arg]),
+    VNeutral(:final head, :final args) => switch (head) {
+      NRec(:final dataName, :final motiveSort, :final branches) => _forceRec(
+        NRec(dataName, motiveSort, branches),
+        [...args, arg],
+      ),
+      _ => VNeutral(head, [...args, arg]),
+    },
+    _ =>
+      throw CheckerError(
+        'NotAFunction',
+        'CORE 8.2',
+        'the value in function position is not a function: '
+            '${describeValue(head)}; origin ${_evalOrigin ?? '(unknown)'}',
+      ),
+  };
+}
+
+/// Reduces a value to weak head normal form.
+Value whnf(Value value) => switch (value) {
+  VFun(:final def, :final spine) => _forceFun(def, spine),
+  VNeutral(:final head, :final args) => switch (head) {
+    NRec(:final dataName, :final motiveSort, :final branches) => _forceRec(
+      NRec(dataName, motiveSort, branches),
+      args,
+    ),
+    NProj(:final expr, :final field) => _forceProj(expr, field, args),
+    _ => value,
+  },
+  VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
+    _forceMatch(VMatch(scrutinee, cases, level: level, spine: spine)),
+  _ => value,
+};
+
+/// The conversion level of the reduction in progress, or null outside
+/// conversion.
+int? _reductionLevel;
+
+/// Resolves a neutral through an in-scope branch equation.
+///
+/// The checker installs one when it pushes a branch equation; the store stays
+/// in the checker so this library never imports it. The second argument is the
+/// conversion level, so an equation introduced in a deeper scope is not used.
+typedef BranchEquationResolver = VConstr? Function(Value neutral, int level);
+
+BranchEquationResolver? _branchEquationResolver;
+
+/// Installs the resolver iota uses to fire a stuck match on a neutral.
+void setBranchEquationResolver(BranchEquationResolver? resolver) {
+  _branchEquationResolver = resolver;
+}
+
+/// Reduces [value] to weak head normal form at conversion level [level].
+///
+/// A stuck match, eliminator, or recursive definition whose scrutinee or
+/// decreasing argument is a neutral reduces when an in-scope branch equation
+/// identifies that neutral with a constructor. Reduction outside conversion
+/// has no level; it leaves the same forms stuck.
+Value whnfAt(Value value, int level) {
+  final previous = _reductionLevel;
+  _reductionLevel = level;
+  try {
+    return whnf(value);
+  } finally {
+    _reductionLevel = previous;
+  }
+}
+
+/// The constructor an active equation identifies with [scrutinee], if any.
+///
+/// Only a neutral scrutinee is resolved, and only an equation with a
+/// constructor on the other side qualifies. An equation between two neutrals
+/// never fires.
+VConstr? _resolution(Value scrutinee) {
+  final resolver = _branchEquationResolver;
+  final level = _reductionLevel;
+  if (resolver == null || level == null || scrutinee is! VNeutral) return null;
+  return resolver(scrutinee, level);
+}
+
+Value _forceMatch(VMatch value) {
+  final original = whnf(value.scrutinee);
+  final scrutinee = _resolution(original) ?? original;
+  if (scrutinee is VConstr) {
+    final data = _activeGlobals.data[scrutinee.dataName];
+    if (data == null) {
+      throw CheckerError(
+        'UnknownInductive',
+        'CORE 8.3',
+        'no inductive "${scrutinee.dataName}" for a match',
+      );
+    }
+    final specArgs = scrutinee.args.sublist(data.paramCount);
+    for (final arm in value.cases) {
+      if (arm.ctorName != null && arm.ctorName != scrutinee.ctorName) {
+        continue;
+      }
+      if (arm.nBinders != specArgs.length) {
+        throw CheckerError(
+          'MatchArmArity',
+          'CORE 8.3',
+          'match arm binds ${arm.nBinders} variables but the constructor has '
+              '${specArgs.length}',
+        );
+      }
+      var env = arm.env;
+      for (final arg in specArgs) {
+        env = env.extend(arg);
+      }
+      var result = eval(arm.body, env);
+      for (final arg in value.spine) {
+        result = apply(result, arg);
+      }
+      return whnf(result);
+    }
+    throw CheckerError(
+      'NonExhaustiveMatch',
+      'CORE 8.3',
+      'no match arm handles constructor "${scrutinee.ctorName}"',
+    );
+  }
+  return VMatch(scrutinee, value.cases, level: value.level, spine: value.spine);
+}
+
+Value _forceFun(TopDef def, List<Value> spine) {
+  final arity = def.arity;
+  if (arity == null || spine.length < arity) return VFun(def, spine);
+  final index = def.decreasingArg;
+  if (index == null || index < 0 || index >= arity) {
+    throw CheckerError(
+      'RecursionMetadata',
+      'CORE 8.4',
+      'definition "${def.id}" has no usable decreasing argument',
+      declaration: def.id,
+    );
+  }
+  final decreasing = whnf(spine[index]);
+  if (decreasing is! VConstr) {
+    final resolved = _resolution(decreasing);
+    if (resolved == null) return VFun(def, spine);
+    // An equation may identify the argument with a constructor of any
+    // inductive. Unfolding is only sound when that constructor belongs to the
+    // parameter's inductive; otherwise the definition stays stuck.
+    final inductive = _decreasingInductive(def, index, spine);
+    if (inductive == null || inductive.name != resolved.dataName) {
+      return VFun(def, spine);
+    }
+  }
+  // The unfold applies the body to the original spine. The equation fires
+  // again when the body's own match reduces, so the resolved constructor is
+  // only the reducibility test here.
+  final globals = _activeGlobals;
+  var body = eval(def.body, Env(const <Value>[], globals));
+  for (var i = 0; i < arity; i++) {
+    try {
+      body = apply(body, spine[i]);
+    } on CheckerError catch (error) {
+      if (error.kind == 'NotAFunction') {
+        throw CheckerError(
+          'NotAFunction',
+          'CORE 8.4',
+          '${error.message}; recursive ${def.id}, applying spine $i of '
+              '$arity, body ${describeValue(body)}',
+          declaration: def.id,
+          left: error.left,
+          right: error.right,
+        );
+      }
+      rethrow;
+    }
+  }
+  for (var i = arity; i < spine.length; i++) {
+    body = apply(body, spine[i]);
+  }
+  return whnf(body);
+}
+
+/// The inductive of [def]'s decreasing parameter, or null when it is unknown.
+VData? _decreasingInductive(TopDef def, int index, List<Value> spine) {
+  var type = whnf(eval(def.type, Env(const <Value>[], _activeGlobals)));
+  for (var i = 0; i < index; i++) {
+    if (type is! VPi) return null;
+    type = whnf(type.codomain.apply(spine[i]));
+  }
+  if (type is! VPi) return null;
+  final domain = whnf(type.domain);
+  return domain is VData ? domain : null;
+}
+
+/// A recursive value does not carry its globals. The checker always uses a
+/// single global environment, so this hook is filled by the callback.
+late Globals _activeGlobals;
+
+/// Sets the active globals for reduction. Called once by the checker.
+void setActiveGlobals(Globals globals) {
+  _activeGlobals = globals;
+}
+
+/// The active global environment.
+Globals activeGlobals() => _activeGlobals;
+
+Value _forceRec(NRec head, List<Value> spine) {
+  final globals = _activeGlobals;
+  final data = globals.data[head.dataName];
+  if (data == null) {
+    throw CheckerError(
+      'UnknownInductive',
+      'CORE 8.3',
+      'no inductive "${head.dataName}" for a recursor',
+    );
+  }
+  final p = data.paramCount;
+  final i = data.indexCount;
+  final b = head.branches.length;
+  final total = p + 1 + i + b + 1;
+  if (spine.length < total) return VNeutral(head, spine);
+  final params = spine.sublist(0, p);
+  final motive = spine[p];
+  final methods = spine.sublist(p + 1 + i, p + 1 + i + b);
+  final raw = whnf(spine[p + 1 + i + b]);
+  final scrutinee = _resolution(raw) ?? raw;
+  final extra = spine.sublist(total);
+  if (scrutinee is VConstr) {
+    final branchIndex = head.branches.indexOf(scrutinee.ctorName);
+    if (branchIndex < 0) {
+      throw CheckerError(
+        'IotaBranchOutsideSet',
+        'CORE 8.3',
+        'constructor "${scrutinee.ctorName}" is not in the branch set '
+            '${head.branches}',
+      );
+    }
+    final ctor = globals.ctor(scrutinee.dataName, scrutinee.ctorName);
+    if (ctor == null) {
+      throw CheckerError(
+        'UnknownConstructor',
+        'CORE 8.3',
+        'no constructor "${scrutinee.ctorName}" in '
+            '"${scrutinee.dataName}"',
+      );
+    }
+    final specArgs = scrutinee.args.sublist(p);
+    var result = methods[branchIndex];
+    for (var i = 0; i < specArgs.length; i++) {
+      try {
+        result = apply(result, specArgs[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _iotaApplyError(
+            head,
+            branchIndex,
+            'argument',
+            i,
+            result,
+            error,
+          );
+        }
+        rethrow;
+      }
+    }
+    final ihs = _recursorIHs(
+      globals,
+      data,
+      ctor,
+      params,
+      motive,
+      methods,
+      head,
+      specArgs,
+    );
+    for (var i = 0; i < ihs.length; i++) {
+      try {
+        result = apply(result, ihs[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _iotaApplyError(head, branchIndex, 'IH', i, result, error);
+        }
+        rethrow;
+      }
+    }
+    for (var i = 0; i < extra.length; i++) {
+      try {
+        result = apply(result, extra[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _iotaApplyError(head, branchIndex, 'extra', i, result, error);
+        }
+        rethrow;
+      }
+    }
+    return whnf(result);
+  }
+  // Any non-canonical scrutinee leaves the eliminator stuck. A canonical
+  // constructor outside the branch set is the ill-typed case, handled
+  // above.
+  return VNeutral(head, [...spine, ...extra]);
+}
+
+CheckerError _iotaApplyError(
+  NRec head,
+  int methodIndex,
+  String position,
+  int index,
+  Value value,
+  CheckerError error,
+) => CheckerError(
+  'NotAFunction',
+  'CORE 8.3',
+  '${error.message}; eliminator ${head.dataName}, branches '
+      '${head.branches}, method $methodIndex, $position $index, '
+      'value ${describeValue(value)}, origin ${_evalOrigin ?? '(unknown)'}',
+  declaration: error.declaration,
+  left: error.left,
+  right: error.right,
+);
+
+List<Value> _recursorIHs(
+  Globals globals,
+  DataDecl data,
+  CtorDecl ctor,
+  List<Value> params,
+  Value motive,
+  List<Value> methods,
+  NRec head,
+  List<Value> specArgs,
+) {
+  final result = <Value>[];
+  for (var j = 0; j < ctor.args.length; j++) {
+    final argType = ctor.args[j].type;
+    final (piChain, base) = _peelPis(argType);
+    if (base is! TData || base.name != data.id) continue;
+    final argValue = specArgs[j];
+    final priorArgs = specArgs.sublist(0, j);
+    final env = Env([...params, ...priorArgs], globals);
+    if (piChain.isEmpty) {
+      final subIndices = [
+        for (final index in base.args.sublist(data.paramCount))
+          eval(index, env),
+      ];
+      result.add(
+        _recursiveCall(
+          globals,
+          data,
+          head,
+          params,
+          motive,
+          methods,
+          subIndices,
+          argValue,
+        ),
+      );
+    } else {
+      result.add(
+        _buildFunctionIH(
+          globals,
+          data,
+          head,
+          params,
+          motive,
+          methods,
+          piChain,
+          base,
+          argValue,
+          priorArgs,
+          ctor.name,
+          j,
+          0,
+          const <Value>[],
+        ),
+      );
+    }
+  }
+  return result;
+}
+
+Value _buildFunctionIH(
+  Globals globals,
+  DataDecl data,
+  NRec head,
+  List<Value> params,
+  Value motive,
+  List<Value> methods,
+  List<TelescopeEntry> piChain,
+  TData base,
+  Value argValue,
+  List<Value> priorArgs,
+  String ctorName,
+  int argIndex,
+  int index,
+  List<Value> bound,
+) {
+  if (index == piChain.length) {
+    final env = Env([...params, ...priorArgs, ...bound], globals);
+    final subIndices = [
+      for (final idx in base.args.sublist(data.paramCount)) eval(idx, env),
+    ];
+    var applied = argValue;
+    for (final value in bound) {
+      try {
+        applied = apply(applied, value);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw CheckerError(
+            'NotAFunction',
+            'CORE 8.3',
+            '${error.message}; IH for ${data.id}.$ctorName argument '
+                '$argIndex, arg value ${describeValue(argValue)}, '
+                'bound ${bound.length}',
+            declaration: error.declaration,
+            left: error.left,
+            right: error.right,
+          );
+        }
+        rethrow;
+      }
+    }
+    return _recursiveCall(
+      globals,
+      data,
+      head,
+      params,
+      motive,
+      methods,
+      subIndices,
+      applied,
+    );
+  }
+  final env = Env([...params, ...priorArgs, ...bound], globals);
+  final domain = eval(piChain[index].type, env);
+  return VLam(
+    domain,
+    FnClosure(
+      (value) => _buildFunctionIH(
+        globals,
+        data,
+        head,
+        params,
+        motive,
+        methods,
+        piChain,
+        base,
+        argValue,
+        priorArgs,
+        ctorName,
+        argIndex,
+        index + 1,
+        [...bound, value],
+      ),
+    ),
+    implicit: piChain[index].implicit,
+  );
+}
+
+Value _recursiveCall(
+  Globals globals,
+  DataDecl data,
+  NRec head,
+  List<Value> params,
+  Value motive,
+  List<Value> methods,
+  List<Value> indices,
+  Value scrutinee,
+) {
+  final spine = <Value>[...params, motive, ...indices, ...methods, scrutinee];
+  return whnf(
+    VNeutral(NRec(head.dataName, head.motiveSort, head.branches), spine),
+  );
+}
+
+(List<TelescopeEntry>, Term) _peelPis(Term type) {
+  final entries = <TelescopeEntry>[];
+  var current = type;
+  while (current is TPi) {
+    entries.add(
+      TelescopeEntry(null, current.domain, implicit: current.implicit),
+    );
+    current = current.codomain;
+  }
+  return (entries, current);
+}
+
+Value _applyFun(TopDef def, List<Value> spine) => _forceFun(def, spine);
+
+Value _forceProj(Value expr, String field, List<Value> args) {
+  final forced = whnf(expr);
+  if (forced is VConstr) {
+    final globals = _activeGlobals;
+    final data = globals.data[forced.dataName];
+    if (data == null) {
+      throw CheckerError(
+        'UnknownInductive',
+        'CORE 4.2',
+        'no inductive "${forced.dataName}" for a projection',
+      );
+    }
+    final index = data.fieldNames.indexOf(field);
+    if (index < 0) {
+      throw CheckerError(
+        'UnknownField',
+        'CORE 4.2',
+        'inductive "${data.id}" has no field "$field"',
+      );
+    }
+    final position = data.paramCount + index;
+    if (position >= forced.args.length) {
+      throw CheckerError(
+        'ProjectionArity',
+        'CORE 4.2',
+        'constructor "${forced.ctorName}" has no field "$field"',
+      );
+    }
+    var result = forced.args[position];
+    for (final arg in args) {
+      result = apply(result, arg);
+    }
+    return whnf(result);
+  }
+  return VNeutral(NProj(forced, field), args);
+}
+
+/// Quotes a value at [level].
+Term quote(Value value, int level) => switch (value) {
+  VType(:final level) => TType(level),
+  VProp() => const TProp(),
+  VSProp() => const TSProp(),
+  VNeutral(:final head, :final args) => _quoteNeutral(head, args, level),
+  VLam(:final domain, :final body, :final implicit) => TLam(
+    quote(domain, level),
+    quote(body.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
+    implicit: implicit,
+  ),
+  VPi(:final domain, :final codomain, :final implicit) => TPi(
+    quote(domain, level),
+    quote(codomain.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
+    implicit: implicit,
+  ),
+  VData(:final name, :final args) => TData(name, [
+    for (final arg in args) quote(arg, level),
+  ]),
+  VConstr(:final dataName, :final ctorName, :final args) => TConstr(
+    dataName,
+    ctorName,
+    [for (final arg in args) quote(arg, level)],
+  ),
+  VFun(:final def, :final spine) => _applyTerm(TTop(def.id), [
+    for (final arg in spine) quote(arg, level),
+  ]),
+  VMatch(:final scrutinee, :final cases, :final spine) => _applyTerm(
+    TMatch(quote(scrutinee, level), null, [
+      for (final arm in cases)
+        MatchCase(
+          arm.ctorName,
+          arm.nBinders,
+          quote(
+            eval(arm.body, _extendWithFresh(arm.env, level, arm.nBinders)),
+            level + arm.nBinders,
+          ),
+        ),
+    ]),
+    [for (final arg in spine) quote(arg, level)],
+  ),
+};
+
+Env _extendWithFresh(Env env, int level, int count) {
+  var result = env;
+  for (var i = 0; i < count; i++) {
+    result = result.extend(VNeutral(NVar(level + i), const <Value>[]));
+  }
+  return result;
+}
+
+Term _quoteNeutral(Neutral head, List<Value> args, int outerLevel) {
+  final base = switch (head) {
+    NVar(:final level) => TBound(outerLevel - 1 - level),
+    NTop(:final name) => TTop(name),
+    NProj(:final expr, :final field) => TProj(quote(expr, outerLevel), field),
+    NRec(:final dataName, :final motiveSort, :final branches) => TRec(
+      dataName,
+      motiveSort: motiveSort,
+      branches: branches,
+    ),
+  };
+  return _applyTerm(base, [for (final arg in args) quote(arg, outerLevel)]);
+}
+
+Term _applyTerm(Term head, List<Term> args) {
+  var result = head;
+  for (final arg in args) {
+    result = TApp(result, arg);
+  }
+  return result;
+}

@@ -170,7 +170,8 @@ the recursive call in a lambda over the `ys`:
 The sub-indices `i'_{j,*}` come from the recursive argument `a_j`'s type. If the
 scrutinee is not a canonical constructor, the eliminator application is
 neutral. If the scrutinee is a canonical constructor outside `B`, the term is
-not well typed.
+not well typed. Section 8.3 extends the rule: a branch equation in scope can
+identify a neutral scrutinee with a constructor.
 
 The prelude's `Acc` is the worked function-typed case:
 
@@ -209,6 +210,30 @@ yields `k ≡ n`, so `Vec A k` is convertible with the expected `Vec A n`.
 distinct constructor heads. If the actual index were a variable `m`, the
 `vnil` branch would be required, because `m` could be `zero`. The plain
 recursor is the special case where the branch set is total.
+
+The equation is added once per index position, with `r(C)_j` evaluated under
+the branch's pattern binders, and it is pushed with the term-level equation
+`t ≡ C p a_1 ... a_r` at the arm's level. The arm context holds the term-level
+equation and the index equations; it does not equate a constructor argument
+with the scrutinee on its own.
+
+The branch equation `r(C) ≡ i` is stated at the arm's binder level: its terms
+are the constructor pattern and the scrutinee at that level. When the expected
+type is lifted across the arm's pattern binders, the equation is transported
+with it, at the same level, and remains valid for the lifted expected type and
+for every nested match in the arm body. The injective decomposition is stated
+at the same level.
+
+Conversion compares the branch equation and the values it is applied to at a
+common level. The equation is shifted by the same delta as those values; it is
+never shifted to identify two distinct variables. A nested match does not
+re-state the equation. An equation introduced in a deeper scope is not in
+scope at a shallower one.
+
+The equation is a definitional equality: either side replaces the other in any
+position, and a chain of in-scope equations is transitive. So `t_0 ≡ t_1`
+together with `t_1 ≡ zero` gives `t_0 ≡ zero`, and `t ≡ zero` gives
+`succ t ≡ succ zero`.
 
 The total eliminator is the special case `B = all constructors`. It is the
 ordinary recursor: `Nat.rec`, `List.rec`, `Vec.rec`, and so on. The derived
@@ -284,9 +309,14 @@ The expansion is the derived eliminator application described below. The
 exporter emits the node; it does not need the expected type and does not
 compute the branch set.
 
-A null motive is permitted only in a checking position, where the expected type
-is available. The exporter guarantees this. A checker that receives a
-null-motive match in an inference position reports `NullMotiveInferPosition`;
+A null motive has two cases. In a checking position, the expected type `T` is
+the result; every arm is checked against `T` with its pattern variables bound,
+and the first arm's type is not the result. In an inference position, the first
+arm's body type is the result, the remaining arms check against it, and the
+result must not mention the scrutinee or any arm's pattern variable. A
+first-arm type that mentions either is not a valid inferred result: the match
+needs an expected type and is rejected with `NullMotiveDependentResult`. A
+checker that cannot infer a constant result reports `NullMotiveInferPosition`;
 it does not invent a motive.
 
 A kernel match is `TMatch(scrutinee, motive, cases)`. Let the scrutinee's type
@@ -303,7 +333,14 @@ be `D p i...`, with `D` the inductive and `i...` the actual indices.
    those argument binders. Free indices at or above the arm's binder count are
    shifted by the number of hypotheses; the arm's own binders keep their
    indices. The hypotheses are unused by the body but they are part of the
-   method type.
+   method type. The branch equation `r(C) ≡ i` is stated at the arm's binder
+   level and is transported with the lifted expected type; the injective
+   decomposition is stated at the same level. Conversion compares the
+   equation and the values it is applied to at a common level, shifting the
+   equation by the same delta as those values; it never shifts the equation to
+   identify two distinct variables. A nested match does not re-state the
+   equation, and an equation introduced in a deeper scope is not in scope at a
+   shallower one.
 3. The branch set is the set of constructors with an explicit arm. A wildcard
    arm is the only arm when it is present; the kernel requires either every
    constructor to have an explicit arm or a single wildcard arm. A wildcard
@@ -652,6 +689,15 @@ against `B` under `x : A`. Application `f a` checks when `f` has type
 computation rule is beta: `(λ (x : A). b) a ⇝ b[x := a]`. Binder icity is
 compared by conversion.
 
+An application whose function is a stuck match is neutral. The match stays
+stuck on its neutral scrutinee and records the applied arguments in order. It
+stays neutral until the match reduces, by iota or by the branch-equation rule
+in section 8.3; when it reduces, the recorded arguments are applied to the
+branch result in the order they were recorded. Only a stuck match needs this
+rule: a lambda beta-reduces, and a neutral or stuck definition keeps its own
+spine. A value with no function type does not occur in function position in a
+well-typed term, so the checker reports a typing error there.
+
 Functions are eta-equal: `λ (x : A). f x ≡ f` when `x` is not free in `f`. The
 checker compares two functions by applying both to a fresh variable and
 comparing the results. Eta composes with proof irrelevance: after eta-opening,
@@ -666,13 +712,52 @@ section 2.3. It checks the method types against the constructor telescopes,
 checks the motive against `s'`, and checks that every omitted constructor's
 result indices clash with the actual indices. The iota rule is the one in
 section 2.3. A stuck eliminator application compares by inductive id, branch
-set, parameters, motive, methods, indices, and scrutinee, pointwise and in
-order. An arm's method is a term whose free variables resolve in the
-environment captured when the match was evaluated. Two arms with equal terms
-but different captured values are different methods; conversion compares the
-values the terms read under their captured environments. A canonical scrutinee
-with a constructor outside the branch set is a typing error; a well-typed
-artifact cannot produce it.
+set, parameters, motive, methods, indices, scrutinee, and the arguments
+recorded on it, pointwise and in order. An arm's method is a term whose free
+variables resolve in the environment captured when the match was evaluated.
+Two arms with equal terms but different captured values are different methods;
+conversion compares the values the terms read under their captured
+environments. A canonical scrutinee with a constructor outside the branch set
+is a typing error; a well-typed artifact cannot produce it.
+
+The iota rule also fires under a branch equation. When the scrutinee is a
+neutral `t` and an in-scope branch equation states `t ≡ C a_1 ... a_r` with `C`
+a constructor, the application reduces as it does for the canonical value
+`C a_1 ... a_r`: it uses `C`'s method, binds `a_1 ... a_r` to the pattern
+binders, and builds the induction hypotheses for those arguments. With no such
+equation the application stays stuck. An equation with a neutral on both sides
+does not fire. The equation is used only when its level is at or below the
+level of the comparison that triggered the reduction, so an equation introduced
+in a deeper scope is not used at a shallower one. If the equation identifies
+the scrutinee with a constructor outside the branch set, the result is the same
+typing error as for a canonical scrutinee outside the set:
+`IotaBranchOutsideSet` for a recursor application, and `NonExhaustiveMatch` for
+a match with no arm for that constructor.
+
+Conversion uses the branch equations as a definitional equality closed under
+transitivity and congruence. It rewrites each compared value along the in-scope
+equations before the structural comparison: a neutral is replaced by the other
+side of an equation that names it, and the walk repeats until no equation
+applies or a value repeats, so a cycle terminates. A rewrite that yields a
+constructor is preferred, because the structural comparison can then descend
+into the constructor's arguments. Two values are convertible when the rewrites
+meet, which makes a chain of equations transitive. The rewrite uses only
+equations at or below the comparison level and substitutes only the sides of
+in-scope equations, so a rewrite connects two values only when an in-scope
+equation relates them.
+
+Values use absolute de Bruijn levels; a match's recorded creation level is the
+construction context size, not a coordinate system. Two stuck matches with the
+same scrutinee and alpha-equivalent arms convert regardless of that level.
+Conversion compares the scrutinees directly and aligns the arm bodies by
+padding the shorter captured environment at the front, so every existing de
+Bruijn index still names the same absolute value.
+
+A null-motive match in a checking position uses the expected type `T`, not the
+first arm's type. The first-arm rule in section 4.1 applies only in an
+inference position, and its result must be constant in the scrutinee and the
+arm binders. The two rules are distinct: an arm's body type may mention its own
+pattern variables while the checking obligation remains `T`.
 
 The kernel tests that pin recursor typing and iota are in
 `doxa/test/recursor_dependent_pi_test.dart` (the groups `recursor type

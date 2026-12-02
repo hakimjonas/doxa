@@ -275,9 +275,77 @@ jobs:
         run: |
           pana doxa_stdlib/ --no-warning --source path --exit-code-threshold 0 2>&1 | tail -20
 
+  # --- independent checker ---
+  checker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.1
+
+      - name: Install dependencies (doxa_checker)
+        working-directory: ./doxa_checker
+        run: dart pub get
+
+      - name: Test (doxa_checker)
+        working-directory: ./doxa_checker
+        run: dart test
+
+      - name: Analyze (doxa_checker)
+        working-directory: ./doxa_checker
+        run: dart analyze
+
+      - name: Format check (doxa_checker)
+        working-directory: ./doxa_checker
+        run: dart format --set-exit-if-changed .
+
+      # The checker reads only the export artifact. Jobs do not share a
+      # filesystem, so this job builds the CLI itself: the same setup as the
+      # doxa-core job. The exporter needs doxa_stdlib's package config to
+      # resolve the stdlib imports; without it the export contains only the
+      # prelude. The checker package itself has no kernel dependency.
+      - name: Install dependencies (doxa kernel)
+        working-directory: ./doxa
+        run: dart pub get
+
+      - name: Use the local doxa kernel
+        working-directory: ./doxa_tooling
+        run: |
+          printf 'dependency_overrides:\n  doxa:\n    path: ../doxa\n' > pubspec_overrides.yaml
+
+      - name: Install dependencies (doxa_tooling)
+        working-directory: ./doxa_tooling
+        run: dart pub get
+
+      - name: Install dependencies (doxa_stdlib)
+        working-directory: ./doxa_stdlib
+        run: dart pub get
+
+      - name: Build doxa CLI
+        working-directory: ./doxa_tooling
+        run: dart compile exe bin/doxa.dart -o /tmp/doxa
+
+      - name: Export the rational-v1 fragment
+        run: |
+          /tmp/doxa export --out /tmp/doxa-export \
+            doxa_stdlib/lib/stdlib/rational.doxa
+
+      - name: Check the rational-v1 fragment (420 declarations)
+        run: |
+          if ! dart run doxa_checker/bin/doxa_checker.dart \
+              --export /tmp/doxa-export/export.json --root . > /tmp/checker.log 2>&1; then
+            cat /tmp/checker.log
+            exit 1
+          fi
+          cat /tmp/checker.log
+          grep -q '^doxa_checker: OK$' /tmp/checker.log
+          grep -q '^declarations: 420 ' /tmp/checker.log
+
   # Preserve the branch-protection context while requiring every CI job.
   test:
-    needs: [doxa-core, vscode, jetbrains, zed, pub-score]
+    needs: [doxa-core, vscode, jetbrains, zed, pub-score, checker]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -288,9 +356,11 @@ jobs:
           JETBRAINS_RESULT: ${{ needs.jetbrains.result }}
           ZED_RESULT: ${{ needs.zed.result }}
           PUB_SCORE_RESULT: ${{ needs['pub-score'].result }}
+          CHECKER_RESULT: ${{ needs.checker.result }}
         run: |
           test "$DOXA_CORE_RESULT" = success
           test "$VSCODE_RESULT" = success
           test "$JETBRAINS_RESULT" = success
           test "$ZED_RESULT" = success
           test "$PUB_SCORE_RESULT" = success
+          test "$CHECKER_RESULT" = success
