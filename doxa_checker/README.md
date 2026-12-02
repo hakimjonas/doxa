@@ -85,8 +85,9 @@ application whose function is a lambda (`checkType`, line 1497). The export
 encodes each `val` in an arm as such an application, so each of the 30 `val`
 bindings in the `succ d_` arm (lines 915 to 1053) substitutes into the arm's
 expected type, `Eq Rat (ratNorm a (succ b_)) (ratNorm c (succ d_))`. Both `Rat`
-arguments reduce to `Rat.mk` values whose proof fields carry the stuck
-`gcd`/`div` matches and the lambdas passed to `congE`.
+arguments are evaluated values: one is a `Rat.mk` constructor, the other is a
+stuck match, and their fields and case environments carry the stuck `gcd`/`div`
+computations and the lambdas stored there.
 
 One substitution measured 4,361 unfolded paths and 78 lambdas in its operand,
 and visited 482 million nodes through 42.7 million lambda openings, with more
