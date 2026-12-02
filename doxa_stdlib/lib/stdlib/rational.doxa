@@ -1421,7 +1421,50 @@ val ratAddNormRight: (e: Int)
           (intMultiply c2 (intMultiply pdL pf))
           mid
           down);
-      ratNormInvariant a b c2 d2 hb hd cross
+      val crossCommA: Eq Int (intMultiply pd pf) (pos d2) = congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        (succ d_ * f)
+        (f * succ d_)
+        (multiplyComm (succ d_) f);
+      val crossCommB: Eq Int (intMultiply pdL pf) (pos b) = congE
+        Nat
+        Int
+        ((t: Nat) => pos t)
+        (dL * f)
+        (f * dL)
+        (multiplyComm dL f);
+      val crossL: Eq Int (intMultiply a (pos d2)) (intMultiply a (intMultiply pd pf)) = symE
+        Int
+        (intMultiply a (intMultiply pd pf))
+        (intMultiply a (pos d2))
+        (congE Int Int ((t: Int) => intMultiply a t) (intMultiply pd pf) (pos d2) crossCommA);
+      val crossR: Eq Int (intMultiply c2 (intMultiply pdL pf)) (intMultiply c2 (pos b)) = congE
+        Int
+        Int
+        ((t: Int) => intMultiply c2 t)
+        (intMultiply pdL pf)
+        (pos b)
+        crossCommB;
+      // Cross states the commutativity in the pd * pf order. The h parameter
+      // of ratNormInvariant states it as pos d2 and pos b, which are the same
+      // products in the other order. Transport cross into that order instead
+      // of relying on the products being definitionally equal.
+      val crossAt: Eq Int (intMultiply a (pos d2)) (intMultiply c2 (pos b)) = transE
+        Int
+        (intMultiply a (pos d2))
+        (intMultiply a (intMultiply pd pf))
+        (intMultiply c2 (pos b))
+        crossL
+        (transE
+          Int
+          (intMultiply a (intMultiply pd pf))
+          (intMultiply c2 (intMultiply pdL pf))
+          (intMultiply c2 (pos b))
+          cross
+          crossR);
+      ratNormInvariant a b c2 d2 hb hd crossAt
       }
   }
 // --- Multiplicative normalization support ----------------------------------

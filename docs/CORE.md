@@ -667,8 +667,12 @@ checks the motive against `s'`, and checks that every omitted constructor's
 result indices clash with the actual indices. The iota rule is the one in
 section 2.3. A stuck eliminator application compares by inductive id, branch
 set, parameters, motive, methods, indices, and scrutinee, pointwise and in
-order. A canonical scrutinee with a constructor outside the branch set is a
-typing error; a well-typed artifact cannot produce it.
+order. An arm's method is a term whose free variables resolve in the
+environment captured when the match was evaluated. Two arms with equal terms
+but different captured values are different methods; conversion compares the
+values the terms read under their captured environments. A canonical scrutinee
+with a constructor outside the branch set is a typing error; a well-typed
+artifact cannot produce it.
 
 The kernel tests that pin recursor typing and iota are in
 `doxa/test/recursor_dependent_pi_test.dart` (the groups `recursor type
