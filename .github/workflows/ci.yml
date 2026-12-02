@@ -302,8 +302,10 @@ jobs:
         run: dart format --set-exit-if-changed .
 
       # The checker reads only the export artifact. Jobs do not share a
-      # filesystem, so this job builds the CLI itself: the same three steps as
-      # the doxa-core and jetbrains jobs. The checker has no kernel dependency.
+      # filesystem, so this job builds the CLI itself: the same setup as the
+      # doxa-core job. The exporter needs doxa_stdlib's package config to
+      # resolve the stdlib imports; without it the export contains only the
+      # prelude. The checker package itself has no kernel dependency.
       - name: Install dependencies (doxa kernel)
         working-directory: ./doxa
         run: dart pub get
@@ -315,6 +317,10 @@ jobs:
 
       - name: Install dependencies (doxa_tooling)
         working-directory: ./doxa_tooling
+        run: dart pub get
+
+      - name: Install dependencies (doxa_stdlib)
+        working-directory: ./doxa_stdlib
         run: dart pub get
 
       - name: Build doxa CLI
