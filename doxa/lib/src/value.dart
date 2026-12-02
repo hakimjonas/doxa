@@ -421,6 +421,35 @@ final class VDelayed extends Value {
   const VDelayed(this.closure, this.arg);
 }
 
+/// A constructor argument whose evaluation waits for its first consumer.
+///
+/// The proof-irrelevance mask in conversion skips proof-sorted constructor
+/// arguments, so evaluating them when the constructor is built computes a
+/// value that the mask never reads. The constructor builder delays such an
+/// argument and stores the term and the environment in which the constructor
+/// application was evaluated. A projection, conversion, application, or
+/// quotation that needs the value calls [force]; the result is memoized, so
+/// later consumers read the same value.
+///
+/// The delay is sound because the telescope classifies the position as
+/// `Prop`- or `SProp`-sorted, where definitional proof irrelevance (SPEC
+/// 8.2) already makes the value irrelevant to conversion. The value is not
+/// discarded: a consumer that needs it forces it, including a projection of
+/// the proof field and a dependent type that mentions it.
+final class VLazy extends Value {
+  /// Evaluates the delayed argument on first use.
+  final Value Function() thunk;
+
+  /// The forced value, or null before the first force.
+  Value? _value;
+
+  /// Creates a delayed value from [thunk].
+  VLazy(this.thunk);
+
+  /// Forces the delayed argument, evaluating it at most once.
+  Value force() => _value ??= thunk();
+}
+
 /// A binder body paired with the environment that captured it.
 ///
 /// Closures are shared freely and must never be mutated: multiple [VLam]s

@@ -410,6 +410,9 @@ final class _BuildConstr extends _Frame {
   final List<Term> args;
   final int nextIndex;
   final Env env;
+  final DataDecl? data;
+  final CtorDecl? ctor;
+  final Map<String, TopBindingEntry>? topBindings;
   const _BuildConstr(
     this.dataName,
     this.ctorName,
@@ -417,6 +420,9 @@ final class _BuildConstr extends _Frame {
     this.args,
     this.nextIndex,
     this.env,
+    this.data,
+    this.ctor,
+    this.topBindings,
   );
 }
 
@@ -1290,6 +1296,25 @@ Value _forceDelayed(VDelayed v) =>
         )
         as Value;
 
+/// Evaluates a delayed constructor argument in [env].
+///
+/// The delayed term is forced on a later drive, so it keeps the top-binding
+/// view of the drive that built the constructor value. The view is passed
+/// explicitly because a closure's captured environment can hold only the
+/// bindings that existed when the closure was built.
+Value _evalDelayed(
+  Term term,
+  Env env,
+  Map<String, TopBindingEntry>? topBindings,
+) =>
+    _drive(
+          _Eval(term, env),
+          <_Frame>[],
+          env.dataDecls,
+          topBindings: topBindings,
+        )
+        as Value;
+
 /// True iff [term] mentions any `TMeta(_)`. Used as the heuristic
 /// discriminator for lazy β: a [VLam] whose body contains
 /// unsolved-ish metavariables should stay stuck as [VDelayed] when
@@ -1561,8 +1586,36 @@ Object _drive(
             if (ctorArgs.isEmpty) {
               step = _YieldV(VConstr(dn, cn, const <Value>[]));
             } else {
-              stack.add(_BuildConstr(dn, cn, <Value>[], ctorArgs, 1, env));
-              step = _Eval(ctorArgs[0], env);
+              final data = env.lookupData(dn);
+              final ctor = data == null ? null : env.lookupCtor(dn, cn);
+              final collected = <Value>[];
+              final next = _delayProofArguments(
+                env,
+                data,
+                ctor,
+                ctorArgs,
+                collected,
+                0,
+                topBindings,
+              );
+              if (next == ctorArgs.length) {
+                step = _YieldV(VConstr(dn, cn, collected));
+              } else {
+                stack.add(
+                  _BuildConstr(
+                    dn,
+                    cn,
+                    collected,
+                    ctorArgs,
+                    next + 1,
+                    env,
+                    data,
+                    ctor,
+                    topBindings,
+                  ),
+                );
+                step = _Eval(ctorArgs[next], env);
+              }
             }
 
           case TRec(:final dataName):
@@ -1707,6 +1760,14 @@ Object _drive(
         if (b is VDelayed) {
           final forcedB = _forceDelayed(b);
           step = _Conv(a, forcedB, level);
+          break;
+        }
+        if (a is VLazy) {
+          step = _Conv(a.force(), b, level);
+          break;
+        }
+        if (b is VLazy) {
+          step = _Conv(a, b.force(), level);
           break;
         }
         // Guarded recursive funs (VFun). A stuck VFun represents
@@ -2975,6 +3036,9 @@ Object _drive(
       // -----------------------------------------------------------------
       case _Apply(:final fn, :final arg):
         switch (fn) {
+          case VLazy():
+            step = _Apply(fn.force(), arg);
+
           case VLam(:final closure):
             // Lazy-motive: delay β when body has metas AND
             // the arg is a VConstr (ctor instance like `cons A h t`),
@@ -3232,6 +3296,9 @@ Object _drive(
       // -----------------------------------------------------------------
       case _Quote(:final value, :final level):
         switch (value) {
+          case VLazy():
+            step = _Quote(value.force(), level);
+
           case VType(level: final l):
             step = _YieldT(TType(l));
 
@@ -3499,6 +3566,11 @@ Object _drive(
             }
 
           case _MatchAfterScrutinee(:final motive, :final cases, :final env):
+            if (value is VLazy) {
+              stack.add(_MatchAfterScrutinee(motive, cases, env));
+              step = _YieldV(value.force());
+              break;
+            }
             // `value` is the scrutineeV. Three cases:
             //  1. Canonical VConstr → dispatch immediately (skip motive
             //     eval; motive is not consumed by ι-reduction).
@@ -3600,9 +3672,21 @@ Object _drive(
             :final args,
             :final nextIndex,
             :final env,
+            :final data,
+            :final ctor,
+            :final topBindings,
           ):
             collected.add(value);
-            if (nextIndex == args.length) {
+            final next = _delayProofArguments(
+              env,
+              data,
+              ctor,
+              args,
+              collected,
+              nextIndex,
+              topBindings,
+            );
+            if (next == args.length) {
               step = _YieldV(VConstr(dataName, ctorName, collected));
             } else {
               stack.add(
@@ -3611,11 +3695,14 @@ Object _drive(
                   ctorName,
                   collected,
                   args,
-                  nextIndex + 1,
+                  next + 1,
                   env,
+                  data,
+                  ctor,
+                  topBindings,
                 ),
               );
-              step = _Eval(args[nextIndex], env);
+              step = _Eval(args[next], env);
             }
 
           case _EvalQuot(:final relation, :final env, :final carrier):
@@ -3633,7 +3720,10 @@ Object _drive(
             step = _YieldV(VQuotMk(value));
 
           case _EvalProj(:final fieldName):
-            if (value is VConstr) {
+            if (value is VLazy) {
+              stack.add(_EvalProj(fieldName));
+              step = _YieldV(value.force());
+            } else if (value is VConstr) {
               step = _YieldV(_projectField(value, fieldName, dataDecls));
             } else {
               step = _YieldV(VNeutral(NProj(value, fieldName)));
@@ -5304,6 +5394,8 @@ Value _sortTermToValue(Term sort) => switch (sort) {
 ///   direct classification at the registry level.
 Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
   switch (v) {
+    case VLazy():
+      return _inferValueType(v.force(), dataDecls);
     case VType(:final level):
       return VType(_normalizeLevel(LSucc(level)));
     case VUnknown():
@@ -5387,6 +5479,8 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
 /// propositions.
 bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
   switch (type) {
+    case VLazy():
+      return _isPropSorted(type.force(), dataDecls);
     case VProp():
       // The value's type is Prop → the value is a proposition, not a
       // proof. Irrelevance does not fire.
@@ -5427,6 +5521,8 @@ bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
 /// definitionally equal — no registry needed.
 bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
   switch (type) {
+    case VLazy():
+      return _isSPropSorted(type.force(), dataDecls);
     case VSProp():
       return true;
     case VProp():
@@ -8083,6 +8179,123 @@ CtorDecl? _lookupCtor(DataDecl dataDecl, String name) {
   return null;
 }
 
+/// Adds delayed proof arguments to [collected], starting at [index].
+///
+/// A data parameter stays strict. A constructor argument is delayed when its
+/// telescope type is `Prop`- or `SProp`-sorted under the preceding actual
+/// arguments, which is the same classification the conversion mask uses.
+/// Returns the index of the first argument that must be evaluated, or
+/// [args.length] when every remaining argument is delayed.
+int _delayProofArguments(
+  Env env,
+  DataDecl? data,
+  CtorDecl? ctor,
+  List<Term> args,
+  List<Value> collected,
+  int index,
+  Map<String, TopBindingEntry>? topBindings,
+) {
+  if (data == null || ctor == null) return index;
+  final paramCount = data.params.length;
+  var i = index;
+  while (i < args.length) {
+    if (i < paramCount) break;
+    if (_constrArgProofSorted(env, data, ctor, i, collected) != true) break;
+    final term = args[i];
+    collected.add(VLazy(() => _evalDelayed(term, env, topBindings)));
+    i++;
+  }
+  return i;
+}
+
+/// Whether constructor argument [index] is proof-sorted under [values].
+///
+/// [values] are the actual parameter and constructor argument values before
+/// [index]. The declared type's head decides the sort without evaluating its
+/// arguments when it can, matching the value classifier: a data type uses its
+/// declared sort, and a Pi uses its codomain's sort. Other heads are
+/// evaluated in the telescope environment. Returns null when the index is
+/// outside the telescope or the type cannot be classified, so the caller
+/// keeps strict evaluation.
+bool? _constrArgProofSorted(
+  Env env,
+  DataDecl data,
+  CtorDecl ctor,
+  int index,
+  List<Value> values,
+) {
+  if (values.length != index) return null;
+  final Term type;
+  if (index < data.params.length) {
+    type = data.params[index].type;
+  } else {
+    final argIndex = index - data.params.length;
+    if (argIndex >= ctor.args.length) return null;
+    type = ctor.args[argIndex].type;
+  }
+  final syntactic = _termProofSorted(type, env.dataDecls);
+  if (syntactic != null) return syntactic;
+  Env telescope = ENil.withRegistries(
+    dataDecls: env.dataDecls,
+    topBindings: env.topBindings,
+  );
+  for (final value in values) {
+    telescope = telescope.extend(value);
+  }
+  try {
+    final typeValue = eval(type, telescope);
+    return _isPropSorted(typeValue, env.dataDecls) ||
+        _isSPropSorted(typeValue, env.dataDecls);
+  } on StateError {
+    return null;
+  }
+}
+
+/// The proof-sortedness of [term] when its head determines it.
+///
+/// Mirrors the value classifier's delegation. A Pi's sort is its codomain's
+/// sort, and a data type's sort is the declaration's. `Prop` itself is not a
+/// proof type: a value whose type is `Prop` is a proposition. `SProp` is
+/// proof-irrelevant as a type. Returns null when the head needs evaluation.
+bool? _termProofSorted(Term term, List<DataDecl> dataDecls) {
+  switch (term) {
+    case TProp():
+      return false;
+    case TSProp():
+      return true;
+    case TType():
+      return false;
+    case TData(:final name):
+      return _dataSortProofSorted(name, dataDecls);
+    case TPi(:final codomain):
+      // The value classifier delegates a Pi to the term classifiers, which
+      // walk the codomain and accept only a data type there. A literal
+      // `Prop` or `SProp` codomain is declined, so mirror that.
+      var t = codomain;
+      while (true) {
+        switch (t) {
+          case TPi(:final codomain):
+            t = codomain;
+            continue;
+          case TData(:final name):
+            return _dataSortProofSorted(name, dataDecls);
+          default:
+            return false;
+        }
+      }
+    default:
+      return null;
+  }
+}
+
+/// Whether data type [name] is declared `Prop`- or `SProp`-sorted.
+bool _dataSortProofSorted(String name, List<DataDecl> dataDecls) {
+  for (final d in dataDecls) {
+    if (d.name == name) return d.sort is TProp || d.sort is TSProp;
+  }
+  return false;
+}
+
 /// The proof-irrelevance mask for the argument list of a constructor
 /// application.
 ///
@@ -8148,7 +8361,8 @@ Value _projectField(VConstr v, String fieldName, List<DataDecl>? dataDecls) {
   final paramCount = dDecl.params.length;
   for (var i = 0; i < ctor.args.length; i++) {
     if (ctor.args[i].name == fieldName) {
-      return v.args[paramCount + i];
+      final field = v.args[paramCount + i];
+      return field is VLazy ? field.force() : field;
     }
   }
   throw StateError(
