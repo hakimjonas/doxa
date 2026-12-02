@@ -211,6 +211,10 @@ distinct constructor heads. If the actual index were a variable `m`, the
 `vnil` branch would be required, because `m` could be `zero`. The plain
 recursor is the special case where the branch set is total.
 
+The equation is added once per index position, with `r(C)_j` evaluated under
+the branch's pattern binders, and it is pushed with the term-level equation
+`t ≡ C p a_1 ... a_r` at the arm's level.
+
 The branch equation `r(C) ≡ i` is stated at the arm's binder level: its terms
 are the constructor pattern and the scrutinee at that level. When the expected
 type is lifted across the arm's pattern binders, the equation is transported

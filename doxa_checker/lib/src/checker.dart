@@ -1621,6 +1621,17 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         ),
       );
     }
+    // The index equation r(C)_j = i_j, with the constructor's result index
+    // evaluated under the arm's pattern binders.
+    final resultEnv = Env([...params, ...armValues], ctx.globals);
+    for (var j = 0; j < ctor.resultIndices.length && j < indices.length; j++) {
+      _addInjectiveEquation(
+        equations,
+        eval(ctor.resultIndices[j], resultEnv),
+        indices[j],
+        equationLevel,
+      );
+    }
     _pushEquations(equations);
     try {
       Value armExpected;
@@ -1676,6 +1687,30 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         declaration: declaration,
       );
     }
+  }
+}
+
+/// Adds `left ≡ right` and, when both are the same constructor, the argument
+/// equations by constructor injectivity.
+void _addInjectiveEquation(
+  List<_Equation> equations,
+  Value left,
+  Value right,
+  int level,
+) {
+  equations.add(_Equation(left, right, level));
+  if (left is! VConstr ||
+      right is! VConstr ||
+      left.dataName != right.dataName ||
+      left.ctorName != right.ctorName) {
+    return;
+  }
+  final count =
+      left.args.length < right.args.length
+          ? left.args.length
+          : right.args.length;
+  for (var i = 0; i < count; i++) {
+    _addInjectiveEquation(equations, left.args[i], right.args[i], level);
   }
 }
 
