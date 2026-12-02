@@ -99,3 +99,8 @@ drops from 8,388,609 visits to under 2,000, and the fragment passes 420
 declarations in about three seconds. `test/substitution_bound_test.dart` pins
 the skip, the eager fallback, and the agreement with the eager substitution on
 lambdas, matches, projections, constructors, and both checker call sites.
+
+The `checker` job in `.github/workflows/ci.yml` runs the tests, analysis, and
+format check in this package, builds the CLI, exports `rational.doxa`, and
+requires `doxa_checker: OK` with 420 declarations. The job is part of the
+`test` aggregate, so a checker failure fails the build.
