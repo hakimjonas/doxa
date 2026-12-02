@@ -57,4 +57,53 @@ void main() {
     debugPushEquation(leftScrutinee, rightScrutinee, 11);
     expect(conv(ctxAt(11), left, right), isTrue);
   });
+
+  test(
+    'a succ branch does not identify the predecessor with the scrutinee',
+    () {
+      // The zero arm is Eq Toy d d through the context variable. The succ arm
+      // binds d_ and its body is Eq Toy d_ d_. Only the term-level equation
+      // d = succ d_ and the index equations are in scope, so d_ and d must not
+      // convert and the arm is rejected. A predecessor = scrutinee equation
+      // would accept it.
+      const d = VNeutral(NVar(0), <Value>[]);
+      final ctx = Ctx([const VData('toy/Toy', <Value>[])], [d], globals);
+      const match = TMatch(TBound(0), null, [
+        MatchCase(
+          'zero',
+          0,
+          TConstr('doxa_stdlib/stdlib/prelude/Eq', 'refl', [
+            TData('toy/Toy', <Term>[]),
+            TBound(0),
+          ]),
+        ),
+        MatchCase(
+          'succ',
+          1,
+          TConstr('doxa_stdlib/stdlib/prelude/Eq', 'refl', [
+            TData('toy/Toy', <Term>[]),
+            TBound(0),
+          ]),
+        ),
+      ]);
+      expect(
+        () => checkType(
+          ctx,
+          match,
+          const VData('doxa_stdlib/stdlib/prelude/Eq', [
+            VData('toy/Toy', <Value>[]),
+            VNeutral(NVar(0), <Value>[]),
+            VNeutral(NVar(0), <Value>[]),
+          ]),
+        ),
+        throwsA(
+          isA<CheckerError>().having(
+            (error) => error.kind,
+            'kind',
+            'TypeMismatch',
+          ),
+        ),
+      );
+    },
+  );
 }

@@ -1602,15 +1602,6 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
         );
       }
     }
-    if (ctor.args.length == 1 && ctorValue.args.length > data.paramCount) {
-      equations.add(
-        _Equation(
-          ctorValue.args[data.paramCount],
-          scrutineeValue,
-          equationLevel,
-        ),
-      );
-    }
     // The index equation r(C)_j = i_j, with the constructor's result index
     // evaluated under the arm's pattern binders.
     final resultEnv = Env([...params, ...armValues], ctx.globals);

@@ -58,7 +58,9 @@ with the constructor's result index evaluated under the pattern binders, and it
 is decomposed by constructor injectivity. `ltLeq` needed it: the `ltSucc k`
 branch has result indices `k` and `succ k`, so the expected `Eq Bool (m <= n)
 true_` is met through `k ≡ m` and `succ k ≡ n`. The same rule makes `ltSuccLeq`,
-`ltSuccMono`, `ltZeroOfLt`, and `natWfHelp` pass.
+`ltSuccMono`, `ltZeroOfLt`, and `natWfHelp` pass. The arm context holds the
+term-level equation and the index equations; it does not add a
+predecessor = scrutinee equation for a one-argument constructor.
 
 The expected type is re-based at the arm's level by a direct value-level
 relift, not by quoting the value and evaluating the term. `ratAddAssoc` is the
