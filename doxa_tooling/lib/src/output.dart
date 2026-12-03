@@ -102,8 +102,16 @@ final class DeclInfo {
 
   /// Pretty-printed normal form (for `val` and `fun` declarations), or
   /// null when normalisation is not applicable (e.g. `type` aliases and
-  /// `data` declarations).
+  /// `data` declarations) or was omitted.
   final String? normalForm;
+
+  /// Why [normalForm] was omitted, or null when it was computed or is not
+  /// applicable.
+  ///
+  /// `"proof"` when the declaration's type is `Prop`- or `SProp`-sorted:
+  /// its normal form is a proof term, not a computation. `"budget"` when
+  /// the evaluator's step limit was reached.
+  final String? normalFormOmitted;
 
   /// Source span of the declaration.
   final DoxaSpan span;
@@ -114,6 +122,7 @@ final class DeclInfo {
     required this.kind,
     this.type,
     this.normalForm,
+    this.normalFormOmitted,
     required this.span,
   });
 
@@ -123,6 +132,7 @@ final class DeclInfo {
     'kind': kind,
     if (type != null) 'type': type,
     if (normalForm != null) 'normalForm': normalForm,
+    if (normalFormOmitted != null) 'normalFormOmitted': normalFormOmitted,
     'span': {'start': span.start, 'end': span.end},
   };
 }

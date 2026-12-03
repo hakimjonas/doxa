@@ -5554,6 +5554,24 @@ bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
   }
 }
 
+/// True iff [type] is proof-sorted: `Prop`, `SProp`, an inductive whose
+/// declared sort is `Prop` or `SProp`, or a Pi whose codomain is
+/// proof-sorted.
+///
+/// The conversion classifiers return false for `VProp`/`VSProp` themselves
+/// because a value whose type is `Prop` is a proposition, not a proof. The
+/// normal-form display uses the broader rule: a declaration whose type is
+/// `Prop`- or `SProp`-sorted has a proof or a proposition as its value, so
+/// its normal form is not a computation.
+///
+/// Unclassifiable types return false, and the caller falls back to
+/// computing the normal form.
+bool isProofSortedType(Value type, List<DataDecl> dataDecls) =>
+    type is VProp ||
+    type is VSProp ||
+    _isPropSorted(type, dataDecls) ||
+    _isSPropSorted(type, dataDecls);
+
 /// Classify whether a [Term] resolves to an `SProp`-sorted type.
 /// Mirrors [_isPropSortedTerm] but checks for [TSProp].
 bool _isSPropSortedTerm(Term t, List<DataDecl> dataDecls) {

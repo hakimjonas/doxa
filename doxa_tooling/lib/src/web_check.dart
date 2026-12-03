@@ -604,30 +604,72 @@ List<DeclInfo> _withNormalForms(
     for (final declaration in declarations)
       if ((declaration.kind == 'val' || declaration.kind == 'fun') &&
           byName.containsKey(declaration.name))
-        DeclInfo(
-          name: declaration.name,
-          kind: declaration.kind,
-          type: declaration.type,
-          normalForm: _normalFormOf(byName[declaration.name]!.term, env),
-          span: declaration.span,
-        )
+        _withNormalForm(declaration, byName[declaration.name]!, env)
       else
         declaration,
   ];
 }
 
-/// The truncated normal form of [term], or null when the evaluator's step
-/// budget is exhausted.
+/// Attach a normal form, or an omission reason, to [declaration].
+///
+/// A `Prop`- or `SProp`-sorted declaration has a proof or a proposition as
+/// its value. Its normal form is a proof term, not a computation, and a
+/// 500-character snippet of it is not informative, so the normal form is
+/// omitted instead of evaluated. A computational declaration keeps its
+/// normal form; if the evaluator's step budget is exhausted, the field is
+/// omitted with reason `"budget"`.
+DeclInfo _withNormalForm(DeclInfo declaration, TopBinding binding, Env env) {
+  if (_isProofSorted(binding.type, env)) {
+    return DeclInfo(
+      name: declaration.name,
+      kind: declaration.kind,
+      type: declaration.type,
+      normalFormOmitted: 'proof',
+      span: declaration.span,
+    );
+  }
+  final normal = _normalFormOf(binding.term, env);
+  return DeclInfo(
+    name: declaration.name,
+    kind: declaration.kind,
+    type: declaration.type,
+    normalForm: normal.normalForm,
+    normalFormOmitted: normal.omitted,
+    span: declaration.span,
+  );
+}
+
+/// Whether [type] is `Prop`- or `SProp`-sorted.
+///
+/// An unclassifiable type returns false, so the caller falls back to
+/// computing the normal form.
+bool _isProofSorted(Term type, Env env) {
+  try {
+    return isProofSortedType(eval(type, env), env.dataDecls);
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The truncated normal form of [term], or an omission reason.
 ///
 /// A normal form is display metadata; a term whose reduction does not
 /// terminate within the kernel's step limit must not fail the check. The
 /// checker still reports the declaration as elaborated, and the editor
 /// simply shows no normal form for it.
-String? _normalFormOf(Term term, Env env) {
+({String? normalForm, String? omitted}) _normalFormOf(Term term, Env env) {
   try {
-    return _truncate(prettyTerm(quote(0, eval(term, env)), outerDepth: 0), 500);
+    return (
+      normalForm: _truncate(
+        prettyTerm(quote(0, eval(term, env)), outerDepth: 0),
+        500,
+      ),
+      omitted: null,
+    );
   } on StateError catch (error) {
-    if (error.message.contains('_drive exceeded')) return null;
+    if (error.message.contains('_drive exceeded')) {
+      return (normalForm: null, omitted: 'budget');
+    }
     rethrow;
   }
 }
