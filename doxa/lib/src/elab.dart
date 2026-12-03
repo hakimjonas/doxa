@@ -1245,6 +1245,27 @@ final class InstanceInfo {
 // Import state
 // ---------------------------------------------------------------------------
 
+/// The last top-environment prefix evaluated for a [Ctx].
+///
+/// Elaboration appends bindings and inductive declarations, so successive
+/// [TopEnv] instances share a prefix of the previous one. The cache records
+/// the prefix the entries were evaluated for; [TopEnv.toCtx] reuses the
+/// entries when the new prefix matches by object identity and evaluates only
+/// the appended declarations.
+final class _TopEntriesCache {
+  /// The binding prefix the entries were evaluated for.
+  final List<TopBinding> bindings;
+
+  /// The inductive declarations visible when the entries were evaluated.
+  final List<DataDecl> dataDecls;
+
+  /// The evaluated entries for [bindings], in name order.
+  final Map<String, TopBindingEntry> entries;
+
+  /// Creates a cache snapshot.
+  const _TopEntriesCache(this.bindings, this.dataDecls, this.entries);
+}
+
 /// Encapsulates all mutable state for import resolution within a
 /// single pipeline run.  Replaces the three module-level globals
 /// (`currentImportPath`, `importedPaths`, `_importStack`) so that
@@ -1326,6 +1347,13 @@ final class ImportState {
     final path = currentImportPath;
     return path == null ? null : sourceFiles[path];
   }
+
+  /// The last evaluated top-environment prefix.
+  ///
+  /// Kept on the import state because the state is threaded through every
+  /// declaration of a run; a [TopEnv] instance is rebuilt per declaration, so
+  /// an instance field would not survive the next call.
+  _TopEntriesCache? _topEntriesCache;
 
   /// Creates a new, empty import state.
   ImportState();
@@ -1749,30 +1777,76 @@ final class TopEnv {
   /// Each binding is evaluated in an env that already has all prior
   /// bindings registered, so later bindings can reference earlier
   /// ones via TTop without an out-of-scope error.
-  Ctx toCtx({MetaContext? metas}) {
-    // Build the topBindings map incrementally. Each binding's type
-    // and term evaluate in an env with all EARLIER bindings already
-    // registered (so `later` can reference `earlier` via TTop).
-    final acc = <String, TopBindingEntry>{};
-    for (final b in bindings) {
-      // Build an interim env with `acc` as the visible topBindings.
-      final env = ENil.withRegistries(dataDecls: dataDecls, topBindings: acc);
-      final type = eval(b.type, env);
-      final value = eval(b.term, env);
-      acc[b.name] = TopBindingEntry(
-        type,
-        value,
+  Ctx toCtx({MetaContext? metas}) => CNil.withRegistries(
+    dataDecls: dataDecls,
+    topBindings: _evaluatedEntries(),
+    metas: metas,
+  );
+
+  /// The evaluated entries for [bindings], reusing the cached prefix.
+  ///
+  /// Shared by [toCtx] and the elaborator's shim state so both see the same
+  /// entries. Each binding's type and term evaluate in an env with all
+  /// earlier entries registered. The previous call's prefix is reused when
+  /// the current binding and inductive lists start with the same objects.
+  /// Elaboration appends to both lists, so a cached prefix entry is the value
+  /// a fresh evaluation would produce: the cache never spans a changed
+  /// binding, a changed data declaration, or a reordered list.
+  ///
+  /// A mutual-block pre-binding is installed as an `NTop` neutral, matching
+  /// the elaborator's pass-2 scratch environment, and its type has the
+  /// `bodyIsNormal` hint stripped because the closures were built at the
+  /// block's binder depth.
+  Map<String, TopBindingEntry> _evaluatedEntries() {
+    final cache = importState._topEntriesCache;
+    final Map<String, TopBindingEntry> entries;
+    var start = 0;
+    if (cache != null &&
+        _samePrefix(cache.bindings, bindings) &&
+        _samePrefix(cache.dataDecls, dataDecls)) {
+      entries = Map<String, TopBindingEntry>.of(cache.entries);
+      start = cache.bindings.length;
+    } else {
+      entries = <String, TopBindingEntry>{};
+    }
+    for (var i = start; i < bindings.length; i++) {
+      final b = bindings[i];
+      final env = ENil.withRegistries(
+        dataDecls: dataDecls,
+        topBindings: entries,
+      );
+      var typeV = eval(b.type, env);
+      final Value valueV;
+      if (b.isPreBinding) {
+        valueV = VNeutral(NTop(b.name));
+        typeV = _stripBodyIsNormal(typeV);
+      } else {
+        valueV = eval(b.term, env);
+      }
+      entries[b.name] = TopBindingEntry(
+        typeV,
+        valueV,
         recDecreasingArg: b.recDecreasingArg,
         recArity: b.recArity,
         isOpaque: b.isOpaque,
       );
     }
-    return CNil.withRegistries(
-      dataDecls: dataDecls,
-      topBindings: acc,
-      metas: metas,
+    importState._topEntriesCache = _TopEntriesCache(
+      List<TopBinding>.unmodifiable(bindings),
+      List<DataDecl>.unmodifiable(dataDecls),
+      Map<String, TopBindingEntry>.of(entries),
     );
+    return entries;
   }
+}
+
+/// Whether [current] starts with exactly the objects in [cached].
+bool _samePrefix<T>(List<T> cached, List<T> current) {
+  if (cached.length > current.length) return false;
+  for (var i = 0; i < cached.length; i++) {
+    if (!identical(cached[i], current[i])) return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -4746,36 +4820,10 @@ _ElabState _shimState(
   // The flag, not the term shape, decides. A binding's value term is
   // recoverable from the flag alone, so no legitimate `type X = Type`
   // alias can be mistaken for a pre-binding.
-  final entries = <String, TopBindingEntry>{};
-  for (final b in topEnv.bindings) {
-    final env = ENil.withRegistries(
-      dataDecls: topEnv.dataDecls,
-      topBindings: entries,
-    );
-    var typeV = eval(b.type, env);
-    final Value valueV;
-    if (b.isPreBinding) {
-      // Mutual pre-binding: stub as NTop neutral.
-      valueV = VNeutral(NTop(b.name));
-      // The VPi closures were created during `_buildFunType` at a
-      // higher env depth (function params pushed).  Strip
-      // `bodyIsNormal` so the codomain re-evaluates correctly.
-      typeV = _stripBodyIsNormal(typeV);
-    } else {
-      valueV = eval(b.term, env);
-    }
-    entries[b.name] = TopBindingEntry(
-      typeV,
-      valueV,
-      recDecreasingArg: b.recDecreasingArg,
-      recArity: b.recArity,
-      isOpaque: b.isOpaque,
-    );
-  }
   var ctx =
       CNil.withRegistries(
             dataDecls: topEnv.dataDecls,
-            topBindings: entries,
+            topBindings: topEnv._evaluatedEntries(),
             metas: metas,
           )
           as Ctx;

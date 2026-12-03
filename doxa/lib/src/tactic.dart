@@ -1647,6 +1647,8 @@ List<Value> _valueSubterms(Value value, int level) {
     switch (v) {
       case VType() || VUnknown() || VProp() || VSProp():
         break;
+      case VLazy():
+        visit(v.force(), lvl);
       case VLam(:final domain, :final closure):
         visit(domain, lvl);
         visit(
