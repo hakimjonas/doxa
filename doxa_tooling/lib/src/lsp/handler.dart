@@ -936,6 +936,15 @@ final class LspHandler {
             (_documentText[offset] == ' ' || _documentText[offset] == '\t'))) {
       // The cursor follows a function head in a whitespace application.
     } else {
+      // The cursor may sit after the first argument of an application
+      // (`f x|`), where the preceding identifier is an argument rather
+      // than the function. Fall back to the identifier before it only
+      // when the cursor directly follows this identifier; an operator or
+      // keyword between them means there is no application in progress.
+      final between = _documentText.substring(nameEnd, offset);
+      if (between.trim().isNotEmpty) {
+        return {'jsonrpc': '2.0', 'id': id, 'result': null};
+      }
       final calledName = _identifierBefore(nameStart);
       if (calledName == null) {
         return {'jsonrpc': '2.0', 'id': id, 'result': null};
@@ -1536,7 +1545,10 @@ final class LspHandler {
     final CheckOutput output;
     try {
       final session =
-          _checkSession ??= IncrementalCheckSession(filename: filename);
+          _checkSession ??= IncrementalCheckSession(
+            filename: filename,
+            normalForms: false,
+          );
       output = session.update(
         _documentText,
         sourceOverrides: _openDocumentSources(),
@@ -1691,12 +1703,17 @@ final class LspHandler {
       if (openUris.contains(uri)) continue;
       final session = _importSessions.putIfAbsent(
         path,
-        () => IncrementalCheckSession(filename: path),
+        () => IncrementalCheckSession(filename: path, normalForms: false),
       );
-      final output = session.update(
-        entry.value.text,
-        sourceOverrides: overrides,
-      );
+      final CheckOutput output;
+      try {
+        output = session.update(entry.value.text, sourceOverrides: overrides);
+      } catch (_) {
+        // A failed imported check must not abort the document whose open
+        // triggered the refresh. The primary document publishes its own
+        // diagnostics; this import simply contributes no snapshot.
+        continue;
+      }
       if (output is CheckSuccess) {
         next[uri] = _IndexedDocument(
           uri: Uri.file(path).toString(),
@@ -2422,7 +2439,9 @@ final class LspHandler {
       lineStart = _documentText.indexOf('\n', lineStart) + 1;
       if (lineStart == 0) break;
     }
-    return lineStart + character;
+    // A client can send a stale position after an edit. Clamp to the
+    // document instead of indexing past its end.
+    return (lineStart + character).clamp(0, _documentText.length);
   }
 
   /// Resolve a byte offset to a 1-based (line, column) pair.
