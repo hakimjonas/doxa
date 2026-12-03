@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `doxa check --json` no longer computes a normal form for a `val` or `fun`
+  whose type is `Prop`- or `SProp`-sorted. The declaration carries
+  `normalFormOmitted: "proof"` instead. A declaration whose normal form
+  exceeds the evaluator's step budget carries `normalFormOmitted: "budget"`.
+  Data- and `Type`-sorted declarations keep their normal forms.
+
 ## 0.8.4
 
 - Added tooling tests for `Nat` division, modulo, prime, coprime, gcd, and
