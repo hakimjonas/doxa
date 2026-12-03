@@ -310,6 +310,45 @@ void main() {
       }
     });
 
+    test('does not offer signature help outside an application', () {
+      final handler = LspHandler();
+      const uri = 'file:///workspace/signature-keyword.doxa';
+      const source =
+          'data Nat : Type {\n'
+          '  zero : Nat;\n'
+          '  succ : Nat -> Nat;\n'
+          '}\n'
+          'val proof : Eq Nat zero zero = by { exact refl zero }\n';
+      handler.handle(_didOpen(uri, source));
+
+      final byPosition = _sourcePosition(source, 'by {');
+      final result = handler.handle(
+        _linePositionRequest(
+          1,
+          'textDocument/signatureHelp',
+          uri,
+          byPosition.line,
+          byPosition.character,
+        ),
+      );
+
+      expect(result!['result'], isNull);
+    });
+
+    test('clamps an out-of-range position instead of throwing', () {
+      final handler = LspHandler();
+      const uri = 'file:///workspace/out-of-range.doxa';
+      const source = 'val value : Type = Type\n';
+      handler.handle(_didOpen(uri, source));
+
+      final result = handler.handle(
+        _linePositionRequest(1, 'textDocument/hover', uri, 0, 999),
+      );
+
+      expect(result, isNotNull);
+      expect(result!['result'], isNull);
+    });
+
     test('places declaration inlay hints after declaration names', () {
       final handler = LspHandler();
       const uri = 'file:///workspace/nat.doxa';

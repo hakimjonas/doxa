@@ -27,6 +27,11 @@ CheckOutput checkSourceWithCache(
 final class IncrementalCheckSession {
   /// Filename used for source spans and relative imports.
   final String filename;
+
+  /// Whether each declaration's normal form is computed. The editor does not
+  /// display normal forms, so the language server leaves this off to keep
+  /// checks responsive.
+  final bool normalForms;
   CachedImports? _imports;
   List<_SessionDecl> _records = const [];
   List<String>? _rootImportDeclarationSlices;
@@ -50,7 +55,7 @@ final class IncrementalCheckSession {
   int lastCheckMilliseconds = 0;
 
   /// Creates a session for [filename].
-  IncrementalCheckSession({required this.filename});
+  IncrementalCheckSession({required this.filename, this.normalForms = true});
 
   /// Whether the current import baseline reads [path].
   bool importsPath(String path) =>
@@ -128,6 +133,7 @@ final class IncrementalCheckSession {
       imports: _imports!,
       prefix: _records.take(reused).toList(),
       start: reused,
+      normalForms: normalForms,
     );
     lastCheckMilliseconds = checkWatch.elapsedMilliseconds;
     _records = result.records;
@@ -147,6 +153,13 @@ final class _SessionDecl {
   final List<CheckError> errors;
   final List<ProofStateBlock> proofState;
 
+  /// Whether [declarations] carries the normal-form result for this record,
+  /// including records whose normal form was skipped because the evaluator
+  /// exhausted its step budget. A null normal form alone does not distinguish
+  /// "not computed" from "computation abandoned"; this flag does, so an
+  /// incremental update does not retry a divergent reduction.
+  final bool normalFormsComputed;
+
   const _SessionDecl({
     required this.sourceSlice,
     required this.span,
@@ -158,6 +171,7 @@ final class _SessionDecl {
     this.semInfo = const [],
     this.errors = const [],
     this.proofState = const [],
+    this.normalFormsComputed = false,
   });
 
   _SessionDecl withDeclarations(List<DeclInfo> next) => _SessionDecl(
@@ -171,6 +185,7 @@ final class _SessionDecl {
     semInfo: semInfo,
     errors: errors,
     proofState: proofState,
+    normalFormsComputed: true,
   );
 }
 
@@ -325,6 +340,7 @@ String _parseFailureMessage(Failure<ParseError, Object?> failure) {
   required CachedImports imports,
   List<_SessionDecl> prefix = const [],
   int start = 0,
+  bool normalForms = true,
 }) {
   final state = _State(imports);
   final records = <_SessionDecl>[];
@@ -383,7 +399,9 @@ String _parseFailureMessage(Failure<ParseError, Object?> failure) {
 
   final completedRecords = [
     for (var i = 0; i < records.length; i++)
-      if (i < start && _hasCompletedNormalForms(records[i]))
+      if (!normalForms)
+        records[i].withDeclarations(records[i].declarations)
+      else if (i < start && _hasCompletedNormalForms(records[i]))
         records[i]
       else
         records[i].withDeclarations(
@@ -414,11 +432,8 @@ String _parseFailureMessage(Failure<ParseError, Object?> failure) {
   );
 }
 
-bool _hasCompletedNormalForms(_SessionDecl record) => record.declarations.every(
-  (declaration) =>
-      (declaration.kind != 'val' && declaration.kind != 'fun') ||
-      declaration.normalForm != null,
-);
+bool _hasCompletedNormalForms(_SessionDecl record) =>
+    record.normalFormsComputed;
 
 _SessionDecl _processDeclaration(SourceFile file, SDecl decl, _State state) {
   final slice = _slice(file.text, decl);
@@ -593,18 +608,28 @@ List<DeclInfo> _withNormalForms(
           name: declaration.name,
           kind: declaration.kind,
           type: declaration.type,
-          normalForm: _truncate(
-            prettyTerm(
-              quote(0, eval(byName[declaration.name]!.term, env)),
-              outerDepth: 0,
-            ),
-            500,
-          ),
+          normalForm: _normalFormOf(byName[declaration.name]!.term, env),
           span: declaration.span,
         )
       else
         declaration,
   ];
+}
+
+/// The truncated normal form of [term], or null when the evaluator's step
+/// budget is exhausted.
+///
+/// A normal form is display metadata; a term whose reduction does not
+/// terminate within the kernel's step limit must not fail the check. The
+/// checker still reports the declaration as elaborated, and the editor
+/// simply shows no normal form for it.
+String? _normalFormOf(Term term, Env env) {
+  try {
+    return _truncate(prettyTerm(quote(0, eval(term, env)), outerDepth: 0), 500);
+  } on StateError catch (error) {
+    if (error.message.contains('_drive exceeded')) return null;
+    rethrow;
+  }
 }
 
 String _slice(String source, SDecl declaration) =>
@@ -646,10 +671,12 @@ ImportState _copyImportState(ImportState source) {
 }
 
 Env _buildFullEnv(List<TopBinding> bindings, List<DataDecl> dataDecls) {
-  var entries = <String, TopBindingEntry>{};
-  for (final binding in bindings) {
-    final stubs = {
-      ...entries,
+  // Register every top-level name before evaluating any term. A mutually
+  // recursive group (`fun ... and ...`) can mention a sibling that the
+  // source orders later, and a value evaluated without that sibling
+  // registered captures an environment that `quote` cannot resolve.
+  final stubs = <String, TopBindingEntry>{
+    for (final binding in bindings)
       binding.name: TopBindingEntry(
         const VNeutral(NVar(0)),
         VNeutral(NTop(binding.name)),
@@ -657,28 +684,21 @@ Env _buildFullEnv(List<TopBinding> bindings, List<DataDecl> dataDecls) {
         recDecreasingArg: binding.recDecreasingArg,
         recArity: binding.recArity,
       ),
-    };
-    final env = ENil.withRegistries(dataDecls: dataDecls, topBindings: stubs);
-    entries = {
-      ...entries,
-      binding.name: TopBindingEntry(
-        eval(binding.type, env),
-        eval(binding.term, env),
-        isOpaque: binding.isOpaque,
-        recDecreasingArg: binding.recDecreasingArg,
-        recArity: binding.recArity,
-      ),
-    };
+  };
+  final entries = <String, TopBindingEntry>{};
+  for (final binding in bindings) {
+    final env = ENil.withRegistries(
+      dataDecls: dataDecls,
+      topBindings: {...stubs, ...entries},
+    );
+    entries[binding.name] = TopBindingEntry(
+      eval(binding.type, env),
+      eval(binding.term, env),
+      isOpaque: binding.isOpaque,
+      recDecreasingArg: binding.recDecreasingArg,
+      recArity: binding.recArity,
+    );
   }
-  assert(() {
-    for (final entry in entries.entries) {
-      final value = entry.value.value;
-      if (value is VNeutral && value.neutral is NTop) {
-        throw StateError('_buildFullEnv: stub left behind for "${entry.key}"');
-      }
-    }
-    return true;
-  }());
   return ENil.withRegistries(dataDecls: dataDecls, topBindings: entries);
 }
 
