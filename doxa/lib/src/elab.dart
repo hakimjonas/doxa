@@ -5894,7 +5894,12 @@ DeclResult _elabTypeclass(
     final method = methods[i];
     final body = method.defaultBody;
     if (body == null) continue;
-    _rejectForwardDefaultReferences(body, methods, i);
+    _rejectForwardDefaultReferences(
+      body,
+      methods,
+      i,
+      classTypeParams: paramNames,
+    );
     defaults[method.name] = _elaborateClassDefault(
       topEnv,
       typeParams,
@@ -5904,11 +5909,20 @@ DeclResult _elabTypeclass(
     );
   }
 
+  final fieldBinderNames = <String>[
+    for (var i = 0; i < methods.length; i++)
+      _dictionaryFieldBinder(methods[i].name, paramNames, methods),
+  ];
+  final renamedFields =
+      <int>{
+        for (var i = 0; i < methods.length; i++)
+          if (fieldBinderNames[i] != methods[i].name) i,
+      }.isNotEmpty;
   final resultType = _classApplication(name, paramNames);
   var ctorType = resultType;
   for (var i = methods.length - 1; i >= 0; i--) {
     ctorType = SExpr(
-      SPiKind(methods[i].name, methods[i].type!, ctorType),
+      SPiKind(fieldBinderNames[i], methods[i].type!, ctorType),
       DoxaSpan.synthetic,
     );
   }
@@ -5926,7 +5940,14 @@ DeclResult _elabTypeclass(
     [ctorDecl],
   );
 
-  final dataDecl = _elabData(topEnv, span, sDataKind, metas: metas);
+  var dataDecl = _elabData(topEnv, span, sDataKind, metas: metas);
+  if (renamedFields) {
+    dataDecl = _renameDictionaryFields(
+      dataDecl,
+      methods,
+      hasSuperclass: superclass != null,
+    );
+  }
 
   // The projections mention the new dictionary type, so they elaborate
   // against an environment that already contains it.
@@ -6104,24 +6125,34 @@ Term _elaborateClassDefault(
 void _rejectForwardDefaultReferences(
   SExpr body,
   List<SClassMethod> methods,
-  int currentIndex,
-) {
+  int currentIndex, {
+  List<String> classTypeParams = const [],
+}) {
   final indices = <String, int>{
     for (var i = 0; i < methods.length; i++) methods[i].name: i,
   };
   final (params, _) = _peelMethodType(methods[currentIndex].type!);
-  _forEachSurfaceIdent(body, (name, span) {
-    final index = indices[name];
-    if (index != null && index >= currentIndex) {
-      throw TypeclassUnsupported(
-        span,
-        reason:
-            'the default body for "${methods[currentIndex].name}" may '
-            'reference only methods declared earlier in the class; '
-            '"$name" is declared at or after it',
-      );
-    }
-  }, bound: {for (final param in params) param.name});
+  _forEachSurfaceIdent(
+    body,
+    (name, span) {
+      final index = indices[name];
+      if (index != null && index >= currentIndex) {
+        throw TypeclassUnsupported(
+          span,
+          reason:
+              'the default body for "${methods[currentIndex].name}" may '
+              'reference only methods declared earlier in the class; '
+              '"$name" is declared at or after it',
+        );
+      }
+    },
+    bound: {
+      // A class type parameter may share a name with a later method. The
+      // parameter is the nearer binder, so it is not a forward reference.
+      ...classTypeParams,
+      for (final param in params) param.name,
+    },
+  );
 }
 
 /// Visit every free identifier in [expr], skipping names bound by a
@@ -6196,6 +6227,76 @@ void _forEachSurfaceIdent(
     case STypeKind() || SPropKind() || SSPropKind():
       break;
   }
+}
+
+/// The internal Pi binder name for one dictionary field.
+///
+/// The dictionary constructor's field binders sit inside the data's parameter
+/// telescope. A field whose name matches a class type parameter would shadow
+/// that parameter in the later field types and in the result type, so a
+/// colliding field uses a fresh internal binder. The elaborated
+/// [CtorDecl.args] are renamed back to the method name afterwards.
+String _dictionaryFieldBinder(
+  String methodName,
+  List<String> paramNames,
+  List<SClassMethod> methods,
+) {
+  if (!paramNames.contains(methodName)) return methodName;
+  final taken = <String>{
+    ...paramNames,
+    for (final method in methods) method.name,
+  };
+  var candidate = '_field_$methodName';
+  var suffix = 1;
+  while (taken.contains(candidate)) {
+    candidate = '_field_${methodName}_$suffix';
+    suffix++;
+  }
+  return candidate;
+}
+
+/// Rename the dictionary constructor's field binders back to the method names.
+DataDecl _renameDictionaryFields(
+  DataDecl dataDecl,
+  List<SClassMethod> methods, {
+  required bool hasSuperclass,
+}) {
+  final ctor = dataDecl.ctors.single;
+  final offset = hasSuperclass ? 1 : 0;
+  if (ctor.args.length != methods.length + offset) {
+    throw StateError(
+      'dictionary "${dataDecl.name}" has ${ctor.args.length} fields, '
+      'expected ${methods.length + offset}',
+    );
+  }
+  return DataDecl(
+    name: dataDecl.name,
+    params: dataDecl.params,
+    indices: dataDecl.indices,
+    sort: dataDecl.sort,
+    ctors: [
+      CtorDecl(
+        dataName: ctor.dataName,
+        name: ctor.name,
+        args: [
+          for (var i = 0; i < ctor.args.length; i++)
+            TelescopeEntry(
+              i < offset ? ctor.args[i].name : methods[i - offset].name,
+              ctor.args[i].type,
+              ctor.args[i].span,
+            ),
+        ],
+        resultIndices: ctor.resultIndices,
+        resultParams: ctor.resultParams,
+        type: ctor.type,
+        source: ctor.source,
+        span: ctor.span,
+      ),
+    ],
+    paramsCovariant: dataDecl.paramsCovariant,
+    source: dataDecl.source,
+    span: dataDecl.span,
+  );
 }
 
 /// Split an applied class reference into its class name and the argument

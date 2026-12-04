@@ -761,5 +761,24 @@ val expected : Bool = true_
 
       expect(normalized(env, 'result'), normalized(env, 'expected'));
     });
+
+    test('a class parameter with a later method name is not forwarded', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Shadow[second: Type] {
+  fun first(x: second): second = { val y: second = x; y };
+  fun second(x: second): second;
+}
+impl Shadow[Bool] {
+  fun second(x: Bool): Bool = x;
+}
+val selected : Bool = first true_
+val expected : Bool = true_
+'''),
+      );
+
+      expect(normalized(env, 'selected'), normalized(env, 'expected'));
+    });
   });
 }

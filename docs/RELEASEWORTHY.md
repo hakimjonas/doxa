@@ -104,9 +104,12 @@ projection when a constraint supplies the dictionary, while `+` never reaches
 the classes' `add`.
 Typeclasses cover single-parameter classes, class-qualified projections,
 instance search, explicit type arguments, parameterised instances,
-superclasses with the derived parent dictionary, local dictionaries, and
-multi-parameter classes. Default method bodies are the remaining typeclass
-gap. Quotients have `mk`, `lift`, and `Quot.sound` over a checked relation,
+superclasses with the derived parent dictionary, local dictionaries,
+multi-parameter classes, and default method bodies. A default fills an
+omitted instance method and may reference only methods declared earlier in
+the class; it cannot reach a superclass method through the parent dictionary,
+and a forward reference inside a `by` block is not scanned. Quotients have
+`mk`, `lift`, and `Quot.sound` over a checked relation,
 without a propositional eliminator; `decreases` checks a lexicographic measure
 over named value parameters, and an arithmetic decreasing argument such as
 `sub m n` is rejected.

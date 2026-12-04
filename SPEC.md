@@ -574,6 +574,36 @@ instance and a concrete instance at the same argument types) is reported as
 `OverlappingInstances`, naming both bindings; the diagnostic points at the
 class declaration. Search does not prefer the more specific instance.
 
+### Default method bodies
+
+A class method may declare a body after `=`. An instance that omits the
+method takes the class default; a method without a default still requires an
+instance body and reports `MissingInstanceMethod`.
+
+<!-- doxa: fragment -->
+```doxa
+typeclass Tagging[A: Type] {
+  fun tag(x: A): Nat;
+  fun describe(x: A): Nat = tag x;
+}
+```
+
+The class elaborates a default once, over its type parameters and the methods
+declared before it, as a closed function. An instance applies that function to
+its target arguments and the earlier method values, in class order. The
+dictionary type and the projections do not change.
+
+A default may reference only methods declared earlier in the class. A
+reference to the method itself or to a later method is rejected at the class
+declaration with `TypeclassUnsupported` and a reason. A chain of defaults is
+accepted when each one refers to an earlier method.
+
+Two restrictions remain. A default cannot reach a superclass method through
+the parent dictionary; the parent dictionary is not bound in the default's
+scope. A forward reference inside a `by` block is not scanned by the class
+declaration, so it resolves to a top-level binding of that name or reports an
+unresolved name.
+
 ### Local dictionaries
 
 A local dictionary is an ordinary `val` binding of the dictionary type. The
@@ -659,7 +689,9 @@ binding with explicit binders,
 dictionary. Method bodies elaborate with the parameters and their
 dictionaries in scope. An instance method body does not see the instance
 being defined; recursion is expressed through a top-level `fun`, which is
-subject to the structural-recursion rule.
+subject to the structural-recursion rule. An instance that omits a method with
+a default takes the class default, applied to the target arguments and the
+earlier method values (see Default method bodies).
 
 Search matches the registered instances at the goal's tuple of target heads,
 matches the goal's arguments against the instance's target parameters
@@ -677,11 +709,12 @@ dictionary constructor keeps the bare field names, and an `impl` matches its
 methods to those field names. A bare method reference follows the resolution
 rules under Projection names.
 
-This version does not implement default method bodies. A class method with a
-body is rejected with `TypeclassUnsupported`. A missing or unknown method is
+An omitted method with a default takes the class default; a method without a
+default still requires an instance body. A missing or unknown method is
 `MissingInstanceMethod` or `UnknownInstanceMethod`, an unknown class is
 `UnknownTypeclass`, and a wrong class-argument count is
-`TypeclassArityMismatch`.
+`TypeclassArityMismatch`. A default that references itself or a later method
+is `TypeclassUnsupported` with a reason.
 
 ## Documentation blocks
 
