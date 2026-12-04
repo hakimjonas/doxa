@@ -23,7 +23,8 @@ export 'src/eval.dart'
         infer,
         check,
         closeValueOverCtx,
-        closeTermOverCtx;
+        closeTermOverCtx,
+        isProofSortedType;
 export 'src/check.dart';
 export 'src/elab.dart'
     show

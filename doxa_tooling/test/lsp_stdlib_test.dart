@@ -76,23 +76,65 @@ void main() {
       expect(odd.normalForm, isNotNull);
     });
 
-    test('omit a normal form that exceeds the evaluator step budget', () {
-      final file = File('../doxa_stdlib/lib/stdlib/rational.doxa').absolute;
-      final output = checkSourceOutput(
-        file.readAsStringSync(),
-        filename: file.path,
-      );
+    test(
+      'omit proof-sorted declarations and keep computational normal forms',
+      () {
+        final file = File('../doxa_stdlib/lib/stdlib/rational.doxa').absolute;
+        final output = checkSourceOutput(
+          file.readAsStringSync(),
+          filename: file.path,
+        );
+
+        expect(output, isA<CheckSuccess>());
+        final declarations = (output as CheckSuccess).declarations;
+        for (final name in [
+          'ratNormRawCoprimePos',
+          'ratNormRawCoprimeNeg',
+          'ratNormCoprimePos',
+          'ratNormCoprimeNeg',
+        ]) {
+          final declaration = declarations.firstWhere(
+            (declaration) => declaration.name == name,
+          );
+          expect(declaration.normalForm, isNull, reason: name);
+          expect(declaration.normalFormOmitted, 'proof', reason: name);
+        }
+        for (final name in ['ratNormNum', 'ratNormDen', 'ratNorm', 'ratAdd']) {
+          final declaration = declarations.firstWhere(
+            (declaration) => declaration.name == name,
+          );
+          expect(declaration.normalForm, isNotNull, reason: name);
+          expect(declaration.normalFormOmitted, isNull, reason: name);
+        }
+      },
+    );
+
+    test('classify Prop-sorted and Type-sorted declarations', () {
+      const source =
+          'data Nat : Type { zero : Nat; succ : Nat -> Nat; }\n'
+          'val proofVal : Eq Nat zero zero = refl zero\n'
+          'fun proofFun(n: Nat): Eq Nat n n = refl n\n'
+          'val two : Nat = succ (succ zero)\n'
+          'fun idn(n: Nat): Nat = n\n';
+
+      final output = checkSourceOutput(source, filename: 'sorts.doxa');
 
       expect(output, isA<CheckSuccess>());
       final declarations = (output as CheckSuccess).declarations;
-      final looping = declarations.firstWhere(
-        (declaration) => declaration.name == 'ratNormRawCoprimePos',
-      );
-      final ordinary = declarations.firstWhere(
-        (declaration) => declaration.name == 'ratNormRawDenPos',
-      );
-      expect(looping.normalForm, isNull);
-      expect(ordinary.normalForm, isNotNull);
+      DeclInfo find(String name) =>
+          declarations.firstWhere((declaration) => declaration.name == name);
+
+      expect(find('proofVal').normalForm, isNull);
+      expect(find('proofVal').normalFormOmitted, 'proof');
+      expect(find('proofFun').normalForm, isNull);
+      expect(find('proofFun').normalFormOmitted, 'proof');
+      expect(find('two').normalForm, isNotNull);
+      expect(find('two').normalFormOmitted, isNull);
+      expect(find('idn').normalForm, isNotNull);
+      expect(find('idn').normalFormOmitted, isNull);
+      expect(find('proofVal').toJson()['normalFormOmitted'], 'proof');
+      expect(find('proofVal').toJson().containsKey('normalForm'), isFalse);
+      expect(find('two').toJson().containsKey('normalFormOmitted'), isFalse);
     });
   });
 }
