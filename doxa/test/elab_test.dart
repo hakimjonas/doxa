@@ -48,6 +48,7 @@ bool hasMeta(Term t) => switch (t) {
   TQuotLift(:final fn, :final proof) => hasMeta(fn) || hasMeta(proof),
   TQuotSound(:final lhs, :final rhs, :final proof) =>
     hasMeta(lhs) || hasMeta(rhs) || hasMeta(proof),
+  TQuotInd(:final motive, :final proof) => hasMeta(motive) || hasMeta(proof),
   TType() ||
   TUnknown() ||
   TProp() ||

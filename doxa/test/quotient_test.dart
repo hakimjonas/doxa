@@ -845,4 +845,181 @@ void main() {
       expect(reEval, isA<VQuot>());
     });
   });
+
+  group('quotient propositional elimination', () {
+    Term quotTerm() => TQuot(const TData('Nat', <Term>[]), _natRelTerm());
+
+    Term reflAt(Term carrier, Term value) =>
+        TConstr('Eq', 'refl', [carrier, value]);
+
+    test('Quot.ind checks against a propositional family and computes', () {
+      // `(q: Quot(Nat, rel)) -> Eq (Quot(Nat, rel)) q q`, proved on the
+      // injections by `refl (mk a)`.
+      final ctx = _natEqCtx();
+      final quot = quotTerm();
+      final expected = eval(
+        TPi(quot, TData('Eq', [quot, const TBound(0), const TBound(0)])),
+        ctx.env,
+      );
+      final motive = TLam(
+        quot,
+        TData('Eq', [quot, const TBound(0), const TBound(0)]),
+      );
+      final proof = TLam(
+        const TData('Nat', <Term>[]),
+        reflAt(quot, const TQuotMk(TBound(0))),
+      );
+      expect(check(ctx, TQuotInd(motive, proof), expected), isA<VPi>());
+
+      // ι: `Quot.ind P h (mk zero)` computes to `h zero`.
+      final elim = eval(TQuotInd(motive, proof), ctx.env);
+      final applied = apply(elim, _mkZero);
+      final proofValue = apply(
+        eval(proof, ctx.env),
+        const VConstr('Nat', 'zero', <Value>[]),
+      );
+      expect(applied, isA<VConstr>());
+      expect((applied as VConstr).ctorName, 'refl');
+      expect(
+        conv(ctx.level, applied, proofValue, dataDecls: ctx.dataDecls),
+        isA<ConvOk>(),
+      );
+    });
+
+    test('a stuck Quot.ind on a neutral stays neutral and quotes', () {
+      final ctx = _natEqCtx();
+      final quot = quotTerm();
+      final motive = TLam(
+        quot,
+        TData('Eq', [quot, const TBound(0), const TBound(0)]),
+      );
+      final proof = TLam(
+        const TData('Nat', <Term>[]),
+        reflAt(quot, const TQuotMk(TBound(0))),
+      );
+      final elim = eval(TQuotInd(motive, proof), ctx.env);
+      final stuck = apply(elim, const VNeutral(NVar(0)));
+      expect(stuck, isA<VNeutral>());
+      final quoted = quote(1, stuck);
+      expect(quoted, isA<TApp>());
+      expect((quoted as TApp).fn, isA<TQuotInd>());
+      expect((quoted.fn as TQuotInd).motive, motive);
+    });
+
+    test('Quot.ind conversion respects the motive and proof', () {
+      final ctx = _natEqCtx();
+      final quot = quotTerm();
+      final motive = eval(
+        TLam(quot, TData('Eq', [quot, const TBound(0), const TBound(0)])),
+        ctx.env,
+      );
+      final otherMotive = eval(
+        TLam(
+          quot,
+          TData('Eq', [quot, const TBound(0), const TQuotMk(TBound(0))]),
+        ),
+        ctx.env,
+      );
+      final proof = eval(
+        TLam(
+          const TData('Nat', <Term>[]),
+          reflAt(quot, const TQuotMk(TBound(0))),
+        ),
+        ctx.env,
+      );
+      final otherProof = eval(
+        TLam(
+          const TData('Nat', <Term>[]),
+          reflAt(quot, const TQuotMk(TBound(0))),
+        ),
+        ctx.env,
+      );
+      expect(
+        conv(
+          ctx.level,
+          VQuotInd(motive, proof),
+          VQuotInd(motive, otherProof),
+          dataDecls: ctx.dataDecls,
+        ),
+        isA<ConvOk>(),
+      );
+      expect(
+        conv(
+          ctx.level,
+          VQuotInd(motive, proof),
+          VQuotInd(otherMotive, proof),
+          dataDecls: ctx.dataDecls,
+        ),
+        isA<ConvMismatch>(),
+      );
+    });
+
+    test('a Type-sorted motive is rejected', () {
+      final ctx = _natEqCtx();
+      final quot = quotTerm();
+      final expected = eval(TPi(quot, const TType(LLevel(0))), ctx.env);
+      final motive = TLam(quot, const TType(LLevel(0)));
+      const proof = TLam(TData('Nat', <Term>[]), TType(LLevel(0)));
+      expect(
+        () => check(ctx, TQuotInd(motive, proof), expected),
+        throwsA(isA<QuotIndNeedsPropResult>()),
+      );
+    });
+
+    test('Quot.ind is rejected in infer mode', () {
+      final ctx = _natEqCtx();
+      final quot = quotTerm();
+      final motive = TLam(
+        quot,
+        TData('Eq', [quot, const TBound(0), const TBound(0)]),
+      );
+      final proof = TLam(
+        const TData('Nat', <Term>[]),
+        reflAt(quot, const TQuotMk(TBound(0))),
+      );
+      expect(
+        () => infer(ctx, TQuotInd(motive, proof)),
+        throwsA(isA<QuotIndInInferMode>()),
+      );
+    });
+
+    test('a wrong proof type is rejected against the injection shape', () {
+      final ctx = _natEqCtx();
+      final quot = quotTerm();
+      const zero = TConstr('Nat', 'zero', <Term>[]);
+      final expected = eval(
+        TPi(quot, const TData('Eq', [TData('Nat', <Term>[]), zero, zero])),
+        ctx.env,
+      );
+      final motive = TLam(
+        quot,
+        const TData('Eq', [TData('Nat', <Term>[]), zero, zero]),
+      );
+      expect(
+        () => check(ctx, TQuotInd(motive, zero), expected),
+        throwsA(
+          isA<TypeMismatch>().having((e) => e.expected, 'expected', isA<VPi>()),
+        ),
+      );
+    });
+
+    test('parse Quot.ind proof', () {
+      final e = _parse('Quot.ind ((p: Type) => p)');
+      expect(e.kind, isA<SQuotIndKind>());
+    });
+
+    test('elaborating Quot.ind without an expected type names the form', () {
+      final e = _parse('Quot.ind ((p: Type) => p)');
+      expect(
+        () => elabExpr(TopEnv.empty, e),
+        throwsA(
+          isA<QuotientNeedsExpectedType>().having(
+            (err) => err.form,
+            'form',
+            'Quot.ind',
+          ),
+        ),
+      );
+    });
+  });
 }

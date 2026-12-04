@@ -390,6 +390,23 @@ final class VQuotSound extends Value {
   const VQuotSound(this.lhs, this.rhs, this.proof);
 }
 
+/// The propositional quotient eliminator, `Quot.ind(P, h)`, waiting for its
+/// quotient argument.
+///
+/// The value-level image of [TQuotInd]. Applying it to a [VQuotMk] computes
+/// `h(a)`; applied to anything else it stays stuck with this value as the
+/// neutral head.
+final class VQuotInd extends Value {
+  /// The motive `(q : Quot A R) -> Prop`.
+  final Value motive;
+
+  /// The proof on the injections, `(a : A) -> P (Quot.mk a)`.
+  final Value proof;
+
+  /// Creates a quotient eliminator value.
+  const VQuotInd(this.motive, this.proof);
+}
+
 /// A β-redex whose reduction is deferred until a driver operation
 /// (conv, quote, apply) forces it. This lazy, force-on-demand
 /// discipline is shared by Lean, Coq, Agda, and elaboration-zoo.

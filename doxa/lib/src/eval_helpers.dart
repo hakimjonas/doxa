@@ -128,6 +128,9 @@ int _maxTBoundIndex(Term t, [int depth = 0]) {
       case TLet(:final domain, :final bound):
         work.add((domain, d));
         work.add((bound, d));
+      case TQuotInd(:final motive, :final proof):
+        work.add((motive, d));
+        work.add((proof, d));
       case TType() ||
           TUnknown() ||
           TProp() ||

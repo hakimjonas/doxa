@@ -26,3 +26,9 @@ val compute: (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) = (p: Pair) => refl (sum 
 
 val respected: (x: Pair) -> (y: Pair) -> sameSum x y -> Eq Nat (sumQ (mk x)) (sumQ (mk y)) =
   (x: Pair) => (y: Pair) => (h: sameSum x y) => cong sumQ (soundAt x y h)
+
+// `Quot.ind` proves a property of an arbitrary quotient element. The motive
+// `(q) -> Eq Nat (sumQ q) (sumQ q)` is proposition-valued, and the injection
+// proof closes by `refl` because `sumQ (mk p)` reduces to `sum p`.
+val totalEq: (q: Quot(Pair, sameSum)) -> Eq Nat (sumQ q) (sumQ q) =
+  Quot.ind ((p: Pair) => refl (sumQ (mk p)))

@@ -155,6 +155,29 @@ void main() {
       );
       expect(liftOut, contains('error: quotient elimination in infer mode'));
       expect(liftOut, contains('val g: Quot(A, R) -> B = lift f h'));
+
+      final indOut = reportCheckError(
+        src,
+        const QuotIndInInferMode(),
+        const DoxaSpan(0, 9),
+      );
+      expect(indOut, contains('error: quotient eliminator in infer mode'));
+      expect(indOut, contains('val p: (q: Quot(A, R)) -> P q = Quot.ind h'));
+    });
+
+    test('a Type-sorted quotient-eliminator motive reports the sort', () {
+      final src = _src('val p = Quot.ind h');
+      final out = reportCheckError(
+        src,
+        const QuotIndNeedsPropResult(VProp(), VType(LLevel(1))),
+        const DoxaSpan(0, 9),
+      );
+      expect(
+        out,
+        contains('error: quotient eliminator needs a propositional result'),
+      );
+      expect(out, contains('Type-sorted dependent result'));
+      expect(out, contains('Motive result sort: Type 1'));
     });
 
     test('a compatibility failure reports the expected proof type', () {
