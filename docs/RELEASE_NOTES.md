@@ -130,7 +130,7 @@ transports the decrease proof across the equation.
 `doxa_tooling/test/programs/positive/wf_encoding.doxa` holds the encoding of
 `swap`, the nested Ackermann shape, and the parameter-free encoding as the
 documented negative. The `decreases` surface still checks the syntactic measure
-only; it does not generate the encoding.
+only; generating the encoding from `decreases` is the next step.
 
 ## 1.0.0 scope
 
