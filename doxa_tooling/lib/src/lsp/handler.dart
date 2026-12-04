@@ -15,7 +15,7 @@ import '../parse_tree.dart' show parseProgramTree;
 import '../syntax.dart' show DoxaGreen;
 import '../cst.dart' show reparse;
 import '../format.dart' show formatSource;
-import '../tokenize.dart' show tokenizeDoxaSpans;
+import '../tokenize.dart' show Spanned, tokenizeDoxaSpans;
 import 'package:rumil_tokens/rumil_tokens.dart'
     show Comment, Identifier, Keyword, NumberLit, Operator, Punctuation, Token;
 import 'protocol.dart';
@@ -517,6 +517,33 @@ final class LspHandler {
     }
     final result = _buildResult(id, params, (offset) {
       final info = _infoAt(offset);
+      if (info != null) {
+        final target = _symbolTargetForInfo(info);
+        if (target != null) {
+          final definitionDocument = _documentForUri(target.definitionUri);
+          if (definitionDocument != null) {
+            final defOffset = _definitionNameOffset(
+              definitionDocument.text,
+              target.definitionSpan,
+              target.name,
+            );
+            final defPos = _positionIn(definitionDocument.text, defOffset);
+            return LspLocation(
+              uri: target.definitionUri,
+              range: LspRange(
+                start: LspPosition(
+                  line: defPos.line - 1,
+                  character: defPos.column - 1,
+                ),
+                end: LspPosition(
+                  line: defPos.line - 1,
+                  character: defPos.column - 1,
+                ),
+              ),
+            );
+          }
+        }
+      }
       final importedDefinition =
           info == null ? _importedDefinitionAt(offset) : null;
       if (importedDefinition != null) return importedDefinition;
@@ -1292,9 +1319,10 @@ final class LspHandler {
       }
     }
     for (final document in _indexedDocuments()) {
+      final tokens = tokenizeDoxaSpans(document.text);
       for (final info in document.semInfo) {
         if (!_matchesTarget(info, document, target)) continue;
-        final reference = _referenceNameSpan(info, target.name, document.text);
+        final reference = _referenceNameSpan(info, target.name, tokens);
         if (reference == null || !seen.add(_spanKey(document, reference))) {
           continue;
         }
@@ -1335,7 +1363,11 @@ final class LspHandler {
       final span =
           info == null
               ? _definitionNameSpan(target, _activeIndexedDocument!)
-              : _referenceNameSpan(info, target.name, _documentText);
+              : _referenceNameSpan(
+                info,
+                target.name,
+                tokenizeDoxaSpans(_documentText),
+              );
       return span == null ? null : _rangeForSpan(span);
     }
     final scopeRefs = _dataScopeReferencesAt(
@@ -1393,34 +1425,45 @@ final class LspHandler {
   }
 
   _SymbolTarget? _symbolTargetForInfo(SemInfo info) {
-    final definitionSpan = info.defSpan;
+    final definitionSpan = info.definitionSpan ?? info.defSpan;
+    final definitionName = info.definitionName ?? _unqualifiedName(info.name);
     if (definitionSpan == null || definitionSpan.isSynthetic) {
       return null;
     }
-    if (info.kind case SemInfoKind.topBinding || SemInfoKind.dataType) {
-      final name = _unqualifiedName(info.name);
-      final definitionUri = _definitionUriFor(info, _activeIndexedDocument!);
+    final definitionUri = _definitionUriFor(info, _activeIndexedDocument!);
+    if (info.kind == SemInfoKind.fieldProj) {
+      return _SymbolTarget(
+        definitionUri: definitionUri,
+        kind: SemInfoKind.fieldProj,
+        definitionSpan: definitionSpan,
+        name: definitionName,
+      );
+    }
+    if (info.kind
+        case SemInfoKind.topBinding ||
+            SemInfoKind.dataType ||
+            SemInfoKind.constructor) {
       final definitionDocument = _documentForUri(definitionUri);
       final declaration = definitionDocument?.declarations.where(
         (declaration) =>
             declaration.span == definitionSpan &&
-            declaration.name == name &&
-            _semanticKindForDeclaration(declaration) == info.kind,
+            declaration.name == definitionName,
       );
       if (declaration == null || declaration.isEmpty) return null;
+      final kind = _semanticKindForDeclaration(declaration.first) ?? info.kind;
       return _SymbolTarget(
         definitionUri: definitionUri,
-        kind: info.kind,
+        kind: kind,
         definitionSpan: definitionSpan,
-        name: name,
+        name: definitionName,
       );
     }
     if (info.kind == SemInfoKind.localVar) {
       return _SymbolTarget(
-        definitionUri: _definitionUriFor(info, _activeIndexedDocument!),
+        definitionUri: definitionUri,
         kind: info.kind,
         definitionSpan: definitionSpan,
-        name: info.name,
+        name: definitionName,
       );
     }
     return null;
@@ -1457,9 +1500,13 @@ final class LspHandler {
     return DoxaSpan(offset, offset + target.name.length);
   }
 
-  DoxaSpan? _referenceNameSpan(SemInfo info, String name, String text) {
+  DoxaSpan? _referenceNameSpan(
+    SemInfo info,
+    String name,
+    List<Spanned<Token>> tokens,
+  ) {
     if (info.span.isSynthetic) return null;
-    for (final token in tokenizeDoxaSpans(text).reversed) {
+    for (final token in tokens.reversed) {
       if (token.end > info.span.end) continue;
       if (token.start < info.span.start) break;
       if (token.token is Identifier && token.token.text == name) {
@@ -1473,15 +1520,27 @@ final class LspHandler {
     SemInfo info,
     _IndexedDocument document,
     _SymbolTarget target,
-  ) =>
-      info.kind == target.kind &&
-      info.defSpan == target.definitionSpan &&
-      _definitionUriFor(info, document) == target.definitionUri;
+  ) {
+    final definitionSpan = info.definitionSpan ?? info.defSpan;
+    final definitionName = info.definitionName ?? _unqualifiedName(info.name);
+    return definitionSpan == target.definitionSpan &&
+        definitionName == target.name &&
+        _definitionUriFor(info, document) == target.definitionUri;
+  }
 
-  String _definitionUriFor(SemInfo info, _IndexedDocument document) =>
-      info.defFile == null
-          ? _canonicalDocumentUri(document.uri)
-          : _canonicalFileUri(info.defFile!);
+  String _definitionUriFor(SemInfo info, _IndexedDocument document) {
+    // A generated constructor or a field sets definitionName; its file is
+    // the owning declaration's file, not the file of a same-named top-level
+    // binding (defFile is derived from the bare name, which is not unique
+    // for fields).
+    final file =
+        info.definitionName != null
+            ? info.definitionFile
+            : info.definitionFile ?? info.defFile;
+    return file == null
+        ? _canonicalDocumentUri(document.uri)
+        : _canonicalFileUri(file);
+  }
 
   _IndexedDocument? get _activeIndexedDocument {
     final document = _activeDocument;
@@ -1850,6 +1909,10 @@ final class LspHandler {
     if (word == null) return null;
     for (final declaration in declarations) {
       if (declaration.name != word) continue;
+      // A generated declaration (a product record's `mk`, a dictionary
+      // constructor) has a synthetic span with start -1. It has no source
+      // name position, and `indexOf` would throw on the negative start.
+      if (declaration.span.isSynthetic) continue;
       final nameOffset = _documentText.indexOf(word, declaration.span.start);
       if (nameOffset >= declaration.span.start &&
           nameOffset < declaration.span.end &&
@@ -2135,10 +2198,11 @@ final class LspHandler {
               : targetScope.data.ctors.firstWhere((c) => c.name == word).span;
       final definitionUri = _canonicalDocumentUri(_documentUri);
       for (final document in _indexedDocuments()) {
+        final tokens = tokenizeDoxaSpans(document.text);
         for (final info in document.semInfo) {
           if (info.kind != kind || info.defSpan != defSpan) continue;
           if (_definitionUriFor(info, document) != definitionUri) continue;
-          final reference = _referenceNameSpan(info, word, document.text);
+          final reference = _referenceNameSpan(info, word, tokens);
           if (reference == null || !seen.add(_spanKey(document, reference))) {
             continue;
           }
