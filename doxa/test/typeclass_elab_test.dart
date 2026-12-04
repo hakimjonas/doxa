@@ -611,4 +611,155 @@ val d : CommRing Nat =
       expect(_ctorName(_evalBinding(env, 'd')), 'mkCommRing');
     });
   });
+
+  group('typeclass default method bodies', () {
+    Term normalized(TopEnv env, String name) => quote(
+      0,
+      eval(
+        env.bindings.firstWhere((binding) => binding.name == name).term,
+        env.toCtx().env,
+      ),
+    );
+
+    test('a class default fills an omitted instance method', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Tag[A: Type] {
+  fun tag(x: A): Nat;
+  fun describe(x: A): Nat = tag x;
+}
+impl Tag[Bool] {
+  fun tag(x: Bool): Nat = succ zero;
+}
+val defaulted : Nat = describe true_
+val expected : Nat = succ zero
+'''),
+      );
+
+      final data = env.lookupData('Tag')!;
+      expect(data.ctors.single.args.map((arg) => arg.name).toList(), [
+        'tag',
+        'describe',
+      ]);
+      expect(normalized(env, 'defaulted'), normalized(env, 'expected'));
+    });
+
+    test('an instance override replaces the class default', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Tag[A: Type] {
+  fun tag(x: A): Nat;
+  fun describe(x: A): Nat = tag x;
+}
+impl Tag[Bool] {
+  fun tag(x: Bool): Nat = succ zero;
+  fun describe(x: Bool): Nat = succ (succ zero);
+}
+val overridden : Nat = describe true_
+val expected : Nat = succ (succ zero)
+'''),
+      );
+
+      expect(normalized(env, 'overridden'), normalized(env, 'expected'));
+    });
+
+    test('a default may use an earlier default', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Chain[A: Type] {
+  fun base(x: A): Nat;
+  fun mid(x: A): Nat = base x;
+  fun top(x: A): Nat = mid x;
+}
+impl Chain[Bool] {
+  fun base(x: Bool): Nat = succ zero;
+}
+val chained : Nat = top true_
+val expected : Nat = succ zero
+'''),
+      );
+
+      expect(normalized(env, 'chained'), normalized(env, 'expected'));
+    });
+
+    test('a method without a default still requires an instance body', () {
+      expect(
+        () => checkProgram(
+          pp('''
+$_prelude
+typeclass Required[A: Type] { fun need(x: A): Nat; }
+impl Required[Bool] { }
+'''),
+        ),
+        throwsA(
+          isA<MissingInstanceMethod>()
+              .having((e) => e.className, 'className', 'Required')
+              .having((e) => e.methodName, 'methodName', 'need'),
+        ),
+      );
+    });
+
+    test('a forward default reference is rejected with a reason', () {
+      expect(
+        () => checkProgram(
+          pp('''
+$_prelude
+typeclass Forward[A: Type] {
+  fun first(x: A): Nat = second x;
+  fun second(x: A): Nat;
+}
+'''),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(contains('declared earlier'), contains('second')),
+          ),
+        ),
+      );
+    });
+
+    test('a self default reference is rejected with a reason', () {
+      expect(
+        () => checkProgram(
+          pp('''
+$_prelude
+typeclass Self[A: Type] {
+  fun loop(x: A): Nat = loop x;
+}
+'''),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(contains('declared earlier'), contains('loop')),
+          ),
+        ),
+      );
+    });
+
+    test('a default instantiates the class type parameter', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Identity[A: Type] {
+  fun id(x: A): A = x;
+  fun need(x: A): A;
+}
+impl Identity[Bool] {
+  fun need(x: Bool): Bool = x;
+}
+val result : Bool = id true_
+val expected : Bool = true_
+'''),
+      );
+
+      expect(normalized(env, 'result'), normalized(env, 'expected'));
+    });
+  });
 }

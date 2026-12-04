@@ -517,25 +517,24 @@ val r : Bool = f zero true_
   });
 
   group('restrictions', () {
-    test('a default method body is rejected', () {
-      expect(
-        () => checkProgram(
-          pp(
-            _program('''
+    test('a default method body fills an omitted instance method', () {
+      final env = checkProgram(
+        pp(
+          _program('''
 typeclass Show[A: Type] {
   fun show(x: A): Bool = true_;
+  fun other(x: A): Bool;
 }
+impl Show[Nat] {
+  fun other(x: Nat): Bool = false_;
+}
+val result : Bool = show zero
 '''),
-          ),
-        ),
-        throwsA(
-          isA<TypeclassUnsupported>().having(
-            (e) => e.reason,
-            'reason',
-            contains('default bodies'),
-          ),
         ),
       );
+
+      expect(env.classRegistry['Show']!.defaults.containsKey('show'), isTrue);
+      expect(_ctorName(_evalBinding(env, 'result')), 'true_');
     });
 
     test('a repeated superclass parameter is rejected', () {
