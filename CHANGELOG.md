@@ -226,6 +226,13 @@ project is ready.
   requires an instance body. A class parameter whose name matches a method
   keeps its meaning in the generated dictionary constructor through an
   internal binder.
+- A default method body may reference a method of its superclass. The parent
+  method is bound as an explicit parameter of the default, and the instance
+  supplies the corresponding field of its embedded parent dictionary. The
+  forward-reference check now descends into `by` blocks, including every
+  alternative and every expression a step carries, and treats a name a tactic
+  introduces or destructs as bound for the later steps in that alternative.
+  The superclass and `by`-block restrictions are removed (#99, #100).
 - Added `AddCommGroup` and `CommRing` to the standard-library algebra module,
   with `AddCommMonoid[Int]`, `AddCommGroup[Int]`, and `CommRing[Int]`. A class
   has one superclass, so `CommRing` is a `Ring` and not an `AddCommGroup`, and

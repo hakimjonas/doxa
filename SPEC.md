@@ -588,21 +588,27 @@ typeclass Tagging[A: Type] {
 }
 ```
 
-The class elaborates a default once, over its type parameters and the methods
-declared before it, as a closed function. An instance applies that function to
-its target arguments and the earlier method values, in class order. The
-dictionary type and the projections do not change.
+The class elaborates a default once, over its type parameters, the methods of
+its superclass, and the methods declared before it, as a closed function. An
+instance applies that function to its target arguments, the parent method
+values, and the earlier method values, in that order. The dictionary type and
+the projections do not change.
 
-A default may reference only methods declared earlier in the class. A
+A default may reference a superclass method. The dictionary embeds the parent
+dictionary as its first field, so the default binds one parameter per parent
+method and the instance supplies the corresponding field from its embedded
+parent dictionary. A parent method is in scope even when a later method of the
+class shares its name.
+
+A default may reference only methods declared earlier in its own class. A
 reference to the method itself or to a later method is rejected at the class
-declaration with `TypeclassUnsupported` and a reason. A chain of defaults is
-accepted when each one refers to an earlier method.
-
-Two restrictions remain. A default cannot reach a superclass method through
-the parent dictionary; the parent dictionary is not bound in the default's
-scope. A forward reference inside a `by` block is not scanned by the class
-declaration, so it resolves to a top-level binding of that name or reports an
-unresolved name.
+declaration with `TypeclassUnsupported` and a reason. The check descends into
+`by` tactic blocks: every alternative and every expression a step carries
+(`exact`, `apply`, `rewrite`, `simp`'s lemmas, `have`'s type and proof). A name
+a step introduces or destructs (`intro`, `have`, `cases`, `induction`) is in
+scope for the later steps in the same alternative, so it is not a forward
+reference. A chain of defaults is accepted when each one refers to an earlier
+method.
 
 ### Local dictionaries
 

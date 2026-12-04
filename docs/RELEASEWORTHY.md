@@ -106,9 +106,9 @@ Typeclasses cover single-parameter classes, class-qualified projections,
 instance search, explicit type arguments, parameterised instances,
 superclasses with the derived parent dictionary, local dictionaries,
 multi-parameter classes, and default method bodies. A default fills an
-omitted instance method and may reference only methods declared earlier in
-the class; it cannot reach a superclass method through the parent dictionary,
-and a forward reference inside a `by` block is not scanned. Quotients have
+omitted instance method and may reference a superclass method and methods
+declared earlier in the class. The forward-reference check scans `by` blocks.
+Quotients have
 `mk`, `lift`, and `Quot.sound` over a checked relation,
 without a propositional eliminator; `decreases` checks a lexicographic measure
 over named value parameters, and an arithmetic decreasing argument such as
