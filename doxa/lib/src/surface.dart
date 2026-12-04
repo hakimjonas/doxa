@@ -842,13 +842,12 @@ final class SFunKind extends SDeclKind {
   /// explicit value parameter is used (SPEC, Structural recursion).
   final String? structAnn;
 
-  /// Lexicographic termination measure: the value-parameter names
-  /// supplied by a `decreases (p1, ..., pn)` annotation. The tuple
-  /// must decrease at every recursive call under the strict sub-term
-  /// order. When non-null, the measured checker replaces the
-  /// structural-recursion check for this member. All names must be
-  /// value parameters of the fun.
-  final List<String>? decreases;
+  /// Termination measure components supplied by a `decreases (e1, ...,
+  /// en)` annotation. A single component is a Nat-valued measure
+  /// expression over the value parameters; several components form the
+  /// lexicographic tuple of parameter names. When non-null, the measured
+  /// checker replaces the structural-recursion check for this member.
+  final List<SExpr>? decreases;
 
   /// Creates a fun declaration.
   const SFunKind(

@@ -199,8 +199,8 @@ fun f(m: Nat, n: Nat): Nat decreases (sub m n) n = f m n
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains('error: parse error'));
-      expect(r.stderr, contains('Unexpected "m"'));
-      expect(r.stderr, contains('expected: ")"'));
+      expect(r.stderr, contains('Unexpected "n"'));
+      expect(r.stderr, contains('expected: "="'));
     });
 
     test('decreases is a reserved word', () {
@@ -360,6 +360,7 @@ fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) = Nat.ind
     test('a single-parameter measure checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun down(n: Nat): Nat decreases (n) = match n {
   case zero => zero
   case succ n_ => down n_
@@ -384,6 +385,59 @@ val observed_iota: Eq Nat observed zero = refl zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('an automated measure computes the swap value', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+  case zero => n
+  case succ m_ => swap m_ (succ n)
+}
+val one: Nat = succ zero
+val two: Nat = succ one
+val three: Nat = succ two
+val swap_two_one: Eq Nat (swap two one) three = refl three
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a compound measure names its arithmetic obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(m: Nat, n: Nat): Nat decreases (sub m n) = match m {
+  case zero => n
+  case succ m_ => f m_ (succ n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('arithmetic decrease lemma'));
+    });
+
+    test('the automated encoding needs the well-founded lemmas', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun down(n: Nat): Nat decreases (n) = match n {
+  case zero => zero
+  case succ n_ => down n_
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreases measure needs a standard-library binding'),
+      );
+      expect(r.stderr, contains('"ltRel"'));
     });
   });
 

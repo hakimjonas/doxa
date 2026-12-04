@@ -104,38 +104,44 @@ and `package:` usage.
   quotient types, SProp, records, let-blocks, subtypes/cumulativity,
   Prop elimination, and tactic infrastructure
 - 20 negative test programs verifying error diagnostics
-- 58 positive test programs exercising the full language
+- 61 positive test programs exercising the full language
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 52 blocks
-  and skips 19 marked fragments
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 53 blocks
+  and skips 20 marked fragments
 
 ## Recursion measures
 
-`decreases (p1, ..., pn)` is checked. The annotation supplies a lexicographic
+`decreases` is checked. A tuple `(p1, ..., pn)` supplies a lexicographic
 measure over the named value parameters under the strict sub-term order, and
-every recursive call must decrease the tuple. The supported subset names value
-parameters only: a decreasing argument that is an arithmetic term such as
-`sub m n` is rejected, a mutual block cannot carry a measure, and `{struct
-name}` cannot be combined with it. The guard sits on the first named parameter,
-so a function whose first parameter stays neutral stays stuck.
+every recursive call must decrease the tuple. A single component `(e)` is a
+Nat-valued measure expression. The encoder supports a value parameter as the
+measure; a compound expression such as `sub m n` is rejected with a diagnostic
+because its decrease obligation needs an arithmetic lemma the library does not
+supply. A measured member cannot join a mutual block or carry `{struct name}`.
 
 The parameter-free `Acc.rect` encoding of a measured function is unsound when a
 non-measured parameter changes: the induction hypothesis is indexed only by the
-measure, so a recursive call cannot pass the new value. A sound encoding is
-expressible by hand. The motive carries the value parameters and an index
-equation, the recursive call passes the smaller parameters, and `Eq.rec`
-transports the decrease proof across the equation.
-`doxa_tooling/test/programs/positive/wf_encoding.doxa` holds the encoding of
-`swap`, the nested Ackermann shape, and the parameter-free encoding as the
-documented negative. The `decreases` surface still checks the syntactic measure
-only; generating the encoding from `decreases` is the next step.
+measure, so a recursive call cannot pass the new value. A single-parameter
+measure with one match on that parameter is elaborated into the sound encoding.
+The motive carries the value parameters and an index equation, the recursive
+call passes the smaller parameters, `Eq.rec` transports the `ltSucc` decrease
+proof across the equation, and the call supplies `eqSelf` for the reflexive
+index. The encoding needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`,
+`ltSucc`, and `ltTrans`; a missing binding is a diagnostic.
+`doxa_tooling/test/programs/positive/wf_automation.doxa` holds the automated
+`swap` and `down` values. `wf_encoding.doxa` keeps the hand-written foundation
+and the parameter-free encoding as the documented negative. A recursor step
+binder, a nested match, and a lexicographic tuple keep the guarded recursive
+path. Arithmetic measures and the lexicographic encoding are the next
+increment.
 
 ## 1.0.0 scope
 
-The checked termination measure is implemented for the value-parameter subset
-described above; general measure expressions are out of scope. Quotients were
+The checked termination measure covers the value-parameter tuple and the
+automated single-parameter encoding; general arithmetic measures and the
+lexicographic encoding remain out of scope. Quotients were
 completed: `mk`, `lift`, and `Quot.sound` are checked, over a checked relation,
 without a propositional eliminator. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in

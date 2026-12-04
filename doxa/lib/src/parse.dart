@@ -1261,20 +1261,20 @@ final Parser<ParseError, String?> _structAnn =
         .thenSkip(_sym('}'))
         .optional;
 
-/// Optional `decreases (name, name, ...)` annotation on a `fun`
-/// declaration. Returns the list of parameter names, or null when the
+/// Optional `decreases (e1, ..., en)` annotation on a `fun`
+/// declaration. Returns the measure components, or null when the
 /// annotation is absent. `decreases` is reserved, so the return-type
 /// expression stops before it and this combinator runs in the ordinary
 /// case. Once the keyword is present the parser commits: a missing
 /// `(` is a parse error at the keyword's successor, not a silent
 /// fallback to the structural-recursion check.
-final Parser<ParseError, List<String>?> _decreases = _keyword(
+final Parser<ParseError, List<SExpr>?> _decreases = _keyword(
   'decreases',
 ).optional.flatMap(
   (kw) =>
       kw == null
-          ? succeed<ParseError, List<String>?>(null)
-          : _sym('(').skipThen(_ident.sepBy(_sym(','))).thenSkip(_sym(')')),
+          ? succeed<ParseError, List<SExpr>?>(null)
+          : _sym('(').skipThen(_expr.sepBy(_sym(','))).thenSkip(_sym(')')),
 );
 
 /// Build a `fun` body parser with the given [isOpaque] flag.

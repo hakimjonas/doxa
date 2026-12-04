@@ -246,17 +246,39 @@ structural rule: the checker does not model the tactic context. A measured
 member is recursive by construction, so its block may not contain `auto` or
 `omega` either.
 
-The measure is a syntactic termination guard. It does not generate an `Acc`
-encoding. A function whose non-measured parameter changes, such as
-`swap m n = n + m`, passes the check because the first measured parameter
-decreases. A sound well-founded encoding of that source is expressible by
-hand with `Acc.rect`: the motive carries the value parameters and an index
-equation, and the recursive call transports the decrease proof across the
-equation with `Eq.rec`. The surface does not generate that encoding.
+A single component, `decreases (e)`, is a Nat-valued measure expression over
+the value parameters. The parser accepts the expression, but the encoder
+supports a value parameter as the measure. A compound expression such as
+`sub m n` is rejected with a diagnostic because its decrease obligation needs
+an arithmetic lemma the library does not supply yet.
 
-Evaluation places the guard on the first named parameter: the function unfolds
-only when that parameter is a constructor. A function whose first measured
-parameter stays neutral therefore stays stuck instead of unfolding.
+A single-parameter measure with one match on that parameter is elaborated into
+the sound `Acc.rect` encoding:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+  case zero => n
+  case succ m_ => swap m_ (succ n)
+}
+```
+
+The motive carries the value parameters and an index equation. The recursive
+call passes the smaller parameters, transports the `ltSucc` decrease proof
+across the equation with `Eq.rec`, and supplies the reflexive index equation.
+The encoding needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`,
+and `ltTrans`; a missing binding is a diagnostic. A single-parameter measure
+whose recursion is not one match on the measure parameter, such as a recursor
+step binder or a nested match, keeps the guarded recursive path. A
+lexicographic tuple also keeps that path.
+
+Evaluation places the guard on the first named parameter for a tuple or a
+fallback single measure: the function unfolds only when that parameter is a
+constructor. A function whose first measured parameter stays neutral therefore
+stays stuck instead of unfolding. An encoded single measure is a non-recursive
+`Acc.rect` application and unfolds normally.
 
 ## Inductive types and matching
 

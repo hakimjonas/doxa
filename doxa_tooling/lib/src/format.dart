@@ -514,7 +514,12 @@ class _Formatter {
     final tby = k.decreases;
     if (tby != null) {
       _space();
-      _write('decreases (${tby.join(', ')})');
+      _write('decreases (');
+      for (var i = 0; i < tby.length; i++) {
+        if (i > 0) _write(', ');
+        _writeDoc(_visit(tby[i]));
+      }
+      _write(')');
     }
 
     if (k.body.kind is SLetKind) {

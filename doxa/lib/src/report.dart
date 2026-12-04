@@ -621,12 +621,41 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  $reason.');
       sb.writeln(
-        '  The measure is a non-empty list of distinct value parameters',
+        '  The measure is a non-empty list of distinct value parameters,',
       );
       sb.writeln(
-        '  of the annotated function, for example '
-        '`decreases (m, n)`.',
+        '  or a single Nat-valued expression over the value parameters,',
       );
+      sb.writeln('  for example `decreases (m, n)` or `decreases (n)`.');
+    case DecreasesUnsupportedMeasure(
+      :final funName,
+      :final reason,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: decreases measure is not supported by the "
+        'automated encoding',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  fun "$funName": $reason.');
+      sb.writeln(
+        '  The automated encoding supports a value parameter as the measure.',
+      );
+      sb.writeln(
+        '  Arithmetic measures need decrease lemmas the standard library',
+      );
+      sb.writeln('  does not supply yet.');
+    case DecreasesLibraryMissing(:final funName, :final name, :final span):
+      sb.writeln(
+        "${c.error('error')}: decreases measure needs a standard-library "
+        'binding',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  fun "$funName" uses the automated encoding, which needs "$name".',
+      );
+      sb.writeln('  Import `doxa_stdlib/lib/stdlib/nat.doxa` and');
+      sb.writeln('  `doxa_stdlib/lib/stdlib/proofs.doxa`.');
     case DecreasesWithStruct(:final funName, :final span):
       sb.writeln(
         "${c.error('error')}: decreases cannot be combined with {struct}",

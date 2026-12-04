@@ -25,6 +25,15 @@ project is ready.
   unknown, non-recursive, mutual-block, and `{struct}` combinations are
   rejected, and an arithmetic decreasing argument such as `sub m n` is
   rejected because the checker tracks syntactic sub-terms only.
+- A single `decreases (e)` component is now a Nat-valued measure expression.
+  A value-parameter measure with one match on that parameter is elaborated
+  into the parameter-carrying `Acc.rect` encoding from the foundation: the
+  motive carries the parameters and an index equation, the recursive call
+  transports the `ltSucc` decrease proof with `Eq.rec`, and the call supplies
+  `eqSelf`. A compound measure is rejected with
+  `DecreasesUnsupportedMeasure`; a missing `nat.doxa` or `proofs.doxa`
+  binding is `DecreasesLibraryMissing`. Recursor-step and nested-match shapes
+  keep the guarded recursive path.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the
@@ -306,8 +315,7 @@ project is ready.
   non-measured parameter changes in
   `doxa_tooling/test/programs/positive/wf_encoding.doxa`, with a kernel test
   that evaluates the `swap` and nested Ackermann shapes. The parameter-free
-  `Acc.rect` encoding is the documented negative; the surface does not
-  generate the encoding.
+  `Acc.rect` encoding is the documented negative.
 
 ## 0.8.4 (2026-11-12)
 
