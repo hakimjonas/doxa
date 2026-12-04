@@ -156,14 +156,16 @@ classes and extend the library.
 The rational track is closed: the ring laws are proved and `Ring[Rat]` and
 `CommRing[Rat]` are instances.
 
-The declaration export, the audit trust manifest, and the reviewed statement
-specification and lock are in place. The comparator checks both the hash and
-the kernel's conversion of the export type against the specification body.
-The independent checker follows. This work is cheap while the library is
-small and is the layer external verification depends on.
+The trust pipeline is complete: the declaration export, the audit trust
+manifest, the reviewed statement specification and lock, the comparator, and
+the independent checker are all in place. The default method bodies and
+`Quot.ind` are in.
 
-Then proof ergonomics: notation for the naming
-surface, the remaining gated surface, and a checked termination measure.
+The remaining work is proof ergonomics and the completeness limits. The
+ergonomic items are notation for the naming surface, the remaining gated
+surface, and a checked termination measure. The completeness limits are
+general pattern unification and indexed recursors beyond the current
+first-order refinement.
 
 ### Distribution
 

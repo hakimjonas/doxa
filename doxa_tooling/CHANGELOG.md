@@ -15,6 +15,10 @@
   `normalFormOmitted: "proof"` instead. A declaration whose normal form
   exceeds the evaluator's step budget carries `normalFormOmitted: "budget"`.
   Data- and `Type`-sorted declarations keep their normal forms.
+- Hover on `by`, `calc`, and the fourteen tactic steps returns a short
+  description drawn from the tutorial and proof guide.
+- The playground shows `normal form omitted (proof)` or `(budget)` when a
+  declaration has no normal form, instead of rendering nothing.
 
 ## 0.8.4
 
