@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Hover, go-to-definition, find references, and rename resolve an `impl`
+  method's return type, a generated product constructor (`Point.mk`), and a
+  field projection (`p.x`). `SemInfo` entries carry `definitionName`,
+  `definitionSpan`, and `definitionFile` when the definition site differs
+  from the occurrence name. Definition on a generated `mk` no longer fails
+  on its synthetic span.
+- Find references in a large document tokenizes the file once per request
+  instead of once per identifier.
 - `doxa check --json` no longer computes a normal form for a `val` or `fun`
   whose type is `Prop`- or `SProp`-sorted. The declaration carries
   `normalFormOmitted: "proof"` instead. A declaration whose normal form
