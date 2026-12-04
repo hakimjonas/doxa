@@ -43,6 +43,33 @@ void main() {
       expect(funHover!['result'], isNotNull);
     });
 
+    test('provides hover documentation for tactic keywords', () {
+      final handler = LspHandler();
+      const uri = 'file:///workspace/tactics.doxa';
+      const source = 'val proof : Eq Nat zero zero = by { exact refl zero }\n';
+      handler.handle(_didOpen(uri, source));
+
+      Map<String, dynamic>? hoverAt(String word) {
+        final response = handler.handle(
+          _positionRequest(1, 'textDocument/hover', uri, source.indexOf(word)),
+        );
+        return response?['result'] as Map<String, dynamic>?;
+      }
+
+      final byHover = hoverAt('by ');
+      final exactHover = hoverAt('exact');
+      final zeroHover = hoverAt('zero');
+
+      expect(byHover, isNotNull);
+      expect(byHover!['contents'], contains('Opens a tactic block'));
+      expect(exactHover, isNotNull);
+      expect(
+        exactHover!['contents'],
+        contains('Provides an explicit proof term'),
+      );
+      expect(zeroHover, isNull);
+    });
+
     test('navigates local uses to their lexical binders', () {
       final handler = LspHandler();
       const uri = 'file:///workspace/local-definition.doxa';

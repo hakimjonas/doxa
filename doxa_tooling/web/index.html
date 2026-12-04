@@ -22,6 +22,7 @@
   .kind-tag { font-size: 0.75rem; color: #888; margin-left: 0.5rem; text-transform: uppercase; }
   .nf-tag { color: #2a7; }
   .nf-term { margin-left: 1.5rem; font-family: monospace; font-size: 0.8rem; color: #444; white-space: pre-wrap; }
+  .nf-omitted { display: block; margin: 0.2rem 0 0.2rem 1.5rem; color: #888; font-size: 0.8rem; font-style: italic; }
 
   .errors { margin: 1rem 0; }
   .err-item { background: #fff0f0; border-left: 3px solid #c00; padding: 0.5rem; margin: 0.3rem 0; }
@@ -118,6 +119,11 @@ val zero_plus_n : (n: Nat) -> Eq[Nat] (plus zero n) n =
       nfTerm.textContent = decl.normalForm;
       details.appendChild(nfSpan);
       details.appendChild(nfTerm);
+    } else if (decl.normalFormOmitted) {
+      const omitted = document.createElement('span');
+      omitted.className = 'nf-omitted';
+      omitted.textContent = `normal form omitted (${decl.normalFormOmitted})`;
+      details.appendChild(omitted);
     }
 
     return details;

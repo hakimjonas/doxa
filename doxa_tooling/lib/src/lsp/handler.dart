@@ -1938,6 +1938,51 @@ final class LspHandler {
     'typeclass' =>
       '```doxa\ntypeclass\n```\n\nDeclares an interface with operations.',
     'impl' => '```doxa\nimpl\n```\n\nDefines an implementation of a typeclass.',
+    'by' =>
+      '```doxa\nby { ... }\n```\n\nOpens a tactic block that replaces a proof '
+          'term with a sequence of steps.',
+    'calc' =>
+      '```doxa\ncalc(lhs = rhs := proof; ...)\n```\n\nChains equality steps '
+          'from the first endpoint to the last.',
+    'intro' =>
+      '```doxa\nintro\n```\n\nIntroduces a Pi binder, optionally naming it.',
+    'exact' =>
+      '```doxa\nexact\n```\n\nProvides an explicit proof term for the current '
+          'goal.',
+    'apply' =>
+      '```doxa\napply\n```\n\nApplies a lemma, creating a subgoal for each '
+          'explicit argument.',
+    'refl' =>
+      '```doxa\nrefl\n```\n\nCloses a goal of the form `Eq A x x` by '
+          'reflexivity.',
+    'rewrite' =>
+      '```doxa\nrewrite\n```\n\nRewrites the goal with an equality proof.',
+    'induction' =>
+      '```doxa\ninduction\n```\n\nPerforms structural induction on a variable, '
+          'one goal per constructor.',
+    'cases' =>
+      '```doxa\ncases\n```\n\nSplits a variable into one goal per constructor, '
+          'without an induction hypothesis.',
+    'revert' =>
+      '```doxa\nrevert\n```\n\nMoves the innermost local binder back into the '
+          'goal.',
+    'trivial' =>
+      '```doxa\ntrivial\n```\n\nTries `refl` and simple context lookups.',
+    'simp' =>
+      '```doxa\nsimp\n```\n\nNormalises the goal and rewrites with equality '
+          'lemmas until no rule applies or the rewrite limit is reached.',
+    'auto' =>
+      '```doxa\nauto\n```\n\nSearches for a proof with `refl`, `trivial`, and '
+          'top-level lemmas, bounded by depth.',
+    'omega' =>
+      '```doxa\nomega\n```\n\nNormalises both sides of an arithmetic equality '
+          'and tries the arithmetic lemmas in scope.',
+    'constructor' =>
+      '```doxa\nconstructor\n```\n\nApplies the first constructor whose result '
+          'type matches the goal.',
+    'have' =>
+      '```doxa\nhave\n```\n\nAdds a local fact, or leaves its type as a subgoal '
+          'when no proof is given.',
     _ => null,
   };
 
