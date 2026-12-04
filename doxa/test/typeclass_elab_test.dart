@@ -685,6 +685,131 @@ val expected : Nat = succ zero
       expect(normalized(env, 'chained'), normalized(env, 'expected'));
     });
 
+    test('a default without a superclass keeps its arity', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Tag[A: Type] {
+  fun tag(x: A): Nat;
+  fun describe(x: A): Nat = tag x;
+}
+impl Tag[Bool] {
+  fun tag(x: Bool): Nat = succ zero;
+}
+val defaulted : Nat = describe true_
+val expected : Nat = succ zero
+'''),
+      );
+
+      // A, the earlier `tag`, and `x`: the default gains no binder when
+      // there is no superclass.
+      var term = env.classRegistry['Tag']!.defaults['describe']!;
+      var lambdas = 0;
+      while (term is TLam) {
+        lambdas++;
+        term = term.body;
+      }
+      expect(lambdas, 3);
+      expect(normalized(env, 'defaulted'), normalized(env, 'expected'));
+    });
+
+    test('a default may reference an immediate superclass method', () {
+      // The parent's parameter is named X and the child's A, so the
+      // parent method type elaborates only if the class binder is named
+      // the way the parent names it. The parent `equals` returns its
+      // second argument at true_ and true_ at false_, so the two calls
+      // distinguish the parent method from a constant.
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Eqb[X: Type] {
+  fun equals(x: X, y: X): Bool;
+}
+typeclass Ord[A: Type]: Eqb[A] {
+  fun compare(x: A, y: A): Bool;
+  fun notEquals(x: A, y: A): Bool = equals x y;
+}
+impl Eqb[Bool] {
+  fun equals(x: Bool, y: Bool): Bool = match x {
+    case true_ => y
+    case false_ => true_
+  };
+}
+impl Ord[Bool] {
+  fun compare(x: Bool, y: Bool): Bool = true_;
+}
+val notTrue : Bool = notEquals true_ false_
+val notFalse : Bool = notEquals false_ true_
+val expectedNotTrue : Bool = false_
+val expectedNotFalse : Bool = true_
+'''),
+      );
+
+      expect(normalized(env, 'notTrue'), normalized(env, 'expectedNotTrue'));
+      expect(normalized(env, 'notFalse'), normalized(env, 'expectedNotFalse'));
+    });
+
+    test('a default reaches a permuted superclass application', () {
+      // The parent applies its two parameters in the opposite order, so
+      // the parent method type names the child's B before its A. The
+      // elaborated parent binder must still match the dictionary field.
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Rel[X: Type, Y: Type] {
+  fun rel(x: X, y: Y): Bool;
+}
+typeclass Swapped[A: Type, B: Type]: Rel[B, A] {
+  fun other(x: A, y: B): Bool = rel y x;
+}
+impl Rel[Bool, Nat] {
+  fun rel(x: Bool, y: Nat): Bool = x;
+}
+impl Swapped[Nat, Bool] {
+  fun other(x: Nat, y: Bool): Bool = true_;
+}
+val viaParent : Bool = other zero true_
+val expected : Bool = true_
+'''),
+      );
+
+      expect(normalized(env, 'viaParent'), normalized(env, 'expected'));
+    });
+
+    test('a parent method type may name an earlier parent method', () {
+      // A parent law's type mentions the parent's own operations, as the
+      // algebra classes do. The default binds the parent methods in order
+      // so the law's type elaborates against those binders, not against
+      // projections that would need a dictionary.
+      final env = checkProgram(
+        pp('''
+$_prelude
+data Eq[A: Type]: A -> A -> Prop {
+  refl: (x: A) -> Eq A x x;
+}
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+  fun eqRefl(x: A): Eq Bool (equals x x) true_;
+}
+typeclass Ord[A: Type]: Eqb[A] {
+  fun compare(x: A, y: A): Bool;
+  fun notEquals(x: A, y: A): Bool = equals x y;
+}
+impl Eqb[Bool] {
+  fun equals(x: Bool, y: Bool): Bool = true_;
+  fun eqRefl(x: Bool): Eq Bool (equals x x) true_ = refl true_;
+}
+impl Ord[Bool] {
+  fun compare(x: Bool, y: Bool): Bool = true_;
+}
+val result : Bool = notEquals true_ false_
+val expected : Bool = true_
+'''),
+      );
+
+      expect(normalized(env, 'result'), normalized(env, 'expected'));
+    });
+
     test('a method without a default still requires an instance body', () {
       expect(
         () => checkProgram(
@@ -721,6 +846,49 @@ typeclass Forward[A: Type] {
           ),
         ),
       );
+    });
+
+    test('a forward default reference inside a by block is rejected', () {
+      expect(
+        () => checkProgram(
+          pp('''
+$_prelude
+typeclass Forward[A: Type] {
+  fun first(x: A): Nat = by { exact second x };
+  fun second(x: A): Nat;
+}
+'''),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(contains('declared earlier'), contains('second')),
+          ),
+        ),
+      );
+    });
+
+    test('a tactic binder named like a later method is not forwarded', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass Forward[A: Type] {
+  fun first(x: A): Nat = by {
+    have second : Nat = zero;
+    exact second
+  };
+  fun second(x: A): Nat;
+}
+impl Forward[Nat] {
+  fun second(x: Nat): Nat = zero;
+}
+val result : Nat = first zero
+val expected : Nat = zero
+'''),
+      );
+
+      expect(normalized(env, 'result'), normalized(env, 'expected'));
     });
 
     test('a self default reference is rejected with a reason', () {

@@ -25,3 +25,22 @@ impl Tag[Nat] {
 }
 
 val overridden: Nat = describe zero
+
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+
+typeclass Ord[A: Type]: Eqb A {
+  fun compare(x: A, y: A): Bool;
+  fun notEquals(x: A, y: A): Bool = x == y;
+}
+
+impl Eqb[Bool] {
+  fun equals(x: Bool, y: Bool): Bool = x;
+}
+
+impl Ord[Bool] {
+  fun compare(x: Bool, y: Bool): Bool = true_;
+}
+
+val superclassDefault: Bool = notEquals true_ false_
