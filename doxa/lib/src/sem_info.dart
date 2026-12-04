@@ -55,6 +55,21 @@ final class SemInfo {
   /// compiler-provided declaration without source.
   final String? defFile;
 
+  /// The name of the definition to navigate to, when it differs from [name].
+  ///
+  /// A generated product constructor (`Point.mk`) is defined by its owning
+  /// data declaration (`Point`), and a field projection (`p.x`) is defined by
+  /// the field declaration (`x`). Hover still uses [name] and [type]; this
+  /// field and [definitionSpan] give navigation the declaration site.
+  final String? definitionName;
+
+  /// The span of the definition, when it differs from [defSpan].
+  final DoxaSpan? definitionSpan;
+
+  /// URI-like file path containing [definitionSpan] when it comes from an
+  /// import.
+  final String? definitionFile;
+
   /// Creates a semantic-info entry for one identifier occurrence.
   const SemInfo({
     required this.span,
@@ -63,6 +78,9 @@ final class SemInfo {
     required this.type,
     this.defSpan,
     this.defFile,
+    this.definitionName,
+    this.definitionSpan,
+    this.definitionFile,
   });
 
   /// Serialise this entry to a JSON-compatible map.
@@ -74,5 +92,12 @@ final class SemInfo {
     if (defSpan != null && !defSpan!.isSynthetic)
       'defSpan': {'start': defSpan!.start, 'end': defSpan!.end},
     if (defFile != null) 'defFile': defFile,
+    if (definitionName != null) 'definitionName': definitionName,
+    if (definitionSpan != null && !definitionSpan!.isSynthetic)
+      'definitionSpan': {
+        'start': definitionSpan!.start,
+        'end': definitionSpan!.end,
+      },
+    if (definitionFile != null) 'definitionFile': definitionFile,
   };
 }
