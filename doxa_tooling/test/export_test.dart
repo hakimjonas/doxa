@@ -512,5 +512,34 @@ val q : Quot(Nat, (x: Nat) => (y: Nat) => Eq Nat x y) = mk zero
         ),
       ),
     );
+
+    final quotIndPath = '${dir.path}/quotind.doxa';
+    File(quotIndPath).writeAsStringSync('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+fun sameNat(x: Nat, y: Nat): Prop = Eq Nat zero zero
+
+val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero =
+  Quot.ind ((p: Nat) => refl zero)
+''');
+    expect(
+      () => exportFragment(
+        root: _source(quotIndPath),
+        allowedModules: {'quotind', preludeModuleId},
+        fragmentName: 'toy-v1',
+        outDir: Directory('${dir.path}/out2'),
+        write: false,
+      ),
+      throwsA(
+        isA<ExportError>().having(
+          (e) => e.kind,
+          'kind',
+          'ExportQuotientOutOfFragment',
+        ),
+      ),
+    );
   });
 }
