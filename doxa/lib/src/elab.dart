@@ -1129,11 +1129,12 @@ final class ClassInfo {
   /// method name.
   ///
   /// A default is a closed function over the class type parameters, the
-  /// methods declared before it, and its own parameters. An instance that
-  /// omits the method applies that function to its target arguments and
-  /// the earlier method values. A default may reference only methods
-  /// declared earlier; the class declaration rejects a forward or self
-  /// reference.
+  /// immediate superclass's methods, the methods declared before it, and
+  /// its own parameters. An instance that omits the method applies that
+  /// function to its target arguments, the parent method values, and the
+  /// earlier method values. A default may reference a superclass method
+  /// and methods declared earlier in its own class; the class declaration
+  /// rejects a forward or self reference in its own class.
   final Map<String, Term> defaults;
 
   /// Optional superclass name. The dictionary embeds the parent
@@ -5885,11 +5886,19 @@ DeclResult _elabTypeclass(
     }
   }
 
-  // Elaborate each default once, over the class type parameters and the
-  // methods declared before it. An instance applies the resulting closed
-  // function to its target arguments and the earlier method values, so no
+  // Elaborate each default once, over the class type parameters, the
+  // immediate superclass's methods, and the methods declared before it. An
+  // instance applies the resulting closed function to its target arguments,
+  // the parent method values, and the earlier method values, so no
   // self-referential dictionary is needed.
   final defaults = <String, Term>{};
+  final superclassInfo =
+      superclassName == null ? null : topEnv.classRegistry[superclassName];
+  final superclassMethodNames = <String>[
+    for (final parentMethod
+        in superclassInfo?.methods ?? const <(String, SExpr)>[])
+      parentMethod.$1,
+  ];
   for (var i = 0; i < methods.length; i++) {
     final method = methods[i];
     final body = method.defaultBody;
@@ -5899,14 +5908,23 @@ DeclResult _elabTypeclass(
       methods,
       i,
       classTypeParams: paramNames,
+      superclassMethods: superclassMethodNames,
     );
-    defaults[method.name] = _elaborateClassDefault(
+    final elaborated = _elaborateClassDefault(
       topEnv,
       typeParams,
       methods.sublist(0, i),
       method,
+      superclassInfo: superclassInfo,
+      superclassParameters: superclassParameters,
       metas: metas,
     );
+    // A default body may contain a `by` block, whose tactics allocate
+    // metavariables. The class declaration's MetaContext is per
+    // declaration; an instance later reuses this term under its own
+    // context, so inline the solutions now.
+    defaults[method.name] =
+        metas == null ? elaborated : inlineSolvedMetas(elaborated, metas);
   }
 
   final fieldBinderNames = <String>[
@@ -6065,16 +6083,20 @@ DeclResult _elabTypeclass(
 
 /// Elaborate a class method's default body into a closed function.
 ///
-/// The body is checked over the class type parameters, the methods declared
-/// before [method], and [method]'s own parameters. The result is
-/// `(A: Type) -> (earlier methods) -> (method parameters) -> body`, so an
-/// instance can apply it to its target arguments and the earlier method
-/// values. Nothing in the term refers to the dictionary being defined.
+/// The body is checked over the class type parameters, the immediate
+/// superclass's methods, the methods declared before [method], and
+/// [method]'s own parameters. The result is
+/// `(A: Type) -> (parent methods) -> (earlier methods) -> (method
+/// parameters) -> body`, so an instance can apply it to its target
+/// arguments, the parent method values, and the earlier method values.
+/// Nothing in the term refers to the dictionary being defined.
 Term _elaborateClassDefault(
   TopEnv topEnv,
   List<(String, SExpr?)> typeParams,
   List<SClassMethod> earlierMethods,
   SClassMethod method, {
+  ClassInfo? superclassInfo,
+  List<String> superclassParameters = const [],
   MetaContext? metas,
 }) {
   var state = _shimState(topEnv, const _LocalNil(), metas: metas);
@@ -6093,6 +6115,31 @@ Term _elaborateClassDefault(
   state = afterClass;
   binders.addAll(classBinders);
   domains.addAll(classDomains);
+
+  // The parent dictionary embeds one field per parent method. Bind each
+  // field as an explicit parameter, so a bare parent method name in the
+  // default resolves to that parameter instead of a projection that
+  // would need a parent dictionary in scope. The parent method types are
+  // written in the parent's type parameter names; [_parentTypeScope]
+  // names the class binders the same way for this elaboration.
+  if (superclassInfo != null) {
+    final parentBinders = <_FunBinder>[
+      for (final parentMethod in superclassInfo.methods)
+        _FunBinder(parentMethod.$1, parentMethod.$2, Icit.explicit),
+    ];
+    final (afterParent, parentDomains) = _pushBindersWithNames(
+      state,
+      _parentTypeScope(
+        typeParams: [for (final tp in typeParams) tp.$1],
+        superclassInfo: superclassInfo,
+        superclassParameters: superclassParameters,
+      ),
+      parentBinders,
+    );
+    state = afterParent;
+    binders.addAll(parentBinders);
+    domains.addAll(parentDomains);
+  }
 
   final earlierBinders = <_FunBinder>[
     for (final earlier in earlierMethods)
@@ -6115,18 +6162,83 @@ Term _elaborateClassDefault(
   return _wrapLambdas(domains, binders, body);
 }
 
+/// Name the already-pushed class binders as the superclass names them.
+///
+/// A parent method's declared type uses the parent's type parameter
+/// names. The class binders are in scope under the class's names, so this
+/// scope pairs each class binder position with the parent name applied at
+/// that position. The parent parameters are a permutation of the class
+/// parameters; [_elabTypeclass] has already rejected a parent reference
+/// that is not one of them.
+_LocalScope _parentTypeScope({
+  required List<String> typeParams,
+  required ClassInfo superclassInfo,
+  required List<String> superclassParameters,
+}) {
+  _LocalScope scope = const _LocalNil();
+  for (final parameter in typeParams) {
+    final index = superclassParameters.indexOf(parameter);
+    if (index < 0 || index >= superclassInfo.typeParams.length) {
+      throw StateError(
+        'superclass "${superclassInfo.className}" has no parameter for '
+        '"$parameter"',
+      );
+    }
+    scope = scope.push(superclassInfo.typeParams[index]);
+  }
+  return scope;
+}
+
+/// Push [binders] onto [state] while elaborating each binder type under
+/// [names].
+///
+/// [names] starts as the same binders as [state] but with different
+/// source names: it resolves a parent method's declared type, which is
+/// written in the superclass's parameter names. Each pushed binder keeps
+/// the two states in lockstep, so a later parent method type also sees the
+/// earlier parent methods by name.
+(_ElabState, List<Term>) _pushBindersWithNames(
+  _ElabState state,
+  _LocalScope names,
+  List<_FunBinder> binders,
+) {
+  final domains = <Term>[];
+  var nameState = _ElabState(
+    state.topEnv,
+    state.ctx,
+    names,
+    currentClass: state.currentClass,
+  );
+  for (final b in binders) {
+    final (domT, _) = _inferExpr(nameState, b.type);
+    final domV = eval(domT, state.ctx.env);
+    domains.add(domT);
+    state = state.push(b.name, domV, b.span);
+    nameState = _ElabState(
+      state.topEnv,
+      state.ctx,
+      nameState.names.push(b.name, b.span),
+      currentClass: state.currentClass,
+    );
+  }
+  return (state, domains);
+}
+
 /// Reject a default body that references the method itself or a later
-/// method.
+/// method of its own class.
 ///
 /// The encoding binds only the methods declared earlier, in order. A
 /// forward reference would otherwise capture a same-named top-level
 /// binding or be reported as an unrelated unresolved name; rejecting it
-/// here names the restriction and the method.
+/// here names the restriction and the method. A parent method is also
+/// bound, so a parent name is not a forward reference even when a later
+/// own method shares it.
 void _rejectForwardDefaultReferences(
   SExpr body,
   List<SClassMethod> methods,
   int currentIndex, {
   List<String> classTypeParams = const [],
+  List<String> superclassMethods = const [],
 }) {
   final indices = <String, int>{
     for (var i = 0; i < methods.length; i++) methods[i].name: i,
@@ -6150,13 +6262,16 @@ void _rejectForwardDefaultReferences(
       // A class type parameter may share a name with a later method. The
       // parameter is the nearer binder, so it is not a forward reference.
       ...classTypeParams,
+      // A parent method is an explicit parameter of the default, so it is
+      // in scope even when a later own method shares its name.
+      ...superclassMethods,
       for (final param in params) param.name,
     },
   );
 }
 
 /// Visit every free identifier in [expr], skipping names bound by a
-/// lambda, Pi, let, or match arm inside it.
+/// lambda, Pi, let, match arm, or `by` tactic inside it.
 void _forEachSurfaceIdent(
   SExpr expr,
   void Function(String name, DoxaSpan span) visit, {
@@ -6222,8 +6337,17 @@ void _forEachSurfaceIdent(
         _forEachSurfaceIdent(step.rhs, visit, bound: bound);
         _forEachSurfaceIdent(step.proof, visit, bound: bound);
       }
-    case SByKind():
-      break;
+    case SByKind(:final steps):
+      // A `by` block carries expressions inside its tactic steps. A step's
+      // binder (`intro`, `have`, `cases`, `induction`) is in scope for the
+      // later steps in the same alternative, so thread the scope exactly as
+      // the recursion scan does.
+      _visitTacticExpressions(
+        steps,
+        shadowed: bound,
+        onExpr:
+            (expr, scope) => _forEachSurfaceIdent(expr, visit, bound: scope),
+      );
     case STypeKind() || SPropKind() || SSPropKind():
       break;
   }
@@ -6596,6 +6720,10 @@ DeclResult _elabImpl(
   // declared and names the parent class and its target.
   Term? superclassDictionary;
   final superclassName = classInfo.superclassName;
+  final superclassInfo =
+      superclassName == null
+          ? null
+          : implState.topEnv.classRegistry[superclassName];
   if (superclassName != null) {
     final parentArgs = <Value>[
       for (final param in classInfo.superclassParameters)
@@ -6677,11 +6805,22 @@ DeclResult _elabImpl(
       term = built;
     } else {
       // The class default is a closed function over the class type
-      // parameters, the earlier methods, and the method parameters. Apply
-      // the first two groups; the method parameters stay lambda-bound.
+      // parameters, the parent methods, the earlier methods, and the
+      // method parameters. Apply the first three groups; the method
+      // parameters stay lambda-bound. A parent method value is the
+      // parent dictionary's field, embedded as the first constructor
+      // argument.
       Term applied = classInfo.defaults[methodName]!;
       for (final arg in argTerms) {
         applied = TApp(applied, arg);
+      }
+      if (superclassInfo != null) {
+        for (final parentMethod in superclassInfo.methods) {
+          applied = TApp(
+            applied,
+            TProj(superclassDictionary!, parentMethod.$1),
+          );
+        }
       }
       for (final earlier in methodTerms) {
         applied = TApp(applied, earlier);
