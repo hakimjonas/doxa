@@ -247,10 +247,11 @@ member is recursive by construction, so its block may not contain `auto` or
 `omega` either.
 
 A single component, `decreases (e)`, is a Nat-valued measure expression over
-the value parameters. The parser accepts the expression, but the encoder
-supports a value parameter as the measure. A compound expression such as
-`sub m n` is rejected with a diagnostic because its decrease obligation needs
-an arithmetic lemma the library does not supply yet.
+the value parameters. The parser accepts the expression; the encoder supports a
+value parameter and a sum `p + q` of two Nat value parameters that descends on
+`p`. A subtraction measure such as `sub m n` needs a side condition and a
+monotonicity chain the library does not supply yet, so it is rejected with a
+diagnostic.
 
 A single-parameter measure with one match on that parameter is elaborated into
 the sound `Acc.rect` encoding:
@@ -265,14 +266,29 @@ fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
 }
 ```
 
+A sum measure discharges its obligation with `plusLtSucc` from
+`measureLemmas.doxa`; the second summand must be unchanged at the recursive
+call:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+```
+
 The motive carries the value parameters and an index equation. The recursive
-call passes the smaller parameters, transports the `ltSucc` decrease proof
-across the equation with `Eq.rec`, and supplies the reflexive index equation.
-The encoding needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`,
-and `ltTrans`; a missing binding is a diagnostic. A single-parameter measure
-whose recursion is not one match on the measure parameter, such as a recursor
-step binder or a nested match, keeps the guarded recursive path. A
-lexicographic tuple also keeps that path.
+call passes the smaller parameters, transports the decrease proof across the
+equation with `Eq.rec`, and supplies the reflexive index equation. The encoding
+needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`;
+a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic. A
+single-parameter measure whose recursion is not one match on the measure
+parameter, such as a recursor step binder or a nested match, keeps the guarded
+recursive path. A lexicographic tuple also keeps that path.
 
 Evaluation places the guard on the first named parameter for a tuple or a
 fallback single measure: the function unfolds only when that parameter is a

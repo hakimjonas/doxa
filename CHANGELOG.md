@@ -30,10 +30,16 @@ project is ready.
   into the parameter-carrying `Acc.rect` encoding from the foundation: the
   motive carries the parameters and an index equation, the recursive call
   transports the `ltSucc` decrease proof with `Eq.rec`, and the call supplies
-  `eqSelf`. A compound measure is rejected with
-  `DecreasesUnsupportedMeasure`; a missing `nat.doxa` or `proofs.doxa`
+  `eqSelf`. A measure outside the supported arithmetic shapes is rejected
+  with `DecreasesUnsupportedMeasure`; a missing `nat.doxa` or `proofs.doxa`
   binding is `DecreasesLibraryMissing`. Recursor-step and nested-match shapes
   keep the guarded recursive path.
+- A sum measure `decreases (p + q)` over two Nat parameters now elaborates to
+  the same `Acc.rect` encoding when the first summand descends and the second
+  is unchanged. The obligation `Lt (p' + q) (succ p' + q)` is discharged with
+  `plusLtSucc` from the new `measureLemmas.doxa`, which `rational.doxa` does
+  not import. A subtraction measure is rejected because it needs a side
+  condition and a monotonicity chain the library does not supply.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the

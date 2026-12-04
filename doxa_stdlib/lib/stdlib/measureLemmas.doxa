@@ -1,0 +1,14 @@
+// Decrease lemmas for the automated arithmetic measures.
+//
+// This module is outside the rational fragment: `rational.doxa` does not
+// import it, so the export and the independent checker are unchanged.
+//
+// `plusLtSucc` is the obligation for a sum measure `m + n` that descends on
+// `m`: at the successor match the current measure is `succ m_ + n`, which
+// reduces to `succ (m_ + n)`, and the recursive call's measure is `m_ + n`.
+import "nat.doxa"
+
+import "proofs.doxa"
+
+val plusLtSucc: (m: Nat) -> (n: Nat) -> Lt (m + n) (succ m + n) =
+  (m: Nat) => (n: Nat) => ltSucc (m + n)

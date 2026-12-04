@@ -7264,34 +7264,32 @@ TopBinding _elabFun(
     final seen = <String>{};
     final names = _plainMeasureNames(tby);
     if (names == null) {
-      if (tby.length == 1) {
-        throw DecreasesUnsupportedMeasure(
+      if (tby.length > 1) {
+        throw DecreasesBadParams(
           fun.name,
-          'the automated encoding supports a value parameter as the measure; '
-          'a compound expression needs an arithmetic decrease lemma',
+          'a lexicographic measure accepts parameter names only',
           m.span,
         );
       }
-      throw DecreasesBadParams(
-        fun.name,
-        'a lexicographic measure accepts parameter names only',
-        m.span,
-      );
-    }
-    for (final name in names) {
-      if (!seen.add(name)) {
-        throw DecreasesBadParams(
-          fun.name,
-          '`$name` appears more than once in the measure',
-          m.span,
-        );
-      }
-      if (_findParamIndex(fun, name) < 0) {
-        throw DecreasesBadParams(
-          fun.name,
-          '`$name` is not a value parameter of `${fun.name}`',
-          m.span,
-        );
+      // A single compound expression is classified by the encoder. It
+      // supports a sum of two Nat parameters; other shapes raise
+      // DecreasesUnsupportedMeasure there.
+    } else {
+      for (final name in names) {
+        if (!seen.add(name)) {
+          throw DecreasesBadParams(
+            fun.name,
+            '`$name` appears more than once in the measure',
+            m.span,
+          );
+        }
+        if (_findParamIndex(fun, name) < 0) {
+          throw DecreasesBadParams(
+            fun.name,
+            '`$name` is not a value parameter of `${fun.name}`',
+            m.span,
+          );
+        }
       }
     }
     if (!_hasRecursiveReference(fun.body, {fun.name}) &&
@@ -7308,10 +7306,14 @@ TopBinding _elabFun(
   for (final m in members) {
     final tby = m.fun.decreases;
     if (tby == null || tby.length != 1) continue;
-    if (_plainMeasureNames(tby) == null) continue;
     try {
       automated[m.fun.name] = _encodeMeasuredFun(topEnv, m.fun, tby.first);
-    } on _MeasureEncodingUnsupported {
+    } on _MeasureEncodingUnsupported catch (e) {
+      if (_plainMeasureNames(tby) == null) {
+        // A compound measure has no guarded fallback: the syntactic
+        // checker only names parameters.
+        throw DecreasesUnsupportedMeasure(m.fun.name, e.reason, m.span);
+      }
       // Fall through to the guarded recursive path below.
     }
   }
@@ -7814,6 +7816,20 @@ List<String>? _plainMeasureNames(List<SExpr> measure) {
   return names;
 }
 
+/// The two parameter names of a `plus` measure, or null when [expr] is not
+/// `plus p q` over two bare identifiers.
+({String first, SExpr second})? _plusMeasureParts(SExpr expr) {
+  final (head, args) = _flattenApp(expr);
+  final headKind = head.kind;
+  if (headKind is! SIdentKind || headKind.name != 'plus' || args.length != 2) {
+    return null;
+  }
+  final firstKind = args[0].kind;
+  final secondKind = args[1].kind;
+  if (firstKind is! SIdentKind || secondKind is! SIdentKind) return null;
+  return (first: firstKind.name, second: args[1]);
+}
+
 // ---------------------------------------------------------------------------
 // Automated well-founded encoding for a single Nat measure
 // ---------------------------------------------------------------------------
@@ -7831,22 +7847,57 @@ List<String>? _plainMeasureNames(List<SExpr> measure) {
 /// the smaller parameters, transports the decrease proof across the equation,
 /// and supplies the reflexive index equation.
 ///
-/// This increment supports a value parameter as the measure. Arithmetic
-/// measures need decrease lemmas that the library does not supply yet, so
-/// they are rejected with [DecreasesUnsupportedMeasure]. A call shape the
-/// proof builder cannot express raises [_MeasureEncodingUnsupported], which
-/// the caller catches to retain the guarded recursive path.
+/// This increment supports a value parameter as the measure and a sum
+/// `p + q` of two Nat value parameters that descends on the first. A
+/// subtraction measure needs a side condition and a monotonicity chain the
+/// library does not supply yet, so it is rejected with
+/// [DecreasesUnsupportedMeasure]. A call shape the proof builder cannot
+/// express raises [_MeasureEncodingUnsupported], which the caller catches to
+/// retain the guarded recursive path.
 SFunKind _encodeMeasuredFun(TopEnv topEnv, SFunKind kind, SExpr measureExpr) {
   final measureKind = measureExpr.kind;
-  if (measureKind is! SIdentKind) {
-    throw DecreasesUnsupportedMeasure(
-      kind.name,
-      'the automated encoding supports a value parameter as the measure; '
-      'a compound expression needs an arithmetic decrease lemma',
-      measureExpr.span,
-    );
+  String measureName;
+  SExpr? plusSecond;
+  if (measureKind is SIdentKind) {
+    measureName = measureKind.name;
+  } else {
+    final parts = _plusMeasureParts(measureExpr);
+    if (parts == null) {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the automated encoding supports a value parameter or a sum of two '
+        'Nat parameters as the measure; this expression needs a different '
+        'decrease lemma',
+        measureExpr.span,
+      );
+    }
+    measureName = parts.first;
+    plusSecond = parts.second;
+    final secondName = (plusSecond.kind as SIdentKind).name;
+    if (secondName == measureName) {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'a sum measure needs two distinct parameters',
+        measureExpr.span,
+      );
+    }
+    final secondIndex = kind.params.indexWhere((p) => p.$1 == secondName);
+    if (secondIndex < 0) {
+      throw DecreasesBadParams(
+        kind.name,
+        '`$secondName` is not a value parameter of `${kind.name}`',
+        measureExpr.span,
+      );
+    }
+    final secondType = kind.params[secondIndex].$2.kind;
+    if (secondType is! SIdentKind || secondType.name != 'Nat') {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the sum parameter `$secondName` must have type Nat',
+        measureExpr.span,
+      );
+    }
   }
-  final measureName = measureKind.name;
   if (measureName == '_') {
     throw DecreasesBadParams(
       kind.name,
@@ -7891,11 +7942,19 @@ SFunKind _encodeMeasuredFun(TopEnv topEnv, SFunKind kind, SExpr measureExpr) {
   final vName = _freshSurfaceName('__wf_v', used);
   final yName = _freshSurfaceName('__wf_y', used);
   final accName = _freshSurfaceName('__wf_acc', used);
+  final plusSecondName =
+      plusSecond == null ? null : (plusSecond.kind as SIdentKind).name;
+  final plusSecondIndex =
+      plusSecondName == null
+          ? null
+          : kind.params.indexWhere((p) => p.$1 == plusSecondName);
 
   final rewriter = _MeasureEncodingRewriter(
     kind: kind,
     measureName: measureName,
     measureIndex: measureParamIndex,
+    plusSecond: plusSecond,
+    plusSecondIndex: plusSecondIndex,
     ihName: ihName,
     xName: xName,
     eqName: eqName,
@@ -7904,7 +7963,7 @@ SFunKind _encodeMeasuredFun(TopEnv topEnv, SFunKind kind, SExpr measureExpr) {
 
   // The fallback path does not use the encoding, so the library check runs
   // only after the rewriter accepts the shape.
-  for (final name in const [
+  final required = <String>[
     'Acc',
     'Nat',
     'ltRel',
@@ -7913,7 +7972,9 @@ SFunKind _encodeMeasuredFun(TopEnv topEnv, SFunKind kind, SExpr measureExpr) {
     'Lt',
     'ltSucc',
     'ltTrans',
-  ]) {
+    if (plusSecond != null) 'plusLtSucc',
+  ];
+  for (final name in required) {
     if (topEnv.spanOf(name) == null) {
       throw DecreasesLibraryMissing(kind.name, name, measureExpr.span);
     }
@@ -8104,6 +8165,8 @@ final class _MeasureEncodingRewriter {
   final SFunKind kind;
   final String measureName;
   final int measureIndex;
+  final SExpr? plusSecond;
+  final int? plusSecondIndex;
   final String ihName;
   final String xName;
   final String eqName;
@@ -8112,14 +8175,20 @@ final class _MeasureEncodingRewriter {
     required this.kind,
     required this.measureName,
     required this.measureIndex,
+    required this.plusSecond,
+    required this.plusSecondIndex,
     required this.ihName,
     required this.xName,
     required this.eqName,
   });
 
   SExpr rewrite(SExpr body) {
+    final initialMeasure =
+        plusSecond == null
+            ? _encId(measureName)
+            : _encApply(_encId('plus'), [_encId(measureName), plusSecond!]);
     final initial = _MeasureRewriteState(
-      measure: _encId(measureName),
+      measure: initialMeasure,
       ancestors: const <String>[],
       depths: const <String, int>{},
       bound: {
@@ -8389,8 +8458,36 @@ final class _MeasureEncodingRewriter {
     final callBinder = measureArgKind.name;
     final depth = state.depths[callBinder]!;
     final rewrittenArgs = [for (final arg in args) _walk(arg, state)];
+    if (plusSecondIndex != null) {
+      final secondName = (plusSecond!.kind as SIdentKind).name;
+      final secondArg = args[plusSecondIndex!].kind;
+      if (secondArg is! SIdentKind || secondArg.name != secondName) {
+        throw const _MeasureEncodingUnsupported(
+          'the sum measure needs the second summand unchanged at the '
+          'recursive call',
+        );
+      }
+      final rewrittenFirst = rewrittenArgs[measureIndex];
+      final rewrittenSecond = rewrittenArgs[plusSecondIndex!];
+      final callMeasure = _encApply(_encId('plus'), [
+        rewrittenFirst,
+        rewrittenSecond,
+      ]);
+      final proof = _transportProof(callBinder, depth, callMeasure, state);
+      return _encApply(_encId(ihName), [
+        callMeasure,
+        proof,
+        ...rewrittenArgs,
+        _encApply(_encId('eqSelf'), [callMeasure]),
+      ]);
+    }
     final rewrittenMeasureArg = rewrittenArgs[measureIndex];
-    final proof = _transportProof(callBinder, depth, state);
+    final proof = _transportProof(
+      callBinder,
+      depth,
+      rewrittenMeasureArg,
+      state,
+    );
     return _encApply(_encId(ihName), [
       rewrittenMeasureArg,
       proof,
@@ -8421,15 +8518,16 @@ final class _MeasureEncodingRewriter {
     return kind.name == measureName || state.depths.containsKey(kind.name);
   }
 
-  /// The proof that the call's measure [callBinder] is below the current
-  /// measure. The call must pass the deepest pattern binder; the proof is a
-  /// tower of `ltSucc` steps over `succ` applied to that binder, which is the
-  /// current measure term. A call passing an outer ancestor needs the
+  /// The proof that the call's measure [callMeasure] is below the current
+  /// measure. For a parameter measure the proof is a tower of `ltSucc` steps
+  /// over `succ` applied to the deepest binder. For a sum measure it is
+  /// `plusLtSucc binder second`. A call passing an outer ancestor needs the
   /// nested-match equalities the elaborator does not expose, so it falls back
   /// to the guarded recursive path.
   SExpr _transportProof(
     String callBinder,
     int depth,
+    SExpr callMeasure,
     _MeasureRewriteState state,
   ) {
     if (depth != state.ancestors.length) {
@@ -8437,6 +8535,18 @@ final class _MeasureEncodingRewriter {
         'the recursive call passes an outer measure binder; the encoding '
         'supports the deepest matched binder',
       );
+    }
+    if (plusSecond != null) {
+      if (depth != 1) {
+        throw const _MeasureEncodingUnsupported(
+          'a sum measure supports one match on its first summand',
+        );
+      }
+      final base = _encApply(_encId('plusLtSucc'), [
+        _encId(callBinder),
+        plusSecond!,
+      ]);
+      return _transport(callMeasure, base, state.measure);
     }
     final call = _encId(callBinder);
     var proof = _encApply(_encId('ltSucc'), [call]);
@@ -8452,6 +8562,12 @@ final class _MeasureEncodingRewriter {
       ]);
       target = next;
     }
+    return _transport(callMeasure, proof, target);
+  }
+
+  /// Transport [base] : `Lt callMeasure currentMeasure` across
+  /// `eq : Eq Nat currentMeasure x`.
+  SExpr _transport(SExpr callMeasure, SExpr base, SExpr currentMeasure) {
     final motive = _encLam(
       'a',
       _encId('Nat'),
@@ -8461,23 +8577,27 @@ final class _MeasureEncodingRewriter {
         _encLam(
           '_',
           _encEqNat(_encId('a'), _encId('b')),
-          _encPi('_', _encLt(call, _encId('a')), _encLt(call, _encId('b'))),
+          _encPi(
+            '_',
+            _encLt(callMeasure, _encId('a')),
+            _encLt(callMeasure, _encId('b')),
+          ),
         ),
       ),
     );
     final reflCase = _encLam(
       'z',
       _encId('Nat'),
-      _encLam('h', _encLt(call, _encId('z')), _encId('h')),
+      _encLam('h', _encLt(callMeasure, _encId('z')), _encId('h')),
     );
     return _encApply(_encDot('Eq', 'rec'), [
       _encId('Nat'),
       motive,
-      target,
+      currentMeasure,
       _encId(xName),
       reflCase,
       _encId(eqName),
-      proof,
+      base,
     ]);
   }
 }

@@ -404,12 +404,12 @@ val swap_two_one: Eq Nat (swap two one) three = refl three
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('a compound measure names its arithmetic obligation', () {
+    test('a subtraction measure names its obligation', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 fun f(m: Nat, n: Nat): Nat decreases (sub m n) = match m {
   case zero => n
-  case succ m_ => f m_ (succ n)
+  case succ m_ => f m_ n
 }
 ''';
       final r = runSource(src);
@@ -420,7 +420,64 @@ fun f(m: Nat, n: Nat): Nat decreases (sub m n) = match m {
           'decreases measure is not supported by the automated encoding',
         ),
       );
-      expect(r.stderr, contains('arithmetic decrease lemma'));
+      expect(r.stderr, contains('needs a different decrease lemma'));
+    });
+
+    test('an arithmetic sum measure checks and computes', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+val two: Nat = succ (succ zero)
+val three: Nat = succ two
+val five: Nat = succ (succ three)
+val sumAdd_two_three: Eq Nat (sumAdd two three) five = refl five
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a sum measure that moves mass between summands is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun sumSwap(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => sumSwap m_ (succ n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('second summand unchanged'));
+    });
+
+    test('an arithmetic measure needs its decrease lemma', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreases measure needs a standard-library binding'),
+      );
+      expect(r.stderr, contains('"plusLtSucc"'));
     });
 
     test('the automated encoding needs the well-founded lemmas', () {

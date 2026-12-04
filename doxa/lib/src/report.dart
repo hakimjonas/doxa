@@ -639,12 +639,14 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  fun "$funName": $reason.');
       sb.writeln(
-        '  The automated encoding supports a value parameter as the measure.',
+        '  The automated encoding supports a value parameter or a sum of two',
       );
       sb.writeln(
-        '  Arithmetic measures need decrease lemmas the standard library',
+        '  Nat parameters as the measure. A subtraction measure needs a side',
       );
-      sb.writeln('  does not supply yet.');
+      sb.writeln(
+        '  condition and a monotonicity chain the library does not supply.',
+      );
     case DecreasesLibraryMissing(:final funName, :final name, :final span):
       sb.writeln(
         "${c.error('error')}: decreases measure needs a standard-library "
@@ -656,6 +658,10 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       );
       sb.writeln('  Import `doxa_stdlib/lib/stdlib/nat.doxa` and');
       sb.writeln('  `doxa_stdlib/lib/stdlib/proofs.doxa`.');
+      sb.writeln(
+        '  For a sum measure, import '
+        '`doxa_stdlib/lib/stdlib/measureLemmas.doxa` too.',
+      );
     case DecreasesWithStruct(:final funName, :final span):
       sb.writeln(
         "${c.error('error')}: decreases cannot be combined with {struct}",
