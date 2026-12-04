@@ -246,6 +246,14 @@ structural rule: the checker does not model the tactic context. A measured
 member is recursive by construction, so its block may not contain `auto` or
 `omega` either.
 
+The measure is a syntactic termination guard. It does not generate an `Acc`
+encoding. A function whose non-measured parameter changes, such as
+`swap m n = n + m`, passes the check because the first measured parameter
+decreases. A sound well-founded encoding of that source is expressible by
+hand with `Acc.rect`: the motive carries the value parameters and an index
+equation, and the recursive call transports the decrease proof across the
+equation with `Eq.rec`. The surface does not generate that encoding.
+
 Evaluation places the guard on the first named parameter: the function unfolds
 only when that parameter is a constructor. A function whose first measured
 parameter stays neutral therefore stays stuck instead of unfolding.

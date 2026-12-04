@@ -302,6 +302,12 @@ project is ready.
   statement registry. Both are linked from `AGENTS.md`, `README.md`, and
   `docs/RELEASEWORTHY.md`. The registry records a `Source` for every entry,
   and `docs/DESIGN_PRINCIPLES.md` states the provenance and credit rule.
+- Recorded the sound well-founded encoding of a measured function whose
+  non-measured parameter changes in
+  `doxa_tooling/test/programs/positive/wf_encoding.doxa`, with a kernel test
+  that evaluates the `swap` and nested Ackermann shapes. The parameter-free
+  `Acc.rect` encoding is the documented negative; the surface does not
+  generate the encoding.
 
 ## 0.8.4 (2026-11-12)
 

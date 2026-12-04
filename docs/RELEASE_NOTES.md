@@ -121,6 +121,17 @@ parameters only: a decreasing argument that is an arithmetic term such as
 name}` cannot be combined with it. The guard sits on the first named parameter,
 so a function whose first parameter stays neutral stays stuck.
 
+The parameter-free `Acc.rect` encoding of a measured function is unsound when a
+non-measured parameter changes: the induction hypothesis is indexed only by the
+measure, so a recursive call cannot pass the new value. A sound encoding is
+expressible by hand. The motive carries the value parameters and an index
+equation, the recursive call passes the smaller parameters, and `Eq.rec`
+transports the decrease proof across the equation.
+`doxa_tooling/test/programs/positive/wf_encoding.doxa` holds the encoding of
+`swap`, the nested Ackermann shape, and the parameter-free encoding as the
+documented negative. The `decreases` surface still checks the syntactic measure
+only; it does not generate the encoding.
+
 ## 1.0.0 scope
 
 The checked termination measure is implemented for the value-parameter subset
