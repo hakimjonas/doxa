@@ -216,7 +216,16 @@ project is ready.
   ambiguous name reports `AmbiguousClassMethod`. Inside a class, its law
   fields read the current class first, then its parents.
 - Added `Ring` beside `Monoid`, with the `Ring[Int]` instance and the `square`
-  exercise. Default method bodies are not present.
+  exercise.
+- Added default method bodies. A class method may declare a body after `=`,
+  and an instance that omits the method takes the default. The default is
+  elaborated once over the class type parameters and the methods declared
+  before it; an instance applies it to its target arguments and earlier
+  method values. A default may reference only earlier methods; a forward or
+  self reference is `TypeclassUnsupported`. A method without a default still
+  requires an instance body. A class parameter whose name matches a method
+  keeps its meaning in the generated dictionary constructor through an
+  internal binder.
 - Added `AddCommGroup` and `CommRing` to the standard-library algebra module,
   with `AddCommMonoid[Int]`, `AddCommGroup[Int]`, and `CommRing[Int]`. A class
   has one superclass, so `CommRing` is a `Ring` and not an `AddCommGroup`, and

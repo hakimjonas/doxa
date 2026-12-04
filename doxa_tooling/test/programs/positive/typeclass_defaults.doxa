@@ -1,0 +1,27 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Bool: Type {
+  true_: Bool;
+  false_: Bool;
+}
+
+typeclass Tag[A: Type] {
+  fun tag(x: A): Nat;
+  fun describe(x: A): Nat = tag x;
+}
+
+impl Tag[Bool] {
+  fun tag(x: Bool): Nat = succ zero;
+}
+
+val defaulted: Nat = describe true_
+
+impl Tag[Nat] {
+  fun tag(x: Nat): Nat = zero;
+  fun describe(x: Nat): Nat = succ (succ zero);
+}
+
+val overridden: Nat = describe zero

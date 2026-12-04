@@ -1125,6 +1125,17 @@ final class ClassInfo {
   /// The method names and their surface types, in declaration order.
   final List<(String, SExpr)> methods;
 
+  /// Elaborated default bodies for methods that declare one, keyed by
+  /// method name.
+  ///
+  /// A default is a closed function over the class type parameters, the
+  /// methods declared before it, and its own parameters. An instance that
+  /// omits the method applies that function to its target arguments and
+  /// the earlier method values. A default may reference only methods
+  /// declared earlier; the class declaration rejects a forward or self
+  /// reference.
+  final Map<String, Term> defaults;
+
   /// Optional superclass name. The dictionary embeds the parent
   /// dictionary as its first field when this is non-null.
   final String? superclassName;
@@ -1142,6 +1153,7 @@ final class ClassInfo {
     required this.className,
     required this.typeParams,
     required this.methods,
+    this.defaults = const {},
     this.superclassName,
     this.superclassParameters = const [],
     this.instances = const [],
@@ -1152,6 +1164,7 @@ final class ClassInfo {
     className: className,
     typeParams: typeParams,
     methods: methods,
+    defaults: defaults,
     superclassName: superclassName,
     superclassParameters: superclassParameters,
     instances: [...instances, info],
@@ -5864,15 +5877,6 @@ DeclResult _elabTypeclass(
     if (existing != null) {
       throw DuplicateDeclaration(qualifiedName, existing, span);
     }
-    if (method.defaultBody != null) {
-      throw TypeclassUnsupported(
-        span,
-        reason:
-            'default bodies on class methods are not implemented '
-            '("$name.${method.name}"); an omitted method still needs an '
-            'instance body',
-      );
-    }
     if (method.type == null) {
       throw TypeclassUnsupported(
         span,
@@ -5881,11 +5885,44 @@ DeclResult _elabTypeclass(
     }
   }
 
+  // Elaborate each default once, over the class type parameters and the
+  // methods declared before it. An instance applies the resulting closed
+  // function to its target arguments and the earlier method values, so no
+  // self-referential dictionary is needed.
+  final defaults = <String, Term>{};
+  for (var i = 0; i < methods.length; i++) {
+    final method = methods[i];
+    final body = method.defaultBody;
+    if (body == null) continue;
+    _rejectForwardDefaultReferences(
+      body,
+      methods,
+      i,
+      classTypeParams: paramNames,
+    );
+    defaults[method.name] = _elaborateClassDefault(
+      topEnv,
+      typeParams,
+      methods.sublist(0, i),
+      method,
+      metas: metas,
+    );
+  }
+
+  final fieldBinderNames = <String>[
+    for (var i = 0; i < methods.length; i++)
+      _dictionaryFieldBinder(methods[i].name, paramNames, methods),
+  ];
+  final renamedFields =
+      <int>{
+        for (var i = 0; i < methods.length; i++)
+          if (fieldBinderNames[i] != methods[i].name) i,
+      }.isNotEmpty;
   final resultType = _classApplication(name, paramNames);
   var ctorType = resultType;
   for (var i = methods.length - 1; i >= 0; i--) {
     ctorType = SExpr(
-      SPiKind(methods[i].name, methods[i].type!, ctorType),
+      SPiKind(fieldBinderNames[i], methods[i].type!, ctorType),
       DoxaSpan.synthetic,
     );
   }
@@ -5903,7 +5940,14 @@ DeclResult _elabTypeclass(
     [ctorDecl],
   );
 
-  final dataDecl = _elabData(topEnv, span, sDataKind, metas: metas);
+  var dataDecl = _elabData(topEnv, span, sDataKind, metas: metas);
+  if (renamedFields) {
+    dataDecl = _renameDictionaryFields(
+      dataDecl,
+      methods,
+      hasSuperclass: superclass != null,
+    );
+  }
 
   // The projections mention the new dictionary type, so they elaborate
   // against an environment that already contains it.
@@ -5922,6 +5966,7 @@ DeclResult _elabTypeclass(
     className: name,
     typeParams: paramNames,
     methods: methodInfos,
+    defaults: defaults,
     superclassName: superclassName,
     superclassParameters: superclassParameters,
   );
@@ -6015,6 +6060,242 @@ DeclResult _elabTypeclass(
         for (final method in methods) method.name,
       },
     },
+  );
+}
+
+/// Elaborate a class method's default body into a closed function.
+///
+/// The body is checked over the class type parameters, the methods declared
+/// before [method], and [method]'s own parameters. The result is
+/// `(A: Type) -> (earlier methods) -> (method parameters) -> body`, so an
+/// instance can apply it to its target arguments and the earlier method
+/// values. Nothing in the term refers to the dictionary being defined.
+Term _elaborateClassDefault(
+  TopEnv topEnv,
+  List<(String, SExpr?)> typeParams,
+  List<SClassMethod> earlierMethods,
+  SClassMethod method, {
+  MetaContext? metas,
+}) {
+  var state = _shimState(topEnv, const _LocalNil(), metas: metas);
+  final binders = <_FunBinder>[];
+  final domains = <Term>[];
+
+  final classBinders = <_FunBinder>[
+    for (final tp in typeParams)
+      _FunBinder(
+        tp.$1,
+        tp.$2 ?? const SExpr(STypeKind(null), DoxaSpan.synthetic),
+        Icit.implicit,
+      ),
+  ];
+  final (afterClass, classDomains) = _pushBinders(state, classBinders);
+  state = afterClass;
+  binders.addAll(classBinders);
+  domains.addAll(classDomains);
+
+  final earlierBinders = <_FunBinder>[
+    for (final earlier in earlierMethods)
+      _FunBinder(earlier.name, earlier.type!, Icit.explicit),
+  ];
+  final (afterEarlier, earlierDomains) = _pushBinders(state, earlierBinders);
+  state = afterEarlier;
+  binders.addAll(earlierBinders);
+  domains.addAll(earlierDomains);
+
+  final (params, returnType) = _peelMethodType(method.type!);
+  final (afterParams, paramDomains) = _pushBinders(state, params);
+  state = afterParams;
+  binders.addAll(params);
+  domains.addAll(paramDomains);
+
+  final (returnT, _) = _inferExpr(state, returnType);
+  final returnV = eval(returnT, state.ctx.env);
+  final body = _checkExpr(state, method.defaultBody!, returnV);
+  return _wrapLambdas(domains, binders, body);
+}
+
+/// Reject a default body that references the method itself or a later
+/// method.
+///
+/// The encoding binds only the methods declared earlier, in order. A
+/// forward reference would otherwise capture a same-named top-level
+/// binding or be reported as an unrelated unresolved name; rejecting it
+/// here names the restriction and the method.
+void _rejectForwardDefaultReferences(
+  SExpr body,
+  List<SClassMethod> methods,
+  int currentIndex, {
+  List<String> classTypeParams = const [],
+}) {
+  final indices = <String, int>{
+    for (var i = 0; i < methods.length; i++) methods[i].name: i,
+  };
+  final (params, _) = _peelMethodType(methods[currentIndex].type!);
+  _forEachSurfaceIdent(
+    body,
+    (name, span) {
+      final index = indices[name];
+      if (index != null && index >= currentIndex) {
+        throw TypeclassUnsupported(
+          span,
+          reason:
+              'the default body for "${methods[currentIndex].name}" may '
+              'reference only methods declared earlier in the class; '
+              '"$name" is declared at or after it',
+        );
+      }
+    },
+    bound: {
+      // A class type parameter may share a name with a later method. The
+      // parameter is the nearer binder, so it is not a forward reference.
+      ...classTypeParams,
+      for (final param in params) param.name,
+    },
+  );
+}
+
+/// Visit every free identifier in [expr], skipping names bound by a
+/// lambda, Pi, let, or match arm inside it.
+void _forEachSurfaceIdent(
+  SExpr expr,
+  void Function(String name, DoxaSpan span) visit, {
+  Set<String> bound = const {},
+}) {
+  switch (expr.kind) {
+    case SIdentKind(:final name):
+      if (!bound.contains(name)) visit(name, expr.span);
+    case SDotKind(:final qualifier):
+      _forEachSurfaceIdent(qualifier, visit, bound: bound);
+    case SAppKind(:final fn, :final arg):
+      _forEachSurfaceIdent(fn, visit, bound: bound);
+      _forEachSurfaceIdent(arg, visit, bound: bound);
+    case SLamKind(:final param, :final domain, :final body):
+      if (domain != null) {
+        _forEachSurfaceIdent(domain, visit, bound: bound);
+      }
+      _forEachSurfaceIdent(body, visit, bound: {...bound, param});
+    case SPiKind(:final param, :final domain, :final codomain):
+      _forEachSurfaceIdent(domain, visit, bound: bound);
+      _forEachSurfaceIdent(
+        codomain,
+        visit,
+        bound: param == null ? bound : {...bound, param},
+      );
+    case SLetKind(
+      :final param,
+      :final domain,
+      bound: final boundExpr,
+      :final body,
+    ):
+      if (domain != null) {
+        _forEachSurfaceIdent(domain, visit, bound: bound);
+      }
+      _forEachSurfaceIdent(boundExpr, visit, bound: bound);
+      _forEachSurfaceIdent(body, visit, bound: {...bound, param});
+    case SMatchKind(:final scrutinee, :final motive, :final cases):
+      _forEachSurfaceIdent(scrutinee, visit, bound: bound);
+      if (motive != null) {
+        _forEachSurfaceIdent(motive, visit, bound: bound);
+      }
+      for (final arm in cases) {
+        final binders = arm is SMatchCase ? arm.binders : const <String>[];
+        _forEachSurfaceIdent(arm.body, visit, bound: {...bound, ...binders});
+      }
+    case SQuotKind(:final carrier, :final relation):
+      _forEachSurfaceIdent(carrier, visit, bound: bound);
+      _forEachSurfaceIdent(relation, visit, bound: bound);
+    case SQuotMkKind(:final arg):
+      _forEachSurfaceIdent(arg, visit, bound: bound);
+    case SQuotLiftKind(:final fn, :final proof):
+      _forEachSurfaceIdent(fn, visit, bound: bound);
+      _forEachSurfaceIdent(proof, visit, bound: bound);
+    case SQuotSoundKind(:final proof):
+      _forEachSurfaceIdent(proof, visit, bound: bound);
+    case SIntersectionKind(:final constraints):
+      for (final constraint in constraints) {
+        _forEachSurfaceIdent(constraint, visit, bound: bound);
+      }
+    case SCalcKind(:final steps):
+      for (final step in steps) {
+        _forEachSurfaceIdent(step.lhs, visit, bound: bound);
+        _forEachSurfaceIdent(step.rhs, visit, bound: bound);
+        _forEachSurfaceIdent(step.proof, visit, bound: bound);
+      }
+    case SByKind():
+      break;
+    case STypeKind() || SPropKind() || SSPropKind():
+      break;
+  }
+}
+
+/// The internal Pi binder name for one dictionary field.
+///
+/// The dictionary constructor's field binders sit inside the data's parameter
+/// telescope. A field whose name matches a class type parameter would shadow
+/// that parameter in the later field types and in the result type, so a
+/// colliding field uses a fresh internal binder. The elaborated
+/// [CtorDecl.args] are renamed back to the method name afterwards.
+String _dictionaryFieldBinder(
+  String methodName,
+  List<String> paramNames,
+  List<SClassMethod> methods,
+) {
+  if (!paramNames.contains(methodName)) return methodName;
+  final taken = <String>{
+    ...paramNames,
+    for (final method in methods) method.name,
+  };
+  var candidate = '_field_$methodName';
+  var suffix = 1;
+  while (taken.contains(candidate)) {
+    candidate = '_field_${methodName}_$suffix';
+    suffix++;
+  }
+  return candidate;
+}
+
+/// Rename the dictionary constructor's field binders back to the method names.
+DataDecl _renameDictionaryFields(
+  DataDecl dataDecl,
+  List<SClassMethod> methods, {
+  required bool hasSuperclass,
+}) {
+  final ctor = dataDecl.ctors.single;
+  final offset = hasSuperclass ? 1 : 0;
+  if (ctor.args.length != methods.length + offset) {
+    throw StateError(
+      'dictionary "${dataDecl.name}" has ${ctor.args.length} fields, '
+      'expected ${methods.length + offset}',
+    );
+  }
+  return DataDecl(
+    name: dataDecl.name,
+    params: dataDecl.params,
+    indices: dataDecl.indices,
+    sort: dataDecl.sort,
+    ctors: [
+      CtorDecl(
+        dataName: ctor.dataName,
+        name: ctor.name,
+        args: [
+          for (var i = 0; i < ctor.args.length; i++)
+            TelescopeEntry(
+              i < offset ? ctor.args[i].name : methods[i - offset].name,
+              ctor.args[i].type,
+              ctor.args[i].span,
+            ),
+        ],
+        resultIndices: ctor.resultIndices,
+        resultParams: ctor.resultParams,
+        type: ctor.type,
+        source: ctor.source,
+        span: ctor.span,
+      ),
+    ],
+    paramsCovariant: dataDecl.paramsCovariant,
+    source: dataDecl.source,
+    span: dataDecl.span,
   );
 }
 
@@ -6133,7 +6414,8 @@ DeclResult _elabImpl(
     provided[member.name] = member;
   }
   for (final methodName in classMethodNames) {
-    if (!provided.containsKey(methodName)) {
+    if (!provided.containsKey(methodName) &&
+        !classInfo.defaults.containsKey(methodName)) {
       throw MissingInstanceMethod(className, methodName, span);
     }
   }
@@ -6357,7 +6639,7 @@ DeclResult _elabImpl(
   }
   final methodTerms = <Term>[];
   for (final methodName in classMethodNames) {
-    final method = provided[methodName]!;
+    final method = provided[methodName];
     final fieldIndex = ctor.args.indexWhere((arg) => arg.name == methodName);
     if (fieldIndex < 0) {
       throw StateError('typeclass "$className" has no field "$methodName"');
@@ -6381,15 +6663,31 @@ DeclResult _elabImpl(
       fieldEnv = fieldEnv.extend(previousValue);
     }
     final fieldType = eval(ctor.args[fieldIndex].type, fieldEnv);
-    final (term, _) = _buildFunBodyFromFieldType(
-      topEnv,
-      fieldType,
-      _funBinders(method),
-      method.body,
-      returnType: method.returnType,
-      metas: metas,
-      contextBinders: implBinders,
-    );
+    final Term term;
+    if (method != null) {
+      final (built, _) = _buildFunBodyFromFieldType(
+        topEnv,
+        fieldType,
+        _funBinders(method),
+        method.body,
+        returnType: method.returnType,
+        metas: metas,
+        contextBinders: implBinders,
+      );
+      term = built;
+    } else {
+      // The class default is a closed function over the class type
+      // parameters, the earlier methods, and the method parameters. Apply
+      // the first two groups; the method parameters stay lambda-bound.
+      Term applied = classInfo.defaults[methodName]!;
+      for (final arg in argTerms) {
+        applied = TApp(applied, arg);
+      }
+      for (final earlier in methodTerms) {
+        applied = TApp(applied, earlier);
+      }
+      term = applied;
+    }
     methodTerms.add(term);
     fieldValues[methodName] = eval(term, implState.ctx.env);
   }
