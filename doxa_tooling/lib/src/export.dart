@@ -723,6 +723,10 @@ final class _ExportLoader {
       _stripNames(rhs),
       _stripNames(proof),
     ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      _stripNames(motive),
+      _stripNames(proof),
+    ),
   };
 
   Map<String, Object?> _semanticData(_LoadedModule m, DataDecl d) {
@@ -1044,6 +1048,11 @@ final class _ExportLoader {
       throw const ExportError(
         'ExportQuotientOutOfFragment',
         'quotient soundness is outside the first fragment',
+      ),
+    TQuotInd() =>
+      throw const ExportError(
+        'ExportQuotientOutOfFragment',
+        'quotient eliminator is outside the first fragment',
       ),
   };
 

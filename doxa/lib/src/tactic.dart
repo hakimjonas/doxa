@@ -1696,6 +1696,9 @@ List<Value> _valueSubterms(Value value, int level) {
         visit(lhs, lvl);
         visit(rhs, lvl);
         visit(proof, lvl);
+      case VQuotInd(:final motive, :final proof):
+        visit(motive, lvl);
+        visit(proof, lvl);
       case VDelayed(:final closure, :final arg):
         visit(arg, lvl);
         visit(eval(closure.body, closure.env.extend(arg)), lvl);
@@ -2099,6 +2102,11 @@ Term _replaceTermInTerm(Term t, Term from, Term to) {
         _replaceTermInTerm(rhs, from, to),
         _replaceTermInTerm(proof, from, to),
       );
+    case TQuotInd(:final motive, :final proof):
+      return TQuotInd(
+        _replaceTermInTerm(motive, from, to),
+        _replaceTermInTerm(proof, from, to),
+      );
     case TProj(:final expr, :final fieldName):
       return TProj(_replaceTermInTerm(expr, from, to), fieldName);
     default:
@@ -2147,6 +2155,9 @@ void _validateTerm(Term t, Ctx ctx, int depth) {
       for (final c in cases) {
         _validateTerm(c.body, ctx, depth + c.nBinders);
       }
+    case TQuotInd(:final motive, :final proof):
+      _validateTerm(motive, ctx, depth);
+      _validateTerm(proof, ctx, depth);
     case TLet(:final domain, :final bound, :final body):
       _validateTerm(domain, ctx, depth);
       _validateTerm(bound, ctx, depth);

@@ -167,6 +167,8 @@ class _Printer {
       'Quot.sound(${term(lhs, _precAppArg, depth: depth - 1)}, '
           '${term(rhs, _precAppArg, depth: depth - 1)}, '
           '${term(proof, _precAppArg, depth: depth - 1)})',
+    TQuotInd(:final proof) =>
+      'Quot.ind ${term(proof, _precAppArg, depth: depth - 1)}',
     TProj(:final expr, :final fieldName) =>
       '${term(expr, _precAppArg, depth: depth - 1)}.$fieldName',
   };
@@ -422,5 +424,7 @@ bool _refBound(Term t, int depth) => switch (t) {
     _refBound(fn, depth) || _refBound(proof, depth),
   TQuotSound(:final lhs, :final rhs, :final proof) =>
     _refBound(lhs, depth) || _refBound(rhs, depth) || _refBound(proof, depth),
+  TQuotInd(:final motive, :final proof) =>
+    _refBound(motive, depth) || _refBound(proof, depth),
   TProj(:final expr, fieldName: final _) => _refBound(expr, depth),
 };

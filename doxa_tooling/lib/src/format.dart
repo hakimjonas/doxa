@@ -754,6 +754,10 @@ class _Formatter {
       _Doc.txt('Quot.sound '),
       _visit(proof),
     ]),
+    SQuotIndKind(:final proof) => _Doc.catAll([
+      _Doc.txt('Quot.ind '),
+      _visit(proof),
+    ]),
     SIntersectionKind(:final constraints) => _Doc.catAll([
       for (var i = 0; i < constraints.length; i++) ...[
         if (i > 0) _Doc.txt(' & '),

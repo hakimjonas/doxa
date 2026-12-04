@@ -1016,6 +1016,15 @@ final Parser<ParseError, SExpr> _atomImpl = () {
           (pair) => SExpr(SQuotSoundKind(pair.$1), DoxaSpan(start, pair.$2)),
         ),
   );
+  // The propositional eliminator `Quot.ind h`. Like `Quot.sound`, the
+  // dotted form takes its argument by juxtaposition.
+  final quotIndAtom = position<ParseError>().flatMap(
+    (start) => _keyword('Quot')
+        .skipThen(_sym('.'))
+        .skipThen(_keyword('ind'))
+        .skipThen(defer(() => _expr).zip(position<ParseError>()))
+        .map((pair) => SExpr(SQuotIndKind(pair.$1), DoxaSpan(start, pair.$2))),
+  );
   // Quotient type: Quot(A, R)
   final quotAtom = position<ParseError>().flatMap(
     (start) => _keyword('Quot')
@@ -1078,6 +1087,7 @@ final Parser<ParseError, SExpr> _atomImpl = () {
       parenAtom |
       _blockExpr |
       quotSoundAtom |
+      quotIndAtom |
       quotAtom |
       mkAtom |
       liftAtom |

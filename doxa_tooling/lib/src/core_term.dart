@@ -166,6 +166,9 @@ bool containsMatchOrProjection(Term term) {
         stack.add(lhs);
         stack.add(rhs);
         stack.add(proof);
+      case TQuotInd(:final motive, :final proof):
+        stack.add(motive);
+        stack.add(proof);
     }
   }
   return false;

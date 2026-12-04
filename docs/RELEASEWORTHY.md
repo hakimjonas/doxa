@@ -109,10 +109,10 @@ multi-parameter classes, and default method bodies. A default fills an
 omitted instance method and may reference a superclass method and methods
 declared earlier in the class. The forward-reference check scans `by` blocks.
 Quotients have
-`mk`, `lift`, and `Quot.sound` over a checked relation,
-without a propositional eliminator; `decreases` checks a lexicographic measure
-over named value parameters, and an arithmetic decreasing argument such as
-`sub m n` is rejected.
+`mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
+property of an arbitrary quotient element is provable; `decreases` checks a
+lexicographic measure over named value parameters, and an arithmetic
+decreasing argument such as `sub m n` is rejected.
 
 ### Useful
 
@@ -163,8 +163,7 @@ The independent checker follows. This work is cheap while the library is
 small and is the layer external verification depends on.
 
 Then proof ergonomics: notation for the naming
-surface, the remaining gated surface, a checked termination measure, and
-`Quot.ind` for a propositional eliminator.
+surface, the remaining gated surface, and a checked termination measure.
 
 ### Distribution
 

@@ -290,6 +290,14 @@ String reportCheckError(
         '  `Quot.sound h` proves `Eq (Quot(A, R)) (mk a) (mk b)`, which only',
       );
       sb.writeln('  an expected equality supplies.');
+    case QuotIndInInferMode():
+      sb.writeln("${c.error('error')}: quotient eliminator in infer mode");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  `Quot.ind h` has type `(q: Quot(A, R)) -> P q`, which only an',
+      );
+      sb.writeln('  expected type supplies. Annotate the binding:');
+      sb.writeln('    val p: (q: Quot(A, R)) -> P q = Quot.ind h');
     case NotAQuotient(:final actual):
       sb.writeln("${c.error('error')}: not a quotient type");
       sb.write(source.formatContext(span, color: c));
@@ -306,6 +314,19 @@ String reportCheckError(
         '  the result type may not read the quotient element; '
         'got: ${_prettyValueAt(expected, 0)}',
       );
+    case QuotIndNeedsPropResult(:final expected, :final actualSort):
+      sb.writeln(
+        "${c.error('error')}: quotient eliminator needs a propositional result",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  `Quot.ind` eliminates into Prop; a Type-sorted dependent result',
+      );
+      sb.writeln(
+        '  is the constant `lift` case. Motive result sort: '
+        '${_prettyValueAt(actualSort, 0)}.',
+      );
+      sb.writeln('  Expected function type: ${_prettyValueAt(expected, 0)}');
     case QuotSoundNeedsInjection(:final expected):
       sb.writeln(
         "${c.error('error')}: quotient soundness needs an equality of injections",
@@ -672,6 +693,10 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
           sb.writeln('  `lift f h` has type `Quot(A, R) -> B`, which its');
           sb.writeln('  expected type names. Annotate the binding:');
           sb.writeln('    val g: Quot(A, R) -> B = lift f h');
+        case 'Quot.ind':
+          sb.writeln('  `Quot.ind h` has type `(q: Quot(A, R)) -> P q`, which');
+          sb.writeln('  its expected type names. Annotate the binding:');
+          sb.writeln('    val p: (q: Quot(A, R)) -> P q = Quot.ind h');
         case _:
           sb.writeln('  `Quot.sound h` proves an equation between two');
           sb.writeln('  injections, and the expected equality names them.');

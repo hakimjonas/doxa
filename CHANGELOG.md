@@ -84,7 +84,13 @@ project is ready.
   `lift`'s compatibility proof is checked, and the primitive `Quot.sound`
   provides the propositional equality of two injections. `lift` computes by
   ι-reduction, and `VQuotMk` conversion compares its arguments. Carriers and
-  lift results are at `Type 0`, and there is no `Quot.ind`.
+  lift results are at `Type 0`.
+- Added `Quot.ind`, the propositional quotient elimination. It checks against
+  `(q: Quot(A, R)) -> P q`, requires `P q : Prop`, and reduces
+  `Quot.ind P h (mk a)` to `h a`. A Type-sorted motive is
+  `QuotIndNeedsPropResult`; infer mode is `QuotIndInInferMode`. Elimination
+  into `Prop` is sound by definitional proof irrelevance, and `lift` remains
+  the constant Type-sorted elimination.
 
 **Proof authoring and tactics**
 

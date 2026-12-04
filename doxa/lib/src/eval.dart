@@ -450,6 +450,16 @@ final class _EvalQuotLift extends _Frame {
   const _EvalQuotLift(this.proofTerm, this.env, [this.fn]);
 }
 
+/// After a [TQuotInd]'s motive is evaluated, evaluate the injection proof
+/// and produce [VQuotInd]. The term is the eliminator, so there is no
+/// ι-reduction here: applying it to an injection reduces in [_Apply].
+final class _EvalQuotInd extends _Frame {
+  final Term proofTerm;
+  final Env env;
+  final Value? motive;
+  const _EvalQuotInd(this.proofTerm, this.env, [this.motive]);
+}
+
 /// After a [TQuotSound]'s left injection is evaluated, evaluate the right
 /// injection and then the proof, producing [VQuotSound].
 final class _EvalQuotSound extends _Frame {
@@ -1146,6 +1156,19 @@ final class _QQuotSoundBuild extends _Frame {
   const _QQuotSoundBuild(this.lhs, this.rhs);
 }
 
+/// After a [VQuotInd]'s motive is quoted, quote the injection proof.
+final class _QQuotIndProof extends _Frame {
+  final Value proof;
+  final int level;
+  const _QQuotIndProof(this.proof, this.level);
+}
+
+/// After a [VQuotInd]'s proof is quoted, produce [TQuotInd].
+final class _QQuotIndBuild extends _Frame {
+  final Term motive;
+  const _QQuotIndBuild(this.motive);
+}
+
 /// Stack-safe recursor ι-reduction. A naive ι-reduction for `VRec ...
 /// canonical-scrutinee` would compute recursive IHs eagerly via inlined
 /// `apply(VRec(head), subArg)` calls. Each subArg could itself reduce to
@@ -1708,6 +1731,10 @@ Object _drive(
           case TQuotSound(:final lhs, :final rhs, :final proof):
             stack.add(_EvalQuotSound(rhs, proof, env));
             step = _Eval(lhs, env);
+
+          case TQuotInd(:final motive, :final proof):
+            stack.add(_EvalQuotInd(proof, env));
+            step = _Eval(motive, env);
 
           case TProj(:final expr, :final fieldName):
             stack.add(_EvalProj(fieldName));
@@ -2510,6 +2537,16 @@ Object _drive(
             stack.add(_ConvThen(_Conv(p1, p2, level)));
             step = _Conv(f1, f2, level);
 
+          // VQuotInd × VQuotInd: compare the motive and the injection
+          // proof. The motive family decides the elimination; the proof
+          // lives in a proposition, so proof irrelevance can settle it.
+          case (
+            VQuotInd(motive: final m1, proof: final p1),
+            VQuotInd(motive: final m2, proof: final p2),
+          ):
+            stack.add(_ConvThen(_Conv(p1, p2, level)));
+            step = _Conv(m1, m2, level);
+
           // Any other shape combination: try flex-rigid
           // pattern unification first (if one side is a meta-headed
           // neutral and the other is rigid), then fall back to the
@@ -2802,6 +2839,9 @@ Object _drive(
           case TQuotSound():
             throw const QuotSoundInInferMode();
 
+          case TQuotInd():
+            throw const QuotIndInInferMode();
+
           case TProj(:final expr, :final fieldName):
             // Infer the type of expr, then extract the field's type
             // from the record's constructor.
@@ -2958,6 +2998,45 @@ Object _drive(
               ctx.dataDecls,
             ),
           );
+          step = _YieldV(expected);
+          break;
+        }
+        if (term is TQuotInd) {
+          final expectedV = forceHeadMeta(ctx, expected);
+          if (expectedV is! VPi) throw NotAFunction(expectedV);
+          final quotV = expectedV.domain;
+          if (quotV is! VQuot) throw NotAQuotient(quotV);
+          // Elimination into Prop is the dependent result this eliminator
+          // provides. A Type-sorted motive is the constant `lift` case.
+          final resultSort = quotIndResultSort(ctx, quotV, expectedV.codomain);
+          if (resultSort is! VProp) {
+            throw QuotIndNeedsPropResult(expectedV, resultSort);
+          }
+          // The stored motive must be the family the expected type names.
+          final motiveV = eval(term.motive, ctx.env);
+          final expectedMotiveV = quotIndMotiveValue(
+            ctx,
+            quotV,
+            expectedV.codomain,
+          );
+          final motiveConv = conv(
+            ctx.level,
+            motiveV,
+            expectedMotiveV,
+            dataDecls: ctx.dataDecls,
+            metas: ctx.metas,
+            topBindings: ctx.env.topBindings,
+          );
+          if (motiveConv is ConvMismatch) {
+            throw TypeMismatch(
+              motiveV,
+              expectedMotiveV,
+              motiveConv,
+              level: ctx.level,
+            );
+          }
+          final parts = quotIndParts(ctx, quotV, expectedV.codomain);
+          check(ctx, term.proof, parts.proofType);
           step = _YieldV(expected);
           break;
         }
@@ -3261,6 +3340,17 @@ Object _drive(
               step = _YieldV(VNeutral(NApp(NStuck(fn), arg)));
             }
 
+          case VQuotInd(proof: final indProof):
+            // ι-reduction: Quot.ind P h (mk a) → h a. The motive is not
+            // consulted; the term's type checked it.
+            if (arg is VQuotMk) {
+              step = _Apply(indProof, arg.arg);
+            } else {
+              // Stuck: the head stays the eliminator itself, so quoting
+              // reproduces `Quot.ind P h q`.
+              step = _YieldV(VNeutral(NApp(NStuck(fn), arg)));
+            }
+
           case VDelayed(:final closure, arg: final dArg):
             // Lazy-motive: force the delayed β-redex (the
             // head is a VLam-shaped closure waiting on dArg), then
@@ -3506,6 +3596,10 @@ Object _drive(
           case VQuotSound(:final lhs, :final rhs, :final proof):
             stack.add(_QQuotSoundRhs(rhs, proof, level));
             step = _Quote(lhs, level);
+
+          case VQuotInd(:final motive, :final proof):
+            stack.add(_QQuotIndProof(proof, level));
+            step = _Quote(motive, level);
         }
 
       // -----------------------------------------------------------------
@@ -3737,6 +3831,16 @@ Object _drive(
             } else {
               // Second yield: value is the evaluated proof.
               step = _YieldV(VQuotLift(fn, value));
+            }
+
+          case _EvalQuotInd(:final proofTerm, :final env, :final motive):
+            if (motive == null) {
+              // First yield: value is the evaluated motive.
+              stack.add(_EvalQuotInd(proofTerm, env, value));
+              step = _Eval(proofTerm, env);
+            } else {
+              // Second yield: value is the evaluated injection proof.
+              step = _YieldV(VQuotInd(motive, value));
             }
 
           case _EvalQuotSound(
@@ -4685,6 +4789,8 @@ Object _drive(
           case _QQuotSoundRhs():
           case _QQuotSoundProof():
           case _QQuotSoundBuild():
+          case _QQuotIndProof():
+          case _QQuotIndBuild():
           case _QMatchArmAfterQuote():
           case _ConvThen():
           case _ConvThenOpen():
@@ -4928,6 +5034,13 @@ Object _drive(
           case _QQuotSoundBuild(:final lhs, :final rhs):
             step = _YieldT(TQuotSound(lhs, rhs, term));
 
+          case _QQuotIndProof(:final proof, :final level):
+            stack.add(_QQuotIndBuild(term));
+            step = _Quote(proof, level);
+
+          case _QQuotIndBuild(:final motive):
+            step = _YieldT(TQuotInd(motive, term));
+
           case _InferQuotAfterCarrierQuote(
             :final ctx,
             :final relation,
@@ -5006,6 +5119,7 @@ Object _drive(
           case _EvalQuot():
           case _EvalQuotMk():
           case _EvalQuotLift():
+          case _EvalQuotInd():
           case _EvalQuotSound():
           case _InferQuotHaveCarrierType():
           case _InferQuotHaveCarrierV():
@@ -5128,10 +5242,13 @@ Object _drive(
           case _EvalQuot():
           case _EvalQuotMk():
           case _EvalQuotLift():
+          case _EvalQuotInd():
           case _EvalQuotSound():
           case _QQuotSoundRhs():
           case _QQuotSoundProof():
           case _QQuotSoundBuild():
+          case _QQuotIndProof():
+          case _QQuotIndBuild():
           case _InferPiHaveDomType():
           case _InferPiHaveDomV():
           case _InferPiHaveCodType():
@@ -5459,6 +5576,8 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
     case VQuotMk():
     case VQuotLift():
       return null;
+    case VQuotInd():
+      return null;
     case VQuotSound():
       // `Quot.sound p` inhabits `Eq (Quot A R) (mk a) (mk b)`, which is
       // Prop-sorted. Only the sort matters to the irrelevance check that
@@ -5510,6 +5629,7 @@ bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
     case VQuot():
     case VQuotMk():
     case VQuotLift():
+    case VQuotInd():
     case VQuotSound():
     case VUnknown():
       // Not a type-value; conservative decline.
@@ -5548,6 +5668,7 @@ bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
     case VQuot():
     case VQuotMk():
     case VQuotLift():
+    case VQuotInd():
     case VQuotSound():
     case VUnknown():
       return false;
@@ -6368,6 +6489,10 @@ Term _renameForSolution(
       walk(rhs, depth),
       walk(proof, depth),
     ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      walk(motive, depth),
+      walk(proof, depth),
+    ),
     TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),
   };
   return walk(term, 0);
@@ -6597,6 +6722,9 @@ void _collectFreeIndices(Term term, int binders, Set<int> out) {
       _collectFreeIndices(lhs, binders, out);
       _collectFreeIndices(rhs, binders, out);
       _collectFreeIndices(proof, binders, out);
+    case TQuotInd(:final motive, :final proof):
+      _collectFreeIndices(motive, binders, out);
+      _collectFreeIndices(proof, binders, out);
     case TType() ||
         TUnknown() ||
         TProp() ||
@@ -6751,6 +6879,10 @@ Term _substArmBody(
         walkSpineArg(rhs, argDepth),
         walkSpineArg(proof, argDepth),
       ),
+      TQuotInd(:final motive, :final proof) => TQuotInd(
+        walkSpineArg(motive, argDepth),
+        walkSpineArg(proof, argDepth),
+      ),
       TProj(:final expr, :final fieldName) => TProj(
         walkSpineArg(expr, argDepth),
         fieldName,
@@ -6845,6 +6977,10 @@ Term _substArmBody(
       TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
         walk(lhs, depth),
         walk(rhs, depth),
+        walk(proof, depth),
+      ),
+      TQuotInd(:final motive, :final proof) => TQuotInd(
+        walk(motive, depth),
         walk(proof, depth),
       ),
       TProj(:final expr, :final fieldName) => TProj(
@@ -7030,6 +7166,9 @@ bool _solutionWellScoped(
       return _solutionWellScoped(lhs, forbiddenId, allowedAtDepth0, depth) &&
           _solutionWellScoped(rhs, forbiddenId, allowedAtDepth0, depth) &&
           _solutionWellScoped(proof, forbiddenId, allowedAtDepth0, depth);
+    case TQuotInd(:final motive, :final proof):
+      return _solutionWellScoped(motive, forbiddenId, allowedAtDepth0, depth) &&
+          _solutionWellScoped(proof, forbiddenId, allowedAtDepth0, depth);
     case TProj(:final expr):
       return _solutionWellScoped(expr, forbiddenId, allowedAtDepth0, depth);
     case TMatch(:final scrutinee, :final motive, :final cases):
@@ -7185,6 +7324,83 @@ Value quotLiftCompatibilityType(
     _registryEnvOf(ctx),
   );
 }
+
+/// True when [outer]'s binders are the same values as the outermost
+/// `outer.depth` binders of [env].
+///
+/// A value built in a shallower context closes over the outer binders of
+/// the deeper context, so the match is a suffix in the innermost-first
+/// environment.
+bool _envSuffixMatches(Env outer, Env env) {
+  final d = outer.depth;
+  final depth = env.depth;
+  if (d > depth) return false;
+  final offset = depth - d;
+  for (var i = 0; i < d; i++) {
+    if (!identical(outer.lookup(i), env.lookup(i + offset))) return false;
+  }
+  return true;
+}
+
+/// Drop the innermost binders of [ctx] until its level equals [depth].
+Ctx _ctxToDepth(Ctx ctx, int depth) {
+  var c = ctx;
+  while (c.level > depth) {
+    c = switch (c) {
+      CCons(:final rest) => rest,
+      CNil() => c,
+    };
+  }
+  return c;
+}
+
+/// The sort of the motive's result `P q` under a fresh quotient element.
+///
+/// `Quot.ind` eliminates into `Prop`; a Type-sorted family is the constant
+/// `lift` case and is rejected with `QuotIndNeedsPropResult`.
+Value quotIndResultSort(Ctx ctx, VQuot quot, Closure codomain) {
+  // Infer the codomain term in the closure's own context, extended with a
+  // fresh quotient element. Inferring the quoted value instead would
+  // unfold a stuck lift into a `TQuotLift`, which has no infer rule.
+  if (_envSuffixMatches(codomain.env, ctx.env)) {
+    final prefix = _ctxToDepth(ctx, codomain.env.depth);
+    return infer(prefix.extend(quot), codomain.body);
+  }
+  // A closure from a different environment: classify the evaluated
+  // codomain conservatively. A shape that cannot be classified is not a
+  // proven proposition, so the caller rejects it rather than accepting a
+  // possible Type-sorted family.
+  final q = VNeutral(NVar(ctx.level));
+  final pq = eval(codomain.body, codomain.env.extend(q));
+  return _inferValueType(pq, ctx.dataDecls) ?? const VUnknown();
+}
+
+/// The motive term and the injection-proof type for `Quot.ind`.
+///
+/// The motive is `(q : Quot A R) => P q`, built from the expected codomain.
+/// The proof type is `(a : A) -> P (Quot.mk a)`.
+({Term motive, Value proofType}) quotIndParts(
+  Ctx ctx,
+  VQuot quot,
+  Closure codomain,
+) {
+  final level = ctx.level;
+  final q = VNeutral(NVar(level));
+  final pq = eval(codomain.body, codomain.env.extend(q));
+  final motive = TLam(quote(level, quot), quote(level + 1, pq));
+  final a = VNeutral(NVar(level));
+  final pMkA = eval(codomain.body, codomain.env.extend(VQuotMk(a)));
+  final proofType = eval(
+    TPi(quote(level, quot.carrier), quote(level + 1, pMkA)),
+    _registryEnvOf(ctx),
+  );
+  return (motive: motive, proofType: proofType);
+}
+
+/// The expected motive `P` as a value, for converting a stored motive
+/// against the family the expected function type names.
+Value quotIndMotiveValue(Ctx ctx, VQuot quot, Closure codomain) =>
+    VLam(quot, codomain);
 
 /// Decompose an expected `Eq (Quot A R) (Quot.mk a) (Quot.mk b)`, the shape
 /// `Quot.sound` needs. Returns null when [expected] is not that shape.
@@ -7366,6 +7582,9 @@ bool _solutionWellScopedUnderCtx(Term t, Ctx localCtx) {
       case TQuotSound(:final lhs, :final rhs, :final proof):
         stack.add((lhs, depth));
         stack.add((rhs, depth));
+        stack.add((proof, depth));
+      case TQuotInd(:final motive, :final proof):
+        stack.add((motive, depth));
         stack.add((proof, depth));
       case TProj(:final expr):
         stack.add((expr, depth));
@@ -7577,6 +7796,10 @@ Term _shiftTBoundPastThreshold(
       uniShift(rhs, depth),
       uniShift(proof, depth),
     ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      uniShift(motive, depth),
+      uniShift(proof, depth),
+    ),
     TProj(:final expr, :final fieldName) => TProj(
       uniShift(expr, depth),
       fieldName,
@@ -7660,6 +7883,10 @@ Term _shiftTBoundPastThreshold(
     TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
       walk(lhs, depth),
       walk(rhs, depth),
+      walk(proof, depth),
+    ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      walk(motive, depth),
       walk(proof, depth),
     ),
     TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),
@@ -8136,6 +8363,10 @@ Term _substByLevelAt(Term term, Map<int, Value> substMap, int level) {
     TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
       walk(lhs, depth),
       walk(rhs, depth),
+      walk(proof, depth),
+    ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      walk(motive, depth),
       walk(proof, depth),
     ),
     TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),
@@ -8750,6 +8981,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
     TQuotMk() => t,
     TQuotLift() => t,
     TQuotSound() => t,
+    TQuotInd() => t,
     // TMatch in a ctor arg/result-index type is not meaningful for
     // recursor synthesis, ctor signatures are types, not terms.
     // A well-typed ctor can't contain a TMatch inside its signature
@@ -8879,6 +9111,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       TQuotMk() => t,
       TQuotLift() => t,
       TQuotSound() => t,
+      TQuotInd() => t,
       // Ctor signatures are types; TMatch is term-level and does
       // not appear inside them under any well-typed shape.
       TMatch() => t,
@@ -8969,6 +9202,10 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
         rebasePiTerm(lhs, depth),
         rebasePiTerm(rhs, depth),
+        rebasePiTerm(proof, depth),
+      ),
+      TQuotInd(:final motive, :final proof) => TQuotInd(
+        rebasePiTerm(motive, depth),
         rebasePiTerm(proof, depth),
       ),
       TProj(:final expr, :final fieldName) => TProj(
@@ -9206,6 +9443,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
     TQuotMk() => t,
     TQuotLift() => t,
     TQuotSound() => t,
+    TQuotInd() => t,
     // Ctor signatures are types; TMatch is term-level.
     TMatch() => t,
     TProj() => t,
@@ -9348,6 +9586,19 @@ Value substNVarAt(
             identical(proof, value.proof)
         ? value
         : VQuotSound(lhs, rhs, proof);
+  }
+  if (value is VQuotInd) {
+    final motive = substNVarAt(
+      value.motive,
+      scrutLevel,
+      replacement,
+      level,
+      env,
+    );
+    final proof = substNVarAt(value.proof, scrutLevel, replacement, level, env);
+    return identical(motive, value.motive) && identical(proof, value.proof)
+        ? value
+        : VQuotInd(motive, proof);
   }
   if (value is VFun) {
     var changed = false;
@@ -9646,6 +9897,9 @@ bool _termMentionsArmBinder(Term term, int nBinders) {
       case TQuotSound(:final lhs, :final rhs, :final proof):
         stack.add((lhs, depth));
         stack.add((rhs, depth));
+        stack.add((proof, depth));
+      case TQuotInd(:final motive, :final proof):
+        stack.add((motive, depth));
         stack.add((proof, depth));
       case TProj(:final expr):
         stack.add((expr, depth));

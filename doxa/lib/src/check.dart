@@ -391,6 +391,19 @@ final class QuotSoundInInferMode extends DoxaCheckError {
   String toString() => 'QuotSoundInInferMode()';
 }
 
+/// The propositional quotient eliminator ([TQuotInd]) reached the checker in
+/// infer mode.
+///
+/// The eliminator's type is `(q : Quot A R) -> P q`, which the expected type
+/// supplies; nothing in `Quot.ind P h` determines the quotient or the motive.
+final class QuotIndInInferMode extends DoxaCheckError {
+  /// Creates the rejection.
+  const QuotIndInInferMode();
+
+  @override
+  String toString() => 'QuotIndInInferMode()';
+}
+
 /// A term expected to be a quotient type, or a function from one, but the
 /// inferred type was neither.
 final class NotAQuotient extends DoxaCheckError {
@@ -434,6 +447,26 @@ final class QuotLiftNeedsConstantResult extends DoxaCheckError {
 
   @override
   String toString() => 'QuotLiftNeedsConstantResult(expected: $expected)';
+}
+
+/// The motive of `Quot.ind` returns something other than a proposition.
+///
+/// Elimination into `Prop` is sound by proof irrelevance without a
+/// relation-respect proof. A Type-sorted dependent result is a different
+/// elimination; `lift` covers the constant Type-sorted case.
+final class QuotIndNeedsPropResult extends DoxaCheckError {
+  /// The function type that was supplied.
+  final Value expected;
+
+  /// The sort of the motive at a fresh quotient element.
+  final Value actualSort;
+
+  /// Creates the error.
+  const QuotIndNeedsPropResult(this.expected, this.actualSort);
+
+  @override
+  String toString() =>
+      'QuotIndNeedsPropResult(expected: $expected, sort: $actualSort)';
 }
 
 /// `Quot.sound` was checked against a type other than

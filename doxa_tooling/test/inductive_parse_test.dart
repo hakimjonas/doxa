@@ -78,6 +78,9 @@ SExprKind _shape(SExpr e) {
     SQuotSoundKind(:final proof) => SQuotSoundKind(
       SExpr(_shape(proof), DoxaSpan.synthetic),
     ),
+    SQuotIndKind(:final proof) => SQuotIndKind(
+      SExpr(_shape(proof), DoxaSpan.synthetic),
+    ),
     SByKind() => k,
     SCalcKind(:final steps) => SCalcKind([
       for (final step in steps)

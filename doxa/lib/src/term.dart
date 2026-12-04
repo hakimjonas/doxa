@@ -971,6 +971,37 @@ final class TQuotSound extends Term {
   String toString() => 'TQuotSound($lhs, $rhs, $proof)';
 }
 
+/// The propositional quotient eliminator: `Quot.ind(P, h)`.
+///
+/// `P : (q : Quot A R) -> Prop` is the motive and
+/// `h : (a : A) -> P (Quot.mk a)` is the proof on the injections. The term
+/// denotes `(q : Quot A R) -> P q`, so ordinary application supplies the
+/// quotient element. Its type is recovered in check mode from the expected
+/// function type, so [infer] raises `QuotIndInInferMode`.
+///
+/// Reduction: applied to `Quot.mk(a)` the term computes to `h a`; applied to
+/// anything else it stays stuck with this term as the neutral head.
+final class TQuotInd extends Term {
+  /// The motive `(q : Quot A R) -> Prop`.
+  final Term motive;
+
+  /// The proof on the injections, `(a : A) -> P (Quot.mk a)`.
+  final Term proof;
+
+  /// Creates a quotient eliminator.
+  const TQuotInd(this.motive, this.proof);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TQuotInd && other.motive == motive && other.proof == proof;
+
+  @override
+  int get hashCode => Object.hash('TQuotInd', motive, proof);
+
+  @override
+  String toString() => 'TQuotInd($motive, $proof)';
+}
+
 // ---------------------------------------------------------------------------
 // Locally-nameless binder operations.
 // ---------------------------------------------------------------------------
@@ -1065,6 +1096,10 @@ Term _openAt(Term term, int depth, String name) => switch (term) {
     _openAt(rhs, depth, name),
     _openAt(proof, depth, name),
   ),
+  TQuotInd(:final motive, :final proof) => TQuotInd(
+    _openAt(motive, depth, name),
+    _openAt(proof, depth, name),
+  ),
 };
 
 /// Whether [term] mentions its innermost enclosing binder, after
@@ -1131,6 +1166,9 @@ bool mentionsEnclosingBinder(Term term) {
       case TQuotSound(:final lhs, :final rhs, :final proof):
         stack.add((lhs, depth));
         stack.add((rhs, depth));
+        stack.add((proof, depth));
+      case TQuotInd(:final motive, :final proof):
+        stack.add((motive, depth));
         stack.add((proof, depth));
       case TProj(:final expr):
         stack.add((expr, depth));
@@ -1211,6 +1249,10 @@ Term _closeAt(Term term, int depth, String name) => switch (term) {
   TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
     _closeAt(lhs, depth, name),
     _closeAt(rhs, depth, name),
+    _closeAt(proof, depth, name),
+  ),
+  TQuotInd(:final motive, :final proof) => TQuotInd(
+    _closeAt(motive, depth, name),
     _closeAt(proof, depth, name),
   ),
 };

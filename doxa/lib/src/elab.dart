@@ -36,6 +36,7 @@ import 'check.dart'
         NotAType,
         NotAQuotient,
         QuotFnNotRespectingRelation,
+        QuotIndNeedsPropResult,
         QuotLiftNeedsConstantResult,
         QuotSoundNeedsInjection,
         TypeMismatch,
@@ -3329,6 +3330,9 @@ TacticResult _runInduction(String name, TacticState tstate, _ElabState est) {
     case SQuotSoundKind():
       throw QuotientNeedsExpectedType('Quot.sound', expr.span);
 
+    case SQuotIndKind():
+      throw QuotientNeedsExpectedType('Quot.ind', expr.span);
+
     case SIntersectionKind(:final constraints):
       throw UnresolvedName(
         'intersection constraint (${constraints.join(" & ")}) used as an expression',
@@ -3652,6 +3656,22 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
         quote(state.ctx.level, shape.rhs),
         proofT,
       );
+    case SQuotIndKind(:final proof):
+      final expectedV = forceHeadMeta(state.ctx, expected);
+      if (expectedV is! VPi) throw NotAFunction(expectedV);
+      final quotV = expectedV.domain;
+      if (quotV is! VQuot) throw NotAQuotient(quotV);
+      final resultSort = quotIndResultSort(
+        state.ctx,
+        quotV,
+        expectedV.codomain,
+      );
+      if (resultSort is! VProp) {
+        throw QuotIndNeedsPropResult(expectedV, resultSort);
+      }
+      final parts = quotIndParts(state.ctx, quotV, expectedV.codomain);
+      final proofT = _checkExpr(state, proof, parts.proofType);
+      return TQuotInd(parts.motive, proofT);
     case _:
       break;
   }
@@ -4939,6 +4959,7 @@ Term _elabExpr(
     case SQuotMkKind():
     case SQuotLiftKind():
     case SQuotSoundKind():
+    case SQuotIndKind():
     case SCalcKind():
     case SIntersectionKind():
     case SByKind():
@@ -6326,6 +6347,8 @@ void _forEachSurfaceIdent(
       _forEachSurfaceIdent(fn, visit, bound: bound);
       _forEachSurfaceIdent(proof, visit, bound: bound);
     case SQuotSoundKind(:final proof):
+      _forEachSurfaceIdent(proof, visit, bound: bound);
+    case SQuotIndKind(:final proof):
       _forEachSurfaceIdent(proof, visit, bound: bound);
     case SIntersectionKind(:final constraints):
       for (final constraint in constraints) {
@@ -8122,6 +8145,8 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
         walk(proof, subTerms, shadowed, masked);
       case SQuotSoundKind(:final proof):
         walk(proof, subTerms, shadowed, masked);
+      case SQuotIndKind(:final proof):
+        walk(proof, subTerms, shadowed, masked);
       case SCalcKind(:final steps):
         for (final step in steps) {
           walk(step.lhs, subTerms, shadowed, masked);
@@ -8724,6 +8749,21 @@ void _walkForRecursion({
         callerName: callerName,
         unguardedCrossCalls: unguardedCrossCalls,
       );
+    case SQuotIndKind(:final proof):
+      _walkForRecursion(
+        expr: proof,
+        blockIsRecursive: blockIsRecursive,
+        blockMembers: blockMembers,
+        designated: designated,
+        designatedIdx: designatedIdx,
+        subTerms: subTerms,
+        shadowed: shadowed,
+        memberDeclIdxs: memberDeclIdxs,
+        memberTypeParamCounts: memberTypeParamCounts,
+        memberValueParamCounts: memberValueParamCounts,
+        callerName: callerName,
+        unguardedCrossCalls: unguardedCrossCalls,
+      );
     case SCalcKind(:final steps):
       for (final step in steps) {
         for (final part in [step.lhs, step.rhs, step.proof]) {
@@ -8931,6 +8971,8 @@ bool _hasRecursiveReferenceAt(
       return _hasRecursiveReferenceAt(fn, blockMembers, shadowed) ||
           _hasRecursiveReferenceAt(proof, blockMembers, shadowed);
     case SQuotSoundKind(:final proof):
+      return _hasRecursiveReferenceAt(proof, blockMembers, shadowed);
+    case SQuotIndKind(:final proof):
       return _hasRecursiveReferenceAt(proof, blockMembers, shadowed);
     case SCalcKind(:final steps):
       for (final step in steps) {
@@ -9669,6 +9711,8 @@ void _collectRefs(
       _collectRefs(proof, blockMembers, shadowed, acc);
     case SQuotSoundKind(:final proof):
       _collectRefs(proof, blockMembers, shadowed, acc);
+    case SQuotIndKind(:final proof):
+      _collectRefs(proof, blockMembers, shadowed, acc);
     case SCalcKind(:final steps):
       for (final step in steps) {
         _collectRefs(step.lhs, blockMembers, shadowed, acc);
@@ -9786,6 +9830,8 @@ bool _occursInAny(Set<String> dataNames, Term term) => switch (term) {
     _occursInAny(dataNames, lhs) ||
         _occursInAny(dataNames, rhs) ||
         _occursInAny(dataNames, proof),
+  TQuotInd(:final motive, :final proof) =>
+    _occursInAny(dataNames, motive) || _occursInAny(dataNames, proof),
   TProj(:final expr, fieldName: final _) => _occursInAny(dataNames, expr),
 };
 
@@ -9937,6 +9983,9 @@ switch (term) {
     _isParamStrictlyPositive(lhs, boundVar) &&
         _isParamStrictlyPositive(rhs, boundVar) &&
         _isParamStrictlyPositive(proof, boundVar),
+  TQuotInd(:final motive, :final proof) =>
+    _isParamStrictlyPositive(motive, boundVar) &&
+        _isParamStrictlyPositive(proof, boundVar),
   TProj(:final expr, fieldName: final _) => _isParamStrictlyPositive(
     expr,
     boundVar,
@@ -9978,6 +10027,8 @@ bool _boundOccursIn(Term term, int target) => switch (term) {
     _boundOccursIn(lhs, target) ||
         _boundOccursIn(rhs, target) ||
         _boundOccursIn(proof, target),
+  TQuotInd(:final motive, :final proof) =>
+    _boundOccursIn(motive, target) || _boundOccursIn(proof, target),
   TProj(:final expr, fieldName: final _) => _boundOccursIn(expr, target),
 };
 

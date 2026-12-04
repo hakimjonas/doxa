@@ -405,6 +405,10 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
         walk(rhs),
         walk(proof),
       ),
+      TQuotInd(:final motive, :final proof) => TQuotInd(
+        walk(motive),
+        walk(proof),
+      ),
       TProj(:final expr, :final fieldName) => TProj(walk(expr), fieldName),
     };
   };
@@ -574,6 +578,10 @@ Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
       walk(rhs, depth),
       walk(proof, depth),
     ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      walk(motive, depth),
+      walk(proof, depth),
+    ),
     TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),
   };
   return walk(term, outerDepth);
@@ -650,6 +658,9 @@ int? firstMetaIdIn(Term term) {
         stack.add(lhs);
         stack.add(rhs);
         stack.add(proof);
+      case TQuotInd(:final motive, :final proof):
+        stack.add(motive);
+        stack.add(proof);
       case TProj(:final expr):
         stack.add(expr);
     }
@@ -720,6 +731,9 @@ bool solutionHasFreeIndices(Term solution) {
       case TQuotSound(:final lhs, :final rhs, :final proof):
         stack.add((lhs, depth));
         stack.add((rhs, depth));
+        stack.add((proof, depth));
+      case TQuotInd(:final motive, :final proof):
+        stack.add((motive, depth));
         stack.add((proof, depth));
       case TProj(:final expr):
         stack.add((expr, depth));
@@ -801,6 +815,10 @@ Term _shiftFreeIndices(Term term, int shiftBy) {
     TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
       walk(lhs, depth),
       walk(rhs, depth),
+      walk(proof, depth),
+    ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      walk(motive, depth),
       walk(proof, depth),
     ),
     TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),

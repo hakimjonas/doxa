@@ -468,6 +468,26 @@ final class SQuotSoundKind extends SExprKind {
   String toString() => 'SQuotSoundKind($proof)';
 }
 
+/// The propositional quotient eliminator: `Quot.ind proof`.
+///
+/// Checked against an expected `(q : Quot A R) -> P q`. The expected type
+/// supplies the quotient and the motive; the proof inhabits
+/// `(a : A) -> P (mk a)`.
+final class SQuotIndKind extends SExprKind {
+  /// The proof on the injections.
+  final SExpr proof;
+
+  /// Creates a quotient eliminator.
+  const SQuotIndKind(this.proof);
+  @override
+  bool operator ==(Object other) =>
+      other is SQuotIndKind && other.proof == proof;
+  @override
+  int get hashCode => Object.hash('SQuotIndKind', proof);
+  @override
+  String toString() => 'SQuotIndKind($proof)';
+}
+
 /// A single case arm in a match expression. Sealed: exactly
 /// [SMatchCase] (ctor pattern) or [SWildcardCase]./// A single case arm in a match expression. Sealed: exactly
 /// [SMatchCase] (ctor pattern) or [SWildcardCase].

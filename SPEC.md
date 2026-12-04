@@ -336,9 +336,10 @@ the result.
 val block: Type 2 = { val x: Type 1 = Type; x }
 ```
 
-Quotient expressions have four surface forms: `Quot(A, R)` for the type
+Quotient expressions have five surface forms: `Quot(A, R)` for the type
 former, `mk value` for the injection, `lift(function, compatibilityProof)`
-for the elimination, and `Quot.sound proof` for the soundness proof.
+for the constant elimination, `Quot.sound proof` for the soundness proof, and
+`Quot.ind proof` for the propositional elimination.
 
 `Quot(A, R)` forms a type when `A` is a type and `R` inhabits
 `(x: A) -> (y: A) -> Prop`; the relation is checked, so a non-relation is
@@ -370,18 +371,30 @@ not respect the relation cannot be used to distinguish them. `Quot.sound`
 takes its two elements from the expected equality and is a check-mode form
 (`QuotSoundInInferMode`).
 
-The elimination computes: `lift f h (mk a)` reduces to `f a`, without
-consulting `h`. Applied to an element that is not a canonical injection the
-term stays stuck, with the `lift` itself as the neutral head. Two `lift`s are
-definitionally equal when their functions and proofs are, and two `Quot.sound`
-proofs are equal by proof irrelevance because the equation is a proposition.
+`Quot.ind h` is the dependent elimination into `Prop`. It is a check-mode form
+against `(q : Quot A R) -> P q`: the expected type supplies the quotient and
+the motive `P`, and `h` must inhabit `(a : A) -> P (mk a)`. The motive must be
+proposition-valued; a Type-sorted result is rejected with
+`QuotIndNeedsPropResult`, because the constant Type-sorted case is `lift`.
+Infer mode has no rule (`QuotIndInInferMode`).
+
+The eliminations compute. `lift f h (mk a)` reduces to `f a`, without
+consulting `h`, and `Quot.ind P h (mk a)` reduces to `h a`. Applied to an
+element that is not a canonical injection each term stays stuck, with the
+eliminator itself as the neutral head. Two `lift`s are definitionally equal
+when their functions and proofs are; two `Quot.ind`s are definitionally equal
+when their motives and proofs are. The proofs of a propositional result are
+proof-irrelevant, so different proofs of the same result do not distinguish
+the eliminators. Two `Quot.sound` proofs are equal by proof irrelevance
+because the equation is a proposition.
 
 The carrier of a quotient and the result type of a `lift` are at `Type 0` in
-this slice, because `Eq`'s carrier parameter is at `Type 0`. There is no
-propositional eliminator: `Quot.ind` is not available, so a property of an
-arbitrary quotient element cannot yet be proved. `lift` covers the
-value-level use, and the slice is complete for building maps out of a
-quotient.
+this slice, because `Eq`'s carrier parameter is at `Type 0`. Elimination into
+`Prop` is sound without a relation-respect proof: the kernel has definitional
+proof irrelevance (SPEC §8.2), so any two proofs of a proposition are
+definitionally equal, and the transport along `Quot.sound` is trivial at the
+proof level. `lift` remains the constant Type-sorted elimination, which needs
+the compatibility proof.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
@@ -403,6 +416,9 @@ val sumQ : Quot(Pair, sameSum) -> Nat =
 
 val computes : (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) =
   (p: Pair) => refl (sum p)
+
+val totalEq : (q: Quot(Pair, sameSum)) -> Eq Nat (sumQ q) (sumQ q) =
+  Quot.ind ((p: Pair) => refl (sumQ (mk p)))
 ```
 
 ## Typeclasses
