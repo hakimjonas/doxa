@@ -7325,6 +7325,35 @@ Value quotLiftCompatibilityType(
   );
 }
 
+/// True when [outer]'s binders are the same values as the outermost
+/// `outer.depth` binders of [env].
+///
+/// A value built in a shallower context closes over the outer binders of
+/// the deeper context, so the match is a suffix in the innermost-first
+/// environment.
+bool _envSuffixMatches(Env outer, Env env) {
+  final d = outer.depth;
+  final depth = env.depth;
+  if (d > depth) return false;
+  final offset = depth - d;
+  for (var i = 0; i < d; i++) {
+    if (!identical(outer.lookup(i), env.lookup(i + offset))) return false;
+  }
+  return true;
+}
+
+/// Drop the innermost binders of [ctx] until its level equals [depth].
+Ctx _ctxToDepth(Ctx ctx, int depth) {
+  var c = ctx;
+  while (c.level > depth) {
+    c = switch (c) {
+      CCons(:final rest) => rest,
+      CNil() => c,
+    };
+  }
+  return c;
+}
+
 /// The sort of the motive's result `P q` under a fresh quotient element.
 ///
 /// `Quot.ind` eliminates into `Prop`; a Type-sorted family is the constant
@@ -7333,8 +7362,17 @@ Value quotIndResultSort(Ctx ctx, VQuot quot, Closure codomain) {
   // Infer the codomain term in the closure's own context, extended with a
   // fresh quotient element. Inferring the quoted value instead would
   // unfold a stuck lift into a `TQuotLift`, which has no infer rule.
-  final qCtx = ctx.extend(quot);
-  return infer(qCtx, codomain.body);
+  if (_envSuffixMatches(codomain.env, ctx.env)) {
+    final prefix = _ctxToDepth(ctx, codomain.env.depth);
+    return infer(prefix.extend(quot), codomain.body);
+  }
+  // A closure from a different environment: classify the evaluated
+  // codomain conservatively. A shape that cannot be classified is not a
+  // proven proposition, so the caller rejects it rather than accepting a
+  // possible Type-sorted family.
+  final q = VNeutral(NVar(ctx.level));
+  final pq = eval(codomain.body, codomain.env.extend(q));
+  return _inferValueType(pq, ctx.dataDecls) ?? const VUnknown();
 }
 
 /// The motive term and the injection-proof type for `Quot.ind`.
