@@ -83,7 +83,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-05)
 
-Verified on this date: kernel 865 tests, tooling 939 tests, and stdlib 2 tests.
+Verified on this date: kernel 865 tests, tooling 940 tests, and stdlib 2 tests.
 The fragment export is
 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445`
 (420 declarations), and the independent checker accepts 420 declarations.
@@ -99,7 +99,7 @@ The termination surface covers structural recursion, a parameter measure, a
 sum measure, a `decreasing_by` block, and the nested measured match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The
 completeness limits are general pattern unification, indexed recursors beyond
-the current first-order refinement, and the three gaps in
+the current first-order refinement, and the SPEC coverage limits in
 [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
 
 ### Capable
@@ -181,14 +181,22 @@ and the nested measured match lowered to `Nat.rec` are delivered. A general
 `sub m n` measure with a side condition and the automated lexicographic
 encoding are not.
 
-The remaining legs, each with an anchor:
+The detailed order is in
+[`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md): the review surface,
+authoring ergonomics, the grammar lockstep, then Phase 30. The list below
+records the open legs, not their order.
 
-1. **Three SPEC coverage gaps** (`docs/SPEC_COVERAGE.md`, section "Gaps"):
-   - mutual-data header independence (`SPEC.md`, known limitation of the same
-     name);
+1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
+   "Closed gaps"):
+   - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
+     `docs/RELEASE_NOTES.md` known limitations);
    - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
    - one product-form record per module (`doxa/test/record_surface_test.dart`,
-     `doxa/test/record_test.dart`).
+     `doxa/test/record_test.dart`);
+   - the remaining non-indexed dependent-motive forms: the explicit family
+     `returning` form lowers to the recursor; the constant type and Pi forms
+     remain on `TMatch`; and the indexed case is not general
+     (`doxa/test/match_family_test.dart`).
 2. **Guard/side-condition language** for a general `sub m n` measure. The
    current path rejects the measure without a block, and the block path cannot
    state the side condition: `doxa_tooling/test/wf_recursion_test.dart`,
@@ -209,11 +217,13 @@ The remaining legs, each with an anchor:
    The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
    `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
-7. **Deferred GUI/book pass and further LSP/editor polish.** Phase 30 is the
-   planned book (`docs/PROOF_ASSISTANT_ROADMAP.md`); the LSP server and editor
-   extensions are `doxa_tooling/lib/src/lsp`, `editors/vscode`, and
-   `editors/jetbrains`. The manual editor pass and the LSP pass recorded at the
-   top of this document are done.
+7. **Release track, then the deferred GUI/book pass and further LSP/editor
+   polish.** The review surface, authoring ergonomics, and grammar lockstep
+   precede Phase 30; the detailed order is in
+   `docs/PROOF_ASSISTANT_ROADMAP.md`. Phase 30 is the planned book; the LSP
+   server and editor extensions are `doxa_tooling/lib/src/lsp`,
+   `editors/vscode`, and `editors/jetbrains`. The manual editor pass and the LSP
+   pass recorded at the top of this document are done.
 
 ### Distribution
 

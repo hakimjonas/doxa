@@ -1,4 +1,81 @@
-# Doxa: roadmap to proof assistant
+# Doxa roadmap: readable, auditable mathematics
+
+## Thesis
+
+Doxa is not a better Lean. It is a different tool for readable, auditable
+mathematics with an AI doing the work. Lean optimizes for automation and
+library breadth; Doxa optimizes for review. The differentiator is the seam
+between a human-reviewed statement and a machine-generated proof: the statement
+lock, the export and audit, the independent checker, and a surface that keeps
+the proof's structure visible. The two systems are complements, not competitors.
+
+## Three pillars
+
+| Pillar | Side | Scope | Anchor |
+|---|---|---|---|
+| Readable structure | Author | The closed tactic vocabulary, named intermediate steps, `calc`, and forward reasoning. The comparison's ranked gaps are the work list. | `docs/READABILITY_COMPARISON.md`; the fourteen steps in `docs/RELEASEWORTHY.md` "Capable" |
+| Auditable trust | Reviewer | Export, audit, statement comparison, and the independent checker. The statement lock fixes the claim; the checker confirms the proof. | `docs/DESIGN_PRINCIPLES.md` "The trust pipeline"; `doxa_tooling/lib/src/export.dart`, `doxa_tooling/lib/src/audit.dart`, `doxa_tooling/lib/src/compare.dart`; `doxa_checker/` |
+| Accessible tooling | Delivery | The LSP, the three editors, the Wasm target, and the grammar lockstep. | `doxa_tooling/lib/src/lsp/handler.dart`; `editors/`; `doxa_tooling/web/`; `.github/workflows/ci.yml` |
+
+## What we will not do
+
+- Chase Lean's library size or automation power.
+- Add opaque metaprogramming or tactic soup.
+- Add kernel special cases for ergonomics.
+- Let a manifesto outrun the artifact.
+- Publish before the bar in `docs/RELEASEWORTHY.md` is met.
+
+## Current position (2026-12-05)
+
+These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
+roadmap is the order of the work that meets it.
+
+| Fact | Value | Anchor |
+|---|---|---|
+| Kernel tests | 865 | `cd doxa && dart test` |
+| Tooling tests | 940 | `cd doxa_tooling && dart test` |
+| Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
+| Doc blocks | 56 checked, 20 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Export | 420 declarations; file SHA-256 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
+| Export core hash | `b542a18f15e753b4ee7cc13885a5bac88759cac93660a1f09056f375a944e4f9` | `export.json`, `manifest.coreSha256` |
+| Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
+| Version | 0.8.4 | `VERSION` |
+
+### Termination surface
+
+Structural recursion, the parameter measure, the sum measure, a `decreasing_by`
+block, and the nested pure `sub` measure lowered to the recursor are delivered.
+The guard/side-condition language for a general `sub m n` and the automated
+lexicographic tuple are open limits. Anchors:
+`doxa_tooling/test/wf_recursion_test.dart`,
+`doxa/test/wf_decreasing_by_test.dart`, and
+`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`.
+
+A non-indexed family `returning` expression lowers to the data type's recursor.
+The lowering is checked in `doxa/test/match_family_test.dart` and exercised by
+`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`.
+
+### Readability comparison
+
+`docs/READABILITY_COMPARISON.md` compares seven Lean/Doxa pairs on source
+structure, named steps, automation, and library use, and ranks six improvement
+gaps. The Doxa proofs are checked by `doxa check`; the comparison program
+`doxa_tooling/test/programs/positive/readability_comparison.doxa` checks 215
+declarations. The Lean proofs are quoted from pinned commits and not rechecked.
+
+### Tooling and grammar
+
+The LSP in `doxa_tooling/lib/src/lsp/handler.dart` provides hover, definition,
+completion, semantic tokens, document symbols, signature help, and the checked
+prefix. The VS Code, JetBrains, and Zed extensions are in `editors/`. The Wasm
+target builds from `doxa_tooling/web/doxa_check.dart`
+(`.github/workflows/ci.yml:117-119`).
+
+The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
+`tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
+`rev = "08f512a12df39c64eecd7f6e38c027de1899dc42"`, and exercised in CI
+(`.github/workflows/ci.yml:220-238`) against
+`editors/zed/grammars/doxa/corpus/doxa.txt`.
 
 ## Phase 25.5: stabilize
 
@@ -90,47 +167,119 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 
 ---
 
+## Release track (next, before the book)
+
+This track precedes Phase 30. Each item is a plan. The export, audit, LSP, and
+CI grammar check are the starting points.
+
+### Review surface
+
+A `doxa review` or `doxa report` command, or an LSP view, that shows the locked
+statement, the named steps as an outline, the goal at each step, the dependency
+graph, the trust flags (opaque, quotient, SProp, and a tactic-block headline),
+and a semantic diff against the previous version. It reads the existing export
+and audit data. Anchors: the "Planned" editor, dependency-view, and semantic-diff
+items in `docs/DESIGN_PRINCIPLES.md`; `doxa_tooling/lib/src/export.dart` and
+`doxa_tooling/lib/src/audit.dart`.
+
+### Authoring ergonomics
+
+The first four items of the comparison's ranked list: a `calc` term form that
+infers each endpoint and prints every step's lemma; implicit-argument inference
+at composition sites; the missing list lemmas (`reverseAppend`,
+`reverseReverse`); and `=` and `++` notation. Anchors:
+`docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-4.
+
+### Grammar lockstep
+
+A regenerate-and-diff CI job that clones the pinned tree-sitter revision,
+regenerates the grammar from `tool/grammar/doxa.ir.json`, and fails on a diff;
+an IR-hash pin; a corpus conformance test that grows with each surface change;
+TextMate and JetBrains conformance on the same corpus; and a `version_sync`
+entry for the grammar revision. Anchors: `tool/grammar/generate.sh`,
+`editors/zed/extension.toml`, `.github/workflows/ci.yml:220-238`, and
+`doxa_tooling/test/version_sync_test.dart`.
+
+---
+
 ## Phase 30 — Gamified book (browser)
+
+The release track precedes this phase.
 
 | Task | Effort | Description |
 |------|--------|-------------|
 | `book/` directory | Ongoing | Single-page web application embedding `doxa_check.wasm` into an interactive textbook. |
 | Chapter structure | — | Types, functions, data, pattern matching, equality, induction, tactics. Each: read → see example → solve exercise → check in-browser → unlock next. |
-| Check-on-type | — | Live editor on every page. Inline WASM checker runs client-side. Correct solutions unlock the next chapter. |
+| Check-on-type | — | Live editor on every page. Inline Wasm checker runs client-side. Correct solutions unlock the next chapter. |
 | Gamification | — | Achievements (first proof, first induction, first contradiction). Progress persistence via `localStorage`. Optional leaderboard. |
-| Technical | — | Static HTML/CSS/JS. No backend. WASM binary (329KB) already built. State in `localStorage`. |
+| Technical | — | Static HTML/CSS/JS. No backend. The Wasm binary builds from `doxa_tooling/web/doxa_check.dart` (`.github/workflows/ci.yml:117-119`). State in `localStorage`. |
 
 ---
 
 ## Session estimates
 
-| Phase | Sessions | Cumulative | Status |
+| Phase or track | Estimate | Cumulative | Status |
 |-------|----------|------------|--------|
 | 25.5 - Case study completion | 1 | 1 | Done |
 | 26 - Interactive REPL | 2 | 3 | Done |
 | 27 - Documentation | 1.5 | 4.5 | Done |
 | 28 - Tactic expansion | 4 | 8.5 | Done |
 | 29 - Tactic automation | 5 | 13.5 | Done |
-| 29.5 - Typeclasses | 3 | 16.5 | Done, with the open items above |
+| 29.5 - Typeclasses | 3 | 16.5 | Done |
 | Documentation and doc-block gate | 1 | 17.5 | Done |
-| 30 - Gamified book | 6+ | 23.5+ | Planned |
+| Trust pipeline (export, audit, compare, checker) | not separately estimated | — | Done |
+| Termination track | not separately estimated | — | Done, to the documented limits |
+| Readability comparison | not separately estimated | — | Done |
+| Release track - review surface | 3 | 20.5 | Planned |
+| Release track - authoring ergonomics | 4 | 24.5 | Planned |
+| Release track - grammar lockstep | 2 | 26.5 | Planned |
+| 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 
-Phases 25.5 through 29.5 are complete, as is the documentation and doc-block
-pass. Phase 30 is the public launch. The known gaps below remain.
+The trust pipeline, the termination track, and the readability comparison ran
+alongside the phases and were not separately estimated; their status is in
+Current position. Phases 25.5 through 29.5 are complete, as is the
+documentation and doc-block pass. The release-track estimates are plans. Phase
+30 is the public launch after the release track.
 
 ## Known gaps
 
-- A module declares at most one product-form record; every product-form
-  declaration desugars to `mk`.
-- Constructor names share a global namespace, so records cannot each declare
-  `mk`.
-- Quotients implement `mk`, `lift`, `Quot.sound`, and `Quot.ind`;
-  `Quot.ind` checks against a propositional family and computes
-  (`doxa/test/quotient_test.dart:855`). Their carrier and lift result types
-  are at `Type 0` because `Eq`'s carrier is.
-- `decreases` covers structural recursion, a parameter measure, a sum measure,
-  a `decreasing_by` block, and a nested measured match lowered to `Nat.rec`
-  (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The remaining
-  limits are the guard/side-condition language for a general `sub m n`
-  measure, the automated lexicographic encoding, mutual blocks, and general
-  measure expressions.
+Each entry is a documented limit or a next-track item. A documented limit is
+implemented behavior that `SPEC.md`, a test, or a named file records. A
+next-track item is planned work with a named anchor.
+
+The SPEC coverage limits are four. Three are the section "Gaps" of
+`docs/SPEC_COVERAGE.md`; the fourth is the remaining non-indexed form recorded
+in that file's "Closed gaps" note.
+
+| Gap | Kind | Anchor |
+|---|---|---|
+| Mutual-data header independence: a header cannot refer to a sibling in the same block. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 1; `docs/RELEASE_NOTES.md` known limitations |
+| Cross-recursor ι-reductions: a sibling recursor call is not wired as an ι-reduction. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 2; `doxa_tooling/test/mutual_data_test.dart` |
+| Non-indexed dependent-motive inference: the explicit family `returning` form lowers to the recursor; the constant type and Pi forms remain on `TMatch`; the indexed case is not general. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
+| One product-form record per module: every product declaration desugars to `mk`. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 3; `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart` |
+| General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
+| Indexed recursors beyond the current first-order refinement. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.2 |
+| Guard/side-condition language for a general `sub m n` measure. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "a subtraction measure names its obligation"; `docs/RELEASEWORTHY.md` "Next" |
+| Automated lexicographic tuple encoding; the tuple still uses the guarded recursive path. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "Ackermann checks and computes under a lexicographic measure" |
+| Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
+| General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |
+| Quotient carrier and lift result at `Type 0`. | Documented limit | `doxa/test/quotient_test.dart:855`; the quotient row in `docs/SPEC_COVERAGE.md` |
+| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, and `Rat`; `Bool`, `Vec`, and larger structures lack instances. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
+| Checker `Acc.rect` support for a future fragment that contains a generated application. | Next-track | `doxa_checker/bin/doxa_checker.dart`; `docs/RELEASEWORTHY.md` "Next" |
+| The `refl` equation-argument finding. | Documented limit | The note below. |
+
+### The `refl` equation-argument finding
+
+The gap is the equation-argument position failure recorded across the
+termination work: A bare `refl` in the equation-argument position of a recursor
+or transport does not elaborate; the index inferred from the preceding
+application arguments does not meet the expected equation. The termination
+automation emits `eqSelf` instead (`doxa/lib/src/eval.dart:2859-2881`,
+`doxa_stdlib/lib/stdlib/proofs.doxa`). Documented, not fixed.
+
+This is separate from the `intLeqRefl` match-refinement limit
+(`doxa_stdlib/lib/stdlib/int.doxa:174-175`) and from the independent checker's
+`_valueEquals`/`_containsValue` identity (`doxa_checker/lib/src/checker.dart:641-643`).
+
+The deferred GUI/book and the remaining human editor pass are next-track work.
+Phase 30 is the book. The publishing hold stands (`AGENTS.md`).
