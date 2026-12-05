@@ -4294,17 +4294,72 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
   final last = rhsValues.last;
   var chain = proofs.last;
   for (var i = steps.length - 2; i >= 0; i--) {
-    chain = _eqTrans(
+    chain = _chainTrans(
+      state,
       level,
       carrier,
       lhsValues[i],
       rhsValues[i],
       last,
-      eval(proofs[i], state.ctx.env),
+      proofs[i],
       chain,
     );
   }
   return (chain, eqOf(lhsValues.first, last));
+}
+
+/// Compose two equalities into one.
+///
+/// When a top-level `transE` with the transitivity type is in scope, the
+/// chain uses it. The library lemma is a definition, so its declared type
+/// keeps the kernel from re-inferring the recursor motive at every use
+/// site. Without it, the chain falls back to the inlined [Eq.rec]
+/// transitivity. Both terms inhabit `Eq A x z`.
+Term _chainTrans(
+  _ElabState state,
+  int level,
+  Value carrier,
+  Value x,
+  Value y,
+  Value z,
+  Term p,
+  Term q,
+) {
+  final entry = state.ctx.env.lookupTop('transE');
+  if (entry != null && _isTransitivityType(entry.type)) {
+    Term term = const TTop('transE');
+    for (final arg in [
+      quote(level, carrier),
+      quote(level, x),
+      quote(level, y),
+      quote(level, z),
+      p,
+      q,
+    ]) {
+      term = TApp(term, arg);
+    }
+    return term;
+  }
+  return _eqTrans(level, carrier, x, y, z, eval(p, state.ctx.env), q);
+}
+
+/// Whether [type] is shaped like the six-argument transitivity type.
+///
+/// The check walks the Pi chain, instantiating each binder with a fresh
+/// neutral, and accepts a final `Eq`. It rejects a definition whose shape
+/// is not six explicit Pis ending in an `Eq`, so an unrelated `transE` is
+/// not used. The exact domain shapes are left to the kernel check.
+bool _isTransitivityType(Value type) {
+  var cur = type;
+  const base = 100000;
+  for (var i = 0; i < 6; i++) {
+    if (cur is! VPi || cur.icit != Icit.explicit) return false;
+    cur = eval(
+      cur.codomain.body,
+      cur.codomain.env.extend(VNeutral(NVar(base + i))),
+    );
+  }
+  return cur is VData && cur.name == 'Eq' && cur.args.length == 3;
 }
 
 /// Check a `calc` chain against an expected type.
