@@ -132,15 +132,17 @@ the guarded recursive path.
 
 The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 `Option`, `Sigma`, `Int`, equality, the `sqrt2` case study, the algebra
-monoids, additive groups, and rings with their commutative forms, with `Nat`
-and `List` monoid instances plus `AddMonoid[Int]`, `AddCommMonoid[Int]`,
-`AddGroup[Int]`, `AddCommGroup[Int]`, `Ring[Int]`, and `CommRing[Int]`. `Ring`
+monoids, additive groups, and rings with their commutative forms. The
+instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, and `Rat`;
+`AddCommMonoid` for `Nat` and `Int`; `Monoid` and `CommMonoid` for `Nat`; and
+`AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` for `Int` and `Rat`
+(`doxa_stdlib/lib/stdlib/algebra.doxa:99-176`,
+`doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`). `Ring`
 declares its own `multiply` and `one`; the class-qualified projections keep
 them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
 `AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
 separate from `AddCommGroup`, so `sumViaComm` takes the monoid form.
-`AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` have only the `Int`
-instances. `Rat` is a proof-carrying normalized pair: the constructor stores
+`Rat` is a proof-carrying normalized pair: the constructor stores
 a positive denominator and a coprimality proof, so every `Rat` is canonical.
 The surface has `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`,
 `ratNegate`, `ratSub`, and `ratMultiply`, the cross-multiplication tests
@@ -204,10 +206,12 @@ The remaining legs, each with an anchor:
 5. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Library/usefulness leg.** The `AddGroup`, `AddCommGroup`, `Ring`, and
-   `CommRing` instances are `Int`-only and the standard library is a first
-   slice: `docs/RELEASEWORTHY.md` "Useful",
-   `doxa_stdlib/lib/stdlib/algebra.doxa`.
+6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
+   `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
+   other carriers such as `Bool`, `Vec`, and larger structures lack instances.
+   The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
+   `doxa_stdlib/lib/stdlib/algebra.doxa`,
+   `doxa_stdlib/lib/stdlib/rational.doxa`.
 7. **Deferred GUI/book pass and further LSP/editor polish.** Phase 30 is the
    planned book (`docs/PROOF_ASSISTANT_ROADMAP.md`); the LSP server and editor
    extensions are `doxa_tooling/lib/src/lsp`, `editors/vscode`, and
