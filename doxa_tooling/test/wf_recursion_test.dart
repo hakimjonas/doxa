@@ -549,7 +549,7 @@ fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
       expect(r.stderr, contains('one recursive call site'));
     });
 
-    test('a nested measure match gets a named diagnostic', () {
+    test('a nested measured match lowers to Nat.rec and checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
@@ -561,6 +561,51 @@ fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact 
     case succ m__ => succ (subMeasure m_)
   }
 }
+val four: Nat = succ (succ (succ (succ zero)))
+val five: Nat = succ four
+val subMeasure_five: Eq Nat (subMeasure five) four = refl four
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a wrong nested block names the composed obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact ltSucc zero } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt'));
+      expect(r.stderr, contains('sub (succ m__)'));
+      expect(r.stderr, contains('m__'));
+      expect(r.stderr, isNot(contains('<synthesized>')));
+    });
+
+    test('an unsupported nested shape still gets a named diagnostic', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case _ => succ (subMeasure m_)
+  }
+}
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -570,8 +615,7 @@ fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact 
           'decreases measure is not supported by the automated encoding',
         ),
       );
-      expect(r.stderr, contains('nested on the measured parameter'));
-      expect(r.stderr, contains('binders: m, m_'));
+      expect(r.stderr, contains('wildcard arm'));
       expect(r.stderr, isNot(contains('<synthesized>')));
     });
 

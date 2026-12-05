@@ -8281,12 +8281,27 @@ Set<String> _surfaceNames(SExpr expr) {
 /// The rewrite state for a measured body: the current measure term, the
 /// named pattern binders that are strict ancestors of it, and the names
 /// currently bound (so a shadowed function name is not rewritten).
+final class _MatchEqualityRefinement {
+  final String scrutinee;
+  final SExpr armForm;
+  final String eqBinder;
+  final SExpr beforeMeasure;
+
+  const _MatchEqualityRefinement({
+    required this.scrutinee,
+    required this.armForm,
+    required this.eqBinder,
+    required this.beforeMeasure,
+  });
+}
+
 final class _MeasureRewriteState {
   final SExpr measure;
   final List<String> ancestors;
   final Map<String, int> depths;
   final Map<String, SExpr> currentForms;
   final Map<String, SExpr> refinements;
+  final List<_MatchEqualityRefinement> matchEqualities;
   final Set<String> bound;
   final bool masked;
 
@@ -8296,6 +8311,7 @@ final class _MeasureRewriteState {
     required this.depths,
     required this.currentForms,
     required this.refinements,
+    required this.matchEqualities,
     required this.bound,
     required this.masked,
   });
@@ -8349,6 +8365,7 @@ final class _MeasureEncodingRewriter {
       depths: const <String, int>{},
       currentForms: {for (final p in kind.params) p.$1: _encId(p.$1)},
       refinements: const <String, SExpr>{},
+      matchEqualities: const <_MatchEqualityRefinement>[],
       bound: {
         for (final tp in kind.typeParams) tp.name,
         for (final p in kind.params) p.$1,
@@ -8478,6 +8495,7 @@ final class _MeasureEncodingRewriter {
                     depths: state.depths,
                     currentForms: state.currentForms,
                     refinements: state.refinements,
+                    matchEqualities: state.matchEqualities,
                     bound: state.bound,
                     masked: state.masked,
                   );
@@ -8503,6 +8521,7 @@ final class _MeasureEncodingRewriter {
                     depths: {...state.depths, binder: ancestors.length},
                     currentForms: state.currentForms,
                     refinements: state.refinements,
+                    matchEqualities: state.matchEqualities,
                     bound: {...state.bound, binder},
                     masked: state.masked,
                   );
@@ -8614,13 +8633,21 @@ final class _MeasureEncodingRewriter {
   ) {
     final scrutineeName = (scrutinee.kind as SIdentKind).name;
     final isParameter = kind.params.any((p) => p.$1 == scrutineeName);
-    if ((!isParameter &&
-            _surfaceNames(state.measure).contains(scrutineeName)) ||
-        state.refinements.containsKey(scrutineeName)) {
+    final measuredBinder =
+        !isParameter && _surfaceNames(state.measure).contains(scrutineeName);
+    if (state.refinements.containsKey(scrutineeName)) {
       throw _MeasureEncodingUnsupported(
-        'the match on `$scrutineeName` is nested on the measured parameter; '
-        'the step equation cannot be composed for this shape '
-        '(binders: ${_bindersText(state)})',
+        'the match on `$scrutineeName` re-refines the measured parameter; '
+        'that shape is not supported (binders: ${_bindersText(state)})',
+      );
+    }
+    if (measuredBinder) {
+      return _recursorMatch(
+        scrutineeName,
+        newScrutinee,
+        cases,
+        state,
+        matchSpan,
       );
     }
     final newCases = <SMatchCaseArm>[];
@@ -8662,6 +8689,169 @@ final class _MeasureEncodingRewriter {
     return SExpr(SMatchKind(newScrutinee, newMotive, newCases), matchSpan);
   }
 
+  /// Lower a match on a pattern binder of the measured parameter to a
+  /// dependent `Nat.rec`/`Nat.ind`. The motive is `(k) => Eq Nat scrutinee k
+  /// -> R`, so each arm receives the equation from the original scrutinee to
+  /// the constructor. Applying the recursor to `eqSelf scrutinee` supplies
+  /// the reflexive index; the call site transports the step equation along
+  /// the arm equation.
+  SExpr _recursorMatch(
+    String scrutineeName,
+    SExpr newScrutinee,
+    List<SMatchCaseArm> cases,
+    _MeasureRewriteState state,
+    DoxaSpan matchSpan,
+  ) {
+    final recursor = _resultIsProp(kind.returnType) ? 'Nat.ind' : 'Nat.rec';
+    const kName = '__wf_k';
+    final motive = _encLam(
+      kName,
+      _encId('Nat'),
+      _encArrow(
+        _encEqNat(_encId(scrutineeName), _encId(kName)),
+        kind.returnType,
+      ),
+    );
+    SExpr? zeroCase;
+    SExpr? succCase;
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(:final ctor, :final binders, :final body):
+          if (ctor == 'zero' && binders.isEmpty) {
+            final used = {...state.bound, ..._surfaceNames(body)};
+            final eqBinder = _freshSurfaceName('__wf_h', used);
+            final refined = _refineMeasure(
+              state,
+              scrutineeName,
+              _encId('zero'),
+            );
+            final withEq = _withMatchEquality(
+              refined,
+              scrutineeName,
+              _encId('zero'),
+              eqBinder,
+              state.measure,
+            );
+            zeroCase = _encLam(
+              eqBinder,
+              _encEqNat(_encId(scrutineeName), _encId('zero')),
+              _walk(body, withEq),
+            );
+          } else if (ctor == 'succ' && binders.length == 1) {
+            final binder = binders.single;
+            if (binder == '_') {
+              throw _MeasureEncodingUnsupported(
+                'the nested match on `$scrutineeName` uses an underscore '
+                'binder; name it to compose the measure refinement '
+                '(binders: ${_bindersText(state)})',
+              );
+            }
+            final armForm = _encApply(_encId('succ'), [_encId(binder)]);
+            final used = {...state.bound, binder, ..._surfaceNames(body)};
+            final ihName = _freshSurfaceName('__wf_rih', used);
+            final eqBinder = _freshSurfaceName('__wf_h', {...used, ihName});
+            final refined = _refineMeasure(
+              state,
+              scrutineeName,
+              armForm,
+              extraBound: binder,
+            );
+            final withEq = _withMatchEquality(
+              refined,
+              scrutineeName,
+              armForm,
+              eqBinder,
+              state.measure,
+            );
+            final ihType = _encArrow(
+              _encEqNat(_encId(scrutineeName), _encId(binder)),
+              kind.returnType,
+            );
+            final succBody = _encLam(
+              eqBinder,
+              _encEqNat(_encId(scrutineeName), armForm),
+              _walk(body, withEq),
+            );
+            succCase = _encLam(
+              binder,
+              _encId('Nat'),
+              _encLam(ihName, ihType, succBody),
+            );
+          } else {
+            throw _MeasureEncodingUnsupported(
+              'the nested match on `$scrutineeName` uses constructor '
+              '`$ctor`; only `zero` and `succ` lower to a Nat recursor '
+              '(binders: ${_bindersText(state)})',
+            );
+          }
+        case SWildcardCase():
+          throw _MeasureEncodingUnsupported(
+            'the nested match on `$scrutineeName` has a wildcard arm; '
+            'only `zero` and `succ` lower to a Nat recursor '
+            '(binders: ${_bindersText(state)})',
+          );
+      }
+    }
+    if (zeroCase == null || succCase == null) {
+      throw _MeasureEncodingUnsupported(
+        'the nested match on `$scrutineeName` must have `zero` and `succ` '
+        'arms to lower to a Nat recursor (binders: ${_bindersText(state)})',
+      );
+    }
+    final recursorTerm = _encApply(_encId(recursor), [
+      motive,
+      zeroCase,
+      succCase,
+      newScrutinee,
+    ]);
+    return _encApply(recursorTerm, [
+      _encApply(_encId('eqSelf'), [_encId(scrutineeName)]),
+    ]);
+  }
+
+  _MeasureRewriteState _withMatchEquality(
+    _MeasureRewriteState state,
+    String scrutinee,
+    SExpr armForm,
+    String eqBinder,
+    SExpr beforeMeasure,
+  ) => _MeasureRewriteState(
+    measure: state.measure,
+    ancestors: state.ancestors,
+    depths: state.depths,
+    currentForms: state.currentForms,
+    refinements: state.refinements,
+    matchEqualities: [
+      ...state.matchEqualities,
+      _MatchEqualityRefinement(
+        scrutinee: scrutinee,
+        armForm: armForm,
+        eqBinder: eqBinder,
+        beforeMeasure: beforeMeasure,
+      ),
+    ],
+    bound: {...state.bound, eqBinder},
+    masked: state.masked,
+  );
+
+  bool _resultIsProp(SExpr type) {
+    final kind = type.kind;
+    if (kind is SPropKind || kind is SSPropKind) return true;
+    if (kind is SIdentKind) {
+      return kind.name == 'Prop' ||
+          kind.name == 'SProp' ||
+          kind.name == 'False';
+    }
+    if (kind is SAppKind) {
+      final (head, _) = _flattenApp(type);
+      final headKind = head.kind;
+      if (headKind is SIdentKind) {
+        return headKind.name == 'Eq' || headKind.name == 'Lt';
+      }
+    }
+    return false;
+  }
+
   String _bindersText(_MeasureRewriteState state) {
     final names = state.bound.toList()..sort();
     return names.isEmpty ? '(none)' : names.join(', ');
@@ -8678,6 +8868,7 @@ final class _MeasureEncodingRewriter {
     depths: state.depths,
     currentForms: {...state.currentForms, name: form},
     refinements: {...state.refinements, name: form},
+    matchEqualities: state.matchEqualities,
     bound: extraBound == null ? state.bound : {...state.bound, extraBound},
     masked: state.masked,
   );
@@ -8724,12 +8915,22 @@ final class _MeasureEncodingRewriter {
           'Lt ${_measureText(callMeasure)} ${_measureText(currentMeasure)}';
       obligationBinders = state.bound.toList()..sort();
       final rewrittenArgs = [for (final arg in args) _walk(arg, state)];
-      final proof = _transport(callMeasure, proofBlock!, currentMeasure);
+      final proof = _transport(
+        callMeasure,
+        proofBlock!,
+        currentMeasure,
+        eqExpr: _refinedEq(state),
+      );
+      final callEquation = _recursiveCallEquation(
+        state,
+        paramSubst,
+        callMeasure,
+      );
       return _encApply(_encId(ihName), [
         callMeasure,
         proof,
         ...rewrittenArgs,
-        _encApply(_encId('eqSelf'), [callMeasure]),
+        callEquation,
       ]);
     }
     final measureArg = args[measureIndex!];
@@ -8794,6 +8995,7 @@ final class _MeasureEncodingRewriter {
       depths: state.depths,
       currentForms: state.currentForms,
       refinements: state.refinements,
+      matchEqualities: state.matchEqualities,
       bound: {...state.bound, name},
       masked: state.masked || masks,
     );
@@ -8856,7 +9058,127 @@ final class _MeasureEncodingRewriter {
 
   /// Transport [base] : `Lt callMeasure currentMeasure` across
   /// `eq : Eq Nat currentMeasure x`.
-  SExpr _transport(SExpr callMeasure, SExpr base, SExpr currentMeasure) {
+  /// The IH's index equation: `Eq Nat M(raw call args) M(call args)`.
+  /// With no dependent refinements this is `eqSelf` of the call measure; with
+  /// refinements it is transported along the match equalities.
+  SExpr _recursiveCallEquation(
+    _MeasureRewriteState state,
+    Map<String, SExpr> paramSubst,
+    SExpr callMeasure,
+  ) {
+    final start = _substSurfaceMany(measureExpr, paramSubst);
+    var eq = _encApply(_encId('eqSelf'), [start]);
+    var prior = const <String, SExpr>{};
+    var index = 0;
+    for (final refinement in state.matchEqualities) {
+      final before = _substSurfaceDeep(start, prior);
+      final aVar = '__wf_ca$index';
+      final bVar = '__wf_cb$index';
+      final eVar = '__wf_ce$index';
+      final zVar = '__wf_cz$index';
+      final hzVar = '__wf_ch$index';
+      final abstractA = _abstractIdent(before, refinement.scrutinee, aVar);
+      final abstractB = _abstractIdent(before, refinement.scrutinee, bVar);
+      final abstractZ = _abstractIdent(before, refinement.scrutinee, zVar);
+      final motive = _encLam(
+        aVar,
+        _encId('Nat'),
+        _encLam(
+          bVar,
+          _encId('Nat'),
+          _encLam(
+            eVar,
+            _encEqNat(_encId(aVar), _encId(bVar)),
+            _encArrow(_encEqNat(start, abstractA), _encEqNat(start, abstractB)),
+          ),
+        ),
+      );
+      final caseFn = _encLam(
+        zVar,
+        _encId('Nat'),
+        _encLam(hzVar, _encEqNat(start, abstractZ), _encId(hzVar)),
+      );
+      eq = _encApply(_encDot('Eq', 'rec'), [
+        _encId('Nat'),
+        motive,
+        _encId(refinement.scrutinee),
+        refinement.armForm,
+        caseFn,
+        _encId(refinement.eqBinder),
+        eq,
+      ]);
+      prior = {...prior, refinement.scrutinee: refinement.armForm};
+      index++;
+    }
+    return eq;
+  }
+
+  /// Build the step equation refined through the match equalities.
+  SExpr _refinedEq(_MeasureRewriteState state) {
+    var eq = _encId(eqName);
+    var index = 0;
+    for (final refinement in state.matchEqualities) {
+      final aVar = '__wf_a$index';
+      final bVar = '__wf_b$index';
+      final eVar = '__wf_e$index';
+      final zVar = '__wf_z$index';
+      final hzVar = '__wf_hz$index';
+      final abstractA = _abstractIdent(
+        refinement.beforeMeasure,
+        refinement.scrutinee,
+        aVar,
+      );
+      final abstractB = _abstractIdent(
+        refinement.beforeMeasure,
+        refinement.scrutinee,
+        bVar,
+      );
+      final abstractZ = _abstractIdent(
+        refinement.beforeMeasure,
+        refinement.scrutinee,
+        zVar,
+      );
+      final motive = _encLam(
+        aVar,
+        _encId('Nat'),
+        _encLam(
+          bVar,
+          _encId('Nat'),
+          _encLam(
+            eVar,
+            _encEqNat(_encId(aVar), _encId(bVar)),
+            _encArrow(
+              _encEqNat(abstractA, _encId(xName)),
+              _encEqNat(abstractB, _encId(xName)),
+            ),
+          ),
+        ),
+      );
+      final caseFn = _encLam(
+        zVar,
+        _encId('Nat'),
+        _encLam(hzVar, _encEqNat(abstractZ, _encId(xName)), _encId(hzVar)),
+      );
+      eq = _encApply(_encDot('Eq', 'rec'), [
+        _encId('Nat'),
+        motive,
+        _encId(refinement.scrutinee),
+        refinement.armForm,
+        caseFn,
+        _encId(refinement.eqBinder),
+        eq,
+      ]);
+      index++;
+    }
+    return eq;
+  }
+
+  SExpr _transport(
+    SExpr callMeasure,
+    SExpr base,
+    SExpr currentMeasure, {
+    SExpr? eqExpr,
+  }) {
     final motive = _encLam(
       'a',
       _encId('Nat'),
@@ -8885,7 +9207,7 @@ final class _MeasureEncodingRewriter {
       currentMeasure,
       _encId(xName),
       reflCase,
-      _encId(eqName),
+      eqExpr ?? _encId(eqName),
       base,
     ]);
   }
@@ -8955,6 +9277,31 @@ String _measureText(SExpr expr) {
 /// `m_ -> succ m__` composes to `succ (succ m__)`.
 SExpr _substSurfaceDeep(SExpr expr, Map<String, SExpr> replacements) =>
     _substSurfaceDeepAt(expr, replacements, <String>{});
+
+/// Abstract [name] in a measure expression to [variable], for the
+/// dependent-match equation motive.
+SExpr _abstractIdent(SExpr expr, String name, String variable) {
+  final kind = expr.kind;
+  if (kind is SIdentKind) {
+    return kind.name == name ? _encId(variable) : expr;
+  }
+  if (kind is SAppKind) {
+    return SExpr(
+      SAppKind(
+        _abstractIdent(kind.fn, name, variable),
+        _abstractIdent(kind.arg, name, variable),
+      ),
+      expr.span,
+    );
+  }
+  if (kind is SDotKind) {
+    return SExpr(
+      SDotKind(_abstractIdent(kind.qualifier, name, variable), kind.name),
+      expr.span,
+    );
+  }
+  return expr;
+}
 
 SExpr _substSurfaceDeepAt(
   SExpr expr,

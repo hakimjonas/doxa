@@ -51,12 +51,16 @@ project is ready.
   sub-step example.
 - Composed the measure expression and the block obligation through the
   available match refinements. A match nested on a pattern binder of the
-  measure parameter is detected before generation and rejected with a
-  diagnostic naming the binder and the available binders, because the step's
-  equation is bound outside the match and is not composed for that shape. A
-  block on a shape that would fall back to the guarded path, such as a second
-  call site, is rejected instead of ignored. Added `subLtSelf`
-  (`Lt (sub m n) (succ m)`) to `measureLemmas.doxa`.
+  measured parameter now lowers to a dependent `Nat.rec` (Type result) or
+  `Nat.ind` (Prop result). The motive `(k) => Eq Nat scrutinee k -> R` is
+  applied to `eqSelf scrutinee`; each arm receives the equation from the
+  original scrutinee to the constructor, and the call site transports the step
+  equation along it with `Eq.rec`. The pure nested sub measure
+  (`decreases (sub m (succ zero))`) checks and computes. A nested shape that
+  cannot lower to a two-arm Nat recursor, such as a wildcard or a
+  non-`zero`/`succ` arm, is rejected with a named diagnostic. A block on a
+  shape that would fall back to the guarded path, such as a second call site,
+  is rejected instead of ignored. Added `subLtSelf` to `measureLemmas.doxa`.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the

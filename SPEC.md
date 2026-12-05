@@ -267,11 +267,37 @@ where `M` is the measure expression. The generated encoding transports that
 proof across the index equation with `Eq.rec` and passes it as the induction
 hypothesis's decrease argument. One recursive call site is supported.
 
-The block supports one match on the measure parameter. A match nested on a
-pattern binder of the measure parameter is detected before generation: the
-step's equation is bound outside the match and its refinement is not composed
-for that shape, so the function is rejected with a diagnostic naming the
-binder and the available binders instead of a raw type mismatch.
+A match nested on a pattern binder of the measure parameter is lowered to a
+dependent `Nat.rec` (Type result) or `Nat.ind` (Prop result). The motive is
+`(k) => Eq Nat scrutinee k -> R`, applied to `eqSelf scrutinee`; each arm
+receives the equation `h : Eq Nat scrutinee (constructor)`. The call site
+transports the step equation along `h` with `Eq.rec` to
+`Eq Nat M(refined current) x`, and the block proves
+`Lt M(call) M(refined current)`. The recursor's equality is the only
+refinement source; no axiom or kernel rule is involved.
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+fun subMeasure(m: Nat): Nat
+  decreases (sub m (succ zero))
+  decreasing_by { exact subStepLt m__ } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+```
+
+The inner match on `m_` lowers to `Nat.rec` with the motive
+`(k) => Eq Nat m_ k -> Nat`. The `succ m__` arm receives
+`h : Eq Nat m_ (succ m__)`; the step equation moves to
+`Eq Nat (sub (succ (succ m__)) (succ zero)) x`, and the block proves
+`Lt (sub (succ m__) (succ zero)) (sub (succ (succ m__)) (succ zero))` with
+`subStepLt`.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
@@ -328,8 +354,9 @@ a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
 Without a block, a single-parameter measure whose recursion is not one match on
 the measure parameter, such as a recursor step binder or a nested match, keeps
 the guarded recursive path. A lexicographic tuple also keeps that path. With a
-block, a second call site and a nested match on a pattern binder are rejected
-with a diagnostic; the block is not silently ignored.
+block, a second call site is rejected; a nested match that cannot lower to a
+two-arm Nat recursor, such as a wildcard or a non-`zero`/`succ` arm, is rejected
+with a diagnostic. The block is not silently ignored.
 
 Evaluation places the guard on the first named parameter for a tuple or a
 fallback single measure: the function unfolds only when that parameter is a

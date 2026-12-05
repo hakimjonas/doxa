@@ -104,11 +104,11 @@ and `package:` usage.
   quotient types, SProp, records, let-blocks, subtypes/cumulativity,
   Prop elimination, and tactic infrastructure
 - 20 negative test programs verifying error diagnostics
-- 63 positive test programs exercising the full language
+- 64 positive test programs exercising the full language
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 55 blocks
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 56 blocks
   and skips 20 marked fragments
 
 ## Recursion measures
@@ -123,11 +123,14 @@ summand must be unchanged at the call. A `decreasing_by { ... }` block supplies
 the proof for a call the synthesized path cannot discharge: the block is a
 tactic block that proves `Lt M(call) M(current)` in the step's local context
 (the parameters, the match binders, and the index equation). One recursive call
-site and one match on the measure parameter are supported. A nested match on a
-pattern binder cannot compose the step equation yet; it is rejected with a
-diagnostic naming the binder and the available binders, and the block is not
-silently ignored. A measured member cannot join a mutual block or carry
-`{struct name}`.
+site is supported. A match nested on a pattern binder of the measured parameter
+lowers to a dependent `Nat.rec` (Type result) or `Nat.ind` (Prop result): the
+motive `(k) => Eq Nat scrutinee k -> R` is applied to `eqSelf scrutinee`, each
+arm receives `h : Eq Nat scrutinee (constructor)`, and the call site transports
+the step equation along `h` with `Eq.rec` to the refined measure. A nested shape
+that cannot lower to a two-arm Nat recursor is rejected with a diagnostic, and
+the block is not silently ignored. A measured member cannot join a mutual block
+or carry `{struct name}`.
 
 The parameter-free `Acc.rect` encoding of a measured function is unsound when a
 non-measured parameter changes: the induction hypothesis is indexed only by the
@@ -142,19 +145,21 @@ diagnostic. `doxa_tooling/test/programs/positive/wf_automation.doxa` holds the
 automated `swap` and `down` values. `wf_arithmetic.doxa` holds the automated
 sum measure. `wf_decreasing_by.doxa` holds the block-driven sub step; its proof
 `subStepLt` lives in `measureLemmas.doxa`, outside the fragment.
+`wf_nested_sub.doxa` holds the pure nested sub measure, lowered to `Nat.rec`.
 `wf_encoding.doxa` keeps the hand-written foundation and the parameter-free
 encoding as the documented negative. Without a block, a recursor step binder
 and a nested match on a named parameter keep the guarded recursive path; a
 lexicographic tuple also keeps that path. With a block, a second call site and
-a nested match on a pattern binder are rejected with a diagnostic; the block is
-not silently ignored. The lexicographic encoding is the next increment.
+a nested arm that cannot lower to a two-arm Nat recursor are rejected with a
+diagnostic; the block is not silently ignored. The lexicographic encoding is
+the next increment.
 
 ## 1.0.0 scope
 
 The checked termination measure covers the value-parameter tuple, the
-automated single-parameter encoding, the automated sum measure, and the
-`decreasing_by` proof surface; the lexicographic encoding remains out of
-scope. Quotients were
+automated single-parameter encoding, the automated sum measure, the
+`decreasing_by` proof surface, and the dependent lowering of nested measured
+matches; the lexicographic encoding remains out of scope. Quotients were
 completed: `mk`, `lift`, and `Quot.sound` are checked, over a checked relation,
 without a propositional eliminator. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in
