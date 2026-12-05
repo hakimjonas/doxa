@@ -1,0 +1,35 @@
+// Automated single-parameter measures.
+//
+// `swap` changes the non-measured parameter `n` at the recursive call. The
+// elaborator generates the parameter-carrying `Acc.rect` motive, the index
+// equation, the `Eq.rec` transport, and the `ltSucc` decrease proof from the
+// hand-written foundation in `wf_encoding.doxa`.
+//
+// `down` is the simple decreasing shape with the same measure parameter and
+// no parameter change.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+  case zero => n
+  case succ m_ => swap m_ (succ n)
+}
+
+fun down(n: Nat): Nat decreases (n) = match n {
+  case zero => zero
+  case succ n_ => down n_
+}
+
+val one: Nat = succ zero
+
+val two: Nat = succ one
+
+val three: Nat = succ two
+// `swap m n = n + m`; the generated term computes the source function.
+
+val swap_two_one: Eq Nat (swap two one) three = refl three
+
+val swap_two_zero: Eq Nat (swap two zero) two = refl two
+
+val down_three: Eq Nat (down three) zero = refl zero

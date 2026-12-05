@@ -565,6 +565,91 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '${missingCtors.join(', ')}.',
       );
       sb.writeln('  Add explicit arms or a wildcard `case _ => ...`.');
+    case MatchFamilyIndexed(:final dataName, :final span):
+      sb.writeln(
+        "${c.error('error')}: a family motive cannot lower an indexed match",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $dataName is an indexed data type. A `returning` lambda');
+      sb.writeln('  lowers to the non-indexed recursor; write the recursor');
+      sb.writeln('  application directly for an indexed family.');
+    case MatchFamilyDomainMismatch(:final dataName, :final span):
+      sb.writeln(
+        "${c.error('error')}: family motive domain does not match the scrutinee",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  The scrutinee has data type $dataName, which the');
+      sb.writeln('  `returning` lambda must take as its binder type.');
+    case MatchFamilyNotFunction(:final span):
+      sb.writeln("${c.error('error')}: family motive is not a function");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  A family motive is written `(k: T) => P k`.');
+    case MatchFamilyResultMismatch(
+      :final got,
+      :final expected,
+      :final level,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: family motive result type does not match",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  expected ${_prettyValueAt(expected, level)}, '
+        'found ${_prettyValueAt(got, level)}.',
+      );
+      sb.writeln('  The family applied to the scrutinee must be the');
+      sb.writeln('  result type of the surrounding context.');
+    case MatchFamilySortUnsupported(:final dataName, :final span):
+      sb.writeln("${c.error('error')}: family motive sort is not supported");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  $dataName has no recursor for this family sort in the first',
+      );
+      sb.writeln('  slice. A Type result uses `T.rec`; a Prop result uses');
+      sb.writeln('  `T.ind`.');
+    case MatchFamilyNoRecursor(
+      :final dataName,
+      :final recursorName,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: the family motive needs a missing recursor",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $dataName has no `$recursorName` binding.');
+    case MatchFamilyWildcard(:final span):
+      sb.writeln(
+        "${c.error('error')}: a wildcard cannot lower to a recursor method",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  Write one explicit arm per constructor.');
+    case MatchFamilyScrutineeType(:final dataName, :final span):
+      sb.writeln(
+        "${c.error('error')}: the family motive cannot recover the "
+        'scrutinee type',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $dataName\'s parameters are not determined by the');
+      sb.writeln('  scrutinee type in this position.');
+    case MatchFamilyRecursiveArgUnsupported(
+      :final dataName,
+      :final ctorName,
+      :final argName,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: family recursive argument is a function type",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  Constructor "$ctorName" of $dataName has recursive argument '
+        '"$argName"',
+      );
+      sb.writeln('  with a function type. The family motive would need a');
+      sb.writeln('  Pi-chain induction hypothesis, which this slice does not');
+      sb.writeln('  bind. Use a direct recursive argument (Nat, List A,');
+      sb.writeln('  Bool), or write the recursor application directly.');
     case CyclicImport(:final path, :final span):
       sb.writeln("${c.error('error')}: cyclic import");
       sb.write(source.formatContext(span, color: c));
@@ -621,12 +706,72 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  $reason.');
       sb.writeln(
-        '  The measure is a non-empty list of distinct value parameters',
+        '  The measure is a non-empty list of distinct value parameters,',
       );
       sb.writeln(
-        '  of the annotated function, for example '
-        '`decreases (m, n)`.',
+        '  or a single Nat-valued expression over the value parameters,',
       );
+      sb.writeln('  for example `decreases (m, n)` or `decreases (n)`.');
+    case DecreasesUnsupportedMeasure(
+      :final funName,
+      :final reason,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: decreases measure is not supported by the "
+        'automated encoding',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  fun "$funName": $reason.');
+      sb.writeln(
+        '  The automatic path supports a value parameter or a sum of two',
+      );
+      sb.writeln(
+        '  Nat parameters. A decreasing_by block supports one match on the',
+      );
+      sb.writeln(
+        '  measure parameter and one recursive call site. A nested match or',
+      );
+      sb.writeln(
+        '  a second call site is rejected rather than falling back silently.',
+      );
+    case DecreasesLibraryMissing(:final funName, :final name, :final span):
+      sb.writeln(
+        "${c.error('error')}: decreases measure needs a standard-library "
+        'binding',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  fun "$funName" uses the automated encoding, which needs "$name".',
+      );
+      sb.writeln('  Import `doxa_stdlib/lib/stdlib/nat.doxa` and');
+      sb.writeln('  `doxa_stdlib/lib/stdlib/proofs.doxa`.');
+      sb.writeln(
+        '  For a sum measure, import '
+        '`doxa_stdlib/lib/stdlib/measureLemmas.doxa` too.',
+      );
+    case DecreasesProofFailed(
+      :final funName,
+      :final obligation,
+      :final binders,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: decreasing_by proof does not prove the "
+        'decrease obligation',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  fun "$funName"');
+      sb.writeln('  obligation: $obligation');
+      sb.writeln(
+        '  available binders: ${binders.isEmpty ? '(none)' : binders.join(', ')}',
+      );
+      sb.writeln(
+        '  The block runs in the step context, after the measure match. '
+        'Prove',
+      );
+      sb.writeln('  the displayed Lt obligation; a wrong type or an open');
+      sb.writeln('  subgoal fails the block.');
     case DecreasesWithStruct(:final funName, :final span):
       sb.writeln(
         "${c.error('error')}: decreases cannot be combined with {struct}",

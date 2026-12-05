@@ -1,0 +1,28 @@
+// A pure sub measure with a nested match on the measured parameter.
+//
+// The inner match on the pattern binder `m_` lowers to a dependent `Nat.rec`
+// with the motive `(k) => Eq Nat m_ k -> Nat`. The arm receives
+// `h : Eq Nat m_ (succ m__)`, which transports the step equation to the
+// composed measure `sub (succ (succ m__)) one`. The block supplies the
+// decrease proof for that composed obligation.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by {
+  exact subStepLt m__
+  } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+
+val four: Nat = succ (succ (succ (succ zero)))
+
+val five: Nat = succ four
+
+val subMeasure_five: Eq Nat (subMeasure five) four = refl four

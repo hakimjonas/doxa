@@ -229,7 +229,10 @@ jobs:
 
       - name: Test the grammar
         working-directory: /tmp/tree-sitter-doxa
-        run: tree-sitter test
+        run: |
+          mkdir -p test/corpus
+          cp corpus/doxa.txt test/corpus/doxa.txt
+          tree-sitter test
 
       - name: Compile the Zed queries against the grammar
         working-directory: /tmp/tree-sitter-doxa
@@ -239,6 +242,53 @@ jobs:
               "$GITHUB_WORKSPACE/editors/vscode/test/fixtures/manual-workspace/main.doxa" \
               > /dev/null
           done
+
+  # --- Grammar lockstep ---
+  grammar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install tree-sitter CLI
+        run: npm install -g tree-sitter-cli@0.25.10
+
+      - name: Check out the pinned grammar
+        run: |
+          rev=$(sed -n 's/^rev = "\(.*\)"/\1/p' editors/zed/extension.toml)
+          test -n "$rev"
+          git clone --quiet https://github.com/hakimjonas/tree-sitter-doxa /tmp/tree-sitter-doxa
+          git -C /tmp/tree-sitter-doxa checkout --quiet "$rev"
+
+      - name: Check out rumil_grammars
+        run: |
+          git clone --quiet https://github.com/hakimjonas/rumil-dart /tmp/rumil-dart
+          git -C /tmp/rumil-dart checkout --quiet 0c628a2872b81d2ee5c8679b8b5d16737567ae37
+          (cd /tmp/rumil-dart/rumil_grammars && dart pub get)
+
+      - name: Regenerate, run the corpus, and run the acceptance
+        env:
+          RUMIL_GRAMMARS: /tmp/rumil-dart/rumil_grammars
+          TREE_SITTER_DOXA: /tmp/tree-sitter-doxa
+        run: tool/grammar/generate.sh
+
+      - name: The pin is not behind the IR
+        working-directory: /tmp/tree-sitter-doxa
+        run: git diff --exit-code -- src/grammar.json src/parser.c src/node-types.json GENERATED_FROM
+
+      - name: The IR hash pin matches
+        working-directory: /tmp/tree-sitter-doxa
+        run: |
+          expected=$(sed -n 's/^ir-sha256 = "\(.*\)"/\1/p' GENERATED_FROM)
+          actual=$(sha256sum "$GITHUB_WORKSPACE/tool/grammar/doxa.ir.json" | cut -d' ' -f1)
+          test "$expected" = "$actual"
 
   # --- pana score ---
   pub-score:
@@ -345,7 +395,7 @@ jobs:
 
   # Preserve the branch-protection context while requiring every CI job.
   test:
-    needs: [doxa-core, vscode, jetbrains, zed, pub-score, checker]
+    needs: [doxa-core, vscode, jetbrains, zed, grammar, pub-score, checker]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -355,6 +405,7 @@ jobs:
           VSCODE_RESULT: ${{ needs.vscode.result }}
           JETBRAINS_RESULT: ${{ needs.jetbrains.result }}
           ZED_RESULT: ${{ needs.zed.result }}
+          GRAMMAR_RESULT: ${{ needs.grammar.result }}
           PUB_SCORE_RESULT: ${{ needs['pub-score'].result }}
           CHECKER_RESULT: ${{ needs.checker.result }}
         run: |
@@ -362,5 +413,6 @@ jobs:
           test "$VSCODE_RESULT" = success
           test "$JETBRAINS_RESULT" = success
           test "$ZED_RESULT" = success
+          test "$GRAMMAR_RESULT" = success
           test "$PUB_SCORE_RESULT" = success
           test "$CHECKER_RESULT" = success

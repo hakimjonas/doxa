@@ -6,6 +6,49 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Review command**
+
+- Added `doxa review [--json] [--decl NAME] [--diff FILE] [--export FILE]
+  [--audit FILE] FILE`. The report prints the statement and hash, the direct
+  dependencies, the SCC and recursion-group id, the opaque, quotient, SProp,
+  and tactic-block-headline trust flags, and a source-level outline of local
+  `val`, `calc`, and `have` steps. `--json` emits review format 1. `--diff`
+  compares statement hashes, dependency sets, and the export-derived trust
+  flags against a previous export. The tactic-block flag is source-level and
+  is not compared. The per-step goal view is deferred to the LSP.
+- The review export is in-process and temporary. It enables the core schema's
+  reserved quotient and SProp tags; the normal `doxa export` keeps its
+  fragment diagnostics. `Quot.ind` has no reserved export tag and remains
+  outside the review export.
+
+**Grammar lockstep**
+
+- Proved the tree-sitter drift with a corpus case for `decreasing_by` and
+  the `returning` motive. The pinned grammar parsed `decreasing_by` as an
+  ERROR; the regenerated grammar produces the `decreasing_by` node.
+- Added `decreasing_by`, the missing tactic keywords, `calc`, the dotted
+  quotient forms, infix `*`, `+`, `<=`, and `==`, expression `decreases`
+  measures, and `impl` type parameters to the IR. The full standard library,
+  both example directories, and the positive parser fixtures parse with no
+  ERROR or MISSING node.
+- `generate.sh` now writes the IR hash to `GENERATED_FROM`, copies the corpus
+  to `test/corpus`, and runs the full-parse acceptance. The CI has a
+  regenerate-and-diff job and an IR-hash check; the Zed job now runs the
+  corpus.
+- The Zed pin is `fa30568ba1af6ece7c8ef4e43b99c524485a4272`. The external
+  commit is local and must be pushed before the CI can clone it. The TextMate
+  keyword list is updated. The JetBrains highlighter keyword set and a corpus
+  tokenization harness remain follow-ups.
+
+**Family lowering**
+
+- A family-motive match over a non-indexed data type now rejects a recursive
+  constructor argument whose type is a function with
+  `MatchFamilyRecursiveArgUnsupported`, naming the data type, constructor,
+  and argument. The recursor method would need a Pi-chain induction
+  hypothesis, which this slice does not bind. Direct recursive arguments
+  (`Nat`, `List A`, `Bool`) are unchanged.
+
 **Kernel soundness**
 
 - Rejected `auto` and `omega` in the `by` block of a recursive function.
@@ -25,6 +68,56 @@ project is ready.
   unknown, non-recursive, mutual-block, and `{struct}` combinations are
   rejected, and an arithmetic decreasing argument such as `sub m n` is
   rejected because the checker tracks syntactic sub-terms only.
+- A single `decreases (e)` component is now a Nat-valued measure expression.
+  A value-parameter measure with one match on that parameter is elaborated
+  into the parameter-carrying `Acc.rect` encoding from the foundation: the
+  motive carries the parameters and an index equation, the recursive call
+  transports the `ltSucc` decrease proof with `Eq.rec`, and the call supplies
+  `eqSelf`. A measure outside the supported arithmetic shapes is rejected
+  with `DecreasesUnsupportedMeasure`; a missing `nat.doxa` or `proofs.doxa`
+  binding is `DecreasesLibraryMissing`. Recursor-step and nested-match shapes
+  keep the guarded recursive path.
+- A sum measure `decreases (p + q)` over two Nat parameters now elaborates to
+  the same `Acc.rect` encoding when the first summand descends and the second
+  is unchanged. The obligation `Lt (p' + q) (succ p' + q)` is discharged with
+  `plusLtSucc` from the new `measureLemmas.doxa`, which `rational.doxa` does
+  not import. A subtraction measure is rejected because it needs a side
+  condition and a monotonicity chain the library does not supply.
+- Added a `decreasing_by { ... }` clause after `decreases`. The clause is a
+  tactic block that proves `Lt M(call) M(current)` for one recursive call site
+  in the step's local context (the parameters, the match binders, and the
+  index equation). The generator still builds the parameter-carrying
+  `Acc.rect` motive, transports the user proof with `Eq.rec`, and passes it as
+  the induction hypothesis's decrease argument. A wrong proof or an open
+  subgoal reports `DecreasesProofFailed` with the obligation and the
+  available binders. The new `subStepLt` in `measureLemmas.doxa` drives the
+  sub-step example.
+- Composed the measure expression and the block obligation through the
+  available match refinements. A match nested on a pattern binder of the
+  measured parameter now lowers to a dependent `Nat.rec` (Type result) or
+  `Nat.ind` (Prop result). The motive `(k) => Eq Nat scrutinee k -> R` is
+  applied to `eqSelf scrutinee`; each arm receives the equation from the
+  original scrutinee to the constructor, and the call site transports the step
+  equation along it with `Eq.rec`. The pure nested sub measure
+  (`decreases (sub m (succ zero))`) checks and computes. A nested shape that
+  cannot lower to a two-arm Nat recursor, such as a wildcard or a
+  non-`zero`/`succ` arm, is rejected with a named diagnostic. A block on a
+  shape that would fall back to the guarded path, such as a second call site,
+  is rejected instead of ignored. Added `subLtSelf` to `measureLemmas.doxa`.
+- A non-indexed `match` now accepts a family motive:
+  `match x returning (k: T) => P k { ... }` elaborates to the data type's
+  recursor (`T.rec` for a Type result, `T.ind` for a Prop result) with `P`
+  as the motive. Each arm is checked against `P` at its constructor value, so
+  an arm whose result type is a function is checked as a function body: a
+  family such as `(k: Nat) => Eq Nat n k -> Nat` gives the arm the equation
+  from the scrutinee to the constructor. The method binds one induction
+  hypothesis per recursive argument; this slice gives that binder no source
+  name, so an arm cannot refer to it. The kernel `TMatch` is unchanged,
+  and a constant type or Pi `returning` still produces a `TMatch`. A family
+  over an indexed data type, a wildcard arm, a family domain that is not the
+  scrutinee's type, and a family result that is not the expected type report
+  named diagnostics. `doxa/test/match_family_test.dart` covers the recursor
+  lowering, computation, and the rejection cases.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the
@@ -302,6 +395,11 @@ project is ready.
   statement registry. Both are linked from `AGENTS.md`, `README.md`, and
   `docs/RELEASEWORTHY.md`. The registry records a `Source` for every entry,
   and `docs/DESIGN_PRINCIPLES.md` states the provenance and credit rule.
+- Recorded the sound well-founded encoding of a measured function whose
+  non-measured parameter changes in
+  `doxa_tooling/test/programs/positive/wf_encoding.doxa`, with a kernel test
+  that evaluates the `swap` and nested Ackermann shapes. The parameter-free
+  `Acc.rect` encoding is the documented negative.
 
 ## 0.8.4 (2026-11-12)
 

@@ -44,8 +44,9 @@ the reason is noted in the gaps section.
 | Inductive types and matching | Match arms, constructor binders, wildcard, and `returning` | `doxa_tooling/test/match_parse_test.dart` | "two arms: no separator between them", "ctor with multiple binders", "explicit motive attaches" | Yes |
 | Inductive types and matching | Duplicate arms and coverage | `non_exhaustive_match.doxa`, `doxa_tooling/test/match_step5_unreachability_test.dart` | "Vec[A] n: must cover both vnil and vcons", "duplicate_case.doxa" negative program | Yes |
 | Inductive types and matching | Indexed-family motive and reachability checks | `doxa/test/indexed_induction_test.dart`, `doxa_tooling/test/vmatch_roundtrip_test.dart` | "a Vec induction uses the refined length index and the IH", "a wrong compound-index arm still fails" | Yes |
+| Inductive types and matching | A non-indexed family motive lowers to `T.rec`/`T.ind` | `doxa/test/match_family_test.dart` | "the equation-carrying family lowers to Nat.rec", "a Prop family lowers to Nat.ind", "the family computes on each constructor", "the same value written with Nat.rec checks", "a family domain that is not the scrutinee type is rejected", "a family result that is not the expected type is rejected", "a wildcard arm is rejected", "an indexed scrutinee is rejected" | Yes |
 | Local bindings and quotients | Block bindings, `val rec`, optional local types, parenthesized argument position | `doxa/test/let_test.dart` | "block with one annotated binding parses to SLetKind", "elab infers an unannotated binding from the bound expr", "block checked against expected type (success)", "a checked block tail takes its motive from the result type", "a checked let body takes the motive from the expected type", "an ill-typed checked let body still throws", "10,000-deep checked binding completes without blowing stack" | Yes |
-| Local bindings and quotients | `Quot(A, R)` formation checks the relation against `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, and `Quot.sound` are check-mode rules; the elimination computes by ι; the equality `Quot.sound` gives is propositional; the carrier and a lift result are `Type 0`; no `Quot.ind` | `doxa/test/quotient_test.dart`, `doxa_tooling/test/quotient_surface_test.dart` | "TQuotMk checks against a quotient type", "TQuotLift checks against a function from a quotient", "TQuotSound checks against an equality of injections", "lift applies to an injection by ι-reduction", "a lift function that does not respect the relation is rejected", "infer TQuot rejects a relation that is not a relation", "VQuotMk equal args compare structurally, not by identity", "the acceptance module checks through the CLI" | Yes |
+| Local bindings and quotients | `Quot(A, R)` formation checks the relation against `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are check-mode rules; the elimination computes by ι; the equality `Quot.sound` gives is propositional; the carrier and a lift result are `Type 0` | `doxa/test/quotient_test.dart`, `doxa_tooling/test/quotient_surface_test.dart` | "TQuotMk checks against a quotient type", "TQuotLift checks against a function from a quotient", "TQuotSound checks against an equality of injections", "Quot.ind checks against a propositional family and computes", "lift applies to an injection by ι-reduction", "a lift function that does not respect the relation is rejected", "infer TQuot rejects a relation that is not a relation", "VQuotMk equal args compare structurally, not by identity", "the acceptance module checks through the CLI" | Yes |
 | Typeclasses | A class elaborates to a dictionary and a projection | `doxa/test/typeclass_elab_test.dart` | "elaborates to a dictionary type and a projection" | Yes |
 | Typeclasses | A class may declare more than one method | `doxa/test/typeclass_elab_test.dart` | "a two-method class elaborates both projections and reduces", "method types mention the class parameter" | Yes |
 | Typeclasses | An `impl` registers a dictionary and a call reduces through it | `doxa/test/typeclass_elab_test.dart`, `doxa_tooling/test/typeclass_surface_test.dart` | "impl registers an instance and a call reduces through it", "impl declaration is accepted for a declared class" | Yes |
@@ -87,10 +88,7 @@ without a direct test. None prevents the test suite from passing.
    `data` block produces one recursor per member; a call from one member's
    recursor to a sibling's is not wired as an ι-reduction. A `mutual fun`
    block with `match` covers the same use case.
-3. **Inductive types and matching — non-indexed dependent-motive inference** —
-   `match` infers the motive for indexed arms. For a non-indexed dependent
-   motive, users write `T.ind` or `T.rec`.
-4. **Inductive types and matching — one product-form record per module** —
+3. **Inductive types and matching — one product-form record per module** —
    every product-form declaration desugars to `mk`; a second one in the same
    module reports `duplicate declaration "mk"`. Named constructor arguments
    are the workaround.
@@ -108,3 +106,10 @@ ring fixture checks `Ring[Int]` and `square` through the CLI. The commutative
 fixture checks `AddCommMonoid[Int]`, `AddCommGroup[Int]`, and `CommRing[Int]`,
 their derived parents, and the `addComm`/`multiplyComm` reductions through the
 CLI.
+
+The non-indexed dependent-motive gap is closed. `doxa/test/match_family_test.dart`
+checks a family motive that lowers to `Nat.rec` and to `Nat.ind`, the equation
+carried into an arm, computation on both constructors, the same value written
+with `Nat.rec`, and the rejection of a wrong domain, a wrong result type, a
+wildcard arm, and an indexed scrutinee. The constant type and Pi `returning`
+forms remain on the `TMatch` path.

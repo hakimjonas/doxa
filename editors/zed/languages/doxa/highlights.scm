@@ -25,6 +25,7 @@
   "opaque"
   "struct"
   "decreases"
+  "decreasing_by"
   "returning"
 ] @keyword
 
@@ -34,6 +35,7 @@
   "match"
   "case"
   "by"
+  "calc"
 ] @keyword
 
 ; Tactics are keyword-led steps inside by blocks.
@@ -46,7 +48,14 @@
     "refl"
     "rewrite"
     "induction"
+    "revert"
+    "simp"
+    "cases"
+    "constructor"
+    "auto"
+    "omega"
     "trivial"
+    "have"
   ]) @keyword
 
 ; Sorts and universes

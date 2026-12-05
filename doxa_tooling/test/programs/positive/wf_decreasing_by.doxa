@@ -1,0 +1,20 @@
+// A `decreasing_by` block for a sub-step the automatic path cannot
+// discharge. The measure is the parameter `m`; the recursive call passes
+// `sub (succ m_) one`, which is not a pattern binder. `subStepLt` from
+// `measureLemmas.doxa` proves `Lt (sub (succ m_) one) (succ m_)`.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+
+fun subOne(m: Nat): Nat decreases (m) decreasing_by {
+  exact subStepLt m_
+  } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+
+val three: Nat = succ (succ (succ zero))
+
+val subOne_three: Eq Nat (subOne three) three = refl three

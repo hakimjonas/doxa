@@ -1,0 +1,57 @@
+// Readability comparison: the Doxa proofs named in
+// docs/READABILITY_COMPARISON.md. The existing proofs live in the
+// standard library; this program imports them and adds the list lemmas
+// that the library does not yet carry.
+//
+// Examples 1-3 and 5 are the imported plusComm, plusAssoc, multiplyComm,
+// and divAddMod in proofs.doxa. Example 4 is reverseReverse below.
+// Example 6 (CommRing.mul_comm for Rat) is ratMultiplyComm in
+// rational.doxa. Example 7 (irrational_sqrt_two) is sqrt2 in
+// caseStudy.doxa. The two modules are checked on their own: caseStudy.doxa
+// defines `square`, which collides with the `square` in algebra.doxa that
+// rational.doxa imports, so they cannot share this import graph.
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+// reverse (append xs ys) = append (reverse ys) (reverse xs).
+
+val reverseAppend: (A: Type)
+-> (xs: List A)
+  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) =
+  (A: Type) => List.ind
+    A
+    ((xs: List A) => (ys: List A)
+    -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)))
+    ((ys: List A) => symE (List A) (append (reverse ys) nil) (reverse ys) (appendNil A (reverse ys)))
+    ((x: A) => (rest: List A) => (ih: (ys: List A)
+    -> Eq (List A) (reverse (append rest ys)) (append (reverse ys) (reverse rest))) => (ys: List A) => transE
+      (List A)
+      (reverse (append (cons x rest) ys))
+      (append (reverse (append rest ys)) (cons x nil))
+      (append (reverse ys) (append (reverse rest) (cons x nil)))
+      (refl (append (reverse (append rest ys)) (cons x nil)))
+      (transE
+        (List A)
+        (append (reverse (append rest ys)) (cons x nil))
+        (append (append (reverse ys) (reverse rest)) (cons x nil))
+        (append (reverse ys) (append (reverse rest) (cons x nil)))
+        (cong ((z: List A) => append z (cons x nil)) (ih ys))
+        (appendAssoc A (reverse ys) (reverse rest) (cons x nil))))
+// reverse (reverse xs) = xs.
+
+val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs =
+  (A: Type) => List.ind
+    A
+    ((xs: List A) => Eq (List A) (reverse (reverse xs)) xs)
+    (refl nil)
+    ((x: A) => (rest: List A) => (ih: Eq (List A) (reverse (reverse rest)) rest) => transE
+      (List A)
+      (reverse (reverse (cons x rest)))
+      (append (reverse (cons x nil)) (reverse (reverse rest)))
+      (cons x rest)
+      (reverseAppend A (reverse rest) (cons x nil))
+      (transE
+        (List A)
+        (append (reverse (cons x nil)) (reverse (reverse rest)))
+        (append (reverse (cons x nil)) rest)
+        (cons x rest)
+        (cong ((z: List A) => append (reverse (cons x nil)) z) ih)
+        (refl (cons x rest))))

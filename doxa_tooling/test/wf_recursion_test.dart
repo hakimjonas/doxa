@@ -199,8 +199,8 @@ fun f(m: Nat, n: Nat): Nat decreases (sub m n) n = f m n
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains('error: parse error'));
-      expect(r.stderr, contains('Unexpected "m"'));
-      expect(r.stderr, contains('expected: ")"'));
+      expect(r.stderr, contains('Unexpected "n"'));
+      expect(r.stderr, contains('expected: "="'));
     });
 
     test('decreases is a reserved word', () {
@@ -360,6 +360,7 @@ fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) = Nat.ind
     test('a single-parameter measure checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun down(n: Nat): Nat decreases (n) = match n {
   case zero => zero
   case succ n_ => down n_
@@ -384,6 +385,255 @@ val observed_iota: Eq Nat observed zero = refl zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('an automated measure computes the swap value', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+  case zero => n
+  case succ m_ => swap m_ (succ n)
+}
+val one: Nat = succ zero
+val two: Nat = succ one
+val three: Nat = succ two
+val swap_two_one: Eq Nat (swap two one) three = refl three
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a subtraction measure names its obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(m: Nat, n: Nat): Nat decreases (sub m n) = match m {
+  case zero => n
+  case succ m_ => f m_ n
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('needs a different decrease lemma'));
+    });
+
+    test('an arithmetic sum measure checks and computes', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+val two: Nat = succ (succ zero)
+val three: Nat = succ two
+val five: Nat = succ (succ three)
+val sumAdd_two_three: Eq Nat (sumAdd two three) five = refl five
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a sum measure that moves mass between summands is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun sumSwap(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => sumSwap m_ (succ n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('second summand unchanged'));
+    });
+
+    test('an arithmetic measure needs its decrease lemma', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreases measure needs a standard-library binding'),
+      );
+      expect(r.stderr, contains('"plusLtSucc"'));
+    });
+
+    test('a decreasing_by block checks a sub step', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact subStepLt m_ } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+val three: Nat = succ (succ (succ zero))
+val subOne_three: Eq Nat (subOne three) three = refl three
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a wrong decreasing_by proof names the obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact ltSucc zero } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt'));
+      expect(r.stderr, contains('available binders:'));
+      expect(r.stderr, contains('m_'));
+    });
+
+    test('a decreasing_by block needs one measure component', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } = f m n
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('a decreasing_by block needs a single measure component'),
+      );
+    });
+
+    test('multiple call sites reject the block instead of falling back', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
+  case zero => zero
+  case succ n_ => plus (f n_) (f n_)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('one recursive call site'));
+    });
+
+    test('a nested measured match lowers to Nat.rec and checks', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+val four: Nat = succ (succ (succ (succ zero)))
+val five: Nat = succ four
+val subMeasure_five: Eq Nat (subMeasure five) four = refl four
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a wrong nested block names the composed obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact ltSucc zero } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt'));
+      expect(r.stderr, contains('sub (succ m__)'));
+      expect(r.stderr, contains('m__'));
+      expect(r.stderr, isNot(contains('<synthesized>')));
+    });
+
+    test('an unsupported nested shape still gets a named diagnostic', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case _ => succ (subMeasure m_)
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('wildcard arm'));
+      expect(r.stderr, isNot(contains('<synthesized>')));
+    });
+
+    test('the automated encoding needs the well-founded lemmas', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun down(n: Nat): Nat decreases (n) = match n {
+  case zero => zero
+  case succ n_ => down n_
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreases measure needs a standard-library binding'),
+      );
+      expect(r.stderr, contains('"ltRel"'));
     });
   });
 

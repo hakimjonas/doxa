@@ -38,7 +38,8 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 - Primitive `match` with coverage and exhaustiveness checking
 - Index-refinement for indexed families (unreachable-arm omission)
 - Wildcard arms with constructor-at-a-time coverage
-- Dependent motive inference (indexed arms only; non-indexed via eliminators)
+- Dependent motive inference for indexed arms; a non-indexed family motive
+  `(k: T) => P k` lowers to the data type's `T.rec` or `T.ind`
 
 **Metavariables and unification**
 - Miller's pattern unification (decidable fragment)
@@ -81,14 +82,16 @@ and `package:` usage.
   `Ring[Int]`, and `CommRing[Int]`, plus `sum`, `sumViaComm`, `double`,
   `negTwice`, and `square`. A class has one superclass, so `CommRing` is a
   `Ring` and not an `AddCommGroup`, and `AddCommMonoid` is separate from
-  `AddCommGroup`. Default method bodies are not supported;
-  see [`SPEC.md`](../SPEC.md#typeclasses).
+  `AddCommGroup`. Default method bodies are supported; a default fills an
+  omitted instance method and may reference a superclass method and methods
+  declared earlier in the class. See [`SPEC.md`](../SPEC.md#typeclasses).
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
   `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
   `constructor`, and `have`, plus `calc(...)` equality chains
 - Records with field projection
-- Quotients: `Quot(A, R)` formation, `mk`, `lift`, and `Quot.sound`
+- Quotients: `Quot(A, R)` formation, `mk`, `lift`, `Quot.sound`, and
+  `Quot.ind`
 - SProp for strict proof irrelevance
 
 **Platform**
@@ -104,29 +107,64 @@ and `package:` usage.
   quotient types, SProp, records, let-blocks, subtypes/cumulativity,
   Prop elimination, and tactic infrastructure
 - 20 negative test programs verifying error diagnostics
-- 58 positive test programs exercising the full language
+- 64 positive test programs exercising the full language
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 52 blocks
-  and skips 19 marked fragments
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 56 blocks
+  and skips 20 marked fragments
 
 ## Recursion measures
 
-`decreases (p1, ..., pn)` is checked. The annotation supplies a lexicographic
+`decreases` is checked. A tuple `(p1, ..., pn)` supplies a lexicographic
 measure over the named value parameters under the strict sub-term order, and
-every recursive call must decrease the tuple. The supported subset names value
-parameters only: a decreasing argument that is an arithmetic term such as
-`sub m n` is rejected, a mutual block cannot carry a measure, and `{struct
-name}` cannot be combined with it. The guard sits on the first named parameter,
-so a function whose first parameter stays neutral stays stuck.
+every recursive call must decrease the tuple. A single component `(e)` is a
+Nat-valued measure expression. The encoder supports a value parameter and a sum
+`p + q` of two Nat parameters that descends on `p`; a sum measure discharges
+its obligation with `plusLtSucc` from `measureLemmas.doxa`, and the second
+summand must be unchanged at the call. A `decreasing_by { ... }` block supplies
+the proof for a call the synthesized path cannot discharge: the block is a
+tactic block that proves `Lt M(call) M(current)` in the step's local context
+(the parameters, the match binders, and the index equation). One recursive call
+site is supported. A match nested on a pattern binder of the measured parameter
+lowers to a dependent `Nat.rec` (Type result) or `Nat.ind` (Prop result): the
+motive `(k) => Eq Nat scrutinee k -> R` is applied to `eqSelf scrutinee`, each
+arm receives `h : Eq Nat scrutinee (constructor)`, and the call site transports
+the step equation along `h` with `Eq.rec` to the refined measure. A nested shape
+that cannot lower to a two-arm Nat recursor is rejected with a diagnostic, and
+the block is not silently ignored. A measured member cannot join a mutual block
+or carry `{struct name}`.
+
+The parameter-free `Acc.rect` encoding of a measured function is unsound when a
+non-measured parameter changes: the induction hypothesis is indexed only by the
+measure, so a recursive call cannot pass the new value. A single-parameter
+measure with one match on that parameter is elaborated into the sound encoding.
+The motive carries the value parameters and an index equation, the recursive
+call passes the smaller parameters, `Eq.rec` transports the decrease proof
+across the equation, and the call supplies `eqSelf` for the reflexive index.
+The encoding needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`,
+and `ltTrans`; a sum measure also needs `plusLtSucc`. A missing binding is a
+diagnostic. `doxa_tooling/test/programs/positive/wf_automation.doxa` holds the
+automated `swap` and `down` values. `wf_arithmetic.doxa` holds the automated
+sum measure. `wf_decreasing_by.doxa` holds the block-driven sub step; its proof
+`subStepLt` lives in `measureLemmas.doxa`, outside the fragment.
+`wf_nested_sub.doxa` holds the pure nested sub measure, lowered to `Nat.rec`.
+`wf_encoding.doxa` keeps the hand-written foundation and the parameter-free
+encoding as the documented negative. Without a block, a recursor step binder
+and a nested match on a named parameter keep the guarded recursive path; a
+lexicographic tuple also keeps that path. With a block, a second call site and
+a nested arm that cannot lower to a two-arm Nat recursor are rejected with a
+diagnostic; the block is not silently ignored. The lexicographic encoding is
+the next increment.
 
 ## 1.0.0 scope
 
-The checked termination measure is implemented for the value-parameter subset
-described above; general measure expressions are out of scope. Quotients were
-completed: `mk`, `lift`, and `Quot.sound` are checked, over a checked relation,
-without a propositional eliminator. Typeclass declarations, instances, and
+The termination surface covers structural recursion, the parameter measure,
+the automated sum measure, the `decreasing_by` proof surface, and the
+dependent lowering of nested measured matches. The lexicographic tuple still
+uses the guarded recursive path; its automated encoding is out of scope.
+Quotients were completed: `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
+checked, over a checked relation. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in
 the feature list and the known limitations below.
 
@@ -157,15 +195,12 @@ These are design non-goals, not omissions:
   per-member recursors; cross-recursor calls are not wired as ι-reductions.
   `match` + structural recursion across mutual `fun` blocks covers the use
   case.
-- **Non-indexed dependent-motive inference**: `match` infers the motive for
-  indexed families but not for simple types like `Nat` in dependent
-  positions. The eliminators `T.ind` and `T.rec` work unconditionally.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
-  `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, and `Quot.sound` are checked and
-  compute. Two limits remain. There is no propositional eliminator, so a
-  property of an arbitrary quotient element cannot be proved; and the carrier
-  and a lift's result type are at `Type 0`, because `Eq`'s carrier parameter
-  is at `Type 0`.
+  `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
+  checked and compute. `Quot.ind` checks against a propositional family and
+  computes (`doxa/test/quotient_test.dart:855`). One limit remains: the
+  carrier and a lift's result type are at `Type 0`, because `Eq`'s carrier
+  parameter is at `Type 0`.
 - **Typeclass instance targets**: an instance may target a type constructor
   applied to distinct instance parameters (`impl[A: Eqb] Eqb[List A]`).
   Closed target arguments such as `impl Eqb[List Nat]` are rejected with
@@ -176,11 +211,12 @@ These are design non-goals, not omissions:
   field name. A bare name resolves through the current class or a local
   dictionary's class, then a top-level binding, then a unique declaring class;
   otherwise it reports `AmbiguousClassMethod`.
-- **Typeclass scope**: a method with a default body is rejected with
-  `TypeclassUnsupported`, so every instance supplies every method. An
-  instance method body does not see the instance being defined; recursion is
-  expressed through a top-level `fun`, which is subject to the
-  structural-recursion rule.
+- **Typeclass scope**: a class may declare a default method body; an instance
+  may omit that method. The default may reference a superclass method and
+  methods declared earlier in the class, and the forward-reference check scans
+  `by` blocks (`doxa/test/typeclass_elab_test.dart:615`). An instance method
+  body does not see the instance being defined; recursion is expressed through
+  a top-level `fun`, which is subject to the structural-recursion rule.
 
 ## Installation
 

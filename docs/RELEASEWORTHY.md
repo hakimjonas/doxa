@@ -39,7 +39,9 @@ examples does not qualify.
 ### Usable by someone else
 
 A stranger can install the tool, read the docs, and use the editor. The manual
-editor pass and the LSP pass have been done.
+editor pass and the LSP pass have been done. The tree-sitter grammar pin is
+checked against the IR hash and the corpus; the TextMate and JetBrains
+keyword mirrors and a corpus tokenization harness remain follow-ups.
 
 ## What it is not
 
@@ -81,17 +83,26 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-11-21)
+## Current position (2026-12-05)
+
+Verified on this date: kernel 867 tests, tooling 949 tests, and stdlib 2 tests.
+The fragment export is
+`3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445`
+(420 declarations), and the independent checker accepts 420 declarations.
+`Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
 ### Correct
 
 The declaration-boundary audit is closed. The remaining limits concern
 completeness. Solved metavariables are validated at the solve site, and the
 implemented rules are specified in [`SPEC.md`](../SPEC.md).
-Quotient construction, elimination, and soundness are checked; a lexicographic
-`decreases` measure is checked over named value parameters. The completeness limits are general
-pattern unification and indexed recursors beyond the current first-order
-refinement.
+Quotient construction, elimination (`Quot.ind`), and soundness are checked.
+The termination surface covers structural recursion, a parameter measure, a
+sum measure, a `decreasing_by` block, and the nested measured match lowered to
+`Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The
+completeness limits are general pattern unification, indexed recursors beyond
+the current first-order refinement, and the SPEC coverage limits in
+[`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
 
 ### Capable
 
@@ -110,23 +121,34 @@ omitted instance method and may reference a superclass method and methods
 declared earlier in the class. The forward-reference check scans `by` blocks.
 Quotients have
 `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
-property of an arbitrary quotient element is provable; `decreases` checks a
-lexicographic measure over named value parameters, and an arithmetic
-decreasing argument such as `sub m n` is rejected.
+property of an arbitrary quotient element is provable. The termination surface
+covers structural recursion, a parameter measure, a sum measure, a
+`decreasing_by` block, and a nested measured match lowered to `Nat.rec`. A
+general `sub m n` measure without a block is rejected with
+`DecreasesUnsupportedMeasure`, and a `decreasing_by` block on a lexicographic
+tuple is rejected because the block supports one measure component
+(`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still uses
+the guarded recursive path. A family-motive match over a non-indexed data type
+binds one induction hypothesis per direct recursive constructor argument. A
+recursive argument whose type is a function is rejected with
+`MatchFamilyRecursiveArgUnsupported`; the Pi-chain induction hypothesis is a
+later increment (`doxa/test/match_family_test.dart`).
 
 ### Useful
 
 The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 `Option`, `Sigma`, `Int`, equality, the `sqrt2` case study, the algebra
-monoids, additive groups, and rings with their commutative forms, with `Nat`
-and `List` monoid instances plus `AddMonoid[Int]`, `AddCommMonoid[Int]`,
-`AddGroup[Int]`, `AddCommGroup[Int]`, `Ring[Int]`, and `CommRing[Int]`. `Ring`
+monoids, additive groups, and rings with their commutative forms. The
+instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, and `Rat`;
+`AddCommMonoid` for `Nat` and `Int`; `Monoid` and `CommMonoid` for `Nat`; and
+`AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` for `Int` and `Rat`
+(`doxa_stdlib/lib/stdlib/algebra.doxa:99-176`,
+`doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`). `Ring`
 declares its own `multiply` and `one`; the class-qualified projections keep
 them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
 `AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
 separate from `AddCommGroup`, so `sumViaComm` takes the monoid form.
-`AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` have only the `Int`
-instances. `Rat` is a proof-carrying normalized pair: the constructor stores
+`Rat` is a proof-carrying normalized pair: the constructor stores
 a positive denominator and a coprimality proof, so every `Rat` is canonical.
 The surface has `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`,
 `ratNegate`, `ratSub`, and `ratMultiply`, the cross-multiplication tests
@@ -154,18 +176,60 @@ classes and extend the library.
 ### Next
 
 The rational track is closed: the ring laws are proved and `Ring[Rat]` and
-`CommRing[Rat]` are instances.
+`CommRing[Rat]` are instances. The trust pipeline is complete: the declaration
+export, the audit trust manifest, the reviewed statement specification and
+lock, the comparator, and the independent checker are in place. Default method
+bodies and `Quot.ind` are in.
 
-The trust pipeline is complete: the declaration export, the audit trust
-manifest, the reviewed statement specification and lock, the comparator, and
-the independent checker are all in place. The default method bodies and
-`Quot.ind` are in.
+The termination track is closed to the documented limits. Structural
+recursion, the parameter measure, the sum measure, the `decreasing_by` block,
+and the nested measured match lowered to `Nat.rec` are delivered. A general
+`sub m n` measure with a side condition and the automated lexicographic
+encoding are not.
 
-The remaining work is proof ergonomics and the completeness limits. The
-ergonomic items are notation for the naming surface, the remaining gated
-surface, and a checked termination measure. The completeness limits are
-general pattern unification and indexed recursors beyond the current
-first-order refinement.
+The detailed order is in
+[`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md): the review surface,
+authoring ergonomics, the grammar lockstep, then Phase 30. The list below
+records the open legs, not their order.
+
+1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
+   "Closed gaps"):
+   - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
+     `docs/RELEASE_NOTES.md` known limitations);
+   - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
+   - one product-form record per module (`doxa/test/record_surface_test.dart`,
+     `doxa/test/record_test.dart`);
+   - the remaining non-indexed dependent-motive forms: the explicit family
+     `returning` form lowers to the recursor; the constant type and Pi forms
+     remain on `TMatch`; and the indexed case is not general
+     (`doxa/test/match_family_test.dart`).
+2. **Guard/side-condition language** for a general `sub m n` measure. The
+   current path rejects the measure without a block, and the block path cannot
+   state the side condition: `doxa_tooling/test/wf_recursion_test.dart`,
+   "a subtraction measure names its obligation".
+3. **Automated lexicographic encoding.** The lexicographic tuple itself still
+   uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,
+   "Ackermann checks and computes under a lexicographic measure".
+4. **Checker `Acc.rect` support.** A future fragment containing a generated
+   `Acc.rect` application would need the independent checker to understand
+   that recursor: `doxa_checker/bin/doxa_checker.dart`. The current fragment is
+   unchanged.
+5. **Notation and the remaining gated surface.** Needs the owner's
+   specification; no document in the repository defines the scope, and this
+   record does not invent it.
+6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
+   `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
+   other carriers such as `Bool`, `Vec`, and larger structures lack instances.
+   The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
+   `doxa_stdlib/lib/stdlib/algebra.doxa`,
+   `doxa_stdlib/lib/stdlib/rational.doxa`.
+7. **Release track, then the deferred GUI/book pass and further LSP/editor
+   polish.** The review surface, authoring ergonomics, and grammar lockstep
+   precede Phase 30; the detailed order is in
+   `docs/PROOF_ASSISTANT_ROADMAP.md`. Phase 30 is the planned book; the LSP
+   server and editor extensions are `doxa_tooling/lib/src/lsp`,
+   `editors/vscode`, and `editors/jetbrains`. The manual editor pass and the LSP
+   pass recorded at the top of this document are done.
 
 ### Distribution
 

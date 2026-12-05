@@ -410,6 +410,13 @@
           }
         },
         {
+          "kind": "optional",
+          "content": {
+            "kind": "ref",
+            "name": "decreasing_by"
+          }
+        },
+        {
           "kind": "choice",
           "members": [
             {
@@ -673,7 +680,7 @@
             "elements": [
               {
                 "kind": "ref",
-                "name": "identifier"
+                "name": "_expr"
               },
               {
                 "kind": "repeat",
@@ -686,7 +693,7 @@
                     },
                     {
                       "kind": "ref",
-                      "name": "identifier"
+                      "name": "_expr"
                     }
                   ]
                 }
@@ -697,6 +704,43 @@
         {
           "kind": "lit",
           "value": ")"
+        }
+      ]
+    },
+    "decreasing_by": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "decreasing_by"
+        },
+        {
+          "kind": "lit",
+          "value": "{"
+        },
+        {
+          "kind": "ref",
+          "name": "tactic_alternative"
+        },
+        {
+          "kind": "repeat",
+          "content": {
+            "kind": "seq",
+            "elements": [
+              {
+                "kind": "lit",
+                "value": "|"
+              },
+              {
+                "kind": "ref",
+                "name": "tactic_alternative"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "lit",
+          "value": "}"
         }
       ]
     },
@@ -946,6 +990,13 @@
           "value": "impl"
         },
         {
+          "kind": "optional",
+          "content": {
+            "kind": "ref",
+            "name": "_type_parameters"
+          }
+        },
+        {
           "kind": "field",
           "name": "name",
           "content": {
@@ -1066,6 +1117,18 @@
         },
         {
           "kind": "ref",
+          "name": "calc_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "quot_sound_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "quot_ind_expression"
+        },
+        {
+          "kind": "ref",
           "name": "block_expr"
         },
         {
@@ -1083,6 +1146,18 @@
         {
           "kind": "ref",
           "name": "intersection_type"
+        },
+        {
+          "kind": "ref",
+          "name": "multiplication"
+        },
+        {
+          "kind": "ref",
+          "name": "addition"
+        },
+        {
+          "kind": "ref",
+          "name": "comparison"
         },
         {
           "kind": "ref",
@@ -1545,6 +1620,130 @@
         {
           "kind": "lit",
           "value": "trivial"
+        },
+        {
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": "revert"
+            },
+            {
+              "kind": "ref",
+              "name": "_binder_name"
+            }
+          ]
+        },
+        {
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": "simp"
+            },
+            {
+              "kind": "optional",
+              "content": {
+                "kind": "ref",
+                "name": "bracket_arguments"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": "cases"
+            },
+            {
+              "kind": "ref",
+              "name": "_binder_name"
+            }
+          ]
+        },
+        {
+          "kind": "lit",
+          "value": "constructor"
+        },
+        {
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": "auto"
+            },
+            {
+              "kind": "optional",
+              "content": {
+                "kind": "ref",
+                "name": "number"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "lit",
+          "value": "omega"
+        },
+        {
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": "have"
+            },
+            {
+              "kind": "field",
+              "name": "name",
+              "content": {
+                "kind": "ref",
+                "name": "_binder_name"
+              }
+            },
+            {
+              "kind": "lit",
+              "value": ":"
+            },
+            {
+              "kind": "field",
+              "name": "type",
+              "content": {
+                "kind": "ref",
+                "name": "_expr"
+              }
+            },
+            {
+              "kind": "optional",
+              "content": {
+                "kind": "seq",
+                "elements": [
+                  {
+                    "kind": "choice",
+                    "members": [
+                      {
+                        "kind": "lit",
+                        "value": ":="
+                      },
+                      {
+                        "kind": "lit",
+                        "value": "="
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "field",
+                    "name": "proof",
+                    "content": {
+                      "kind": "ref",
+                      "name": "_expr"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -2098,6 +2297,13 @@
           }
         },
         {
+          "kind": "optional",
+          "content": {
+            "kind": "ref",
+            "name": "decreasing_by"
+          }
+        },
+        {
           "kind": "choice",
           "members": [
             {
@@ -2128,6 +2334,219 @@
           ]
         }
       ]
+    },
+    "calc_step": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "field",
+          "name": "left",
+          "content": {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        },
+        {
+          "kind": "lit",
+          "value": "="
+        },
+        {
+          "kind": "field",
+          "name": "right",
+          "content": {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        },
+        {
+          "kind": "choice",
+          "members": [
+            {
+              "kind": "lit",
+              "value": ":="
+            },
+            {
+              "kind": "lit",
+              "value": "="
+            }
+          ]
+        },
+        {
+          "kind": "field",
+          "name": "proof",
+          "content": {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        }
+      ]
+    },
+    "calc_expression": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "calc"
+        },
+        {
+          "kind": "lit",
+          "value": "("
+        },
+        {
+          "kind": "field",
+          "name": "step",
+          "content": {
+            "kind": "ref",
+            "name": "calc_step"
+          }
+        },
+        {
+          "kind": "repeat",
+          "content": {
+            "kind": "seq",
+            "elements": [
+              {
+                "kind": "lit",
+                "value": ";"
+              },
+              {
+                "kind": "field",
+                "name": "step",
+                "content": {
+                  "kind": "ref",
+                  "name": "calc_step"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "lit",
+          "value": ")"
+        }
+      ]
+    },
+    "quot_sound_expression": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "Quot"
+        },
+        {
+          "kind": "lit",
+          "value": "."
+        },
+        {
+          "kind": "lit",
+          "value": "sound"
+        },
+        {
+          "kind": "field",
+          "name": "proof",
+          "content": {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        }
+      ]
+    },
+    "quot_ind_expression": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "Quot"
+        },
+        {
+          "kind": "lit",
+          "value": "."
+        },
+        {
+          "kind": "lit",
+          "value": "ind"
+        },
+        {
+          "kind": "field",
+          "name": "proof",
+          "content": {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        }
+      ]
+    },
+    "multiplication": {
+      "kind": "prec_left",
+      "value": 6,
+      "content": {
+        "kind": "seq",
+        "elements": [
+          {
+            "kind": "ref",
+            "name": "_expr"
+          },
+          {
+            "kind": "lit",
+            "value": "*"
+          },
+          {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        ]
+      }
+    },
+    "addition": {
+      "kind": "prec_left",
+      "value": 5,
+      "content": {
+        "kind": "seq",
+        "elements": [
+          {
+            "kind": "ref",
+            "name": "_expr"
+          },
+          {
+            "kind": "lit",
+            "value": "+"
+          },
+          {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        ]
+      }
+    },
+    "comparison": {
+      "kind": "prec_left",
+      "value": 4,
+      "content": {
+        "kind": "seq",
+        "elements": [
+          {
+            "kind": "ref",
+            "name": "_expr"
+          },
+          {
+            "kind": "choice",
+            "members": [
+              {
+                "kind": "lit",
+                "value": "<="
+              },
+              {
+                "kind": "lit",
+                "value": "=="
+              }
+            ]
+          },
+          {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        ]
+      }
     }
   },
   "extras": [

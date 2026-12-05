@@ -1,0 +1,24 @@
+// An automated arithmetic measure: the sum `m + n` descends on `m`.
+//
+// `plusLtSucc` from `measureLemmas.doxa` is the decrease lemma: at the
+// successor match the current measure `succ m_ + n` reduces to
+// `succ (m_ + n)`, and the recursive call's measure is `m_ + n`. The second
+// summand is unchanged at the call.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+
+val two: Nat = succ (succ zero)
+
+val three: Nat = succ two
+
+val five: Nat = succ (succ three)
+
+val sumAdd_two_three: Eq Nat (sumAdd two three) five = refl five

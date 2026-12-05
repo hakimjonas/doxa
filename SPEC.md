@@ -246,9 +246,123 @@ structural rule: the checker does not model the tactic context. A measured
 member is recursive by construction, so its block may not contain `auto` or
 `omega` either.
 
-Evaluation places the guard on the first named parameter: the function unfolds
-only when that parameter is a constructor. A function whose first measured
-parameter stays neutral therefore stays stuck instead of unfolding.
+A single component, `decreases (e)`, is a Nat-valued measure expression over
+the value parameters. The parser accepts the expression; without a
+`decreasing_by` block the encoder synthesizes the decrease proof for a value
+parameter and for a sum `p + q` of two Nat value parameters that descends on
+`p`. A subtraction measure such as `sub m n` needs a side condition and a
+monotonicity chain the library does not supply, so without a block it is
+rejected with a diagnostic.
+
+A `decreasing_by { ... }` clause after the measure supplies the decrease proof
+for a call the synthesized path cannot discharge. The block is a tactic block,
+runs in the step's local context (the parameters, the match binders, and the
+index equation), and must prove
+
+```
+Lt M(call arguments) M(current parameters)
+```
+
+where `M` is the measure expression. The generated encoding transports that
+proof across the index equation with `Eq.rec` and passes it as the induction
+hypothesis's decrease argument. One recursive call site is supported.
+
+A match nested on a pattern binder of the measure parameter is lowered to a
+dependent `Nat.rec` (Type result) or `Nat.ind` (Prop result). The motive is
+`(k) => Eq Nat scrutinee k -> R`, applied to `eqSelf scrutinee`; each arm
+receives the equation `h : Eq Nat scrutinee (constructor)`. The call site
+transports the step equation along `h` with `Eq.rec` to
+`Eq Nat M(refined current) x`, and the block proves
+`Lt M(call) M(refined current)`. The recursor's equality is the only
+refinement source; no axiom or kernel rule is involved.
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+fun subMeasure(m: Nat): Nat
+  decreases (sub m (succ zero))
+  decreasing_by { exact subStepLt m__ } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+```
+
+The inner match on `m_` lowers to `Nat.rec` with the motive
+`(k) => Eq Nat m_ k -> Nat`. The `succ m__` arm receives
+`h : Eq Nat m_ (succ m__)`; the step equation moves to
+`Eq Nat (sub (succ (succ m__)) (succ zero)) x`, and the block proves
+`Lt (sub (succ m__) (succ zero)) (sub (succ (succ m__)) (succ zero))` with
+`subStepLt`.
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+fun subOne(m: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subStepLt m_ } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+```
+
+The automatic path cannot discharge this call: its measure argument is the
+compound term `sub (succ m_) one`, not a pattern binder. The block proves
+`Lt (sub (succ m_) one) (succ m_)` with `subStepLt` from `measureLemmas.doxa`.
+A wrong proof, or a block that leaves a subgoal, fails with a diagnostic that
+names the obligation and the available binders.
+
+A single-parameter measure with one match on that parameter is elaborated into
+the sound `Acc.rect` encoding without a block:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+  case zero => n
+  case succ m_ => swap m_ (succ n)
+}
+```
+
+A sum measure discharges its obligation with `plusLtSucc` from
+`measureLemmas.doxa`; the second summand must be unchanged at the recursive
+call:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+  case zero => n
+  case succ m_ => succ (sumAdd m_ n)
+}
+```
+
+The motive carries the value parameters and an index equation. The recursive
+call passes the smaller parameters, transports the decrease proof across the
+equation with `Eq.rec`, and supplies the reflexive index equation. The encoding
+needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`;
+a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
+Without a block, a single-parameter measure whose recursion is not one match on
+the measure parameter, such as a recursor step binder or a nested match, keeps
+the guarded recursive path. A lexicographic tuple also keeps that path. With a
+block, a second call site is rejected; a nested match that cannot lower to a
+two-arm Nat recursor, such as a wildcard or a non-`zero`/`succ` arm, is rejected
+with a diagnostic. The block is not silently ignored.
+
+Evaluation places the guard on the first named parameter for a tuple or a
+fallback single measure: the function unfolds only when that parameter is a
+constructor. A function whose first measured parameter stays neutral therefore
+stays stuck instead of unfolding. An encoded single measure is a non-recursive
+`Acc.rect` application and unfolds normally.
 
 ## Inductive types and matching
 
@@ -318,6 +432,8 @@ fun plus(m: Nat, n: Nat): Nat = match m {
   case succ m_ => succ (plus m_ n)
 }
 ```
+
+When `returning` is a lambda `(k: T) => P k`, its domain must be the scrutinee's data type, and the match lowers to that data type's recursor. The family is the recursor's motive; the match has type `P` applied to the scrutinee. Each constructor arm becomes one method, checked against `P` applied to the constructor value. An arm whose result type is a function is checked as a function body: with `returning (k: Nat) => Eq Nat n k -> Nat`, the `zero` arm must produce a function of type `Eq Nat n zero -> Nat` and binds the equation. A Type-sorted `P k` selects `T.rec`, a Prop-sorted `P k` selects `T.ind`, and a Prop-sorted data type uses its `.rec`. The method also binds one induction hypothesis per recursive constructor argument; this slice gives that binder no source name, so an arm body cannot refer to it. A recursive constructor argument whose type is a function would need a Pi-chain induction hypothesis, `(n: A) -> P (f n)`; the first slice rejects it with `MatchFamilyRecursiveArgUnsupported` rather than binding the single `P (f neutral)`. The first slice covers non-indexed data types. An indexed family, a wildcard arm, a domain that is not the scrutinee's type, a family that does not produce the expected result type, and a Pi-typed recursive constructor argument are rejected with a named diagnostic. The constant type and Pi forms of `returning` still elaborate to `TMatch`.
 
 The elaborator checks duplicate arms and coverage. The checker performs
 additional motive and reachability checks for indexed-family matches.

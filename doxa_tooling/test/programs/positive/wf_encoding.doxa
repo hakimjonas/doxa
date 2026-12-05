@@ -1,0 +1,126 @@
+// The sound well-founded encoding of a measured function whose non-measured
+// parameter changes at the recursive call.
+//
+// `swap m n = n + m` decreases `m` and changes `n` at every call. The
+// parameter-free `Acc.rect` encoding (`swapNaive` below) is unsound for this
+// source: it indexes the induction hypothesis only by the measure, so the
+// recursive call cannot pass `succ n`, and the increment is dropped.
+//
+// The sound encoding puts the value parameters and an index equation in the
+// motive:
+//
+//   P q = (m2: Nat) -> (n2: Nat) -> Eq Nat m2 q -> Nat
+//
+// The step receives the current parameters and the equation `Eq Nat m2 x`.
+// A recursive call at measure `m_` passes `(m_, succ n2)`, transports the
+// decrease proof `Lt m_ (succ m_)` along `Eq Nat (succ m_) x` with `Eq.rec`,
+// and supplies the reflexive index equation. The proof terms use the
+// library's `ltSucc`, `ltRel`, `natWf`, and `eqSelf`, so this file exercises
+// the encoding against the real Lt lemmas rather than local copies.
+//
+// `ack` exercises the nested shape `ack m_ (ack m n_)`: the outer call
+// decreases the measure to `m_`, and the inner call stays at the same measure
+// and recurses on `n`. `ackInner` is a second `Acc.rect` over `n` at fixed
+// `m`; the outer induction hypothesis is passed in as a function.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+fun swapDep(m: Nat, n: Nat): Nat =
+  Acc.rect
+    Nat
+    ltRel
+    ((q: Nat) => (v: Acc Nat ltRel q) => (m2: Nat) -> (n2: Nat) -> Eq Nat m2 q -> Nat)
+    m
+    ((x: Nat) => (f: (y: Nat) -> ltRel y x -> Acc Nat ltRel y) => (ih: (y: Nat)
+    -> (h: ltRel y x) -> (m2: Nat) -> (n2: Nat) -> Eq Nat m2 y -> Nat) => (m2: Nat) => (n2: Nat) => (eq: Eq
+      Nat
+      m2
+      x) => match m2 {
+      case zero => n2
+      case succ m_ => ih
+        m_
+        (Eq.rec
+          Nat
+          ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => Lt m_ a -> Lt m_ b)
+          (succ m_)
+          x
+          ((z: Nat) => (h: Lt m_ z) => h)
+          eq
+          (ltSucc m_))
+        m_
+        (succ n2)
+        (eqSelf m_)
+    })
+    (natWf m)
+    m
+    n
+    (refl m)
+// The negative: the parameter-free encoding of the same source. `ih` is
+// `(y) -> Lt y x -> Nat`, so the recursive call at `x_` has no parameter to
+// change. It keeps the outer `n` and drops the increment.
+
+fun swapNaive(m: Nat, n: Nat): Nat =
+  Acc.rect
+    Nat
+    ltRel
+    ((q: Nat) => (v: Acc Nat ltRel q) => Nat)
+    m
+    ((x: Nat) => (f: (y: Nat) -> ltRel y x -> Acc Nat ltRel y) => (ih: (y: Nat)
+    -> (h: ltRel y x) -> Nat) => match x {
+      case zero => n
+      case succ x_ => ih x_ (ltSucc x_)
+    })
+    (natWf m)
+// The inner recursion for `ack` at fixed `m`. `ihM` is the outer induction
+// hypothesis at a smaller measure, as a function of the second parameter.
+// Its inner recursion on `n` calls `ihM` for the outer call of
+// `ack m_ (ack m n_)`, and its own `ihN` for the inner call `ack m n_`.
+
+fun ackInner(m: Nat, ihM: (y: Nat) -> Lt y m -> Nat -> Nat, n: Nat): Nat =
+  Acc.rect
+    Nat
+    ltRel
+    ((q: Nat) => (v: Acc Nat ltRel q) => Nat)
+    n
+    ((x: Nat) => (f: (y: Nat) -> ltRel y x -> Acc Nat ltRel y) => (ihN: (y: Nat)
+    -> (h: ltRel y x) -> Nat) => match m {
+      case zero => succ x
+      case succ m_ => match x {
+        case zero => ihM m_ (ltSucc m_) (succ zero)
+        case succ x_ => ihM m_ (ltSucc m_) (ihN x_ (ltSucc x_))
+      }
+    })
+    (natWf n)
+// The outer recursion: the motive returns a function of `n` so the nested
+// inner call can be built before the outer call consumes it.
+
+fun ack(m: Nat, n: Nat): Nat =
+  Acc.rect
+    Nat
+    ltRel
+    ((q: Nat) => (v: Acc Nat ltRel q) => Nat -> Nat)
+    m
+    ((x: Nat) => (f: (y: Nat) -> ltRel y x -> Acc Nat ltRel y) => (ih: (y: Nat)
+    -> (h: ltRel y x) -> Nat -> Nat) => (n2: Nat) => ackInner x ih n2)
+    (natWf m)
+    n
+
+val one: Nat = succ zero
+
+val two: Nat = succ one
+
+val three: Nat = succ two
+
+val five: Nat = succ (succ three)
+// The sound encoding computes the source function: swap two one is three.
+
+val swapDep_two_one: Eq Nat (swapDep two one) three = refl three
+// The documented negative: the naive encoding computes one, not three.
+
+val swapNaive_two_one: Eq Nat (swapNaive two one) one = refl one
+// The nested shape reduces to the expected values.
+
+val ack_one_one: Eq Nat (ack one one) three = refl three
+
+val ack_two_one: Eq Nat (ack two one) five = refl five

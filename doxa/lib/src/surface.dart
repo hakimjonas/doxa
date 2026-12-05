@@ -842,13 +842,17 @@ final class SFunKind extends SDeclKind {
   /// explicit value parameter is used (SPEC, Structural recursion).
   final String? structAnn;
 
-  /// Lexicographic termination measure: the value-parameter names
-  /// supplied by a `decreases (p1, ..., pn)` annotation. The tuple
-  /// must decrease at every recursive call under the strict sub-term
-  /// order. When non-null, the measured checker replaces the
-  /// structural-recursion check for this member. All names must be
-  /// value parameters of the fun.
-  final List<String>? decreases;
+  /// Termination measure components supplied by a `decreases (e1, ...,
+  /// en)` annotation. A single component is a Nat-valued measure
+  /// expression over the value parameters; several components form the
+  /// lexicographic tuple of parameter names. When non-null, the measured
+  /// checker replaces the structural-recursion check for this member.
+  final List<SExpr>? decreases;
+
+  /// Optional `decreasing_by { ... }` block. The block is a tactic block
+  /// that proves the decrease obligation at a recursive call site. It is
+  /// only valid with a single measure component.
+  final SExpr? decreasingBy;
 
   /// Creates a fun declaration.
   const SFunKind(
@@ -860,6 +864,7 @@ final class SFunKind extends SDeclKind {
     this.isOpaque = false,
     this.structAnn,
     this.decreases,
+    this.decreasingBy,
     this.paramSpans = const [],
   });
 
@@ -874,6 +879,7 @@ final class SFunKind extends SDeclKind {
       other.body == body &&
       other.isOpaque == isOpaque &&
       other.structAnn == structAnn &&
+      other.decreasingBy == decreasingBy &&
       _listEq(other.decreases ?? const [], decreases ?? const []);
 
   @override
@@ -887,6 +893,7 @@ final class SFunKind extends SDeclKind {
     body,
     isOpaque,
     structAnn,
+    decreasingBy,
     Object.hashAll(decreases ?? const []),
   );
 
@@ -895,7 +902,8 @@ final class SFunKind extends SDeclKind {
       'SFunKind($name, typeParams: $typeParams, params: $params, '
       'returnType: $returnType, body: $body, isOpaque: $isOpaque'
       '${structAnn != null ? ", structAnn: $structAnn" : ""}'
-      '${decreases != null ? ", decreases: $decreases" : ""})';
+      '${decreases != null ? ", decreases: $decreases" : ""}'
+      '${decreasingBy != null ? ", decreasingBy: $decreasingBy" : ""})';
 }
 
 /// A single type-parameter entry on a `fun` declaration.
