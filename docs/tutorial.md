@@ -603,6 +603,33 @@ The chain elaborates to the transitivity proof `Eq Nat (plus (plus a b) zero)
 single-step chain is its own proof. `calc` is a term, so it also stands inside
 `exact` and as an application argument.
 
+A step can leave an endpoint as `_`. A later step's left endpoint is the
+previous step's right endpoint, so the repeated endpoint does not need to be
+written twice. The first left endpoint and the last right endpoint can also be
+`_` when the chain is checked against an equality goal:
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val swap_chain : (a: Nat) -> (b: Nat) -> Eq Nat (a + b) (b + a) =
+  (a: Nat) => (b: Nat) => calc(
+    a + b = a + b := refl (a + b);
+    _ = b + a := plusComm a b
+  )
+```
+
+The `_` has two sources: the previous step's right endpoint, or the goal's
+left or right endpoint. A `_` on a non-final right endpoint, or a leading or
+trailing `_` with no equality goal, is rejected with
+`calc endpoint was not inferred`. The inferred chain elaborates to the same
+term as the explicit one.
+
+The equality lemmas `sym`, `trans`, and `cong` in `eq.doxa` take their type
+and index arguments implicitly. A composition site writes
+`trans (cong f p) (sym q)`; the elaborator solves the implicit arguments from
+the proof arguments. The explicit `symE`, `transE`, and `congE` remain for
+sites where inference is not wanted.
+
 ---
 
 ## 9b. Interactive proof mode

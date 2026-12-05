@@ -830,6 +830,7 @@ String _elabErrorKind(ElabError error) => switch (error) {
   DecreasesLibraryMissing _ => 'decreases_library_missing',
   DecreasesProofFailed _ => 'decreases_proof_failed',
   QuotientNeedsExpectedType _ => 'quotient_needs_expected_type',
+  CalcEndpointUnresolved _ => 'calc_endpoint_unresolved',
   TypeclassUnsupported _ => 'typeclass_unsupported',
   SuperclassUnsupported _ => 'superclass_unsupported',
   UnknownTypeclass _ => 'unknown_typeclass',

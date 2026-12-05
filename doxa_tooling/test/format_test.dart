@@ -432,6 +432,23 @@ fun f(x: Nat): Nat {
       expect(formatSource(once), equals(once));
     });
 
+    test('prints a calc endpoint hole and the step proof', () {
+      const input = 'val c = calc(a = b := p; _ = c := q)';
+      final formatted = formatSource(input);
+      expect(
+        formatted,
+        equals(
+          'val c =\n'
+          '  calc(\n'
+          '    a = b := p;\n'
+          '    _ = c := q\n'
+          '  )\n',
+        ),
+      );
+      _expectParses(formatted);
+      expect(formatSource(formatted), equals(formatted));
+    });
+
     test('retains theorem types for by blocks', () {
       const input = 'theorem p: Prop := by { trivial }';
       final formatted = formatSource(input);

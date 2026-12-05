@@ -82,6 +82,7 @@ SExprKind _shape(SExpr e) {
       SExpr(_shape(proof), DoxaSpan.synthetic),
     ),
     SByKind() => k,
+    SCalcHoleKind() => k,
     SCalcKind(:final steps) => SCalcKind([
       for (final step in steps)
         SCalcStep(

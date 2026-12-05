@@ -948,6 +948,10 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  The tactic sequence finished but the goal remains unsolved.',
       );
       sb.writeln('  Add more steps or a different approach.');
+    case CalcEndpointUnresolved(:final message, :final span):
+      sb.writeln("${c.error('error')}: calc endpoint was not inferred");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $message');
     case NoInstanceFound(:final className, :final targetType, :final span):
       sb.writeln("${c.error('error')}: no instance found");
       sb.write(source.formatContext(span, color: c));

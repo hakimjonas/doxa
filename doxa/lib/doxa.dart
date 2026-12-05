@@ -94,6 +94,7 @@ export 'src/elab.dart'
         UnsupportedInstanceTarget,
         TacticFailed,
         TacticIncomplete,
+        CalcEndpointUnresolved,
         NoInstanceFound,
         OverlappingInstances,
         InstanceSearchDepthExceeded,

@@ -974,16 +974,34 @@ final Parser<ParseError, SExpr> _identAtom = position<ParseError>().flatMap(
   }),
 );
 
+/// One endpoint of a `calc` step: an ordinary expression, or the
+/// placeholder `_`.
+///
+/// The hole is a whole endpoint, not a prefix. `_x` is an ordinary
+/// identifier, so the hole branch requires the underscore not to be
+/// followed by an identifier character.
+final Parser<ParseError, SExpr> _calcEndpoint = () {
+  final hole = position<ParseError>().flatMap(
+    (start) => char('_')
+        .thenSkip((alphaNum() | char('_')).notFollowedBy)
+        .zip(position<ParseError>())
+        .thenSkip(_ws)
+        .map((pair) => SExpr(const SCalcHoleKind(), DoxaSpan(start, pair.$2))),
+  );
+  return hole | defer(() => _expr);
+}();
+
 /// One step of a `calc` chain: `expr '=' expr (':=' | '=') expr`.
 ///
 /// The first `=` is the relation being chained; the second (optionally
 /// written `:=`) separates the step's right endpoint from its proof. The
 /// endpoint and proof expressions use the ordinary expression grammar, so
-/// `=` is never an operator inside them.
+/// `=` is never an operator inside them. Either endpoint may be `_`; the
+/// elaborator infers it, and the formatter prints the placeholder.
 final Parser<ParseError, SCalcStep> _calcStep = position<ParseError>().flatMap(
-  (start) => defer(() => _expr).flatMap(
+  (start) => _calcEndpoint.flatMap(
     (lhs) => _sym('=')
-        .skipThen(defer(() => _expr))
+        .skipThen(_calcEndpoint)
         .flatMap(
           (rhs) => (_sym(':').skipThen(_sym('=')) | _sym('='))
               .skipThen(defer(() => _expr))

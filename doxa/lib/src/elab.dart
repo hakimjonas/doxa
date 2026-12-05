@@ -1276,6 +1276,27 @@ final class TacticIncomplete extends ElabError {
   String toString() => 'TacticIncomplete(@ $span)';
 }
 
+/// A `calc` endpoint written `_` could not be inferred.
+///
+/// The placeholder has two sources: a later step's left endpoint is the
+/// previous step's right endpoint, and the first left endpoint or the last
+/// right endpoint is read from the chain's goal type. When neither source
+/// exists, the endpoint is ambiguous and the chain is rejected.
+final class CalcEndpointUnresolved extends ElabError {
+  /// The reason the endpoint has no source.
+  final String message;
+
+  /// The span of the placeholder.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an unresolved calc endpoint error.
+  const CalcEndpointUnresolved(this.message, this.span);
+
+  @override
+  String toString() => 'CalcEndpointUnresolved($message @ $span)';
+}
+
 /// No instance of a typeclass was found for the given type.
 final class NoInstanceFound extends ElabError {
   /// The typeclass name.
@@ -3000,6 +3021,11 @@ TacticResult _runInduction(String name, TacticState tstate, _ElabState est) {
 
 (Term, Value) _inferExprInner(_ElabState state, SExpr expr) {
   switch (expr.kind) {
+    case SCalcHoleKind():
+      throw CalcEndpointUnresolved(
+        'an endpoint `_` stands only inside calc(lhs = rhs := proof)',
+        expr.span,
+      );
     case SIdentKind(:final name):
       final local = state.lookupLocal(name);
       if (local != null) {
@@ -4035,6 +4061,13 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
     return _elabMatch(state, expr, expected: expected);
   }
 
+  // 3.4. SCalcKind: an endpoint `_` reads from the goal. When [expected] is
+  //    an equality, its carrier and endpoints resolve the first left and
+  //    last right holes; the elaborated chain is then compared as subtype.
+  if (kind is SCalcKind) {
+    return _checkCalc(state, kind, expected);
+  }
+
   // 3.5. SByKind: tactic block. Check against expected type.
   if (kind is SByKind) {
     return _elabTacticBlock(state, kind, expected, expr.span);
@@ -4151,18 +4184,51 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
 
 /// Elaborate a `calc` chain.
 ///
-/// The first endpoint is inferred; its type fixes the carrier `A`, which
-/// must be a `Type` (`Eq` takes its carrier there). Every later endpoint is
-/// checked against `A`, and each step's proof is checked against
-/// `Eq A lhs rhs`. A step's left endpoint must convert with the previous
-/// step's right endpoint, so the steps compose. The chain elaborates to a
-/// right fold of transitivity, so a one-step chain is its own proof.
-(Term, Value) _inferCalc(_ElabState state, List<SCalcStep> steps) {
+/// The chain's carrier `A` fixes the type of every endpoint, and it must be
+/// a `Type` (`Eq` takes its carrier there). Each step's proof is checked
+/// against `Eq A lhs rhs`. A step's left endpoint must convert with the
+/// previous step's right endpoint, so the steps compose. The chain elaborates
+/// to a right fold of transitivity, so a one-step chain is its own proof.
+///
+/// An endpoint written `_` is inferred. On a later step the left endpoint is
+/// the previous step's right endpoint, so the step's left term is that
+/// previous term. On the first step the left endpoint and on the last step
+/// the right endpoint come from [goalLhs] and [goalRhs], which the check-mode
+/// caller reads from an expected `Eq A lhs rhs`. A `_` on a non-final right
+/// endpoint has no source and is rejected.
+(Term, Value) _inferCalc(
+  _ElabState state,
+  List<SCalcStep> steps, {
+  Value? goalLhs,
+  Value? goalRhs,
+  Value? goalCarrier,
+}) {
   final level = state.ctx.level;
-  final (firstTerm, carrier) = _inferExpr(state, steps.first.lhs);
-  final carrierSort = infer(state.ctx, quote(level, carrier));
-  if (carrierSort is! VType) {
-    throw NotAType(carrierSort);
+  final firstStep = steps.first;
+  final Value carrier;
+  final Term firstTerm;
+  if (firstStep.lhs.kind is SCalcHoleKind) {
+    if (goalLhs == null || goalCarrier == null) {
+      throw CalcEndpointUnresolved(
+        'the first endpoint `_` needs the goal type: the chain is used '
+        'where its result is not a known equality',
+        firstStep.lhs.span,
+      );
+    }
+    carrier = goalCarrier;
+    final carrierSort = infer(state.ctx, quote(level, carrier));
+    if (carrierSort is! VType) {
+      throw NotAType(carrierSort);
+    }
+    firstTerm = quote(level, goalLhs);
+  } else {
+    final (term, inferredCarrier) = _inferExpr(state, firstStep.lhs);
+    carrier = inferredCarrier;
+    final carrierSort = infer(state.ctx, quote(level, carrier));
+    if (carrierSort is! VType) {
+      throw NotAType(carrierSort);
+    }
+    firstTerm = term;
   }
 
   Value eqOf(Value lhs, Value rhs) => VData('Eq', [carrier, lhs, rhs]);
@@ -4173,29 +4239,52 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
   for (var i = 0; i < steps.length; i++) {
     final step = steps[i];
     if (i > 0) {
-      final lhsTerm = _checkExpr(state, step.lhs, carrier);
-      final lhsValue = eval(lhsTerm, state.ctx.env);
-      final prev = rhsValues[i - 1];
-      final c = conv(
-        level,
-        lhsValue,
-        prev,
-        dataDecls: state.ctx.dataDecls,
-        metas: state.ctx.metas,
-        topBindings: state.ctx.env.topBindings,
-      );
-      if (c is ConvMismatch) {
-        throw TypeMismatch(
+      if (step.lhs.kind is SCalcHoleKind) {
+        lhsValues.add(rhsValues[i - 1]);
+      } else {
+        final lhsTerm = _checkExpr(state, step.lhs, carrier);
+        final lhsValue = eval(lhsTerm, state.ctx.env);
+        final prev = rhsValues[i - 1];
+        final c = conv(
+          level,
           lhsValue,
           prev,
-          c,
-          level: level,
-          span: step.lhs.span,
+          dataDecls: state.ctx.dataDecls,
+          metas: state.ctx.metas,
+          topBindings: state.ctx.env.topBindings,
+        );
+        if (c is ConvMismatch) {
+          throw TypeMismatch(
+            lhsValue,
+            prev,
+            c,
+            level: level,
+            span: step.lhs.span,
+          );
+        }
+        lhsValues.add(lhsValue);
+      }
+    }
+    final Term rhsTerm;
+    if (step.rhs.kind is SCalcHoleKind) {
+      if (i != steps.length - 1) {
+        throw CalcEndpointUnresolved(
+          'a non-final step cannot end in `_`: only the last endpoint can '
+          'be read from the goal',
+          step.rhs.span,
         );
       }
-      lhsValues.add(lhsValue);
+      if (goalRhs == null) {
+        throw CalcEndpointUnresolved(
+          'the last endpoint `_` needs the goal type: the chain is used '
+          'where its result is not a known equality',
+          step.rhs.span,
+        );
+      }
+      rhsTerm = quote(level, goalRhs);
+    } else {
+      rhsTerm = _checkExpr(state, step.rhs, carrier);
     }
-    final rhsTerm = _checkExpr(state, step.rhs, carrier);
     final rhsValue = eval(rhsTerm, state.ctx.env);
     final proof = _checkExpr(state, step.proof, eqOf(lhsValues[i], rhsValue));
     rhsValues.add(rhsValue);
@@ -4211,63 +4300,128 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       lhsValues[i],
       rhsValues[i],
       last,
-      proofs[i],
+      eval(proofs[i], state.ctx.env),
       chain,
     );
   }
   return (chain, eqOf(lhsValues.first, last));
 }
 
+/// Check a `calc` chain against an expected type.
+///
+/// When [expected] is an `Eq`, its carrier and endpoints are the goal that a
+/// leading or trailing `_` reads. The elaborated chain is then compared with
+/// [expected] as subtype, so an explicit endpoint that differs from the goal
+/// is still rejected with a type mismatch.
+Term _checkCalc(_ElabState state, SCalcKind kind, Value expected) {
+  final expectedV = forceHeadMeta(state.ctx, expected);
+  Value? goalLhs;
+  Value? goalRhs;
+  Value? goalCarrier;
+  if (expectedV is VData &&
+      expectedV.name == 'Eq' &&
+      expectedV.args.length == 3) {
+    goalCarrier = expectedV.args[0];
+    goalLhs = expectedV.args[1];
+    goalRhs = expectedV.args[2];
+  }
+  final (term, inferred) = _inferCalc(
+    state,
+    kind.steps,
+    goalLhs: goalLhs,
+    goalRhs: goalRhs,
+    goalCarrier: goalCarrier,
+  );
+  final result = subtype(
+    state.ctx.level,
+    inferred,
+    expected,
+    dataDecls: state.ctx.dataDecls,
+    metas: state.ctx.metas,
+    topBindings: state.ctx.env.topBindings,
+  );
+  if (result is ConvMismatch) {
+    throw TypeMismatch(
+      inferred,
+      expected,
+      result,
+      level: state.ctx.level,
+      span: kind.steps.first.lhs.span,
+    );
+  }
+  return term;
+}
+
 /// The transitivity proof for two equalities.
 ///
 /// From `p : Eq A x y` and `q : Eq A y z`, build
-/// `Eq.rec A (λ a b e. Eq A b z -> Eq A a z) x y (λ w r. r) p q`,
+/// `{ val r: Eq A y z = q; val t: Eq A y z -> Eq A x z =
+/// Eq.rec A (λ a b e. Eq A b z -> Eq A a z) x y (λ w r. r) p; t r }`,
 /// which inhabits `Eq A x z`. The method's type, `Eq A w z -> Eq A w z`,
 /// is the motive at `refl w` because the motive ignores the proof.
+///
+/// The two let bindings are deliberate. The recursor's result is a
+/// function (`Eq A y z -> Eq A x z`), and inferring an application of it
+/// directly can leave the kernel with a delayed value in the function
+/// position, which it reports as not a function. Binding `q` and the
+/// recursor's result to explicitly typed let variables makes the final
+/// application a use of a variable whose type is the written Pi. The
+/// recursor and [p] are quoted at [level] + 1 because the recursor sits
+/// under the binding of `q`.
 Term _eqTrans(
   int level,
   Value carrier,
   Value x,
   Value y,
   Value z,
-  Term p,
+  Value p,
   Term q,
 ) {
-  final aVar = VNeutral(NVar(level));
-  final bVar = VNeutral(NVar(level + 1));
+  final inner = level + 1;
+  final aVar = VNeutral(NVar(inner));
+  final bVar = VNeutral(NVar(inner + 1));
   final eqAB = VData('Eq', [carrier, aVar, bVar]);
   final motive = TLam(
-    quote(level, carrier),
+    quote(inner, carrier),
     TLam(
-      quote(level + 1, carrier),
+      quote(inner + 1, carrier),
       TLam(
-        quote(level + 2, eqAB),
+        quote(inner + 2, eqAB),
         TPi(
-          quote(level + 3, VData('Eq', [carrier, bVar, z])),
-          quote(level + 4, VData('Eq', [carrier, aVar, z])),
+          quote(inner + 3, VData('Eq', [carrier, bVar, z])),
+          quote(inner + 4, VData('Eq', [carrier, aVar, z])),
         ),
       ),
     ),
   );
   final method = TLam(
-    quote(level, carrier),
+    quote(inner, carrier),
     TLam(
-      quote(level + 1, VData('Eq', [carrier, VNeutral(NVar(level)), z])),
+      quote(inner + 1, VData('Eq', [carrier, VNeutral(NVar(inner)), z])),
       const TBound(0),
     ),
   );
   Term rec = const TRec('Eq');
   for (final arg in [
-    quote(level, carrier),
+    quote(inner, carrier),
     motive,
-    quote(level, x),
-    quote(level, y),
+    quote(inner, x),
+    quote(inner, y),
     method,
-    p,
+    quote(inner, p),
   ]) {
     rec = TApp(rec, arg);
   }
-  return TApp(rec, q);
+  final eqYZ = VData('Eq', [carrier, y, z]);
+  final eqXZ = VData('Eq', [carrier, x, z]);
+  final transType = TPi(quote(inner, eqYZ), quote(inner + 1, eqXZ));
+  final apply = TLet(
+    transType,
+    rec,
+    const TApp(TBound(0), TBound(1)),
+    name: '_trans',
+  );
+  return TLet(quote(level, eqYZ), q, apply, name: '_q');
 }
 
 /// If [expr] is a constructor-headed application, return its data
@@ -5233,6 +5387,7 @@ Term _elabExpr(
     case SQuotLiftKind():
     case SQuotSoundKind():
     case SQuotIndKind():
+    case SCalcHoleKind():
     case SCalcKind():
     case SIntersectionKind():
     case SByKind():
@@ -6809,6 +6964,8 @@ void _forEachSurfaceIdent(
       for (final constraint in constraints) {
         _forEachSurfaceIdent(constraint, visit, bound: bound);
       }
+    case SCalcHoleKind():
+      break;
     case SCalcKind(:final steps):
       for (final step in steps) {
         _forEachSurfaceIdent(step.lhs, visit, bound: bound);
@@ -8633,6 +8790,8 @@ Set<String> _surfaceNames(SExpr expr) {
         walk(proof);
       case SQuotIndKind(:final proof):
         walk(proof);
+      case SCalcHoleKind():
+        return;
       case SCalcKind(:final steps):
         for (final step in steps) {
           walk(step.lhs);
@@ -8956,6 +9115,8 @@ final class _MeasureEncodingRewriter {
         return SExpr(SQuotSoundKind(_walk(proof, state)), expr.span);
       case SQuotIndKind(:final proof):
         return SExpr(SQuotIndKind(_walk(proof, state)), expr.span);
+      case SCalcHoleKind():
+        return expr;
       case SCalcKind(:final steps):
         return SExpr(
           SCalcKind([
@@ -10167,6 +10328,8 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
         walk(proof, subTerms, shadowed, masked);
       case SQuotIndKind(:final proof):
         walk(proof, subTerms, shadowed, masked);
+      case SCalcHoleKind():
+        break;
       case SCalcKind(:final steps):
         for (final step in steps) {
           walk(step.lhs, subTerms, shadowed, masked);
@@ -10784,6 +10947,8 @@ void _walkForRecursion({
         callerName: callerName,
         unguardedCrossCalls: unguardedCrossCalls,
       );
+    case SCalcHoleKind():
+      break;
     case SCalcKind(:final steps):
       for (final step in steps) {
         for (final part in [step.lhs, step.rhs, step.proof]) {
@@ -10994,6 +11159,8 @@ bool _hasRecursiveReferenceAt(
       return _hasRecursiveReferenceAt(proof, blockMembers, shadowed);
     case SQuotIndKind(:final proof):
       return _hasRecursiveReferenceAt(proof, blockMembers, shadowed);
+    case SCalcHoleKind():
+      return false;
     case SCalcKind(:final steps):
       for (final step in steps) {
         if (_hasRecursiveReferenceAt(step.lhs, blockMembers, shadowed) ||
@@ -11733,6 +11900,8 @@ void _collectRefs(
       _collectRefs(proof, blockMembers, shadowed, acc);
     case SQuotIndKind(:final proof):
       _collectRefs(proof, blockMembers, shadowed, acc);
+    case SCalcHoleKind():
+      break;
     case SCalcKind(:final steps):
       for (final step in steps) {
         _collectRefs(step.lhs, blockMembers, shadowed, acc);

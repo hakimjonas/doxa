@@ -779,6 +779,7 @@ class _Formatter {
         _visit(constraints[i]),
       ],
     ]),
+    SCalcHoleKind() => _Doc.txt('_'),
     SByKind(:final steps) => _visitBy(steps),
     SCalcKind(:final steps) => _visitCalc(steps),
   };

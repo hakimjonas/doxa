@@ -3,9 +3,12 @@ library;
 
 import 'package:doxa/src/check.dart' show NotAType, TypeMismatch;
 import 'package:doxa/src/elab.dart';
+import 'package:doxa/src/env.dart';
+import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/prelude.dart';
 import 'package:doxa/src/surface.dart';
+import 'package:doxa/src/value.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
 
@@ -290,6 +293,110 @@ fun broken{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A z z): Eq A x y =
 '''),
         throwsA(isA<TypeMismatch>()),
       );
+    });
+  });
+
+  group('calc endpoint inference', () {
+    test('a later left endpoint is the previous right endpoint', () {
+      final env = _elabAndCheck('''
+$_natBool
+fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
+  calc(x = y := p; _ = z := q)
+''');
+      expect(env.bindings.where((b) => b.name == 'chain'), hasLength(1));
+    });
+
+    test('a first left endpoint comes from an equality goal', () {
+      final env = _elabAndCheck('''
+$_natBool
+fun first{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+  calc(_ = y := p)
+''');
+      expect(env.bindings.where((b) => b.name == 'first'), hasLength(1));
+    });
+
+    test('a last right endpoint comes from an equality goal', () {
+      final env = _elabAndCheck('''
+$_natBool
+fun last{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+  calc(x = _ := p)
+''');
+      expect(env.bindings.where((b) => b.name == 'last'), hasLength(1));
+    });
+
+    test('both goal endpoints can be inferred', () {
+      final env = _elabAndCheck('''
+$_natBool
+fun both{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+  calc(_ = _ := p)
+''');
+      expect(env.bindings.where((b) => b.name == 'both'), hasLength(1));
+    });
+
+    test('a non-final right endpoint is rejected', () {
+      expect(
+        () => _elabAndCheck('''
+$_natBool
+fun bad{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
+  calc(x = _ := p; _ = z := q)
+'''),
+        throwsA(
+          isA<CalcEndpointUnresolved>().having(
+            (e) => e.message,
+            'message',
+            contains('non-final'),
+          ),
+        ),
+      );
+    });
+
+    test('a goal endpoint without an equality goal is rejected', () {
+      expect(
+        () => _elabAndCheck('''
+$_natBool
+val bad: Nat = calc(_ = zero := refl zero)
+'''),
+        throwsA(
+          isA<CalcEndpointUnresolved>().having(
+            (e) => e.message,
+            'message',
+            contains('needs the goal type'),
+          ),
+        ),
+      );
+    });
+
+    test('the inferred chain computes to refl', () {
+      final env = _elabAndCheck('''
+$_natBool
+val t: Eq Nat zero zero =
+  calc(zero = zero := refl zero; _ = zero := refl zero)
+''');
+      final binding = env.bindings.firstWhere((b) => b.name == 't');
+      final value = eval(binding.term, ENil.withData(env.dataDecls));
+      expect(
+        value,
+        isA<VConstr>().having((v) => v.ctorName, 'constructor', 'refl'),
+      );
+    });
+
+    test('the explicit and inferred chains compute to the same value', () {
+      final env = _elabAndCheck('''
+$_natBool
+val explicit: Eq Nat zero zero =
+  calc(zero = zero := refl zero; zero = zero := refl zero)
+val inferred: Eq Nat zero zero =
+  calc(zero = zero := refl zero; _ = zero := refl zero)
+''');
+      VConstr ctor(String name) {
+        final binding = env.bindings.firstWhere((b) => b.name == name);
+        return eval(binding.term, ENil.withData(env.dataDecls)) as VConstr;
+      }
+
+      final e = ctor('explicit');
+      final i = ctor('inferred');
+      expect(i.ctorName, equals(e.ctorName));
+      expect(i.dataName, equals(e.dataName));
     });
   });
 }
