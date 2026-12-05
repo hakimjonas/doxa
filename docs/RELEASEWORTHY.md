@@ -81,17 +81,26 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-11-21)
+## Current position (2026-12-05)
+
+Verified on this date: kernel 856 tests, tooling 939 tests, and stdlib 2 tests.
+The fragment export is
+`3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445`
+(420 declarations), and the independent checker accepts 420 declarations.
+`Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
 ### Correct
 
 The declaration-boundary audit is closed. The remaining limits concern
 completeness. Solved metavariables are validated at the solve site, and the
 implemented rules are specified in [`SPEC.md`](../SPEC.md).
-Quotient construction, elimination, and soundness are checked; a lexicographic
-`decreases` measure is checked over named value parameters. The completeness limits are general
-pattern unification and indexed recursors beyond the current first-order
-refinement.
+Quotient construction, elimination (`Quot.ind`), and soundness are checked.
+The termination surface covers structural recursion, a parameter measure, a
+sum measure, a `decreasing_by` block, and the nested measured match lowered to
+`Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The
+completeness limits are general pattern unification, indexed recursors beyond
+the current first-order refinement, and the four gaps in
+[`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
 
 ### Capable
 
@@ -110,9 +119,14 @@ omitted instance method and may reference a superclass method and methods
 declared earlier in the class. The forward-reference check scans `by` blocks.
 Quotients have
 `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
-property of an arbitrary quotient element is provable; `decreases` checks a
-lexicographic measure over named value parameters, and an arithmetic
-decreasing argument such as `sub m n` is rejected.
+property of an arbitrary quotient element is provable. The termination surface
+covers structural recursion, a parameter measure, a sum measure, a
+`decreasing_by` block, and a nested measured match lowered to `Nat.rec`. A
+general `sub m n` measure without a block is rejected with
+`DecreasesUnsupportedMeasure`, and a `decreasing_by` block on a lexicographic
+tuple is rejected because the block supports one measure component
+(`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still uses
+the guarded recursive path.
 
 ### Useful
 
@@ -154,18 +168,51 @@ classes and extend the library.
 ### Next
 
 The rational track is closed: the ring laws are proved and `Ring[Rat]` and
-`CommRing[Rat]` are instances.
+`CommRing[Rat]` are instances. The trust pipeline is complete: the declaration
+export, the audit trust manifest, the reviewed statement specification and
+lock, the comparator, and the independent checker are in place. Default method
+bodies and `Quot.ind` are in.
 
-The trust pipeline is complete: the declaration export, the audit trust
-manifest, the reviewed statement specification and lock, the comparator, and
-the independent checker are all in place. The default method bodies and
-`Quot.ind` are in.
+The termination track is closed to the documented limits. Structural
+recursion, the parameter measure, the sum measure, the `decreasing_by` block,
+and the nested measured match lowered to `Nat.rec` are delivered. A general
+`sub m n` measure with a side condition and the automated lexicographic
+encoding are not.
 
-The remaining work is proof ergonomics and the completeness limits. The
-ergonomic items are notation for the naming surface, the remaining gated
-surface, and a checked termination measure. The completeness limits are
-general pattern unification and indexed recursors beyond the current
-first-order refinement.
+The remaining legs, each with an anchor:
+
+1. **Four SPEC coverage gaps** (`docs/SPEC_COVERAGE.md`, section "Gaps"):
+   - mutual-data header independence (`SPEC.md`, known limitation of the same
+     name);
+   - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
+   - non-indexed dependent-motive inference
+     (`doxa/test/indexed_induction_test.dart`,
+     `doxa_tooling/test/match_parse_test.dart`);
+   - one product-form record per module (`doxa/test/record_surface_test.dart`,
+     `doxa/test/record_test.dart`).
+2. **Guard/side-condition language** for a general `sub m n` measure. The
+   current path rejects the measure without a block, and the block path cannot
+   state the side condition: `doxa_tooling/test/wf_recursion_test.dart`,
+   "a subtraction measure names its obligation".
+3. **Automated lexicographic encoding.** The lexicographic tuple itself still
+   uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,
+   "Ackermann checks and computes under a lexicographic measure".
+4. **Checker `Acc.rect` support.** A future fragment containing a generated
+   `Acc.rect` application would need the independent checker to understand
+   that recursor: `doxa_checker/bin/doxa_checker.dart`. The current fragment is
+   unchanged.
+5. **Notation and the remaining gated surface.** Needs the owner's
+   specification; no document in the repository defines the scope, and this
+   record does not invent it.
+6. **Library/usefulness leg.** The `AddGroup`, `AddCommGroup`, `Ring`, and
+   `CommRing` instances are `Int`-only and the standard library is a first
+   slice: `docs/RELEASEWORTHY.md` "Useful",
+   `doxa_stdlib/lib/stdlib/algebra.doxa`.
+7. **Deferred GUI/book pass and further LSP/editor polish.** Phase 30 is the
+   planned book (`docs/PROOF_ASSISTANT_ROADMAP.md`); the LSP server and editor
+   extensions are `doxa_tooling/lib/src/lsp`, `editors/vscode`, and
+   `editors/jetbrains`. The manual editor pass and the LSP pass recorded at the
+   top of this document are done.
 
 ### Distribution
 

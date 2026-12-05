@@ -81,14 +81,16 @@ and `package:` usage.
   `Ring[Int]`, and `CommRing[Int]`, plus `sum`, `sumViaComm`, `double`,
   `negTwice`, and `square`. A class has one superclass, so `CommRing` is a
   `Ring` and not an `AddCommGroup`, and `AddCommMonoid` is separate from
-  `AddCommGroup`. Default method bodies are not supported;
-  see [`SPEC.md`](../SPEC.md#typeclasses).
+  `AddCommGroup`. Default method bodies are supported; a default fills an
+  omitted instance method and may reference a superclass method and methods
+  declared earlier in the class. See [`SPEC.md`](../SPEC.md#typeclasses).
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
   `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
   `constructor`, and `have`, plus `calc(...)` equality chains
 - Records with field projection
-- Quotients: `Quot(A, R)` formation, `mk`, `lift`, and `Quot.sound`
+- Quotients: `Quot(A, R)` formation, `mk`, `lift`, `Quot.sound`, and
+  `Quot.ind`
 - SProp for strict proof irrelevance
 
 **Platform**
@@ -156,12 +158,12 @@ the next increment.
 
 ## 1.0.0 scope
 
-The checked termination measure covers the value-parameter tuple, the
-automated single-parameter encoding, the automated sum measure, the
-`decreasing_by` proof surface, and the dependent lowering of nested measured
-matches; the lexicographic encoding remains out of scope. Quotients were
-completed: `mk`, `lift`, and `Quot.sound` are checked, over a checked relation,
-without a propositional eliminator. Typeclass declarations, instances, and
+The termination surface covers structural recursion, the parameter measure,
+the automated sum measure, the `decreasing_by` proof surface, and the
+dependent lowering of nested measured matches. The lexicographic tuple still
+uses the guarded recursive path; its automated encoding is out of scope.
+Quotients were completed: `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
+checked, over a checked relation. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in
 the feature list and the known limitations below.
 
@@ -196,11 +198,11 @@ These are design non-goals, not omissions:
   indexed families but not for simple types like `Nat` in dependent
   positions. The eliminators `T.ind` and `T.rec` work unconditionally.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
-  `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, and `Quot.sound` are checked and
-  compute. Two limits remain. There is no propositional eliminator, so a
-  property of an arbitrary quotient element cannot be proved; and the carrier
-  and a lift's result type are at `Type 0`, because `Eq`'s carrier parameter
-  is at `Type 0`.
+  `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
+  checked and compute. `Quot.ind` checks against a propositional family and
+  computes (`doxa/test/quotient_test.dart:855`). One limit remains: the
+  carrier and a lift's result type are at `Type 0`, because `Eq`'s carrier
+  parameter is at `Type 0`.
 - **Typeclass instance targets**: an instance may target a type constructor
   applied to distinct instance parameters (`impl[A: Eqb] Eqb[List A]`).
   Closed target arguments such as `impl Eqb[List Nat]` are rejected with
@@ -211,11 +213,12 @@ These are design non-goals, not omissions:
   field name. A bare name resolves through the current class or a local
   dictionary's class, then a top-level binding, then a unique declaring class;
   otherwise it reports `AmbiguousClassMethod`.
-- **Typeclass scope**: a method with a default body is rejected with
-  `TypeclassUnsupported`, so every instance supplies every method. An
-  instance method body does not see the instance being defined; recursion is
-  expressed through a top-level `fun`, which is subject to the
-  structural-recursion rule.
+- **Typeclass scope**: a class may declare a default method body; an instance
+  may omit that method. The default may reference a superclass method and
+  methods declared earlier in the class, and the forward-reference check scans
+  `by` blocks (`doxa/test/typeclass_elab_test.dart:615`). An instance method
+  body does not see the instance being defined; recursion is expressed through
+  a top-level `fun`, which is subject to the structural-recursion rule.
 
 ## Installation
 

@@ -36,10 +36,12 @@ The command surface is in `doxa_tooling/lib/src/repl.dart` and is covered by `re
 
 The external audit (`docs/KERNEL_AUDIT_2026-09-22.md`) prioritized three
 surface soundness gaps. Quotients are complete for the first slice: `mk`,
-`lift`, and `Quot.sound` are checked, with the relation checked at formation
-and no propositional eliminator. `decreases` checks a lexicographic measure
-over named value parameters. Typeclasses were implemented after the audit
-(#14, #15, #19); the remaining limits are in Phase 29.5.
+`lift`, `Quot.sound`, and `Quot.ind` are checked, with the relation checked at
+formation. `decreases` checks structural recursion, a parameter measure, a sum
+measure, a `decreasing_by` block, and a nested measured match lowered to
+`Nat.rec`; the lexicographic tuple still uses the guarded recursive path.
+Typeclasses were implemented after the audit (#14, #15, #19); Phase 29.5 is
+complete.
 
 Remaining audit items:
 
@@ -83,7 +85,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | `Ring` and the `Ring[Int]` instance | **Done** |
 | Commutative classes (`AddCommGroup`, `CommRing`) and the `Int` instances | **Done** |
 | camelCase naming pass | **Done** |
-| Default method bodies | Open |
+| Default method bodies | **Done** (`doxa/test/typeclass_elab_test.dart:615`) |
 | Multi-parameter classes | **Done** |
 
 ---
@@ -122,8 +124,13 @@ pass. Phase 30 is the public launch. The known gaps below remain.
   declaration desugars to `mk`.
 - Constructor names share a global namespace, so records cannot each declare
   `mk`.
-- Quotients have no propositional eliminator (`Quot.ind`), and their carrier
-  and lift result types are at `Type 0` because `Eq`'s carrier is.
-- `decreases (p1, ..., pn)` checks a lexicographic measure over named value
-  parameters. Arithmetic measures such as `sub m n`, mutual blocks, and
-  general measure expressions are not supported.
+- Quotients implement `mk`, `lift`, `Quot.sound`, and `Quot.ind`;
+  `Quot.ind` checks against a propositional family and computes
+  (`doxa/test/quotient_test.dart:855`). Their carrier and lift result types
+  are at `Type 0` because `Eq`'s carrier is.
+- `decreases` covers structural recursion, a parameter measure, a sum measure,
+  a `decreasing_by` block, and a nested measured match lowered to `Nat.rec`
+  (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The remaining
+  limits are the guard/side-condition language for a general `sub m n`
+  measure, the automated lexicographic encoding, mutual blocks, and general
+  measure expressions.
