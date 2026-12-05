@@ -720,6 +720,149 @@ final class NonExhaustiveMatch extends ElabError {
       'NonExhaustiveMatch($dataName, missing: $missingCtors @ $span)';
 }
 
+/// A family-motive `match` names an indexed data type. The first slice
+/// lowers only non-indexed families to the data type's recursor.
+final class MatchFamilyIndexed extends ElabError {
+  /// The scrutinee's data type.
+  final String dataName;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyIndexed(this.dataName, this.span);
+
+  @override
+  String toString() => 'MatchFamilyIndexed($dataName @ $span)';
+}
+
+/// A family-motive `match` binds a scrutinee whose type differs from the
+/// family's domain.
+///
+/// Example: `match n returning (b: Bool) => P b { ... }` where `n : Nat`.
+final class MatchFamilyDomainMismatch extends ElabError {
+  /// The name of the data type the scrutinee belongs to.
+  final String dataName;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyDomainMismatch(this.dataName, this.span);
+
+  @override
+  String toString() => 'MatchFamilyDomainMismatch($dataName @ $span)';
+}
+
+/// A family-motive `match` has a `returning` expression that is not a
+/// function, so it cannot serve as the recursor's motive.
+final class MatchFamilyNotFunction extends ElabError {
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyNotFunction(this.span);
+
+  @override
+  String toString() => 'MatchFamilyNotFunction(@ $span)';
+}
+
+/// A family-motive `match` was checked against a result type the family
+/// does not produce.
+final class MatchFamilyResultMismatch extends ElabError {
+  /// The family's result type at the scrutinee.
+  final Value got;
+
+  /// The type the surrounding context expects.
+  final Value expected;
+
+  /// The innermost conversion failure.
+  final ConvMismatch mismatch;
+
+  /// The context depth at which the comparison was made.
+  final int level;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyResultMismatch(
+    this.got,
+    this.expected,
+    this.mismatch, {
+    required this.level,
+    required this.span,
+  });
+
+  @override
+  String toString() => 'MatchFamilyResultMismatch($got vs $expected @ $span)';
+}
+
+/// A family-motive `match` has a codomain sort that no auto-generated
+/// recursor accepts in the first slice.
+final class MatchFamilySortUnsupported extends ElabError {
+  /// The scrutinee's data type.
+  final String dataName;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilySortUnsupported(this.dataName, this.span);
+
+  @override
+  String toString() => 'MatchFamilySortUnsupported($dataName @ $span)';
+}
+
+/// A family-motive `match` needs a recursor binding the data declaration
+/// does not provide.
+final class MatchFamilyNoRecursor extends ElabError {
+  /// The scrutinee's data type.
+  final String dataName;
+
+  /// The missing recursor binding name.
+  final String recursorName;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyNoRecursor(this.dataName, this.recursorName, this.span);
+
+  @override
+  String toString() =>
+      'MatchFamilyNoRecursor($dataName needs $recursorName @ $span)';
+}
+
+/// A family-motive `match` has a wildcard arm, which the first slice
+/// cannot map to a recursor method.
+final class MatchFamilyWildcard extends ElabError {
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyWildcard(this.span);
+
+  @override
+  String toString() => 'MatchFamilyWildcard(@ $span)';
+}
+
+/// A family-motive `match` has a scrutinee type whose parameters cannot
+/// be recovered, so the lowering cannot build the recursor application.
+final class MatchFamilyScrutineeType extends ElabError {
+  /// The scrutinee's data type.
+  final String dataName;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyScrutineeType(this.dataName, this.span);
+
+  @override
+  String toString() => 'MatchFamilyScrutineeType($dataName @ $span)';
+}
+
 /// Thrown when an unannotated lambda `(x) => body` appears in a position
 /// where its parameter type cannot be inferred (infer mode). Such a
 /// lambda only elaborates in check mode against an explicit `Pi`, whose
@@ -3374,13 +3517,20 @@ TacticResult _runInduction(String name, TacticState tstate, _ElabState est) {
       // `MatchMotiveRequired` there; the check-mode path handles
       // no-motive by synthesizing from `expected` (and pattern
       // unification solves indexed-family motives).
+      //
+      // A family motive (`returning (k: T) => P k`) is lowered to the
+      // data type's recursor, so `_elabMatch` returns a recursor
+      // application instead of a TMatch. Its type is inferred normally.
       final term = _elabMatch(state, expr);
-      final matchTerm = term as TMatch;
-      if (matchTerm.motive == null) {
-        return (term, const VUnknown());
+      if (term is TMatch) {
+        final matchTerm = term;
+        if (matchTerm.motive == null) {
+          return (term, const VUnknown());
+        }
+        final motiveV = eval(matchTerm.motive!, state.ctx.env);
+        return (term, motiveV);
       }
-      final motiveV = eval(matchTerm.motive!, state.ctx.env);
-      return (term, motiveV);
+      return (term, infer(state.ctx, term));
 
     case SQuotKind(:final carrier, :final relation):
       final (carrierT, carrierV) = _inferExpr(state, carrier);
@@ -3952,6 +4102,15 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
     topBindings: state.ctx.env.topBindings,
   );
   if (result is ConvMismatch) {
+    if (kind is SMatchKind && kind.motive?.kind is SLamKind) {
+      throw MatchFamilyResultMismatch(
+        inferred,
+        expected,
+        result,
+        level: state.ctx.level,
+        span: expr.span,
+      );
+    }
     throw TypeMismatch(inferred, expected, result, level: state.ctx.level);
   }
   return term;
@@ -5127,14 +5286,23 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
   final match = expr.kind as SMatchKind;
   final (scrutineeT, scrutineeV) = _inferExpr(state, match.scrutinee);
 
-  // Determine the scrutinee's inductive type. Three sources, tried
-  // in order:
+  // A family motive is a `returning` lambda: `(k: T) => P k`. The
+  // constant type and Pi forms keep the TMatch path. The family form is
+  // lowered to the data type's recursor, so the arm bodies are checked
+  // against `P` applied to the constructor value.
+  final familyLam =
+      match.motive?.kind is SLamKind ? match.motive!.kind as SLamKind : null;
+  final familyMode = familyLam != null;
+
+  // Determine the scrutinee's inductive type. Sources, tried in order:
   //   1. The explicit `returning` motive's declared return type. We
   //      elaborate the motive and let the checker verify it.
   //   2. The first non-wildcard arm's ctor name resolves (via the
   //      registry) to a DataDecl. That decl's name is the scrutinee's
   //      data type.
-  //   3. Neither → `MatchIndeterminateType`.
+  //   3. A family motive's lambda is a function, so its domain names
+  //      the scrutinee's type even when no arm is present.
+  //   4. None of the above → `MatchIndeterminateType`.
   DataDecl? scrutineeData;
   for (final arm in match.cases) {
     if (arm is SMatchCase) {
@@ -5145,6 +5313,12 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
       scrutineeData = state.topEnv.lookupData(ctor.dataName);
       break;
     }
+  }
+  // A family motive names the scrutinee's type in its domain, so an
+  // empty match can still recover the data declaration from the
+  // scrutinee's inferred type.
+  if (familyMode && scrutineeData == null && scrutineeV is VData) {
+    scrutineeData = state.topEnv.lookupData(scrutineeV.name);
   }
   // If no ctor arm revealed the type AND no explicit motive present,
   // we cannot elaborate (wildcard-only matches without a motive need
@@ -5163,8 +5337,72 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
   // The non-indexed case has a constant-function motive (explicit or
   // implicit), the arm bodies all have the same type. Indexed
   // families refine the motive per arm.
-  final Term? motiveT =
-      match.motive == null ? null : _inferExpr(state, match.motive!).$1;
+  //
+  // The family form elaborates the lambda and, instead of emitting a
+  // TMatch, builds `T.rec`/`T.ind` applied to the family and one method
+  // per constructor. The family's codomain sort selects the recursor:
+  // Prop uses `T.ind`, Type uses `T.rec`.
+  final Term? motiveT;
+  Term? familyT;
+  Value? familyV;
+  String? familyRecursor;
+  if (familyMode) {
+    motiveT = null;
+    if (scrutineeData == null) {
+      throw MatchIndeterminateType(expr.span);
+    }
+    if (scrutineeData.indices.isNotEmpty) {
+      throw MatchFamilyIndexed(scrutineeData.name, expr.span);
+    }
+    final (ft, ftv) = _inferExpr(state, match.motive!);
+    familyT = ft;
+    if (ftv is! VPi) {
+      throw MatchFamilyNotFunction(expr.span);
+    }
+    final domConv = conv(
+      state.ctx.level,
+      ftv.domain,
+      scrutineeV,
+      dataDecls: state.ctx.dataDecls,
+      metas: state.ctx.metas,
+      topBindings: state.ctx.env.topBindings,
+    );
+    if (domConv is ConvMismatch) {
+      throw MatchFamilyDomainMismatch(scrutineeData.name, expr.span);
+    }
+    // The lambda's Pi codomain holds the body's sort. Open it at a
+    // fresh neutral; the sort of a family does not depend on the
+    // scrutinee value in the non-indexed slice.
+    final sortV = eval(
+      ftv.codomain.body,
+      ftv.codomain.env.extend(VNeutral(NVar(state.ctx.level))),
+    );
+    if (sortV is VProp || sortV is VSProp) {
+      familyRecursor = '${scrutineeData.name}.ind';
+      // A Prop-sorted data type has no separate `.ind`; its `.rec`
+      // already carries the Prop motive.
+      if (state.topEnv.indexOfFromEnd(familyRecursor) < 0) {
+        familyRecursor = '${scrutineeData.name}.rec';
+      }
+    } else if (sortV is VType) {
+      if (scrutineeData.sort is TProp || scrutineeData.sort is TSProp) {
+        throw MatchFamilySortUnsupported(scrutineeData.name, expr.span);
+      }
+      familyRecursor = '${scrutineeData.name}.rec';
+    } else {
+      throw MatchFamilySortUnsupported(scrutineeData.name, expr.span);
+    }
+    if (state.topEnv.indexOfFromEnd(familyRecursor) < 0) {
+      throw MatchFamilyNoRecursor(
+        scrutineeData.name,
+        familyRecursor,
+        expr.span,
+      );
+    }
+    familyV = eval(familyT, state.ctx.env);
+  } else {
+    motiveT = match.motive == null ? null : _inferExpr(state, match.motive!).$1;
+  }
 
   // Extract scrutinee params for real arm-binder types. This is
   // unconditional: SApp drives check-mode on nested args, which
@@ -5198,11 +5436,17 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
       paramsV = scrutineeAllArgs.sublist(0, paramCount);
     }
   }
+  // The lowering needs the data parameters to build the constructor
+  // values it passes to the family.
+  if (familyMode && paramsV == null) {
+    throw MatchFamilyScrutineeType(scrutineeData!.name, expr.span);
+  }
 
   // Validate ctor arms: each ctor must belong to scrutineeData, arity
   // must match, no duplicates. Track the first span per ctor for
   // duplicate reporting.
   final caseTerms = <TMatchCase>[];
+  final familyMethods = <String, Term>{};
   final seenCtors = <String, DoxaSpan>{};
   var hasWildcard = false;
 
@@ -5252,6 +5496,12 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
         // typed enough to extract params), fall back to the unknown
         // marker and infer-mode body elaboration.
         var armState = state;
+        // Family-lowering bookkeeping: the lambda domain terms and
+        // names in push order (constructor arguments, then induction
+        // hypotheses), and the neutral value of each constructor
+        // argument. The method term wraps `bodyT` in these binders.
+        final familyBinders = <(String?, Term)>[];
+        final familyArgNeutrals = <Value>[];
         // The telescope env built alongside the arm binders: params
         // (innermost-first) followed by one fresh neutral per ctor arg,
         // at the extending ctx levels. Mirrors `_checkMatchArmStep`'s
@@ -5325,6 +5575,13 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
             final argTypeV = eval(ctor.args[j].type, enrichedTeleEnv);
             armState = armState.push(arm.binders[j], argTypeV);
             final neutral = VNeutral(NVar(armState.ctx.level - 1));
+            if (familyMode) {
+              familyBinders.add((
+                arm.binders[j] == '_' ? null : arm.binders[j],
+                quote(armState.ctx.level - 1, argTypeV),
+              ));
+              familyArgNeutrals.add(neutral);
+            }
             teleEnv = teleEnv.extend(neutral);
             enrichedTeleEnv = enrichedTeleEnv.extend(
               argNeedsEnrichment.contains(j) ? argToIndexValue[j]! : neutral,
@@ -5378,6 +5635,31 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
           }
         }
 
+        // Family motive: the arm is checked against `P (C args)`, and
+        // each recursive argument supplies an induction-hypothesis
+        // binder. The source cannot name the IH in the first slice; it
+        // is bound so the method term matches the recursor's step
+        // telescope.
+        Value? familyArmExpected;
+        if (familyMode) {
+          final ctorValue = VConstr(scrutineeData!.name, ctor.name, [
+            ...?paramsV,
+            ...familyArgNeutrals,
+          ]);
+          familyArmExpected = apply(familyV!, ctorValue);
+          final used = <String>{...arm.binders, ..._surfaceNames(arm.body)};
+          for (var j = 0; j < ctor.args.length; j++) {
+            if (!_isRecursiveCtorArg(scrutineeData.name, ctor.args[j].type)) {
+              continue;
+            }
+            final ihTypeV = apply(familyV, familyArgNeutrals[j]);
+            final ihName = _freshSurfaceName('__match_ih', used);
+            used.add(ihName);
+            familyBinders.add((ihName, quote(armState.ctx.level, ihTypeV)));
+            armState = armState.push(ihName, ihTypeV);
+          }
+        }
+
         // Elaborate the arm body. When the match has an expected type we
         // elaborate the body in CHECK mode against the arm's result
         // type, propagating the expected type into leaf positions
@@ -5400,7 +5682,9 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
         // unavailable so no teleEnv was built) we fall back to infer-mode
         // elaboration and let the kernel do the check.
         final Term bodyT;
-        if (expected != null && scrutineeData != null) {
+        if (familyMode) {
+          bodyT = _checkExpr(armState, arm.body, familyArmExpected!);
+        } else if (expected != null && scrutineeData != null) {
           if (scrutineeData.indices.isEmpty) {
             // For non-indexed data, the expected type may still depend
             // on the scrutinee variable (e.g. `Acc ... n` in natWf).
@@ -5461,8 +5745,20 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
             for (final b in arm.binders) b == '_' ? null : b,
           ], span: arm.span),
         );
+        if (familyMode) {
+          var method = bodyT;
+          for (final b in familyBinders.reversed) {
+            method = TLam(b.$2, method, name: b.$1);
+          }
+          familyMethods[arm.ctor] = method;
+        }
 
       case SWildcardCase():
+        if (familyMode) {
+          // A wildcard carries no constructor shape, so the first slice
+          // cannot give it a recursor method.
+          throw MatchFamilyWildcard(arm.span);
+        }
         hasWildcard = true;
         // Same reasoning as ctor arms: elab-time infers, kernel-time
         // checks with refinement (wildcards unify with no ctor, so
@@ -5505,7 +5801,39 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
     }
   }
 
+  if (familyMode) {
+    // Lower to the data type's recursor: `T.rec`/`T.ind` parameters, the
+    // family, one method per constructor in declaration order, then the
+    // scrutinee. The kernel's independent check re-verifies the
+    // application; this construct is an ordinary term, not a TMatch.
+    Term app = TTop(familyRecursor!);
+    for (final p in paramsV!) {
+      app = TApp(app, quote(state.ctx.level, p));
+    }
+    app = TApp(app, familyT!);
+    for (final c in scrutineeData!.ctors) {
+      final method = familyMethods[c.name];
+      if (method == null) {
+        throw NonExhaustiveMatch(scrutineeData.name, [c.name], expr.span);
+      }
+      app = TApp(app, method);
+    }
+    app = TApp(app, scrutineeT);
+    return app;
+  }
+
   return TMatch(scrutineeT, motiveT, caseTerms);
+}
+
+/// True iff [type] is a direct recursive occurrence of [dataName],
+/// mirroring the kernel's recursor-method IH test: peel Pi domains and
+/// inspect the codomain head.
+bool _isRecursiveCtorArg(String dataName, Term type) {
+  var t = type;
+  while (t is TPi) {
+    t = t.codomain;
+  }
+  return t is TData && t.name == dataName;
 }
 
 /// Look up a ctor by name anywhere in [topEnv]'s registry. Ctor names

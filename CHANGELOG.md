@@ -61,6 +61,20 @@ project is ready.
   non-`zero`/`succ` arm, is rejected with a named diagnostic. A block on a
   shape that would fall back to the guarded path, such as a second call site,
   is rejected instead of ignored. Added `subLtSelf` to `measureLemmas.doxa`.
+- A non-indexed `match` now accepts a family motive:
+  `match x returning (k: T) => P k { ... }` elaborates to the data type's
+  recursor (`T.rec` for a Type result, `T.ind` for a Prop result) with `P`
+  as the motive. Each arm is checked against `P` at its constructor value, so
+  an arm whose result type is a function is checked as a function body: a
+  family such as `(k: Nat) => Eq Nat n k -> Nat` gives the arm the equation
+  from the scrutinee to the constructor. The method binds one induction
+  hypothesis per recursive argument; this slice gives that binder no source
+  name, so an arm cannot refer to it. The kernel `TMatch` is unchanged,
+  and a constant type or Pi `returning` still produces a `TMatch`. A family
+  over an indexed data type, a wildcard arm, a family domain that is not the
+  scrutinee's type, and a family result that is not the expected type report
+  named diagnostics. `doxa/test/match_family_test.dart` covers the recursor
+  lowering, computation, and the rejection cases.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the

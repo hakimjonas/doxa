@@ -101,3 +101,14 @@ val vlengthIndex: (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n 
       ((j: Nat) => succ j)
       ih)
     v
+// A non-indexed match can use a family motive. `returning` takes a lambda
+// whose codomain is the result at the constructor. Here the result at `k`
+// is an equation from the scrutinee to `k`, so each arm is a function of
+// that equation. The elaborator lowers the match to `Nat.rec`; the arms
+// receive the family's refinement as an argument.
+
+val familyMotive: (n: Nat) -> Eq Nat n n -> Nat =
+  (n: Nat) => match n returning (k: Nat) => Eq Nat n k -> Nat {
+    case zero => (h: Eq Nat n zero) => zero
+    case succ k => (h: Eq Nat n (succ k)) => k
+  }

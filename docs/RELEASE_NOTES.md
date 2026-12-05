@@ -38,7 +38,8 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 - Primitive `match` with coverage and exhaustiveness checking
 - Index-refinement for indexed families (unreachable-arm omission)
 - Wildcard arms with constructor-at-a-time coverage
-- Dependent motive inference (indexed arms only; non-indexed via eliminators)
+- Dependent motive inference for indexed arms; a non-indexed family motive
+  `(k: T) => P k` lowers to the data type's `T.rec` or `T.ind`
 
 **Metavariables and unification**
 - Miller's pattern unification (decidable fragment)

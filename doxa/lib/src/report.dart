@@ -565,6 +565,73 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '${missingCtors.join(', ')}.',
       );
       sb.writeln('  Add explicit arms or a wildcard `case _ => ...`.');
+    case MatchFamilyIndexed(:final dataName, :final span):
+      sb.writeln(
+        "${c.error('error')}: a family motive cannot lower an indexed match",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $dataName is an indexed data type. A `returning` lambda');
+      sb.writeln('  lowers to the non-indexed recursor; write the recursor');
+      sb.writeln('  application directly for an indexed family.');
+    case MatchFamilyDomainMismatch(:final dataName, :final span):
+      sb.writeln(
+        "${c.error('error')}: family motive domain does not match the scrutinee",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  The scrutinee has data type $dataName, which the');
+      sb.writeln('  `returning` lambda must take as its binder type.');
+    case MatchFamilyNotFunction(:final span):
+      sb.writeln("${c.error('error')}: family motive is not a function");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  A family motive is written `(k: T) => P k`.');
+    case MatchFamilyResultMismatch(
+      :final got,
+      :final expected,
+      :final level,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: family motive result type does not match",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  expected ${_prettyValueAt(expected, level)}, '
+        'found ${_prettyValueAt(got, level)}.',
+      );
+      sb.writeln('  The family applied to the scrutinee must be the');
+      sb.writeln('  result type of the surrounding context.');
+    case MatchFamilySortUnsupported(:final dataName, :final span):
+      sb.writeln("${c.error('error')}: family motive sort is not supported");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  $dataName has no recursor for this family sort in the first',
+      );
+      sb.writeln('  slice. A Type result uses `T.rec`; a Prop result uses');
+      sb.writeln('  `T.ind`.');
+    case MatchFamilyNoRecursor(
+      :final dataName,
+      :final recursorName,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: the family motive needs a missing recursor",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $dataName has no `$recursorName` binding.');
+    case MatchFamilyWildcard(:final span):
+      sb.writeln(
+        "${c.error('error')}: a wildcard cannot lower to a recursor method",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  Write one explicit arm per constructor.');
+    case MatchFamilyScrutineeType(:final dataName, :final span):
+      sb.writeln(
+        "${c.error('error')}: the family motive cannot recover the "
+        'scrutinee type',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $dataName\'s parameters are not determined by the');
+      sb.writeln('  scrutinee type in this position.');
     case CyclicImport(:final path, :final span):
       sb.writeln("${c.error('error')}: cyclic import");
       sb.write(source.formatContext(span, color: c));
