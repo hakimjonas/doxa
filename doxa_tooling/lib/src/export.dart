@@ -101,12 +101,18 @@ final class ExportResult {
 /// [allowedModules] is the fragment allowlist. Modules in the import graph
 /// that are not in the set are skipped and recorded in the manifest.
 /// [fragmentName] is the manifest's `fragment` field.
+///
+/// When [allowReservedTerms] is true the exporter emits the core schema's
+/// reserved `sprop` and `quot*` tags. The review command uses this for its
+/// temporary artifact. The default false keeps the first fragment's
+/// `ExportSPropOutOfFragment` and `ExportQuotientOutOfFragment` diagnostics.
 ExportResult exportFragment({
   required SourceFile root,
   required Set<String> allowedModules,
   required String fragmentName,
   required Directory outDir,
   bool write = true,
+  bool allowReservedTerms = false,
 }) {
   final allowed = {...allowedModules, preludeModuleId};
   final compilerVersion = _readVersion();
@@ -115,7 +121,12 @@ ExportResult exportFragment({
   importState.currentImportPath = root.filename;
   importState.sourceFiles[root.filename] = root;
 
-  final loader = _ExportLoader(importState, root, rootPath);
+  final loader = _ExportLoader(
+    importState,
+    root,
+    rootPath,
+    allowReservedTerms: allowReservedTerms,
+  );
   loader.load();
   final artifact = loader.build(
     allowed: allowed,
@@ -228,7 +239,19 @@ final class _ExportLoader {
   late final List<TopBinding> preludeBindings;
   late final List<DataDecl> preludeDataDecls;
 
-  _ExportLoader(this.importState, this.root, this.rootPath) {
+  /// Whether the reserved `sprop` and `quot*` tags may be emitted.
+  ///
+  /// The first fragment rejects these forms. The review command sets this
+  /// to export a temporary review artifact; the normal export leaves it
+  /// false and keeps its existing diagnostics.
+  final bool allowReservedTerms;
+
+  _ExportLoader(
+    this.importState,
+    this.root,
+    this.rootPath, {
+    this.allowReservedTerms = false,
+  }) {
     final isPrelude = isStdlibPreludePath(root.filename);
     final prelude = isPrelude ? const PreludeData([], [], {}) : loadPrelude();
     preludeBindings = prelude.bindings;
@@ -453,6 +476,7 @@ final class _ExportLoader {
         'projections',
         'proof-irrelevance',
         'universes',
+        if (allowReservedTerms) ...['quotients', 'quotient-elim', 'sprop'],
       ],
       'coreSha256': coreHash,
       'modules': moduleRecords,
@@ -956,10 +980,12 @@ final class _ExportLoader {
     TType(:final level) => {'tag': 'type', 'level': _level(level, where)},
     TProp() => {'tag': 'prop'},
     TSProp() =>
-      throw const ExportError(
-        'ExportSPropOutOfFragment',
-        'SProp is outside the first fragment',
-      ),
+      allowReservedTerms
+          ? {'tag': 'sprop'}
+          : throw const ExportError(
+            'ExportSPropOutOfFragment',
+            'SProp is outside the first fragment',
+          ),
     TBound(:final index) => {'tag': 'bound', 'index': index},
     TApp(:final fn, :final arg) => {
       'tag': 'app',
@@ -1029,30 +1055,51 @@ final class _ExportLoader {
         'ExportErasedTerm',
         'unexpected free variable "$name" in $where',
       ),
-    TQuot() =>
-      throw const ExportError(
-        'ExportQuotientOutOfFragment',
-        'quotient formation is outside the first fragment',
-      ),
-    TQuotMk() =>
-      throw const ExportError(
-        'ExportQuotientOutOfFragment',
-        'quotient injection is outside the first fragment',
-      ),
-    TQuotLift() =>
-      throw const ExportError(
-        'ExportQuotientOutOfFragment',
-        'quotient lift is outside the first fragment',
-      ),
-    TQuotSound() =>
-      throw const ExportError(
-        'ExportQuotientOutOfFragment',
-        'quotient soundness is outside the first fragment',
-      ),
+    TQuot(:final carrier, :final relation) =>
+      allowReservedTerms
+          ? {
+            'tag': 'quot',
+            'carrier': _term(carrier, where),
+            'relation': _term(relation, where),
+          }
+          : throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient formation is outside the first fragment',
+          ),
+    TQuotMk(:final arg) =>
+      allowReservedTerms
+          ? {'tag': 'quotMk', 'arg': _term(arg, where)}
+          : throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient injection is outside the first fragment',
+          ),
+    TQuotLift(:final fn, :final proof) =>
+      allowReservedTerms
+          ? {
+            'tag': 'quotLift',
+            'fn': _term(fn, where),
+            'proof': _term(proof, where),
+          }
+          : throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient lift is outside the first fragment',
+          ),
+    TQuotSound(:final lhs, :final rhs, :final proof) =>
+      allowReservedTerms
+          ? {
+            'tag': 'quotSound',
+            'lhs': _term(lhs, where),
+            'rhs': _term(rhs, where),
+            'proof': _term(proof, where),
+          }
+          : throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient soundness is outside the first fragment',
+          ),
     TQuotInd() =>
       throw const ExportError(
         'ExportQuotientOutOfFragment',
-        'quotient eliminator is outside the first fragment',
+        'the quotient eliminator has no reserved export tag',
       ),
   };
 
@@ -1124,6 +1171,7 @@ final class _ExportLoader {
     if (t is TType) return {'tag': 'type', 'level': _level(t.level, where)};
     if (t is TProp) return {'tag': 'prop'};
     if (t is TSProp) {
+      if (allowReservedTerms) return {'tag': 'sprop'};
       throw const ExportError(
         'ExportSPropOutOfFragment',
         'SProp is outside the first fragment',

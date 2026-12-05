@@ -6,6 +6,21 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Review command**
+
+- Added `doxa review [--json] [--decl NAME] [--diff FILE] [--export FILE]
+  [--audit FILE] FILE`. The report prints the statement and hash, the direct
+  dependencies, the SCC and recursion-group id, the opaque, quotient, SProp,
+  and tactic-block-headline trust flags, and a source-level outline of local
+  `val`, `calc`, and `have` steps. `--json` emits review format 1. `--diff`
+  compares statement hashes, dependency sets, and the export-derived trust
+  flags against a previous export. The tactic-block flag is source-level and
+  is not compared. The per-step goal view is deferred to the LSP.
+- The review export is in-process and temporary. It enables the core schema's
+  reserved quotient and SProp tags; the normal `doxa export` keeps its
+  fragment diagnostics. `Quot.ind` has no reserved export tag and remains
+  outside the review export.
+
 **Kernel soundness**
 
 - Rejected `auto` and `omega` in the `by` block of a recursive function.

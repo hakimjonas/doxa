@@ -1386,7 +1386,66 @@ of identity proofs is not derivable, and it is not even statable since
 
 ---
 
-## 16. Next steps
+## 16. Reviewing a development
+
+`doxa review` reads the export and the audit for a file and prints a review
+report. It is the first slice of the review surface; the per-step goal view is
+deferred to the LSP.
+
+```sh
+doxa review doxa_stdlib/lib/stdlib/rational.doxa
+doxa review --decl ratMultiplyComm doxa_stdlib/lib/stdlib/rational.doxa
+doxa review --json doxa_stdlib/lib/stdlib/rational.doxa
+doxa review --diff previous-export.json doxa_stdlib/lib/stdlib/rational.doxa
+```
+
+The report has five parts:
+
+1. Statement: the display type and the statement hash.
+2. Dependencies: the direct dependencies from the export graph, the strongly
+   connected component, and the declaration's recursion-group id when it has
+   one.
+3. Trust flags: opaque, quotient, SProp, and tactic-block headline. The first
+   three use the audit's trust-surface predicates. The tactic-block flag is
+   source-level: it is true when the proof body is a single `by` block.
+4. Outline: the named steps the source exposes. The first slice reads local
+   `val` bindings, `calc` steps, and `have` steps. It does not fabricate
+   steps. When the source is not available, as for an imported declaration, it
+   says so and leaves the dependencies and kind visible.
+5. Diff: with `--diff`, the report compares the current export with a previous
+   export. It reports statement-hash changes, added and removed dependencies,
+   and trust-flag changes. The tactic-block flag is source-level and is not
+   compared. Without `--diff`, the diff is skipped.
+
+`--json` emits canonical JSON (sorted keys, no insignificant whitespace) for
+review format 1. The object has `formatVersion`, `file`, `fragment`, `export`,
+`audit`, `declarations`, and `diff`. `export` has `coreSha256`, `fileSha256`,
+and `declarations`. `audit` has `source`, `registry`, `coreSha256`,
+`matchesExport`, `surface`, `findings`, and `reason`. Each declaration has
+`id`, `kind`, `module`, `statement` (`type`, `hash`), `dependencies`, `scc`,
+`group`, `trust` (`opaque`, `quotient`, `sprop`, `tacticBlockHeadline`), and
+`outline` (`source`, `steps`). The `diff` object has `status`, `previous`,
+`statementChanges`, `dependencyChanges`, `trustChanges`,
+`addedDeclarations`, `removedDeclarations`, and `notes`.
+
+`--export` and `--audit` consume existing artifacts instead of generating
+them. `--export` takes an `export.json`; `--audit` takes the trust manifest
+written by `doxa audit`. The default export is an in-process artifact. For
+`rational.doxa` it is
+the `rational-v1` export; for another file it is a `review-v1` export. The
+`review-v1` export enables the core schema's reserved quotient and SProp tags
+so a review can see those trust flags. The normal `doxa export` keeps its
+existing fragment diagnostics. `Quot.ind` has no reserved export tag and
+remains outside the review export.
+
+The implementation is `doxa_tooling/lib/src/review.dart`, and the tests are
+`doxa_tooling/test/review_test.dart`. The per-step goal state and the editor
+view are the next increment. The LSP already has the semantic map and the
+checked prefix; that is the home for the goal view.
+
+---
+
+## 17. Next steps
 
 - The [language specification](../SPEC.md) gives the full formal semantics.
 - The [standard library sources](../doxa_stdlib/lib/stdlib/) contain `Nat`, `List`,

@@ -1,0 +1,47 @@
+// A review fixture: a plain proof, an opaque value, a quotient use, an
+// SProp data declaration, a tactic-block proof, and three named-step
+// shapes.
+import "../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+opaque val opaqueZero: Nat = zero
+
+val plain: Eq Nat zero zero = refl zero
+
+val dep: Eq Nat zero zero = refl zero
+
+fun countdown(n: Nat): Nat = match n {
+  case zero => zero
+  case succ m => countdown m
+}
+
+data Pair: Type {
+  pair: (a: Nat) -> (b: Nat) -> Pair;
+}
+
+fun sum(p: Pair): Nat = p.a + p.b
+
+fun sameSum(x: Pair, y: Pair): Prop = Eq Nat (sum x) (sum y)
+
+val inject: (p: Pair) -> Quot(Pair, sameSum) = (p: Pair) => mk p
+
+data UnitS: SProp {
+  unitS: UnitS;
+}
+
+theorem byRefl: Eq Nat zero zero := by {
+  refl
+  }
+
+theorem outlinedHave: Eq Nat zero zero := by {
+  have h: Eq Nat zero zero = refl zero; exact h
+  }
+
+val outlinedCalc: Eq Nat zero zero =
+  calc(
+    zero = zero := refl zero
+  )
+
+val outlinedVal: Eq Nat zero zero = {
+  val h: Eq Nat zero zero = refl zero;
+  h
+  }

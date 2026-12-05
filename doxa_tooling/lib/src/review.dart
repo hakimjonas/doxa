@@ -1,0 +1,1011 @@
+/// The `doxa review` command.
+///
+/// Reads an export and an audit for one source file and prints a review
+/// report: the statement and its hash, the direct dependencies and the
+/// strongly connected component, the trust flags, a source-level named-step
+/// outline, and an optional diff against a previous export.
+///
+/// The outline is source-level. It reads local `val` bindings, `calc` steps,
+/// and `have` steps from the parsed source. It does not read the proof state;
+/// the per-step goal view belongs to the LSP.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:doxa/doxa.dart';
+import 'package:rumil/rumil.dart';
+
+import 'audit.dart' show AuditError, auditArtifact;
+import 'export.dart'
+    show
+        ExportError,
+        canonicalJson,
+        exportFragment,
+        moduleIdForPath,
+        rationalModules;
+
+/// The review JSON shape version.
+const int reviewFormatVersion = 1;
+
+/// Quotient term tags reserved by the core schema.
+const Set<String> _quotientTags = {'quot', 'quotMk', 'quotLift', 'quotSound'};
+
+/// The SProp term tag.
+const Set<String> _spropTags = {'sprop'};
+
+/// A review input or format failure.
+final class ReviewError implements Exception {
+  /// The stable diagnostic name.
+  final String kind;
+
+  /// The human-readable detail.
+  final String message;
+
+  /// Creates a review failure.
+  const ReviewError(this.kind, this.message);
+
+  @override
+  String toString() => '$kind: $message';
+}
+
+/// The result of one review run.
+final class ReviewResult {
+  /// The stable JSON object.
+  final Map<String, Object?> json;
+
+  /// The canonical JSON text.
+  final String text;
+
+  /// The human-readable report.
+  final String summary;
+
+  /// Creates a review result.
+  const ReviewResult({
+    required this.json,
+    required this.text,
+    required this.summary,
+  });
+}
+
+/// Reviews [path] against an export, an audit, and an optional previous
+/// export.
+///
+/// When [exportPath] is null the export is built in-process from [path].
+/// When [auditPath] is null the audit is built from the registry when one is
+/// found; otherwise the audit is skipped and the trust flags are read from
+/// the export's core terms.
+ReviewResult reviewFile({
+  required String path,
+  String? declaration,
+  String? previousExportPath,
+  String? exportPath,
+  String? auditPath,
+  String? registryPath,
+}) {
+  final file = File(path);
+  if (!file.existsSync()) {
+    throw ReviewError('ReviewFileNotFound', 'file not found: $path');
+  }
+  final sourceText = file.readAsStringSync();
+  final program = _parseSource(sourceText, path);
+  final rootModule = moduleIdForPath(path);
+
+  final current =
+      exportPath == null
+          ? _exportCurrent(
+            SourceFile(filename: path, text: sourceText),
+            rootModule,
+          )
+          : _decodeExport(File(exportPath).readAsStringSync(), exportPath);
+
+  final audit = _auditSection(
+    current: current,
+    auditPath: auditPath,
+    registryPath: registryPath,
+    filePath: path,
+  );
+
+  final sourceDecls = _sourceDeclarations(program, rootModule);
+  final allIds = current.semanticById.keys.toList()..sort();
+  final selected = _selectDeclarations(allIds, declaration);
+  final sccs = _sccMap(current);
+
+  final declarations = [
+    for (final id in selected)
+      _declarationRecord(
+        id: id,
+        view: current,
+        sourceDecls: sourceDecls,
+        sourceText: sourceText,
+        sccs: sccs,
+      ),
+  ];
+
+  final diff =
+      previousExportPath == null
+          ? <String, Object?>{
+            'status': 'skipped',
+            'reason': 'no previous export',
+          }
+          : _diff(
+            current: current,
+            previous: _decodeExport(
+              File(previousExportPath).readAsStringSync(),
+              previousExportPath,
+            ),
+            selected: declaration == null ? null : selected.toSet(),
+          );
+
+  final json = <String, Object?>{
+    'formatVersion': reviewFormatVersion,
+    'file': path,
+    'fragment': current.fragment,
+    'export': {
+      'coreSha256': current.coreSha256,
+      'fileSha256': current.fileSha256,
+      'declarations': current.declarationCount,
+    },
+    'audit': audit,
+    'declarations': declarations,
+    'diff': diff,
+  };
+
+  return ReviewResult(
+    json: json,
+    text: canonicalJson(json),
+    summary: _summary(json),
+  );
+}
+
+/// The export gathered for the current review.
+final class _ExportView {
+  final String label;
+  final Map<String, Object?> artifact;
+  final Map<String, Map<String, Object?>> coreById;
+  final Map<String, Map<String, Object?>> semanticById;
+  final Map<String, List<String>> edges;
+  final String coreSha256;
+  final String fragment;
+  final String fileSha256;
+  final int declarationCount;
+
+  const _ExportView({
+    required this.label,
+    required this.artifact,
+    required this.coreById,
+    required this.semanticById,
+    required this.edges,
+    required this.coreSha256,
+    required this.fragment,
+    required this.fileSha256,
+    required this.declarationCount,
+  });
+}
+
+_ExportView _exportCurrent(SourceFile source, String rootModule) {
+  final rational = rootModule == 'doxa_stdlib/stdlib/rational';
+  final fragment = rational ? 'rational-v1' : 'review-v1';
+  try {
+    final result = exportFragment(
+      root: source,
+      allowedModules: {...rationalModules, rootModule},
+      fragmentName: fragment,
+      outDir: Directory.systemTemp,
+      write: false,
+      allowReservedTerms: !rational,
+    );
+    return _decodeExport(result.text, 'the in-process export');
+  } on ExportError catch (error) {
+    throw ReviewError('ReviewExportFailed', '${error.kind}: ${error.message}');
+  }
+}
+
+_ExportView _decodeExport(String text, String label) {
+  final artifact = _decodeObject(text, label);
+  final manifest = _asObject(artifact['manifest'], '$label manifest');
+  final core = _asObject(artifact['core'], '$label core');
+  final semantic = _asObject(artifact['semantic'], '$label semantic');
+
+  final format = manifest['formatVersion'];
+  if (format != 1) {
+    throw ReviewError(
+      'ReviewExportFormat',
+      '$label has formatVersion $format; expected 1',
+    );
+  }
+
+  final coreById = <String, Map<String, Object?>>{};
+  for (final value in _asList(
+    core['declarations'],
+    '$label core.declarations',
+  )) {
+    final record = _asObject(value, '$label core declaration');
+    final id = _stringField(record, 'id', '$label core declaration');
+    coreById[id] = record;
+  }
+
+  final semanticById = <String, Map<String, Object?>>{};
+  for (final value in _asList(
+    semantic['declarations'],
+    '$label semantic.declarations',
+  )) {
+    final record = _asObject(value, '$label semantic declaration');
+    final id = _stringField(record, 'id', '$label semantic declaration');
+    _statementHash(record, id, label);
+    semanticById[id] = record;
+  }
+
+  final graph = _asObject(manifest['graph'], '$label manifest.graph');
+  final edgeObject = _asObject(graph['edges'], '$label manifest.graph.edges');
+  final edges = <String, List<String>>{};
+  for (final entry in edgeObject.entries) {
+    final targets = <String>[];
+    for (final target in _asList(
+      entry.value,
+      '$label manifest.graph.edges["${entry.key}"]',
+    )) {
+      if (target is! String) {
+        throw ReviewError(
+          'ReviewExportFormat',
+          '$label edge "${entry.key}" has a non-string target',
+        );
+      }
+      targets.add(target);
+    }
+    edges[entry.key] = targets;
+  }
+
+  // Validate the records the review reads or audits.
+  _asList(manifest['groups'], '$label manifest.groups');
+  _asList(manifest['modules'], '$label manifest.modules');
+
+  return _ExportView(
+    label: label,
+    artifact: artifact,
+    coreById: coreById,
+    semanticById: semanticById,
+    edges: edges,
+    coreSha256: _stringField(manifest, 'coreSha256', '$label manifest'),
+    fragment: _stringField(manifest, 'fragment', '$label manifest'),
+    fileSha256: sha256.convert(utf8.encode(text)).toString(),
+    declarationCount: coreById.length,
+  );
+}
+
+Map<String, Object?> _auditSection({
+  required _ExportView current,
+  required String? auditPath,
+  required String? registryPath,
+  required String filePath,
+}) {
+  if (auditPath != null) {
+    final auditText = File(auditPath).readAsStringSync();
+    final audit = _decodeObject(auditText, auditPath);
+    final surface = _asObjectOrNull(audit['surface']);
+    final findings = audit['findings'];
+    if (surface == null || findings is! List) {
+      throw ReviewError(
+        'ReviewAuditFormat',
+        '$auditPath has no surface or findings',
+      );
+    }
+    final export = _asObjectOrNull(audit['export']);
+    final auditCore = export?['coreSha256'];
+    return {
+      'source': 'supplied',
+      'registry': null,
+      'coreSha256': auditCore,
+      'matchesExport': auditCore == current.coreSha256,
+      'surface': surface,
+      'findings': findings.length,
+      'reason': null,
+    };
+  }
+
+  final registry = registryPath ?? _findRegistry(filePath);
+  if (registry == null) {
+    return {
+      'source': 'skipped',
+      'registry': null,
+      'coreSha256': null,
+      'matchesExport': null,
+      'surface': null,
+      'findings': null,
+      'reason': 'registry not found',
+    };
+  }
+  if (!File(registry).existsSync()) {
+    if (registryPath != null) {
+      throw ReviewError('ReviewRegistryNotFound', registry);
+    }
+    return {
+      'source': 'skipped',
+      'registry': registry,
+      'coreSha256': null,
+      'matchesExport': null,
+      'surface': null,
+      'findings': null,
+      'reason': 'registry not found',
+    };
+  }
+
+  try {
+    final result = auditArtifact(
+      artifact: current.artifact,
+      registryText: File(registry).readAsStringSync(),
+      registryPath: registry,
+    );
+    return {
+      'source': 'generated',
+      'registry': registry,
+      'coreSha256': current.coreSha256,
+      'matchesExport': true,
+      'surface': result.surface,
+      'findings': result.findings.length,
+      'reason': null,
+    };
+  } on AuditError catch (error) {
+    return {
+      'source': 'skipped',
+      'registry': registry,
+      'coreSha256': current.coreSha256,
+      'matchesExport': null,
+      'surface': null,
+      'findings': null,
+      'reason': 'audit failed: ${error.kind}',
+    };
+  }
+}
+
+String? _findRegistry(String filePath) {
+  final candidates = <String>[];
+  void consider(String path) {
+    if (File(path).existsSync() && !candidates.contains(path)) {
+      candidates.add(path);
+    }
+  }
+
+  consider('docs/STATEMENTS.md');
+  consider('../docs/STATEMENTS.md');
+  var directory = File(filePath).absolute.parent;
+  for (var i = 0; i < 8; i++) {
+    consider('${directory.path}/docs/STATEMENTS.md');
+    final parent = directory.parent;
+    if (parent.path == directory.path) break;
+    directory = parent;
+  }
+  return candidates.isEmpty ? null : candidates.first;
+}
+
+Map<String, SDecl> _sourceDeclarations(SProgram program, String rootModule) {
+  final declarations = <String, SDecl>{};
+  for (final declaration in program.decls) {
+    if (declaration.kind is SImportKind) continue;
+    final name = declaration.kind.name;
+    if (name.isEmpty) continue;
+    declarations['$rootModule/$name'] = declaration;
+  }
+  return declarations;
+}
+
+List<String> _selectDeclarations(List<String> allIds, String? declaration) {
+  if (declaration == null) return allIds;
+  if (allIds.contains(declaration)) return [declaration];
+  final matches = [
+    for (final id in allIds)
+      if (_bareName(id) == declaration) id,
+  ];
+  if (matches.isEmpty) {
+    throw ReviewError(
+      'ReviewUnknownDeclaration',
+      'no declaration named "$declaration"',
+    );
+  }
+  if (matches.length > 1) {
+    throw ReviewError(
+      'ReviewAmbiguousDeclaration',
+      '"$declaration" matches ${matches.join(', ')}',
+    );
+  }
+  return matches;
+}
+
+Map<String, Object?> _declarationRecord({
+  required String id,
+  required _ExportView view,
+  required Map<String, SDecl> sourceDecls,
+  required String sourceText,
+  required Map<String, List<String>?> sccs,
+}) {
+  final semantic = view.semanticById[id];
+  final core = view.coreById[id];
+  if (semantic == null || core == null) {
+    throw ReviewError(
+      'ReviewExportFormat',
+      'declaration "$id" has no core or semantic record',
+    );
+  }
+  final display = _asObject(semantic['display'], 'display of "$id"');
+  final type = display['type'];
+  final sourceDeclaration = sourceDecls[id];
+  final trust = {
+    'opaque': core['opaque'] == true,
+    'quotient': _containsAnyTag(core, _quotientTags),
+    'sprop': _containsAnyTag(core, _spropTags),
+    'tacticBlockHeadline':
+        sourceDeclaration != null &&
+        _tacticBlockHeadline(sourceDeclaration.kind),
+  };
+
+  return {
+    'id': id,
+    'kind': semantic['kind'] is String ? semantic['kind'] : 'unknown',
+    'module': semantic['module'] is String ? semantic['module'] : _moduleOf(id),
+    'statement': {
+      'type': type is String ? type : null,
+      'hash': _statementHash(semantic, id, view.label),
+    },
+    'dependencies': _directDependencies(view.edges, id),
+    'scc': sccs[id],
+    'group': _groupOf(core),
+    'trust': trust,
+    'outline': _outlineFor(sourceDeclaration, sourceText),
+  };
+}
+
+Map<String, Object?> _outlineFor(SDecl? declaration, String sourceText) {
+  if (declaration == null) {
+    return {'source': 'unavailable', 'steps': const <Map<String, Object?>>[]};
+  }
+  final bodies = _proofBodies(declaration.kind);
+  if (bodies.isEmpty) {
+    return {'source': 'none', 'steps': const <Map<String, Object?>>[]};
+  }
+  return {'source': 'source', 'steps': _outline(bodies, sourceText)};
+}
+
+List<SExpr> _proofBodies(SDeclKind kind) => switch (kind) {
+  SValKind(:final body) => [body],
+  SFunKind(:final body) => [body],
+  SImplKind(:final members) => [for (final member in members) member.body],
+  _ => const <SExpr>[],
+};
+
+bool _tacticBlockHeadline(SDeclKind kind) => switch (kind) {
+  SValKind(:final body) => body.kind is SByKind,
+  SFunKind(:final body) => body.kind is SByKind,
+  _ => false,
+};
+
+List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
+  final steps = <Map<String, Object?>>[];
+  final seen = <String>{};
+
+  void add(
+    String kind,
+    String name, {
+    String? type,
+    String? proof,
+    required String anchor,
+  }) {
+    final key = '$kind|$name|${type ?? ''}|${proof ?? ''}|$anchor';
+    if (!seen.add(key)) return;
+    steps.add({'kind': kind, 'name': name, 'type': type, 'proof': proof});
+  }
+
+  late void Function(SExpr) walk;
+
+  void walkTactic(STacticStep step) {
+    switch (step) {
+      case STacticExact(:final expr):
+        walk(expr);
+      case STacticApply(:final expr):
+        walk(expr);
+      case STacticRewrite(:final expr):
+        walk(expr);
+      case STacticSimp(:final lemmas):
+        for (final lemma in lemmas) {
+          walk(lemma);
+        }
+      default:
+        break;
+    }
+  }
+
+  walk = (SExpr expression) {
+    switch (expression.kind) {
+      case SLetKind(:final param, :final domain, :final bound, :final body):
+        add(
+          'val',
+          param,
+          type: domain == null ? null : _sourceText(domain.span, sourceText),
+          anchor: '${expression.span.start}:${expression.span.end}',
+        );
+        if (domain != null) {
+          walk(domain);
+        }
+        walk(bound);
+        walk(body);
+      case SCalcKind(:final steps):
+        for (var index = 0; index < steps.length; index++) {
+          final step = steps[index];
+          final lhs = _sourceText(step.lhs.span, sourceText) ?? '?';
+          final rhs = _sourceText(step.rhs.span, sourceText) ?? '?';
+          add(
+            'calc',
+            'calc ${index + 1}',
+            type: '$lhs = $rhs',
+            anchor: '${step.span.start}:${step.span.end}',
+          );
+          walk(step.proof);
+        }
+      case SByKind(:final steps):
+        for (final alternative in steps) {
+          for (final step in alternative) {
+            if (step is STacticHave) {
+              add(
+                'have',
+                step.name,
+                type: _sourceText(step.type.span, sourceText),
+                proof: step.proof == null ? 'subgoal' : 'term',
+                anchor: '${step.type.span.start}:${step.type.span.end}',
+              );
+              walk(step.type);
+              if (step.proof != null) {
+                walk(step.proof!);
+              }
+            } else {
+              walkTactic(step);
+            }
+          }
+        }
+      case SAppKind(:final fn, :final arg):
+        walk(fn);
+        walk(arg);
+      case SLamKind(:final domain, :final body):
+        if (domain != null) {
+          walk(domain);
+        }
+        walk(body);
+      case SPiKind(:final domain, :final codomain):
+        walk(domain);
+        walk(codomain);
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        walk(scrutinee);
+        if (motive != null) {
+          walk(motive);
+        }
+        for (final arm in cases) {
+          walk(arm.body);
+        }
+      case SQuotKind(:final carrier, :final relation):
+        walk(carrier);
+        walk(relation);
+      case SQuotMkKind(:final arg):
+        walk(arg);
+      case SQuotLiftKind(:final fn, :final proof):
+        walk(fn);
+        walk(proof);
+      case SQuotSoundKind(:final proof):
+        walk(proof);
+      case SQuotIndKind(:final proof):
+        walk(proof);
+      case SIntersectionKind(:final constraints):
+        for (final constraint in constraints) {
+          walk(constraint);
+        }
+      case SDotKind(:final qualifier):
+        walk(qualifier);
+      case SIdentKind():
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+        break;
+    }
+  };
+
+  for (final body in bodies) {
+    walk(body);
+  }
+  return steps;
+}
+
+String? _sourceText(DoxaSpan span, String sourceText) {
+  if (span.isSynthetic ||
+      span.start < 0 ||
+      span.end < span.start ||
+      span.end > sourceText.length) {
+    return null;
+  }
+  final text = sourceText.substring(span.start, span.end).trim();
+  return text.isEmpty ? null : text;
+}
+
+Map<String, List<String>?> _sccMap(_ExportView view) {
+  final nodes = <String>{
+    ...view.coreById.keys,
+    ...view.edges.keys,
+    for (final targets in view.edges.values) ...targets,
+  };
+  final sorted = nodes.toList()..sort();
+  final index = <String, int>{};
+  final low = <String, int>{};
+  final onStack = <String>{};
+  final stack = <String>[];
+  final result = <String, List<String>?>{};
+  var nextIndex = 0;
+
+  void strongConnect(String node) {
+    index[node] = nextIndex;
+    low[node] = nextIndex;
+    nextIndex++;
+    stack.add(node);
+    onStack.add(node);
+
+    final targets =
+        (view.edges[node] ?? const <String>[]).toSet().toList()..sort();
+    for (final target in targets) {
+      if (!index.containsKey(target)) {
+        strongConnect(target);
+        low[node] = low[target]! < low[node]! ? low[target]! : low[node]!;
+      } else if (onStack.contains(target)) {
+        low[node] = index[target]! < low[node]! ? index[target]! : low[node]!;
+      }
+    }
+
+    if (low[node] != index[node]) return;
+    final component = <String>[];
+    String current;
+    do {
+      current = stack.removeLast();
+      onStack.remove(current);
+      component.add(current);
+    } while (current != node);
+    component.sort();
+    final selfLoop =
+        component.length == 1 &&
+        (view.edges[component.single] ?? const <String>[]).contains(
+          component.single,
+        );
+    if (component.length > 1 || selfLoop) {
+      for (final member in component) {
+        result[member] = component;
+      }
+    }
+  }
+
+  for (final node in sorted) {
+    if (!index.containsKey(node)) strongConnect(node);
+  }
+  return result;
+}
+
+Map<String, Object?> _diff({
+  required _ExportView current,
+  required _ExportView previous,
+  required Set<String>? selected,
+}) {
+  final ids =
+      selected ??
+      <String>{...current.semanticById.keys, ...previous.semanticById.keys};
+  final common = [
+    for (final id in ids)
+      if (current.semanticById.containsKey(id) &&
+          previous.semanticById.containsKey(id))
+        id,
+  ]..sort();
+
+  final statementChanges = <Map<String, Object?>>[];
+  final dependencyChanges = <Map<String, Object?>>[];
+  final trustChanges = <Map<String, Object?>>[];
+
+  for (final id in common) {
+    final currentSemantic = current.semanticById[id]!;
+    final previousSemantic = previous.semanticById[id]!;
+    final fromHash = _statementHash(previousSemantic, id, previous.label);
+    final toHash = _statementHash(currentSemantic, id, current.label);
+    if (fromHash != toHash) {
+      statementChanges.add({'id': id, 'from': fromHash, 'to': toHash});
+    }
+
+    final currentDependencies = _directDependencies(current.edges, id).toSet();
+    final previousDependencies =
+        _directDependencies(previous.edges, id).toSet();
+    final added =
+        currentDependencies.difference(previousDependencies).toList()..sort();
+    final removed =
+        previousDependencies.difference(currentDependencies).toList()..sort();
+    if (added.isNotEmpty || removed.isNotEmpty) {
+      dependencyChanges.add({'id': id, 'added': added, 'removed': removed});
+    }
+
+    final currentCore = current.coreById[id]!;
+    final previousCore = previous.coreById[id]!;
+    for (final flag in const ['opaque', 'quotient', 'sprop']) {
+      final from = _trustFlag(previousCore, flag);
+      final to = _trustFlag(currentCore, flag);
+      if (from != to) {
+        trustChanges.add({'id': id, 'flag': flag, 'from': from, 'to': to});
+      }
+    }
+  }
+
+  final addedDeclarations = [
+    for (final id in ids)
+      if (current.semanticById.containsKey(id) &&
+          !previous.semanticById.containsKey(id))
+        id,
+  ]..sort();
+  final removedDeclarations = [
+    for (final id in ids)
+      if (previous.semanticById.containsKey(id) &&
+          !current.semanticById.containsKey(id))
+        id,
+  ]..sort();
+
+  return {
+    'status': 'present',
+    'previous': previous.label,
+    'statementChanges': statementChanges,
+    'dependencyChanges': dependencyChanges,
+    'trustChanges': trustChanges,
+    'addedDeclarations': addedDeclarations,
+    'removedDeclarations': removedDeclarations,
+    'notes': const ['tacticBlockHeadline is source-level and is not compared'],
+  };
+}
+
+bool _trustFlag(Map<String, Object?> core, String flag) => switch (flag) {
+  'opaque' => core['opaque'] == true,
+  'quotient' => _containsAnyTag(core, _quotientTags),
+  'sprop' => _containsAnyTag(core, _spropTags),
+  _ => false,
+};
+
+bool _containsAnyTag(Object? root, Set<String> tags) {
+  final stack = <Object?>[root];
+  while (stack.isNotEmpty) {
+    final node = stack.removeLast();
+    if (node is Map) {
+      final tag = node['tag'];
+      if (tag is String && tags.contains(tag)) return true;
+      stack.addAll(node.values);
+    } else if (node is List) {
+      stack.addAll(node);
+    }
+  }
+  return false;
+}
+
+List<String> _directDependencies(Map<String, List<String>> edges, String id) =>
+    [
+      for (final dependency in (edges[id] ?? const <String>[]))
+        if (dependency != id) dependency,
+    ]..sort();
+
+String? _groupOf(Map<String, Object?> core) {
+  final recursion = core['recursion'];
+  if (recursion is! Map) return null;
+  final group = recursion['group'];
+  return group is String ? group : null;
+}
+
+String _statementHash(Map<String, Object?> semantic, String id, String label) {
+  final hash = semantic['statementHash'];
+  if (hash is! String || hash.isEmpty) {
+    throw ReviewError(
+      'ReviewExportFormat',
+      '$label declaration "$id" has no statementHash',
+    );
+  }
+  return hash;
+}
+
+SProgram _parseSource(String sourceText, String path) {
+  final result = parseProgram(sourceText);
+  if (result is Success<ParseError, SProgram>) return result.value;
+  if (result is Partial<ParseError, SProgram>) return result.value;
+  throw ReviewError('ReviewParseFailed', 'cannot parse $path');
+}
+
+Map<String, Object?> _decodeObject(String text, String label) {
+  final decoded = jsonDecode(text);
+  if (decoded is Map<String, Object?>) return decoded;
+  if (decoded is Map) return decoded.cast<String, Object?>();
+  throw ReviewError('ReviewJsonFormat', '$label is not a JSON object');
+}
+
+Map<String, Object?> _asObject(Object? value, String what) {
+  if (value is Map<String, Object?>) return value;
+  if (value is Map) return value.cast<String, Object?>();
+  throw ReviewError('ReviewExportFormat', '$what is not an object');
+}
+
+Map<String, Object?>? _asObjectOrNull(Object? value) {
+  if (value is Map<String, Object?>) return value;
+  if (value is Map) return value.cast<String, Object?>();
+  return null;
+}
+
+List<Object?> _asList(Object? value, String what) {
+  if (value is List) return value.cast<Object?>();
+  throw ReviewError('ReviewExportFormat', '$what is not an array');
+}
+
+String _stringField(Map<String, Object?> map, String key, String what) {
+  final value = map[key];
+  if (value is String && value.isNotEmpty) return value;
+  throw ReviewError('ReviewExportFormat', '$what has no "$key"');
+}
+
+String _bareName(String id) {
+  final slash = id.lastIndexOf('/');
+  return slash < 0 ? id : id.substring(slash + 1);
+}
+
+String _moduleOf(String id) {
+  final slash = id.lastIndexOf('/');
+  return slash < 0 ? '' : id.substring(0, slash);
+}
+
+String _summary(Map<String, Object?> json) {
+  final buffer = StringBuffer();
+  final export = _asObject(json['export'], 'export');
+  final audit = _asObject(json['audit'], 'audit');
+  final declarations =
+      _asList(
+        json['declarations'],
+        'declarations',
+      ).cast<Map<String, Object?>>();
+  final diff = _asObject(json['diff'], 'diff');
+
+  buffer.writeln('doxa review: ${json['file']}');
+  buffer.writeln(
+    'fragment: ${json['fragment']} (${export['declarations']} declarations)',
+  );
+  buffer.writeln(
+    'export: core ${export['coreSha256']}, file ${export['fileSha256']}',
+  );
+
+  if (audit['source'] == 'skipped') {
+    buffer.writeln('audit: skipped (${audit['reason']})');
+  } else {
+    buffer.writeln('audit: ${audit['source']}, findings ${audit['findings']}');
+    final surface = _asObjectOrNull(audit['surface']);
+    if (surface != null) {
+      buffer.writeln(
+        '  surface: opaque ${surface['opaque']}, '
+        'quotient ${surface['quotient']}, SProp ${surface['sprop']}',
+      );
+    }
+    if (audit['matchesExport'] == false) {
+      buffer.writeln(
+        '  warning: the audit export hash does not match this export',
+      );
+    }
+  }
+
+  for (final declaration in declarations) {
+    buffer.writeln('');
+    buffer.writeln('declaration: ${declaration['id']}');
+    buffer.writeln('  kind: ${declaration['kind']}');
+    final statement = _asObject(declaration['statement'], 'statement');
+    buffer.writeln('  statement: ${statement['type'] ?? 'unknown'}');
+    buffer.writeln('  statement hash: ${statement['hash']}');
+    final dependencies =
+        _asList(declaration['dependencies'], 'dependencies').cast<String>();
+    buffer.writeln(
+      '  dependencies: ${dependencies.isEmpty ? 'none' : dependencies.join(', ')}',
+    );
+    final group = declaration['group'];
+    final scc = declaration['scc'];
+    if (group is String && scc is List) {
+      buffer.writeln('  scc: $group [${scc.join(', ')}]');
+    } else if (scc is List) {
+      buffer.writeln('  scc: [${scc.join(', ')}]');
+    } else {
+      buffer.writeln('  scc: none');
+    }
+    final trust = _asObject(declaration['trust'], 'trust');
+    buffer.writeln(
+      '  trust: opaque ${_yesNo(trust['opaque'])}, '
+      'quotient ${_yesNo(trust['quotient'])}, '
+      'SProp ${_yesNo(trust['sprop'])}, '
+      'tactic-block headline ${_yesNo(trust['tacticBlockHeadline'])}',
+    );
+    _writeOutline(buffer, _asObject(declaration['outline'], 'outline'));
+  }
+
+  buffer.writeln('');
+  if (diff['status'] == 'skipped') {
+    buffer.writeln('diff: skipped (${diff['reason']})');
+  } else {
+    buffer.writeln('diff against ${diff['previous']}:');
+    _writeChanges(buffer, 'statement changes', diff['statementChanges']);
+    _writeChanges(buffer, 'dependency changes', diff['dependencyChanges']);
+    _writeChanges(buffer, 'trust changes', diff['trustChanges']);
+    final added =
+        _asList(diff['addedDeclarations'], 'added declarations').cast<String>();
+    final removed =
+        _asList(
+          diff['removedDeclarations'],
+          'removed declarations',
+        ).cast<String>();
+    buffer.writeln(
+      '  added declarations: ${added.isEmpty ? 'none' : added.join(', ')}',
+    );
+    buffer.writeln(
+      '  removed declarations: ${removed.isEmpty ? 'none' : removed.join(', ')}',
+    );
+    for (final note in _asList(diff['notes'], 'notes').cast<String>()) {
+      buffer.writeln('  note: $note');
+    }
+  }
+
+  return buffer.toString();
+}
+
+void _writeOutline(StringBuffer buffer, Map<String, Object?> outline) {
+  final source = outline['source'];
+  final steps =
+      _asList(outline['steps'], 'outline steps').cast<Map<String, Object?>>();
+  if (source == 'unavailable') {
+    buffer.writeln(
+      '  outline: not available from the source; '
+      'see the dependencies and kind above.',
+    );
+    return;
+  }
+  if (source == 'none') {
+    buffer.writeln('  outline: none (no proof body).');
+    return;
+  }
+  if (steps.isEmpty) {
+    buffer.writeln('  outline: none found in the source.');
+    return;
+  }
+  buffer.writeln('  outline:');
+  for (final step in steps) {
+    final kind = step['kind'];
+    final name = step['name'];
+    final type = step['type'];
+    final proof = step['proof'];
+    if (kind == 'have') {
+      buffer.writeln('    - have $name: ${type ?? '?'} (${proof ?? 'term'})');
+    } else if (kind == 'calc') {
+      buffer.writeln('    - $name: ${type ?? '?'}');
+    } else {
+      buffer.writeln(
+        '    - val $name${type == null ? ' (type inferred)' : ': $type'}',
+      );
+    }
+  }
+}
+
+void _writeChanges(StringBuffer buffer, String label, Object? changes) {
+  final entries = _asList(changes, label).cast<Map<String, Object?>>();
+  buffer.writeln('  $label: ${entries.length}');
+  for (final change in entries) {
+    if (label == 'statement changes') {
+      buffer.writeln(
+        '    - ${change['id']}: ${change['from']} -> ${change['to']}',
+      );
+    } else if (label == 'dependency changes') {
+      final added = _asList(change['added'], 'added').cast<String>();
+      final removed = _asList(change['removed'], 'removed').cast<String>();
+      buffer.writeln(
+        '    - ${change['id']}: '
+        '+[${added.join(', ')}] -[${removed.join(', ')}]',
+      );
+    } else {
+      buffer.writeln(
+        '    - ${change['id']}: ${change['flag']} '
+        '${change['from']} -> ${change['to']}',
+      );
+    }
+  }
+}
+
+String _yesNo(Object? value) => value == true ? 'yes' : 'no';

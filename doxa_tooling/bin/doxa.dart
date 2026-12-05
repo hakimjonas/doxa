@@ -1,5 +1,6 @@
 /// Doxa CLI: `doxa check [--json] FILE`, `doxa fmt [--check] [--stdout] FILE`,
-/// `doxa repl`, or `doxa lsp`.
+/// `doxa export`, `doxa audit`, `doxa compare`, `doxa review`, `doxa repl`,
+/// or `doxa lsp`.
 ///
 /// Parses a Doxa source file, elaborates each top-level declaration,
 /// and type-checks each declaration's body against its declared type.
@@ -30,6 +31,7 @@ import 'package:doxa_tooling/src/lsp/transport.dart'
     show LspReader, sendLspMessage;
 import 'package:doxa_tooling/src/repl.dart'
     show ReplSession, ReplDeclResult, ReplExprResult, ReplError, ReplMeta;
+import 'package:doxa_tooling/src/review.dart' show ReviewError, reviewFile;
 import 'package:doxa_tooling/src/web_check.dart';
 import 'package:rumil/rumil.dart';
 
@@ -56,6 +58,10 @@ Future<void> main(List<String> args) async {
   }
   if (args.isNotEmpty && args[0] == 'compare') {
     _runCompare(args);
+    return;
+  }
+  if (args.isNotEmpty && args[0] == 'review') {
+    _runReview(args);
     return;
   }
 
@@ -325,6 +331,85 @@ void _runCompare(List<String> args) {
   }
 }
 
+/// Run the review command.
+void _runReview(List<String> args) {
+  var json = false;
+  String? declaration;
+  String? previousExport;
+  String? exportPath;
+  String? auditPath;
+  final positional = <String>[];
+
+  String? valueAt(int index) {
+    if (index + 1 >= args.length) return null;
+    return args[index + 1];
+  }
+
+  for (var i = 1; i < args.length; i++) {
+    switch (args[i]) {
+      case '--json':
+        json = true;
+      case '--decl':
+        declaration = valueAt(i);
+        if (declaration == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--diff':
+        previousExport = valueAt(i);
+        if (previousExport == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--export':
+        exportPath = valueAt(i);
+        if (exportPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--audit':
+        auditPath = valueAt(i);
+        if (auditPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      default:
+        if (args[i].startsWith('--')) {
+          _usage();
+          exit(2);
+        }
+        positional.add(args[i]);
+    }
+  }
+
+  if (positional.length != 1) {
+    _usage();
+    exit(2);
+  }
+
+  try {
+    final result = reviewFile(
+      path: positional.single,
+      declaration: declaration,
+      previousExportPath: previousExport,
+      exportPath: exportPath,
+      auditPath: auditPath,
+    );
+    stdout.write(json ? '${result.text}\n' : result.summary);
+    exit(0);
+  } on ReviewError catch (error) {
+    stderr.writeln('doxa: ${error.kind}: ${error.message}');
+    exit(1);
+  } on FileSystemException catch (error) {
+    stderr.writeln('doxa: ${error.message}');
+    exit(1);
+  }
+}
+
 void _usage() {
   stderr.writeln('Usage: doxa check [--json] [--watch] FILE');
   stderr.writeln('');
@@ -384,6 +469,31 @@ void _usage() {
     '  when the comparison has findings. The export defaults to export.json',
   );
   stderr.writeln('  next to the trust manifest; --export FILE overrides it.');
+  stderr.writeln('');
+  stderr.writeln(
+    '  doxa review [--json] [--decl NAME] [--diff FILE] '
+    '[--export FILE] [--audit FILE] FILE',
+  );
+  stderr.writeln('');
+  stderr.writeln(
+    '  Print the statement, dependencies, SCC, trust flags, and a',
+  );
+  stderr.writeln(
+    '  source-level named-step outline. --diff compares a previous export.',
+  );
+  stderr.writeln(
+    '  --json emits review format 1: formatVersion, file, fragment, export,',
+  );
+  stderr.writeln(
+    '  audit, declarations, diff. A declaration has id, kind, module,',
+  );
+  stderr.writeln(
+    '  statement {type, hash}, dependencies, scc, group, trust, outline.',
+  );
+  stderr.writeln(
+    '  --export/--audit consume existing artifacts. The per-step goal view',
+  );
+  stderr.writeln('  is deferred to the LSP.');
   stderr.writeln('');
   stderr.writeln('  doxa repl');
   stderr.writeln('');
