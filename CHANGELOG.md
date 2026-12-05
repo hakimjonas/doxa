@@ -21,6 +21,25 @@ project is ready.
   fragment diagnostics. `Quot.ind` has no reserved export tag and remains
   outside the review export.
 
+**Grammar lockstep**
+
+- Proved the tree-sitter drift with a corpus case for `decreasing_by` and
+  the `returning` motive. The pinned grammar parsed `decreasing_by` as an
+  ERROR; the regenerated grammar produces the `decreasing_by` node.
+- Added `decreasing_by`, the missing tactic keywords, `calc`, the dotted
+  quotient forms, infix `*`, `+`, `<=`, and `==`, expression `decreases`
+  measures, and `impl` type parameters to the IR. The full standard library,
+  both example directories, and the positive parser fixtures parse with no
+  ERROR or MISSING node.
+- `generate.sh` now writes the IR hash to `GENERATED_FROM`, copies the corpus
+  to `test/corpus`, and runs the full-parse acceptance. The CI has a
+  regenerate-and-diff job and an IR-hash check; the Zed job now runs the
+  corpus.
+- The Zed pin is `fa30568ba1af6ece7c8ef4e43b99c524485a4272`. The external
+  commit is local and must be pushed before the CI can clone it. The TextMate
+  keyword list is updated. The JetBrains highlighter keyword set and a corpus
+  tokenization harness remain follow-ups.
+
 **Kernel soundness**
 
 - Rejected `auto` and `omega` in the `by` block of a recursive function.

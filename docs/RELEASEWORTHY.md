@@ -39,7 +39,9 @@ examples does not qualify.
 ### Usable by someone else
 
 A stranger can install the tool, read the docs, and use the editor. The manual
-editor pass and the LSP pass have been done.
+editor pass and the LSP pass have been done. The tree-sitter grammar pin is
+checked against the IR hash and the corpus; the TextMate and JetBrains
+keyword mirrors and a corpus tokenization harness remain follow-ups.
 
 ## What it is not
 

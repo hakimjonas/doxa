@@ -43,7 +43,7 @@
     },
     "keywords": {
       "patterns": [
-        { "match": "\\b(val|fun|data|type|match|case|returning|import|and|by|opaque|rec|struct|decreases|where|as|typeclass|impl|theorem|with)\\b", "name": "keyword.control.doxa" },
+        { "match": "\\b(val|fun|data|type|match|case|returning|import|and|by|opaque|rec|struct|decreases|decreasing_by|where|as|typeclass|impl|theorem|with|calc|intro|exact|apply|rewrite|induction|revert|simp|cases|constructor|auto|omega|trivial|have)\\b", "name": "keyword.control.doxa" },
         { "match": "\\b(if_|then_|else_)\\b", "name": "keyword.control.doxa" }
       ]
     },

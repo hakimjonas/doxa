@@ -73,9 +73,11 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
-`rev = "08f512a12df39c64eecd7f6e38c027de1899dc42"`, and exercised in CI
-(`.github/workflows/ci.yml:220-238`) against
-`editors/zed/grammars/doxa/corpus/doxa.txt`.
+`rev = "fa30568ba1af6ece7c8ef4e43b99c524485a4272"`, and exercised in CI
+against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has a
+`decreasing_by` and `returning` case; the full-parse acceptance covers the
+standard library, both example directories, and the positive parser fixtures.
+The pin is a local external commit until the owner pushes it.
 
 ## Phase 25.5: stabilize
 
@@ -192,13 +194,28 @@ at composition sites; the missing list lemmas (`reverseAppend`,
 
 ### Grammar lockstep
 
-A regenerate-and-diff CI job that clones the pinned tree-sitter revision,
-regenerates the grammar from `tool/grammar/doxa.ir.json`, and fails on a diff;
-an IR-hash pin; a corpus conformance test that grows with each surface change;
-TextMate and JetBrains conformance on the same corpus; and a `version_sync`
-entry for the grammar revision. Anchors: `tool/grammar/generate.sh`,
-`editors/zed/extension.toml`, `.github/workflows/ci.yml:220-238`, and
-`doxa_tooling/test/version_sync_test.dart`.
+The first slice is in place. The IR has `decreasing_by`, the missing tactic
+keywords, `calc`, the dotted quotient forms, the infix operators, expression
+`decreases` measures, and `impl` type parameters. The corpus has a
+`decreasing_by` and `returning` case with the expected tree. `generate.sh`
+writes the IR hash to `GENERATED_FROM`, copies the corpus to `test/corpus`,
+and runs the full-parse acceptance over the standard library, both example
+directories, and the positive parser fixtures. The CI has a
+regenerate-and-diff job and an IR-hash check; the Zed job runs the corpus. The
+Zed pin is `fa30568ba1af6ece7c8ef4e43b99c524485a4272`; that external commit
+is local and must be pushed before the CI can clone it. The TextMate keyword
+list is updated. The `grammar_lockstep_test.dart` test pins the Zed revision,
+the IR hash, and the Zed version.
+
+Remaining. The JetBrains highlighter keyword set does not yet include
+`decreases`, `decreasing_by`, or the newer tactics
+(`editors/jetbrains/src/main/kotlin/doxa/lang/DoxaHighlightVisitor.kt:16-20`).
+A corpus tokenization harness is missing for both TextMate and JetBrains; the
+existing editor test checks only the operator grammar
+(`editors/vscode/test/extension.test.js:121-134`). Anchors:
+`tool/grammar/generate.sh`, `editors/zed/extension.toml`,
+`editors/zed/grammars/doxa/corpus/doxa.txt`, `.github/workflows/ci.yml`, and
+`doxa_tooling/test/grammar_lockstep_test.dart`.
 
 ---
 
