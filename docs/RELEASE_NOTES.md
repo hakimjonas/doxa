@@ -123,7 +123,10 @@ summand must be unchanged at the call. A `decreasing_by { ... }` block supplies
 the proof for a call the synthesized path cannot discharge: the block is a
 tactic block that proves `Lt M(call) M(current)` in the step's local context
 (the parameters, the match binders, and the index equation). One recursive call
-site is supported. A measured member cannot join a mutual block or carry
+site and one match on the measure parameter are supported. A nested match on a
+pattern binder cannot compose the step equation yet; it is rejected with a
+diagnostic naming the binder and the available binders, and the block is not
+silently ignored. A measured member cannot join a mutual block or carry
 `{struct name}`.
 
 The parameter-free `Acc.rect` encoding of a measured function is unsound when a
@@ -142,10 +145,9 @@ sum measure. `wf_decreasing_by.doxa` holds the block-driven sub step; its proof
 `wf_encoding.doxa` keeps the hand-written foundation and the parameter-free
 encoding as the documented negative. Without a block, a recursor step binder
 and a nested match on a named parameter keep the guarded recursive path; a
-lexicographic tuple also keeps that path. With a block, a nested measure match
-or a second call site keeps the guarded path for a named measure and is
-rejected for a compound measure. The lexicographic encoding is the next
-increment.
+lexicographic tuple also keeps that path. With a block, a second call site and
+a nested match on a pattern binder are rejected with a diagnostic; the block is
+not silently ignored. The lexicographic encoding is the next increment.
 
 ## 1.0.0 scope
 

@@ -530,7 +530,7 @@ fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } = f
       );
     });
 
-    test('multiple call sites keep the guarded fallback', () {
+    test('multiple call sites reject the block instead of falling back', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
@@ -539,7 +539,40 @@ fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
 }
 ''';
       final r = runSource(src);
-      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('one recursive call site'));
+    });
+
+    test('a nested measure match gets a named diagnostic', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } = match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => succ (subMeasure m_)
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('nested on the measured parameter'));
+      expect(r.stderr, contains('binders: m, m_'));
+      expect(r.stderr, isNot(contains('<synthesized>')));
     });
 
     test('the automated encoding needs the well-founded lemmas', () {

@@ -49,6 +49,14 @@ project is ready.
   subgoal reports `DecreasesProofFailed` with the obligation and the
   available binders. The new `subStepLt` in `measureLemmas.doxa` drives the
   sub-step example.
+- Composed the measure expression and the block obligation through the
+  available match refinements. A match nested on a pattern binder of the
+  measure parameter is detected before generation and rejected with a
+  diagnostic naming the binder and the available binders, because the step's
+  equation is bound outside the match and is not composed for that shape. A
+  block on a shape that would fall back to the guarded path, such as a second
+  call site, is rejected instead of ignored. Added `subLtSelf`
+  (`Lt (sub m n) (succ m)`) to `measureLemmas.doxa`.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the

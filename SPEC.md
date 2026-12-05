@@ -267,6 +267,12 @@ where `M` is the measure expression. The generated encoding transports that
 proof across the index equation with `Eq.rec` and passes it as the induction
 hypothesis's decrease argument. One recursive call site is supported.
 
+The block supports one match on the measure parameter. A match nested on a
+pattern binder of the measure parameter is detected before generation: the
+step's equation is bound outside the match and its refinement is not composed
+for that shape, so the function is rejected with a diagnostic naming the
+binder and the available binders instead of a raw type mismatch.
+
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
 import "package:doxa_stdlib/stdlib/proofs.doxa"
@@ -322,8 +328,8 @@ a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
 Without a block, a single-parameter measure whose recursion is not one match on
 the measure parameter, such as a recursor step binder or a nested match, keeps
 the guarded recursive path. A lexicographic tuple also keeps that path. With a
-block, a nested measure match or a second call site keeps the guarded path for
-a named measure and is rejected for a compound measure.
+block, a second call site and a nested match on a pattern binder are rejected
+with a diagnostic; the block is not silently ignored.
 
 Evaluation places the guard on the first named parameter for a tuple or a
 fallback single measure: the function unfolds only when that parameter is a

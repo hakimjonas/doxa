@@ -639,13 +639,16 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  fun "$funName": $reason.');
       sb.writeln(
-        '  The automated encoding supports a value parameter or a sum of two',
+        '  The automatic path supports a value parameter or a sum of two',
       );
       sb.writeln(
-        '  Nat parameters as the measure. A subtraction measure needs a side',
+        '  Nat parameters. A decreasing_by block supports one match on the',
       );
       sb.writeln(
-        '  condition and a monotonicity chain the library does not supply.',
+        '  measure parameter and one recursive call site. A nested match or',
+      );
+      sb.writeln(
+        '  a second call site is rejected rather than falling back silently.',
       );
     case DecreasesLibraryMissing(:final funName, :final name, :final span):
       sb.writeln(

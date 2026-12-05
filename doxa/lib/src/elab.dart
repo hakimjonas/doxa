@@ -7345,6 +7345,10 @@ TopBinding _elabFun(
     try {
       automated[m.fun.name] = _encodeMeasuredFun(topEnv, m.fun, tby.first);
     } on _MeasureEncodingUnsupported catch (e) {
+      if (m.fun.decreasingBy != null) {
+        // A block must not be silently ignored by the guarded fallback.
+        throw DecreasesUnsupportedMeasure(m.fun.name, e.reason, m.span);
+      }
       if (_plainMeasureNames(tby) == null) {
         // A compound measure has no guarded fallback: the syntactic
         // checker only names parameters.
@@ -8282,6 +8286,7 @@ final class _MeasureRewriteState {
   final List<String> ancestors;
   final Map<String, int> depths;
   final Map<String, SExpr> currentForms;
+  final Map<String, SExpr> refinements;
   final Set<String> bound;
   final bool masked;
 
@@ -8290,6 +8295,7 @@ final class _MeasureRewriteState {
     required this.ancestors,
     required this.depths,
     required this.currentForms,
+    required this.refinements,
     required this.bound,
     required this.masked,
   });
@@ -8342,6 +8348,7 @@ final class _MeasureEncodingRewriter {
       ancestors: const <String>[],
       depths: const <String, int>{},
       currentForms: {for (final p in kind.params) p.$1: _encId(p.$1)},
+      refinements: const <String, SExpr>{},
       bound: {
         for (final tp in kind.typeParams) tp.name,
         for (final p in kind.params) p.$1,
@@ -8428,17 +8435,17 @@ final class _MeasureEncodingRewriter {
       case SMatchKind(:final scrutinee, :final motive, :final cases):
         final newScrutinee = _walk(scrutinee, state);
         final newMotive = motive == null ? null : _walk(motive, state);
+        if (proofBlock != null && scrutinee.kind is SIdentKind) {
+          return _rewriteArbitraryMeasureMatch(
+            scrutinee,
+            newScrutinee,
+            newMotive,
+            cases,
+            state,
+            expr.span,
+          );
+        }
         if (_isMeasureMatch(scrutinee, state)) {
-          if (proofBlock != null) {
-            return _rewriteArbitraryMeasureMatch(
-              scrutinee,
-              newScrutinee,
-              newMotive,
-              cases,
-              state,
-              expr.span,
-            );
-          }
           final scrutineeName = (scrutinee.kind as SIdentKind).name;
           final depth =
               scrutineeName == measureName ? 0 : state.depths[scrutineeName]!;
@@ -8470,6 +8477,7 @@ final class _MeasureEncodingRewriter {
                     ancestors: state.ancestors,
                     depths: state.depths,
                     currentForms: state.currentForms,
+                    refinements: state.refinements,
                     bound: state.bound,
                     masked: state.masked,
                   );
@@ -8494,6 +8502,7 @@ final class _MeasureEncodingRewriter {
                     ancestors: ancestors,
                     depths: {...state.depths, binder: ancestors.length},
                     currentForms: state.currentForms,
+                    refinements: state.refinements,
                     bound: {...state.bound, binder},
                     masked: state.masked,
                   );
@@ -8604,12 +8613,14 @@ final class _MeasureEncodingRewriter {
     DoxaSpan matchSpan,
   ) {
     final scrutineeName = (scrutinee.kind as SIdentKind).name;
-    final form = state.currentForms[scrutineeName];
-    final formKind = form?.kind;
-    if (formKind is! SIdentKind || formKind.name != scrutineeName) {
-      throw const _MeasureEncodingUnsupported(
-        'the decreasing_by encoding supports one match on a measure '
-        'parameter; a nested match is not supported',
+    final isParameter = kind.params.any((p) => p.$1 == scrutineeName);
+    if ((!isParameter &&
+            _surfaceNames(state.measure).contains(scrutineeName)) ||
+        state.refinements.containsKey(scrutineeName)) {
+      throw _MeasureEncodingUnsupported(
+        'the match on `$scrutineeName` is nested on the measured parameter; '
+        'the step equation cannot be composed for this shape '
+        '(binders: ${_bindersText(state)})',
       );
     }
     final newCases = <SMatchCaseArm>[];
@@ -8622,9 +8633,10 @@ final class _MeasureEncodingRewriter {
           } else if (ctor == 'succ' && binders.length == 1) {
             final binder = binders.single;
             if (binder == '_') {
-              throw const _MeasureEncodingUnsupported(
-                'the measure match uses an underscore binder; name it to '
-                'state the decrease',
+              throw _MeasureEncodingUnsupported(
+                'the match on `$scrutineeName` uses an underscore binder; '
+                'name it to compose the measure refinement '
+                '(binders: ${_bindersText(state)})',
               );
             }
             final next = _refineMeasure(
@@ -8635,18 +8647,24 @@ final class _MeasureEncodingRewriter {
             );
             newCases.add(SMatchCase(ctor, binders, _walk(body, next), span));
           } else {
-            throw _MeasureEncodingUnsupported(
-              'the measure match uses constructor `$ctor`; only `zero` and '
-              '`succ` refine a Nat measure',
+            var armState = state;
+            for (final binder in binders) {
+              armState = _bind(armState, binder);
+            }
+            newCases.add(
+              SMatchCase(ctor, binders, _walk(body, armState), span),
             );
           }
-        case SWildcardCase():
-          throw const _MeasureEncodingUnsupported(
-            'a wildcard arm does not refine the measure',
-          );
+        case SWildcardCase(:final body, :final span):
+          newCases.add(SWildcardCase(_walk(body, state), span));
       }
     }
     return SExpr(SMatchKind(newScrutinee, newMotive, newCases), matchSpan);
+  }
+
+  String _bindersText(_MeasureRewriteState state) {
+    final names = state.bound.toList()..sort();
+    return names.isEmpty ? '(none)' : names.join(', ');
   }
 
   _MeasureRewriteState _refineMeasure(
@@ -8659,6 +8677,7 @@ final class _MeasureEncodingRewriter {
     ancestors: state.ancestors,
     depths: state.depths,
     currentForms: {...state.currentForms, name: form},
+    refinements: {...state.refinements, name: form},
     bound: extraBound == null ? state.bound : {...state.bound, extraBound},
     masked: state.masked,
   );
@@ -8693,14 +8712,19 @@ final class _MeasureEncodingRewriter {
     }
     if (proofBlock != null) {
       _callSites++;
-      final callMeasure = _substSurfaceMany(measureExpr, {
+      final paramSubst = {
         for (var i = 0; i < kind.params.length; i++) kind.params[i].$1: args[i],
-      });
+      };
+      final callMeasure = _substSurfaceDeep(
+        _substSurfaceMany(measureExpr, paramSubst),
+        state.refinements,
+      );
+      final currentMeasure = _substSurfaceDeep(measureExpr, state.refinements);
       obligationText =
-          'Lt ${_measureText(callMeasure)} ${_measureText(state.measure)}';
+          'Lt ${_measureText(callMeasure)} ${_measureText(currentMeasure)}';
       obligationBinders = state.bound.toList()..sort();
       final rewrittenArgs = [for (final arg in args) _walk(arg, state)];
-      final proof = _transport(callMeasure, proofBlock!, state.measure);
+      final proof = _transport(callMeasure, proofBlock!, currentMeasure);
       return _encApply(_encId(ihName), [
         callMeasure,
         proof,
@@ -8769,6 +8793,7 @@ final class _MeasureEncodingRewriter {
       ancestors: state.ancestors,
       depths: state.depths,
       currentForms: state.currentForms,
+      refinements: state.refinements,
       bound: {...state.bound, name},
       masked: state.masked || masks,
     );
@@ -8924,6 +8949,46 @@ String _measureText(SExpr expr) {
     return '(${[_measureText(head), ...args.map(_measureText)].join(' ')})';
   }
   return expr.toString();
+}
+
+/// Apply a refinement map transitively, so `m -> succ m_` followed by
+/// `m_ -> succ m__` composes to `succ (succ m__)`.
+SExpr _substSurfaceDeep(SExpr expr, Map<String, SExpr> replacements) =>
+    _substSurfaceDeepAt(expr, replacements, <String>{});
+
+SExpr _substSurfaceDeepAt(
+  SExpr expr,
+  Map<String, SExpr> replacements,
+  Set<String> expanding,
+) {
+  final kind = expr.kind;
+  if (kind is SIdentKind) {
+    final replacement = replacements[kind.name];
+    if (replacement == null || expanding.contains(kind.name)) return expr;
+    expanding.add(kind.name);
+    final result = _substSurfaceDeepAt(replacement, replacements, expanding);
+    expanding.remove(kind.name);
+    return result;
+  }
+  if (kind is SAppKind) {
+    return SExpr(
+      SAppKind(
+        _substSurfaceDeepAt(kind.fn, replacements, expanding),
+        _substSurfaceDeepAt(kind.arg, replacements, expanding),
+      ),
+      expr.span,
+    );
+  }
+  if (kind is SDotKind) {
+    return SExpr(
+      SDotKind(
+        _substSurfaceDeepAt(kind.qualifier, replacements, expanding),
+        kind.name,
+      ),
+      expr.span,
+    );
+  }
+  return expr;
 }
 
 SExpr _encId(String name) => SExpr(SIdentKind(name), DoxaSpan.synthetic);
