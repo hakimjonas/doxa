@@ -32,8 +32,8 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 865 | `cd doxa && dart test` |
-| Tooling tests | 940 | `cd doxa_tooling && dart test` |
+| Kernel tests | 867 | `cd doxa && dart test` |
+| Tooling tests | 949 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 56 checked, 20 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
