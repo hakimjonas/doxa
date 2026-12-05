@@ -32,10 +32,10 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 867 | `cd doxa && dart test` |
-| Tooling tests | 949 | `cd doxa_tooling && dart test` |
+| Kernel tests | 875 | `cd doxa && dart test` |
+| Tooling tests | 953 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 56 checked, 20 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 58 checked, 20 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `b542a18f15e753b4ee7cc13885a5bac88759cac93660a1f09056f375a944e4f9` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
@@ -60,7 +60,7 @@ The lowering is checked in `doxa/test/match_family_test.dart` and exercised by
 `docs/READABILITY_COMPARISON.md` compares seven Lean/Doxa pairs on source
 structure, named steps, automation, and library use, and ranks six improvement
 gaps. The Doxa proofs are checked by `doxa check`; the comparison program
-`doxa_tooling/test/programs/positive/readability_comparison.doxa` checks 215
+`doxa_tooling/test/programs/positive/readability_comparison.doxa` checks 217
 declarations. The Lean proofs are quoted from pinned commits and not rechecked.
 
 ### Tooling and grammar
@@ -186,11 +186,15 @@ items in `docs/DESIGN_PRINCIPLES.md`; `doxa_tooling/lib/src/export.dart` and
 
 ### Authoring ergonomics
 
-The first four items of the comparison's ranked list: a `calc` term form that
-infers each endpoint and prints every step's lemma; implicit-argument inference
-at composition sites; the missing list lemmas (`reverseAppend`,
-`reverseReverse`); and `=` and `++` notation. Anchors:
-`docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-4.
+Ranks 1-3 of the comparison's list are delivered. A `calc` step writes `_` to
+infer its left endpoint from the previous step, or its first left and last
+right endpoints from the goal. The implicit `sym`, `trans`, and `cong` solve
+the `plusComm` and `multiplyComm` composition sites, and `calc` lowers each
+composition to `transE` when it is in scope. `reverseAppend` and
+`reverseReverse` are in the non-fragment module
+`doxa_stdlib/lib/stdlib/listLemmas.doxa`. Rank 4, the `=` and `++` notation,
+remains open. Anchors: `docs/READABILITY_COMPARISON.md` "Ranked improvement
+list", ranks 1-4; `doxa/lib/src/elab.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`.
 
 ### Grammar lockstep
 

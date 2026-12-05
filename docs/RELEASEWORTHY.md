@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-05)
 
-Verified on this date: kernel 867 tests, tooling 949 tests, and stdlib 2 tests.
+Verified on this date: kernel 875 tests, tooling 953 tests, and stdlib 2 tests.
 The fragment export is
 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445`
 (420 declarations), and the independent checker accepts 420 declarations.

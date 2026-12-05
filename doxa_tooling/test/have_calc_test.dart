@@ -23,6 +23,24 @@ void main() {
     expect(code, 0, reason: err.toString());
     expect(out.toString(), contains('OK:'));
   });
+
+  test('the list lemma module and the comparison program check', () {
+    for (final path in [
+      '../doxa_stdlib/lib/stdlib/listLemmas.doxa',
+      'test/programs/positive/readability_comparison.doxa',
+    ]) {
+      final file = File(path);
+      final source = SourceFile(
+        filename: file.path,
+        text: file.readAsStringSync(),
+      );
+      final out = _BufferedSink();
+      final err = _BufferedSink();
+      final code = checkSource(source, out: out, err: err);
+      expect(code, 0, reason: '$path: ${err.toString()}');
+      expect(out.toString(), contains('OK:'), reason: path);
+    }
+  });
 }
 
 class _BufferedSink implements IOSink {

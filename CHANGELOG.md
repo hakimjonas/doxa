@@ -6,6 +6,24 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Authoring ergonomics**
+
+- A `calc` step endpoint may be written `_`. A later step's left endpoint is
+  the previous step's right endpoint; the first left endpoint and the last
+  right endpoint come from an equality goal. The formatter prints the
+  placeholder and the step's proof. The explicit endpoint form is unchanged.
+  An ambiguous endpoint is rejected with `calc endpoint was not inferred`.
+- A `calc` chain lowers each composition to the library `transE` when that
+  name is in scope with the transitivity type, and otherwise to an inlined
+  `Eq.rec`. The library path keeps the kernel from re-inferring a transparent
+  proof's recursor motive at the composition site.
+- Added `doxa_stdlib/lib/stdlib/listLemmas.doxa`, outside the rational
+  fragment, with `reverseAppend` and `reverseReverse`. The module uses the
+  implicit `sym` and `cong` composition lemmas and the `calc` form.
+- The readability comparison program now imports the list module and adds
+  `plusCommCalc` and `multiplyCommCalc`, the calc-form rewrites of examples 1
+  and 3.
+
 **Review command**
 
 - Added `doxa review [--json] [--decl NAME] [--diff FILE] [--export FILE]
