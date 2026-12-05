@@ -624,6 +624,29 @@ trailing `_` with no equality goal, is rejected with
 `calc endpoint was not inferred`. The inferred chain elaborates to the same
 term as the explicit one.
 
+A goal-derived `_` is not inferred when the expected type at the calc site is
+a neutral application of a partially applied motive with an inner binder, as
+in the `List.ind` base case of `listLemmas.doxa`. Write the first endpoint
+there. The base case below has that shape and checks with the explicit
+endpoint; replacing it with `_` reports `calc endpoint was not inferred`. A
+constant-motive `List.ind` base case accepts the hole.
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val appendBase : (A: Type) -> (ys: List A) ->
+    Eq (List A) (append nil ys) (append nil ys) =
+  (A: Type) => List.ind A
+    ((xs: List A) => (ys: List A) -> Eq (List A) (append xs ys) (append xs ys))
+    ((ys: List A) => calc(
+      append nil ys = append nil ys := refl (append nil ys)
+    ))
+    ((x: A) => (rest: List A) => (ih: (ys: List A) ->
+        Eq (List A) (append rest ys) (append rest ys)) =>
+      (ys: List A) => refl (append (cons x rest) ys))
+    nil
+```
+
 The equality lemmas `sym`, `trans`, and `cong` in `eq.doxa` take their type
 and index arguments implicitly. A composition site writes
 `trans (cong f p) (sym q)`; the elaborator solves the implicit arguments from

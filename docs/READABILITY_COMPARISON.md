@@ -624,18 +624,20 @@ parity argument shorter without hiding it.
 | Rank | Gap | Evidence (example and line) | Proposed improvement | Scope |
 |---|---|---|---|---|
 | 1 | Term-level equational chains repeat endpoints and types | `plusComm` (`proofs.doxa:84`), `multiplyComm` (`proofs.doxa:167`), `divAddModStep` (`proofs.doxa:819`) | Delivered: a `calc` step writes `_` to infer its left endpoint from the previous step, or its first left / last right endpoint from the goal; the formatter prints the placeholder and the step's proof | notation, elaborator |
-| 2 | Implicit argument inference fails at composition sites, so proofs use `symE`/`transE`/`congE` | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | Delivered: the implicit `sym`/`trans`/`cong` solve the `plusComm` and `multiplyComm` call sites; `calc` lowers each composition to `transE` when it is in scope. The explicit forms remain | elaborator |
+| 2 | Implicit inference was measured as failing at composition sites, so proofs use `symE`/`transE`/`congE`; the measurement was wrong | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | The implicit variants already solve the `plusComm` and `multiplyComm` sites; the original claim was a measurement error. No fix was needed; the explicit `symE`/`transE`/`congE` remain | measurement |
 | 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the non-fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
 | 4 | Surface notation is verbose for equality and lists | Statements write `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Add `=` and `++` notation that elaborate to `Eq` and `append`, and render implicit binders as `{...}` | notation, pretty-printer |
 | 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:897`) and its helpers (`748-896`); `sqrt2` (`caseStudy.doxa:524`) and `ltTSuccK` (`caseStudy.doxa:501`) | Add a Nat arithmetic procedure that emits each solved side condition as a named `have` step; do not hide the side conditions | tactic |
 | 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:524`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Add a small prime, `IsSquare`, and square-root lemma layer, and a `norm_num`-style checker for concrete Nat arithmetic | lemma |
 
-Ranks 1-3 are delivered. Ranks 4-6 remain open.
+Ranks 1 and 3 are delivered. Rank 2 was not a gap; the baseline check at
+fa6853e and `doxa_tooling/test/programs/positive/implicit_composition.doxa`
+show the implicit forms solve. Ranks 4-6 remain open.
 
-The list is ranked by effect on readable structure. Ranks 1 and 2 change
-how every proof reads. Rank 3 unblocks one example. Rank 4 changes how
-statements read more than how proofs read. Ranks 5 and 6 shorten proofs
-but can hide or move the argument, so they come last.
+The list is ranked by effect on readable structure. Rank 1 changes how every
+proof reads. Rank 3 unblocks one example. Rank 4 changes how statements read
+more than how proofs read. Ranks 5 and 6 shorten proofs but can hide or move
+the argument, so they come last.
 
 ## What this does not measure
 

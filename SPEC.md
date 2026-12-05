@@ -84,6 +84,13 @@ source and are rejected with `calc endpoint was not inferred`; a `_` on a
 non-final right endpoint is rejected with the same diagnostic. The inferred
 chain elaborates to the same term as the explicit form.
 
+A goal-derived `_` is not inferred when the expected type at the calc site is
+a neutral application of a partially applied motive with an inner binder, as
+in the `List.ind` base case of `doxa_stdlib/lib/stdlib/listLemmas.doxa`: the
+expected type is not reduced to an `Eq` there. Write an explicit first
+endpoint in that position. A constant-motive `List.ind` base case checks with
+the hole.
+
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 

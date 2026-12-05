@@ -109,6 +109,11 @@ the current first-order refinement, and the SPEC coverage limits in
 Fourteen tactic steps are available: `intro`, `exact`, `apply`, `refl`,
 `rewrite`, `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
 `constructor`, and `have`. `calc` chains compose equalities as named steps.
+A `calc` step may write `_` for an endpoint: a later left endpoint is inferred
+from the previous step, and the first left and last right endpoints from an
+equality goal. The non-fragment module
+`doxa_stdlib/lib/stdlib/listLemmas.doxa` supplies `reverseAppend` and
+`reverseReverse`.
 Four infix operators, `*`, `+`, `<=`, and `==`, spell `multiply`, `plus`, `leq`,
 and `equals`; each expands to one name, and `*` reaches a `Monoid` or `Ring`
 projection when a constraint supplies the dictionary, while `+` never reaches
@@ -188,9 +193,12 @@ and the nested measured match lowered to `Nat.rec` are delivered. A general
 encoding are not.
 
 The detailed order is in
-[`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md): the review surface,
-authoring ergonomics, the grammar lockstep, then Phase 30. The list below
-records the open legs, not their order.
+[`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
+surface's `doxa review` command and the grammar lockstep's first slice are
+delivered; the LSP goal view, the JetBrains keyword mirror, and the
+tokenization harnesses remain. Authoring ergonomics ranks 1-3 are delivered;
+ranks 4-6 remain open. Phase 30 follows. The list below records the open legs,
+not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
@@ -217,19 +225,24 @@ records the open legs, not their order.
 5. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
+6. **Authoring ergonomics ranks 4-6.** The `=` and `++` notation and the
+   implicit-binder rendering (rank 4), the arithmetic side-condition procedure
+   (rank 5), and the number-theory lemma layer (rank 6) remain open:
+   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 4-6.
+7. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
    other carriers such as `Bool`, `Vec`, and larger structures lack instances.
    The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
    `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
-7. **Release track, then the deferred GUI/book pass and further LSP/editor
-   polish.** The review surface, authoring ergonomics, and grammar lockstep
-   precede Phase 30; the detailed order is in
-   `docs/PROOF_ASSISTANT_ROADMAP.md`. Phase 30 is the planned book; the LSP
-   server and editor extensions are `doxa_tooling/lib/src/lsp`,
-   `editors/vscode`, and `editors/jetbrains`. The manual editor pass and the LSP
-   pass recorded at the top of this document are done.
+8. **Release track, then the deferred GUI/book pass and further LSP/editor
+   polish.** The `doxa review` command and the grammar lockstep's first slice
+   are delivered; the LSP goal view, the authoring ranks 4-6, the JetBrains
+   keyword mirror, and the tokenization harnesses remain. Phase 30 is the
+   planned book; the LSP server and editor extensions are
+   `doxa_tooling/lib/src/lsp`, `editors/vscode`, and `editors/jetbrains`. The
+   manual editor pass and the LSP pass recorded at the top of this document
+   are done.
 
 ### Distribution
 
