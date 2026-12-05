@@ -40,6 +40,15 @@ project is ready.
   keyword list is updated. The JetBrains highlighter keyword set and a corpus
   tokenization harness remain follow-ups.
 
+**Family lowering**
+
+- A family-motive match over a non-indexed data type now rejects a recursive
+  constructor argument whose type is a function with
+  `MatchFamilyRecursiveArgUnsupported`, naming the data type, constructor,
+  and argument. The recursor method would need a Pi-chain induction
+  hypothesis, which this slice does not bind. Direct recursive arguments
+  (`Nat`, `List A`, `Bool`) are unchanged.
+
 **Kernel soundness**
 
 - Rejected `auto` and `omega` in the `by` block of a recursive function.

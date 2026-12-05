@@ -285,4 +285,41 @@ val bad : (v: Vec Nat zero) -> Nat =
       );
     });
   });
+
+  group('family-motive match on other data types', () {
+    test('a Pi-typed recursive argument is rejected', () {
+      expect(
+        () => _elabAndCheck('''
+$_prelude
+data W: Type { w: (f: Nat -> W) -> W; }
+val wF : (x: W) -> Nat =
+  (x: W) => match x returning (k: W) => Nat { case w f => zero }
+'''),
+        throwsA(
+          isA<MatchFamilyRecursiveArgUnsupported>()
+              .having((error) => error.dataName, 'dataName', 'W')
+              .having((error) => error.ctorName, 'ctorName', 'w')
+              .having((error) => error.argName, 'argName', 'f'),
+        ),
+      );
+    });
+
+    test('a direct recursive List A argument still checks', () {
+      final env = _elabAndCheck('''
+$_prelude
+data List[A: Type]: Type {
+  nil: List A;
+  cons: A -> List A -> List A;
+}
+fun length{A: Type}(xs: List A): Nat =
+  match xs returning (ys: List A) => Nat {
+    case nil => zero
+    case cons x rest => succ (length rest)
+  }
+''');
+      final term = _binding(env, 'length').term;
+      expect(_mentionsTop(term, 'List.rec'), isTrue);
+      expect(_mentionsMatch(term), isFalse);
+    });
+  });
 }

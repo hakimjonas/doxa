@@ -632,6 +632,24 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  $dataName\'s parameters are not determined by the');
       sb.writeln('  scrutinee type in this position.');
+    case MatchFamilyRecursiveArgUnsupported(
+      :final dataName,
+      :final ctorName,
+      :final argName,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: family recursive argument is a function type",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  Constructor "$ctorName" of $dataName has recursive argument '
+        '"$argName"',
+      );
+      sb.writeln('  with a function type. The family motive would need a');
+      sb.writeln('  Pi-chain induction hypothesis, which this slice does not');
+      sb.writeln('  bind. Use a direct recursive argument (Nat, List A,');
+      sb.writeln('  Bool), or write the recursor application directly.');
     case CyclicImport(:final path, :final span):
       sb.writeln("${c.error('error')}: cyclic import");
       sb.write(source.formatContext(span, color: c));

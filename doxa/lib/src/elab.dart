@@ -863,6 +863,39 @@ final class MatchFamilyScrutineeType extends ElabError {
   String toString() => 'MatchFamilyScrutineeType($dataName @ $span)';
 }
 
+/// A family-motive `match` has a constructor argument that is both
+/// recursive and function-typed.
+///
+/// The recursor's step method then expects a Pi-chain induction
+/// hypothesis, `(n: A) -> P (f n)`, not the single `P (f neutral)` this
+/// slice binds. The Pi-chain IH is a later increment.
+final class MatchFamilyRecursiveArgUnsupported extends ElabError {
+  /// The constructor's data type.
+  final String dataName;
+
+  /// The constructor name.
+  final String ctorName;
+
+  /// The recursive argument's source name, or `_` when it is unnamed.
+  final String argName;
+
+  @override
+  final DoxaSpan span;
+
+  /// Creates the error.
+  const MatchFamilyRecursiveArgUnsupported(
+    this.dataName,
+    this.ctorName,
+    this.argName,
+    this.span,
+  );
+
+  @override
+  String toString() =>
+      'MatchFamilyRecursiveArgUnsupported('
+      '$dataName.$ctorName $argName @ $span)';
+}
+
 /// Thrown when an unannotated lambda `(x) => body` appears in a position
 /// where its parameter type cannot be inferred (infer mode). Such a
 /// lambda only elaborates in check mode against an explicit `Pi`, whose
@@ -5649,8 +5682,21 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
           familyArmExpected = apply(familyV!, ctorValue);
           final used = <String>{...arm.binders, ..._surfaceNames(arm.body)};
           for (var j = 0; j < ctor.args.length; j++) {
-            if (!_isRecursiveCtorArg(scrutineeData.name, ctor.args[j].type)) {
+            final arg = ctor.args[j];
+            if (!_isRecursiveCtorArg(scrutineeData.name, arg.type)) {
               continue;
+            }
+            // A recursive argument whose type is a function needs a
+            // Pi-chain induction hypothesis, not the single
+            // `P (f neutral)` this slice binds. Reject it with a named
+            // diagnostic instead of letting the method type mismatch.
+            if (arg.type is TPi) {
+              throw MatchFamilyRecursiveArgUnsupported(
+                scrutineeData.name,
+                ctor.name,
+                arg.name ?? '_',
+                arg.span,
+              );
             }
             final ihTypeV = apply(familyV, familyArgNeutrals[j]);
             final ihName = _freshSurfaceName('__match_ih', used);

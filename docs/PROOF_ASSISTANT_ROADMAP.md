@@ -273,6 +273,7 @@ in that file's "Closed gaps" note.
 | Mutual-data header independence: a header cannot refer to a sibling in the same block. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 1; `docs/RELEASE_NOTES.md` known limitations |
 | Cross-recursor ι-reductions: a sibling recursor call is not wired as an ι-reduction. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 2; `doxa_tooling/test/mutual_data_test.dart` |
 | Non-indexed dependent-motive inference: the explicit family `returning` form lowers to the recursor; the constant type and Pi forms remain on `TMatch`; the indexed case is not general. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
+| Family-motive match with a Pi-typed recursive constructor argument: the method would need a Pi-chain induction hypothesis, which the slice does not bind. | Documented limit | `doxa/lib/src/elab.dart` (`MatchFamilyRecursiveArgUnsupported`); `doxa/test/match_family_test.dart` |
 | One product-form record per module: every product declaration desugars to `mk`. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 3; `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
 | Indexed recursors beyond the current first-order refinement. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.2 |

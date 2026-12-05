@@ -128,7 +128,11 @@ general `sub m n` measure without a block is rejected with
 `DecreasesUnsupportedMeasure`, and a `decreasing_by` block on a lexicographic
 tuple is rejected because the block supports one measure component
 (`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still uses
-the guarded recursive path.
+the guarded recursive path. A family-motive match over a non-indexed data type
+binds one induction hypothesis per direct recursive constructor argument. A
+recursive argument whose type is a function is rejected with
+`MatchFamilyRecursiveArgUnsupported`; the Pi-chain induction hypothesis is a
+later increment (`doxa/test/match_family_test.dart`).
 
 ### Useful
 

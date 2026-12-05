@@ -815,6 +815,8 @@ String _elabErrorKind(ElabError error) => switch (error) {
   MatchFamilyNoRecursor _ => 'match_family_no_recursor',
   MatchFamilyWildcard _ => 'match_family_wildcard',
   MatchFamilyScrutineeType _ => 'match_family_scrutinee_type',
+  MatchFamilyRecursiveArgUnsupported _ =>
+    'match_family_recursive_arg_unsupported',
   CyclicImport _ => 'cyclic_import',
   ImportFileNotFound _ => 'import_file_not_found',
   ImportPackageNotFound _ => 'import_package_not_found',

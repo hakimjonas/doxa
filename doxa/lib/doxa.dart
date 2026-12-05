@@ -71,6 +71,7 @@ export 'src/elab.dart'
         MatchFamilyNoRecursor,
         MatchFamilyWildcard,
         MatchFamilyScrutineeType,
+        MatchFamilyRecursiveArgUnsupported,
         CyclicImport,
         ImportFileNotFound,
         ImportPackageNotFound,
