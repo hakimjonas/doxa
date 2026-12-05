@@ -40,6 +40,15 @@ project is ready.
   `plusLtSucc` from the new `measureLemmas.doxa`, which `rational.doxa` does
   not import. A subtraction measure is rejected because it needs a side
   condition and a monotonicity chain the library does not supply.
+- Added a `decreasing_by { ... }` clause after `decreases`. The clause is a
+  tactic block that proves `Lt M(call) M(current)` for one recursive call site
+  in the step's local context (the parameters, the match binders, and the
+  index equation). The generator still builds the parameter-carrying
+  `Acc.rect` motive, transports the user proof with `Eq.rec`, and passes it as
+  the induction hypothesis's decrease argument. A wrong proof or an open
+  subgoal reports `DecreasesProofFailed` with the obligation and the
+  available binders. The new `subStepLt` in `measureLemmas.doxa` drives the
+  sub-step example.
 - Rejected a constructor argument whose sort exceeds a `Type n` data
   declaration's sort, with `DataCtorArgSortMismatch`. A `Type m` argument is
   admitted when `m <= n`; `Prop` and `SProp` arguments remain admitted, and the

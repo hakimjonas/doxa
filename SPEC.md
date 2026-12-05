@@ -247,14 +247,47 @@ member is recursive by construction, so its block may not contain `auto` or
 `omega` either.
 
 A single component, `decreases (e)`, is a Nat-valued measure expression over
-the value parameters. The parser accepts the expression; the encoder supports a
-value parameter and a sum `p + q` of two Nat value parameters that descends on
+the value parameters. The parser accepts the expression; without a
+`decreasing_by` block the encoder synthesizes the decrease proof for a value
+parameter and for a sum `p + q` of two Nat value parameters that descends on
 `p`. A subtraction measure such as `sub m n` needs a side condition and a
-monotonicity chain the library does not supply yet, so it is rejected with a
-diagnostic.
+monotonicity chain the library does not supply, so without a block it is
+rejected with a diagnostic.
+
+A `decreasing_by { ... }` clause after the measure supplies the decrease proof
+for a call the synthesized path cannot discharge. The block is a tactic block,
+runs in the step's local context (the parameters, the match binders, and the
+index equation), and must prove
+
+```
+Lt M(call arguments) M(current parameters)
+```
+
+where `M` is the measure expression. The generated encoding transports that
+proof across the index equation with `Eq.rec` and passes it as the induction
+hypothesis's decrease argument. One recursive call site is supported.
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+fun subOne(m: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subStepLt m_ } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+```
+
+The automatic path cannot discharge this call: its measure argument is the
+compound term `sub (succ m_) one`, not a pattern binder. The block proves
+`Lt (sub (succ m_) one) (succ m_)` with `subStepLt` from `measureLemmas.doxa`.
+A wrong proof, or a block that leaves a subgoal, fails with a diagnostic that
+names the obligation and the available binders.
 
 A single-parameter measure with one match on that parameter is elaborated into
-the sound `Acc.rect` encoding:
+the sound `Acc.rect` encoding without a block:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
@@ -285,10 +318,12 @@ The motive carries the value parameters and an index equation. The recursive
 call passes the smaller parameters, transports the decrease proof across the
 equation with `Eq.rec`, and supplies the reflexive index equation. The encoding
 needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`;
-a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic. A
-single-parameter measure whose recursion is not one match on the measure
-parameter, such as a recursor step binder or a nested match, keeps the guarded
-recursive path. A lexicographic tuple also keeps that path.
+a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
+Without a block, a single-parameter measure whose recursion is not one match on
+the measure parameter, such as a recursor step binder or a nested match, keeps
+the guarded recursive path. A lexicographic tuple also keeps that path. With a
+block, a nested measure match or a second call site keeps the guarded path for
+a named measure and is rejected for a compound measure.
 
 Evaluation places the guard on the first named parameter for a tuple or a
 fallback single measure: the function unfolds only when that parameter is a

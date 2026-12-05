@@ -142,6 +142,7 @@ const Set<String> _reserved = {
   'impl',
   'calc',
   'decreases',
+  'decreasing_by',
 };
 
 /// A raw identifier, one letter or underscore, then alphanumeric/underscore.
@@ -1277,6 +1278,24 @@ final Parser<ParseError, List<SExpr>?> _decreases = _keyword(
           : _sym('(').skipThen(_expr.sepBy(_sym(','))).thenSkip(_sym(')')),
 );
 
+/// Optional `decreasing_by { ... }` block after a `decreases` annotation.
+/// The block is a tactic sequence; the generator places it in the step's
+/// local context as the proof of the decrease obligation.
+final Parser<ParseError, SExpr?> _decreasingBy = position<ParseError>().flatMap(
+  (start) => _keyword('decreasing_by').optional.flatMap(
+    (kw) =>
+        kw == null
+            ? succeed<ParseError, SExpr?>(null)
+            : _sym('{')
+                .skipThen(_tacticAlternative.sepBy1(_sym('|')))
+                .thenSkip(_sym('}'))
+                .zip(position<ParseError>())
+                .map(
+                  (pair) => SExpr(SByKind(pair.$1), DoxaSpan(start, pair.$2)),
+                ),
+  ),
+);
+
 /// Build a `fun` body parser with the given [isOpaque] flag.
 ///
 /// The parser chain is: name typeParams? valueParams ':' expr structAnn?
@@ -1289,20 +1308,23 @@ Parser<ParseError, SFunKind> _mkFunBody(bool isOpaque) => _ident.flatMap(
           .flatMap(
             (ret) => _structAnn.flatMap(
               (structAnn) => _decreases.flatMap(
-                (tby) => (_sym('=').skipThen(_expr) | _blockExpr).map((body) {
-                  final params = ps ?? const <(String, SExpr, DoxaSpan)>[];
-                  return SFunKind(
-                    name,
-                    tps,
-                    [for (final param in params) (param.$1, param.$2)],
-                    ret,
-                    body,
-                    isOpaque: isOpaque,
-                    structAnn: structAnn,
-                    decreases: tby,
-                    paramSpans: [for (final param in params) param.$3],
-                  );
-                }),
+                (tby) => _decreasingBy.flatMap(
+                  (dby) => (_sym('=').skipThen(_expr) | _blockExpr).map((body) {
+                    final params = ps ?? const <(String, SExpr, DoxaSpan)>[];
+                    return SFunKind(
+                      name,
+                      tps,
+                      [for (final param in params) (param.$1, param.$2)],
+                      ret,
+                      body,
+                      isOpaque: isOpaque,
+                      structAnn: structAnn,
+                      decreases: tby,
+                      decreasingBy: dby,
+                      paramSpans: [for (final param in params) param.$3],
+                    );
+                  }),
+                ),
               ),
             ),
           ),

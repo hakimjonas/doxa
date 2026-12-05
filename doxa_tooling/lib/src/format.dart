@@ -522,6 +522,16 @@ class _Formatter {
       _write(')');
     }
 
+    final dby = k.decreasingBy;
+    if (dby != null) {
+      _space();
+      final steps =
+          dby.kind is SByKind
+              ? (dby.kind as SByKind).steps
+              : const <List<STacticStep>>[];
+      _writeDoc(_visitBy(steps, keyword: 'decreasing_by'));
+    }
+
     if (k.body.kind is SLetKind) {
       _space();
       _write('{');
@@ -1150,9 +1160,9 @@ class _Formatter {
     ]);
   }
 
-  _Doc _visitBy(List<List<STacticStep>> steps) {
+  _Doc _visitBy(List<List<STacticStep>> steps, {String keyword = 'by'}) {
     final parts = <_Doc>[
-      _Doc.txt('by {'),
+      _Doc.txt('$keyword {'),
       _Doc.nst(
         _indentSize,
         _Doc.catAll([

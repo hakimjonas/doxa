@@ -818,6 +818,7 @@ String _elabErrorKind(ElabError error) => switch (error) {
   DecreasesNotDecreasing _ => 'decreases_not_decreasing',
   DecreasesUnsupportedMeasure _ => 'decreases_unsupported_measure',
   DecreasesLibraryMissing _ => 'decreases_library_missing',
+  DecreasesProofFailed _ => 'decreases_proof_failed',
   QuotientNeedsExpectedType _ => 'quotient_needs_expected_type',
   TypeclassUnsupported _ => 'typeclass_unsupported',
   SuperclassUnsupported _ => 'superclass_unsupported',

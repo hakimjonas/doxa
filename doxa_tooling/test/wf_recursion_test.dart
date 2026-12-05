@@ -480,6 +480,68 @@ fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
       expect(r.stderr, contains('"plusLtSucc"'));
     });
 
+    test('a decreasing_by block checks a sub step', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact subStepLt m_ } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+val three: Nat = succ (succ (succ zero))
+val subOne_three: Eq Nat (subOne three) three = refl three
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a wrong decreasing_by proof names the obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact ltSucc zero } = match m {
+  case zero => zero
+  case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt'));
+      expect(r.stderr, contains('available binders:'));
+      expect(r.stderr, contains('m_'));
+    });
+
+    test('a decreasing_by block needs one measure component', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } = f m n
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('a decreasing_by block needs a single measure component'),
+      );
+    });
+
+    test('multiple call sites keep the guarded fallback', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
+  case zero => zero
+  case succ n_ => plus (f n_) (f n_)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
     test('the automated encoding needs the well-founded lemmas', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"

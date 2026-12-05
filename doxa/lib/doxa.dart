@@ -74,6 +74,7 @@ export 'src/elab.dart'
         DecreasesNotDecreasing,
         DecreasesUnsupportedMeasure,
         DecreasesLibraryMissing,
+        DecreasesProofFailed,
         QuotientNeedsExpectedType,
         TypeclassUnsupported,
         SuperclassUnsupported,

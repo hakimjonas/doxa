@@ -662,6 +662,28 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  For a sum measure, import '
         '`doxa_stdlib/lib/stdlib/measureLemmas.doxa` too.',
       );
+    case DecreasesProofFailed(
+      :final funName,
+      :final obligation,
+      :final binders,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: decreasing_by proof does not prove the "
+        'decrease obligation',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  fun "$funName"');
+      sb.writeln('  obligation: $obligation');
+      sb.writeln(
+        '  available binders: ${binders.isEmpty ? '(none)' : binders.join(', ')}',
+      );
+      sb.writeln(
+        '  The block runs in the step context, after the measure match. '
+        'Prove',
+      );
+      sb.writeln('  the displayed Lt obligation; a wrong type or an open');
+      sb.writeln('  subgoal fails the block.');
     case DecreasesWithStruct(:final funName, :final span):
       sb.writeln(
         "${c.error('error')}: decreases cannot be combined with {struct}",

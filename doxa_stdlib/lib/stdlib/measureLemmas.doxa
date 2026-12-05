@@ -12,3 +12,16 @@ import "proofs.doxa"
 
 val plusLtSucc: (m: Nat) -> (n: Nat) -> Lt (m + n) (succ m + n) =
   (m: Nat) => (n: Nat) => ltSucc (m + n)
+// A one-step sub descent: `sub (succ m) one` is `sub m zero`, which is `m`.
+// The transport keeps the proof in the `ltSucc` constructor so the library's
+// `natWf` accessor reduces it.
+
+val subStepLt: (m: Nat) -> Lt (sub (succ m) (succ zero)) (succ m) =
+  (m: Nat) => Eq.rec
+    Nat
+    ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => Lt a (succ m) -> Lt b (succ m))
+    m
+    (sub m zero)
+    ((z: Nat) => (h: Lt z (succ m)) => h)
+    (symE Nat (sub m zero) m (subZero m))
+    (ltSucc m)

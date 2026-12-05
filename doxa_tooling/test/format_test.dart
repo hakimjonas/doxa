@@ -78,6 +78,16 @@ void main() {
       expect(formatSource(input), equals(expected));
     });
 
+    test('fun declaration with decreasing_by block', () {
+      const input =
+          'fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n } = n';
+      const expected =
+          'fun f(n: Nat): Nat decreases (n) decreasing_by {\n'
+          '  exact ltSucc n\n'
+          '  } = n\n';
+      expect(formatSource(input), equals(expected));
+    });
+
     test('fun declaration with struct annotation', () {
       const input = 'fun f(a: Nat, b: Nat) : Nat {struct a} = plus a b';
       const expected = 'fun f(a: Nat, b: Nat): Nat {struct a} = a + b\n';
