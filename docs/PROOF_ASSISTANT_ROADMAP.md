@@ -25,7 +25,7 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-05)
+## Current position (2026-12-06)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
@@ -252,7 +252,7 @@ The release track precedes this phase.
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
 | Release track - review surface | 3 | 20.5 | Planned |
-| Release track - authoring ergonomics | 4 | 24.5 | Planned |
+| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-3 delivered |
 | Release track - grammar lockstep | 2 | 26.5 | Planned |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 
