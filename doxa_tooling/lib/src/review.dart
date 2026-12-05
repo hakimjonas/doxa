@@ -520,7 +520,10 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
         add(
           'val',
           param,
-          type: domain == null ? null : _sourceText(domain.span, sourceText),
+          type:
+              domain == null
+                  ? null
+                  : _textBefore(domain, bound.span.start, sourceText),
           anchor: '${expression.span.start}:${expression.span.end}',
         );
         if (domain != null) {
@@ -531,12 +534,10 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
       case SCalcKind(:final steps):
         for (var index = 0; index < steps.length; index++) {
           final step = steps[index];
-          final lhs = _sourceText(step.lhs.span, sourceText) ?? '?';
-          final rhs = _sourceText(step.rhs.span, sourceText) ?? '?';
           add(
             'calc',
             'calc ${index + 1}',
-            type: '$lhs = $rhs',
+            type: _textBefore(step.lhs, step.rhs.span.end, sourceText) ?? '?',
             anchor: '${step.span.start}:${step.span.end}',
           );
           walk(step.proof);
@@ -548,7 +549,11 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
               add(
                 'have',
                 step.name,
-                type: _sourceText(step.type.span, sourceText),
+                type: _textBefore(
+                  step.type,
+                  step.proof?.span.start ?? step.type.span.end,
+                  sourceText,
+                ),
                 proof: step.proof == null ? 'subgoal' : 'term',
                 anchor: '${step.type.span.start}:${step.type.span.end}',
               );
@@ -610,6 +615,24 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
     walk(body);
   }
   return steps;
+}
+
+/// The source text from [start] to [end], with a trailing `=` removed.
+///
+/// A type annotation's own span can end before a closing parenthesis, so the
+/// next expression's start is the better end for an annotated binding.
+String? _textBefore(SExpr start, int end, String sourceText) {
+  if (start.span.isSynthetic || start.span.start < 0) return null;
+  final from = start.span.start;
+  final to = end > from && end <= sourceText.length ? end : start.span.end;
+  if (to < from || to > sourceText.length) {
+    return _sourceText(start.span, sourceText);
+  }
+  var text = sourceText.substring(from, to).trim();
+  if (text.endsWith('=')) {
+    text = text.substring(0, text.length - 1).trimRight();
+  }
+  return text.isEmpty ? null : text;
 }
 
 String? _sourceText(DoxaSpan span, String sourceText) {
