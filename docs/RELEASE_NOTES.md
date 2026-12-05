@@ -195,9 +195,6 @@ These are design non-goals, not omissions:
   per-member recursors; cross-recursor calls are not wired as ι-reductions.
   `match` + structural recursion across mutual `fun` blocks covers the use
   case.
-- **Non-indexed dependent-motive inference**: `match` infers the motive for
-  indexed families but not for simple types like `Nat` in dependent
-  positions. The eliminators `T.ind` and `T.rec` work unconditionally.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
   `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
   checked and compute. `Quot.ind` checks against a propositional family and

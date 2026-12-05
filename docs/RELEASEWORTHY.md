@@ -83,7 +83,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-05)
 
-Verified on this date: kernel 856 tests, tooling 939 tests, and stdlib 2 tests.
+Verified on this date: kernel 865 tests, tooling 939 tests, and stdlib 2 tests.
 The fragment export is
 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445`
 (420 declarations), and the independent checker accepts 420 declarations.
@@ -99,7 +99,7 @@ The termination surface covers structural recursion, a parameter measure, a
 sum measure, a `decreasing_by` block, and the nested measured match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The
 completeness limits are general pattern unification, indexed recursors beyond
-the current first-order refinement, and the four gaps in
+the current first-order refinement, and the three gaps in
 [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
 
 ### Capable
@@ -183,13 +183,10 @@ encoding are not.
 
 The remaining legs, each with an anchor:
 
-1. **Four SPEC coverage gaps** (`docs/SPEC_COVERAGE.md`, section "Gaps"):
+1. **Three SPEC coverage gaps** (`docs/SPEC_COVERAGE.md`, section "Gaps"):
    - mutual-data header independence (`SPEC.md`, known limitation of the same
      name);
    - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
-   - non-indexed dependent-motive inference
-     (`doxa/test/indexed_induction_test.dart`,
-     `doxa_tooling/test/match_parse_test.dart`);
    - one product-form record per module (`doxa/test/record_surface_test.dart`,
      `doxa/test/record_test.dart`).
 2. **Guard/side-condition language** for a general `sub m n` measure. The
