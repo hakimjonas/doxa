@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-06)
 
-Verified on this date: kernel 908 tests, tooling 997 tests, and stdlib 2 tests.
+Verified on this date: kernel 912 tests, tooling 999 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -101,9 +101,11 @@ implemented rules are specified in [`SPEC.md`](../SPEC.md).
 Quotient construction, elimination (`Quot.ind`), and soundness are checked.
 The termination surface covers structural recursion, a parameter measure, a
 sum measure, a `decreasing_by` block, a proof-parameter side condition for a
-general `sub m n` measure, and the nested measured match lowered to
+general `sub m n` measure, a guard match on a Type-sorted decision, an
+automated plain two-parameter lexicographic tuple, and the nested measured
+match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
-`doxa_stdlib/lib/stdlib/descent.doxa`). The
+`doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`). The
 completeness limits are general pattern unification, indexed recursors beyond
 the current first-order refinement, and the SPEC coverage limits in
 [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
@@ -154,8 +156,11 @@ whose head is `ltTrans`, computes. A neutral or stuck decreasing argument
 still keeps the function stuck. A
 `decreasing_by` block on a lexicographic tuple is rejected because the block
 supports one measure component
-(`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still
-uses the guarded recursive path. The guard form is `LtDecision`, a Type-sorted
+(`doxa_tooling/test/wf_recursion_test.dart`). A plain two-parameter tuple
+`decreases (m, n)` over the first two Nat value parameters in order is encoded
+automatically into the nested `Acc.rect` scheme
+(`doxa/test/wf_lex_test.dart`); a tuple the builder does not express keeps the
+guarded recursive path. The guard form is `LtDecision`, a Type-sorted
 decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
 a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
@@ -217,8 +222,9 @@ bodies and `Quot.ind` are in.
 The termination track is closed to the documented limits. Structural
 recursion, the parameter measure, the sum measure, the `decreasing_by` block,
 a proof-parameter side condition for a general `sub m n` measure, a guard
-match on a Type-sorted decision, and the nested measured match lowered to
-`Nat.rec` are delivered. The automated lexicographic encoding is not.
+match on a Type-sorted decision, an automated plain two-parameter
+lexicographic tuple, and the nested measured match lowered to `Nat.rec` are
+delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
@@ -248,29 +254,27 @@ Phase 30 follows. The list below records the open legs, not their order.
    proof-parameter side condition remains in `descent.doxa`, and the guarded
    unfolding forces a lazy decreasing argument
    (`doxa/test/vfun_lazy_dec_test.dart`).
-3. **Automated lexicographic encoding.** The lexicographic tuple itself still
-   uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,
-   "Ackermann checks and computes under a lexicographic measure".
-4. **Checker `Acc.rect` support.** A future fragment containing a generated
-   `Acc.rect` application would need the independent checker to understand
-   that recursor: `doxa_checker/bin/doxa_checker.dart`. The current fragment is
-   unchanged.
-5. **Notation and the remaining gated surface.** Needs the owner's
+3. **Checker `Acc.rect` support.** The automated encoding emits a nested
+   `Acc.rect` application; a future fragment containing one would need the
+   independent checker to understand that recursor:
+   `doxa_checker/bin/doxa_checker.dart`. The current fragment contains no lex
+   function and is unchanged.
+4. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
+5. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
    `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`, the parity and
    quadratic-descent lemmas, and the prime facts), and `omega` runs the literal
    Nat arithmetic stage. `caseStudy.doxa` imports the layer and keeps the
    `sqrt2` statement and proof. No authoring-ergonomics rank remains:
    `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
-7. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
+6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
    other carriers such as `Bool`, `Vec`, and larger structures lack instances.
    The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
    `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
-8. **Release track, then the deferred GUI/book pass and further LSP/editor
+7. **Release track, then the deferred GUI/book pass and further LSP/editor
    polish.** The `doxa review` command, the `doxa/review` request, the VS Code
    review panel, and the grammar lockstep's first slice are delivered; the
    JetBrains and Zed review clients, the JetBrains keyword mirror, and the

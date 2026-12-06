@@ -8,6 +8,18 @@ project is ready.
 
 **Termination**
 
+- A plain two-parameter lexicographic measure `decreases (m, n)` is encoded
+  automatically into the nested `Acc.rect` scheme. The outer recursor is over
+  `m`; an inner `Acc.rect` over `n` computes a call that keeps `m` and
+  decreases `n`. The `ack` function is a non-recursive encoded term and
+  computes `2 2 = 7`, `2 1 = 5`, `1 1 = 3`, `0 1 = 2`. A hand-written
+  `ackRect` oracle checks the same values. A tuple with a `decreasing_by`
+  block, a compound or reordered measure, a non-Nat parameter, a dependent
+  return type, a `by` block in the body, or a call shape the builder does not
+  express keeps the guarded recursive path. The encoded term needs the
+  `proofs.doxa` bindings; a missing one keeps the existing diagnostic. The
+  fragment contains no lex function, so the export, the statement hashes, and
+  the checker are unchanged.
 - A `decreasing_by` block can discharge a general `sub m n` measure from a
   proof parameter. `doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt`
   (`Lt zero n -> Lt (sub (succ m) n) (succ m)`) from `subLtSucc` and defines

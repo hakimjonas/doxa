@@ -1542,6 +1542,37 @@ val quotient: Eq Nat (divGuard five two) two := refl two
 val remainder: Eq Nat (modGuard five two) (succ zero) := refl (succ zero)
 ```
 
+### Lexicographic measures
+
+A plain two-parameter tuple `decreases (m, n)` is encoded automatically into
+the nested `Acc.rect` scheme when `m` and `n` are the first two Nat value
+parameters in that order. The outer recursor is over `m`; an inner recursor
+over `n` handles a call that keeps `m` and decreases `n`:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => succ n
+  case succ m_ => match n {
+    case zero => ack m_ (succ zero)
+    case succ n_ => ack m_ (ack m n_)
+  }
+}
+
+val two: Nat := succ (succ zero)
+val seven: Nat := succ (succ (succ (succ (succ (succ (succ zero))))))
+val ack22: Eq Nat (ack two two) seven := refl seven
+```
+
+The generated term is a non-recursive `Acc.rect` application, so it unfolds
+normally. The source imports `proofs.doxa` for `Acc`, `natWf`, `ltRel`,
+`ltSucc`, and `ltTrans`. A tuple with a `decreasing_by` block, a compound
+measure, a measure that does not name the two parameters in order, a non-Nat
+parameter, a dependent return type, a `by` block in the body, and a call shape
+the builder cannot classify keep the guarded path.
+
 ---
 
 ## 15. Propositional-level reasoning

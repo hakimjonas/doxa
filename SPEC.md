@@ -312,6 +312,7 @@ argument:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
 
 fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case zero => succ n
@@ -331,6 +332,20 @@ sub-term of `pi`, and every earlier position must pass that same parameter. A
 strict sub-term is a pattern binder from a match on `pi`, a pattern binder of a
 match on such a binder (transitively), or a step binder of a data recursor
 whose scrutinee is such a sub-term. An unapplied self-reference is rejected.
+
+A plain two-parameter tuple `decreases (m, n)`, with `m` and `n` the first two
+Nat value parameters in that order, is encoded automatically into the nested
+`Acc.rect` scheme. The outer recursor is over `m`; its step takes `n` as an
+argument. A call that decreases `m` uses the outer induction hypothesis and
+may pass any well-typed second argument. A call that keeps `m` and decreases
+`n` uses an inner `Acc.rect` over `n`; in the inner step a further `n`-descent
+uses the inner induction hypothesis. The encoder checks for `Acc`, `Nat`,
+`ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`, so the source
+imports `proofs.doxa`; a missing binding is a diagnostic. The `ack` example
+above is encoded this way. A tuple with a `decreasing_by` block, a compound
+measure, a measure that does not name the two value parameters in order, a
+non-Nat parameter, a dependent return type, a `by` block in the body, and a
+call shape the builder cannot classify keep the guarded recursive path.
 
 The measure names value parameters only. A call whose decreasing argument is an
 arithmetic term such as `sub m n` is rejected, because the checker tracks
@@ -527,16 +542,18 @@ needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`;
 a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
 Without a block, a single-parameter measure whose recursion is not one match on
 the measure parameter, such as a recursor step binder or a nested match, keeps
-the guarded recursive path. A lexicographic tuple also keeps that path. With a
+the guarded recursive path. A lexicographic tuple that the two-measure encoder
+does not express also keeps that path. With a
 block, a second call site is rejected; a nested match that cannot lower to a
 two-arm Nat recursor, such as a wildcard or a non-`zero`/`succ` arm, is rejected
 with a diagnostic. The block is not silently ignored.
 
-Evaluation places the guard on the first named parameter for a tuple or a
-fallback single measure: the function unfolds only when that parameter is a
-constructor. A function whose first measured parameter stays neutral therefore
-stays stuck instead of unfolding. An encoded single measure is a non-recursive
-`Acc.rect` application and unfolds normally.
+Evaluation places the guard on the first named parameter for a tuple that keeps
+the guarded path or for a fallback single measure: the function unfolds only
+when that parameter is a constructor. A function whose first measured parameter
+stays neutral therefore stays stuck instead of unfolding. An encoded single
+measure or an encoded plain two-parameter tuple is a non-recursive `Acc.rect`
+application and unfolds normally.
 
 ## Inductive types and matching
 

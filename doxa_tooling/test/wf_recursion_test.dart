@@ -309,9 +309,10 @@ and g(n: Nat): Nat := f n
     test('Ackermann checks and computes under a lexicographic measure', () {
       // `ack m_ (ack m n_)` keeps the first position and decreases the
       // second in the inner call; `ack m_ (succ zero)` decreases the
-      // first. `refl` forces the guard to unfold both descents.
+      // first. The nested `Acc.rect` encoding computes both descents.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case zero => succ n
   case succ m_ => match n {
@@ -319,9 +320,16 @@ fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
     case succ n_ => ack m_ (ack m n_)
   }
 }
-val two: Nat := succ (succ zero)
-val seven: Nat := succ (succ (succ (succ (succ (succ (succ zero))))))
+val zeroN: Nat := zero
+val one: Nat := succ zeroN
+val two: Nat := succ one
+val three: Nat := succ two
+val five: Nat := succ (succ three)
+val seven: Nat := succ (succ five)
 val ack22: Eq Nat (ack two two) seven := refl seven
+val ack21: Eq Nat (ack two one) five := refl five
+val ack11: Eq Nat (ack one one) three := refl three
+val ack01: Eq Nat (ack zeroN one) two := refl two
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -625,6 +633,26 @@ import "../doxa_stdlib/lib/stdlib/nat.doxa"
 fun down(n: Nat): Nat decreases (n) := match n {
   case zero => zero
   case succ n_ => down n_
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreases measure needs a standard-library binding'),
+      );
+      expect(r.stderr, contains('"ltRel"'));
+    });
+
+    test('the lexicographic encoding needs the well-founded lemmas', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => succ n
+  case succ m_ => match n {
+    case zero => ack m_ (succ zero)
+    case succ n_ => ack m_ (ack m n_)
+  }
 }
 ''';
       final r = runSource(src);
