@@ -73,4 +73,22 @@ void main() {
       expect(match, contains(keyword), reason: 'missing TextMate keyword');
     }
   });
+
+  test('the TextMate operator list covers := and =', () {
+    final grammar =
+        jsonDecode(
+              File(
+                '../editors/vscode/syntaxes/doxa.tmLanguage.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    final repository = grammar['repository']! as Map<String, Object?>;
+    final operators = repository['operators']! as Map<String, Object?>;
+    final patterns = operators['patterns']! as List<Object?>;
+    final matches = [
+      for (final pattern in patterns)
+        (pattern as Map<String, Object?>)['match']! as String,
+    ];
+    expect(matches.any((match) => match.contains(':=|=')), isTrue);
+  });
 }
