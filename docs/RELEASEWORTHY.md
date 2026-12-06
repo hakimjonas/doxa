@@ -209,11 +209,11 @@ encoding are not.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
-surface's `doxa review` command and the grammar lockstep's first slice are
-delivered; the LSP goal view, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-5 are delivered;
-rank 6 remains open. Phase 30 follows. The list below records the open legs,
-not their order.
+surface's `doxa review` command, the `doxa/review` request, the VS Code
+review panel, and the grammar lockstep's first slice are delivered; the
+JetBrains and Zed review clients, the JetBrains keyword mirror, and the
+tokenization harnesses remain. Authoring ergonomics ranks 1-6 are delivered.
+Phase 30 follows. The list below records the open legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
@@ -253,13 +253,13 @@ not their order.
    `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
 8. **Release track, then the deferred GUI/book pass and further LSP/editor
-   polish.** The `doxa review` command and the grammar lockstep's first slice
-   are delivered; the LSP goal view, the authoring ranks 5-6, the JetBrains
-   keyword mirror, and the tokenization harnesses remain. Phase 30 is the
-   planned book; the LSP server and editor extensions are
-   `doxa_tooling/lib/src/lsp`, `editors/vscode`, and `editors/jetbrains`. The
-   manual editor pass and the LSP pass recorded at the top of this document
-   are done.
+   polish.** The `doxa review` command, the `doxa/review` request, the VS Code
+   review panel, and the grammar lockstep's first slice are delivered; the
+   JetBrains and Zed review clients, the JetBrains keyword mirror, and the
+   tokenization harnesses remain. Phase 30 is the planned book; the LSP server
+   and editor extensions are `doxa_tooling/lib/src/lsp`, `editors/vscode`, and
+   `editors/jetbrains`. The manual editor pass and the LSP pass recorded at the
+   top of this document are done.
 
 ### Distribution
 
