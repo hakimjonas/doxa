@@ -4,7 +4,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 class DoxaParserDefinitionTest : BasePlatformTestCase() {
     fun testPsiContainsLeafAtDeclarationOffset() {
-        val file = myFixture.configureByText("sample.doxa", "// comment\nval answer : Type = Type\n")
+        val file = myFixture.configureByText("sample.doxa", "// comment\nval answer : Type := Type\n")
         val offset = file.text.indexOf("answer")
 
         val element = file.findElementAt(offset)
@@ -15,7 +15,7 @@ class DoxaParserDefinitionTest : BasePlatformTestCase() {
     }
 
     fun testIdentifiersAreFindable() {
-        val file = myFixture.configureByText("sample.doxa", "// comment\nval answer : Type = Type\n")
+        val file = myFixture.configureByText("sample.doxa", "// comment\nval answer : Type := Type\n")
         val offset = file.text.indexOf("answer")
 
         val element = file.findElementAt(offset)!!

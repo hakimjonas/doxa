@@ -38,7 +38,7 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
 
     fun testRealServerSuppliesDocumentFeaturesAndDiagnostics() {
         val file = directory.resolve("identity.doxa")
-        val source = "fun identity[A: Type](value: A) : A = value\n"
+        val source = "fun identity[A: Type](value: A) : A := value\n"
         Files.writeString(file, source)
         val uri = file.toUri().toString()
 
@@ -69,7 +69,7 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
         assertTrue((semanticTokens?.get("data") as? List<*>)?.isNotEmpty() == true)
         assertNotNull(formatting)
 
-        connector.didChange(uri, "val broken : Type = missing\n")
+        connector.didChange(uri, "val broken : Type := missing\n")
         waitFor("diagnostics after an invalid edit") {
             connector.diagnosticsFor(uri).isNotEmpty()
         }
@@ -83,8 +83,8 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
 
     fun testRestartReplaysOpenDocumentSnapshots() {
         val file = directory.resolve("restart.doxa")
-        val source = "fun identity[A: Type](value: A) : A = value\n"
-        val changedSource = "fun updated[A: Type](value: A) : A = value\n"
+        val source = "fun identity[A: Type](value: A) : A := value\n"
+        val changedSource = "fun updated[A: Type](value: A) : A := value\n"
         Files.writeString(file, source)
         val uri = file.toUri().toString()
         connector.didOpen(uri, source)
@@ -102,8 +102,8 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
     fun testRealServerRechecksImportAfterWatchedFileChange() {
         val dependency = directory.resolve("dependency.doxa")
         val root = directory.resolve("root.doxa")
-        val dependencySource = "fun identity{A: Type}(value: A) : A = value\n"
-        val rootSource = "import \"dependency.doxa\"\nfun use{A: Type}(value: A) : A = identity value\n"
+        val dependencySource = "fun identity{A: Type}(value: A) : A := value\n"
+        val rootSource = "import \"dependency.doxa\"\nfun use{A: Type}(value: A) : A := identity value\n"
         Files.writeString(dependency, dependencySource)
         Files.writeString(root, rootSource)
         val rootUri = root.toUri().toString()
@@ -112,7 +112,7 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
         requestSemanticTokens(rootUri)
         assertTrue(connector.diagnosticsFor(rootUri).isEmpty())
 
-        Files.writeString(dependency, "fun renamed{A: Type}(value: A) : A = value\n")
+        Files.writeString(dependency, "fun renamed{A: Type}(value: A) : A := value\n")
         connector.sendNotification(
             "workspace/didChangeWatchedFiles",
             mapOf("changes" to listOf(mapOf("uri" to dependency.toUri().toString(), "type" to 2))),
@@ -138,7 +138,7 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
         val source = """
             import "bool.doxa"
             import "nat.doxa"
-            fun choose(n: Nat) : Bool = match n {
+            fun choose(n: Nat) : Bool := match n {
               case zero => false_
               case succ _ => true_
             }
@@ -169,7 +169,7 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
         val source = """
             import "bool.doxa"
             import "nat.doxa"
-            fun choose(n: Nat) : Bool = match n {
+            fun choose(n: Nat) : Bool := match n {
               case zero => false_
               case succ _ => true_
             }
@@ -202,8 +202,8 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
     fun testRealServerSuppliesReferences() {
         val file = directory.resolve("references.doxa")
         val source = """
-            val identity : Type 1 = Prop
-            val value : Type 1 = identity
+            val identity : Type 1 := Prop
+            val value : Type 1 := identity
         """.trimIndent()
         Files.writeString(file, source)
         val uri = file.toUri().toString()
@@ -230,8 +230,8 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
     fun testFindUsagesHandlerCollectsServerReferences() {
         val file = directory.resolve("find_usages.doxa")
         val source = """
-            val identity : Type 1 = Prop
-            val value : Type 1 = identity
+            val identity : Type 1 := Prop
+            val value : Type 1 := identity
         """.trimIndent()
         Files.writeString(file, source)
         val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file)!!
