@@ -70,6 +70,21 @@ project is ready.
   fragment diagnostics. `Quot.ind` has no reserved export tag and remains
   outside the review export.
 
+**Review in the editor**
+
+- Added the `doxa/review` LSP request. It takes `{uri, position?}`, resolves
+  the declaration whose span contains the position (or reviews the whole
+  file), runs `reviewFile` for the saved file, and returns the review JSON
+  plus the `doxa/proofState` blocks that cover the position. The response
+  also reports whether the open buffer matches the saved file. The request is
+  explicit and is not sent on edit.
+- Added the VS Code `Doxa: Show Review` command and panel. It saves the
+  document, sends `doxa/review`, and displays the statement and hash, the
+  source outline, the dependencies and SCC, the trust flags, and the goals.
+  The diff stays optional in this slice.
+- The JetBrains and Zed review clients are follow-ups: the request is
+  editor-agnostic, but neither client has a review panel yet.
+
 **Grammar lockstep**
 
 - Proved the tree-sitter drift with a corpus case for `decreasing_by` and

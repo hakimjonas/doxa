@@ -1474,8 +1474,9 @@ of identity proofs is not derivable, and it is not even statable since
 ## 16. Reviewing a development
 
 `doxa review` reads the export and the audit for a file and prints a review
-report. It is the first slice of the review surface; the per-step goal view is
-deferred to the LSP.
+report. The same data is available in the editor through the `doxa/review`
+request and the VS Code `Doxa: Show Review` panel; the JetBrains and Zed
+clients are follow-ups.
 
 ```sh
 doxa review doxa_stdlib/lib/stdlib/rational.doxa
@@ -1523,10 +1524,33 @@ so a review can see those trust flags. The normal `doxa export` keeps its
 existing fragment diagnostics. `Quot.ind` has no reserved export tag and
 remains outside the review export.
 
-The implementation is `doxa_tooling/lib/src/review.dart`, and the tests are
-`doxa_tooling/test/review_test.dart`. The per-step goal state and the editor
-view are the next increment. The LSP already has the semantic map and the
-checked prefix; that is the home for the goal view.
+### Review in the editor
+
+The language server answers `doxa/review` with `{uri, position?}`. With a
+position it resolves the declaration whose span contains it; without one it
+reviews the whole file. The response has four fields: `review` is the
+`doxa review --json` object unchanged, `selected` is the declaration at the
+position (or null), `saved` reports whether the open buffer matches the file,
+and `proofState` holds the `doxa/proofState` blocks that cover the position.
+The request is explicit; the server does not send it on edit.
+
+`reviewFile` reads the file on disk, so the client saves the document before
+sending the request. The VS Code `Doxa: Show Review` command does that: it
+saves the active `.doxa` file, sends `doxa/review` with the cursor position,
+and opens a panel with the statement and hash, the `val`/`calc`/`have`
+outline, the dependencies and SCC, the trust flags, and the goals. The diff
+stays optional in this slice. The panel warns when the open buffer differs
+from the saved file.
+
+The request is editor-agnostic. The JetBrains connector can call
+`sendRequestAsync('doxa/review', ...)` but has no review panel; the Zed
+extension has no custom panel. Both are follow-ups.
+
+The implementation is `doxa_tooling/lib/src/review.dart` and
+`doxa_tooling/lib/src/lsp/handler.dart`. The tests are
+`doxa_tooling/test/review_test.dart`,
+`doxa_tooling/test/lsp_review_test.dart`, and
+`editors/vscode/test/extension.test.js`.
 
 ---
 

@@ -30,6 +30,11 @@
         "command": "doxa.proofState.show",
         "title": "Show Proof State",
         "category": "Doxa"
+      },
+      {
+        "command": "doxa.review.show",
+        "title": "Show Review",
+        "category": "Doxa"
       }
     ],
     "languages": [

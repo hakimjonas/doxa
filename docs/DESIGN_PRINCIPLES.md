@@ -52,8 +52,10 @@ records the claims, `doxa_stdlib/lib/spec/statements.doxa` records the
 statement terms, and `doxa compare` checks both the hash and the kernel's
 conversion of the export type against the specification body.
 
-Planned. Editor views that show the statement, its proof, and its dependency
-closure together.
+Current for VS Code. The `doxa/review` request returns the statement, the
+source-level proof outline, the dependencies and SCC, the trust flags, and the
+goals at the cursor, and the `Doxa: Show Review` panel displays them together.
+The JetBrains and Zed clients are follow-ups.
 
 ### No hidden trust
 
@@ -154,8 +156,9 @@ Rule. A PR body states which principles the change serves and any deviation.
 Review checks the statement, the name, the docs, the examples, and the trust
 notes.
 
-Planned. Dependency views and statement comparison in the editor. The CLI
-comparison is in place.
+Current for VS Code. The review panel shows the dependencies and the
+statement hash next to the goals; the CLI comparison is in place. The
+JetBrains and Zed views are follow-ups.
 
 ## The trust pipeline
 

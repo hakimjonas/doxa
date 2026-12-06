@@ -33,7 +33,7 @@ roadmap is the order of the work that meets it.
 | Fact | Value | Anchor |
 |---|---|---|
 | Kernel tests | 902 | `cd doxa && dart test` |
-| Tooling tests | 971 | `cd doxa_tooling && dart test` |
+| Tooling tests | 978 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 61 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
@@ -172,11 +172,12 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 
 ## Release track (next, before the book)
 
-This track precedes Phase 30. The review surface's `doxa review` command and
-the grammar lockstep's first slice are delivered; the LSP goal view, the
-JetBrains keyword mirror, and the tokenization harnesses remain. Authoring
-ergonomics ranks 1-4 are delivered; ranks 5-6 remain. The export, audit, LSP,
-and CI grammar check are the starting points.
+This track precedes Phase 30. The review surface's `doxa review` command,
+the `doxa/review` LSP request, and the VS Code review panel are delivered;
+the JetBrains and Zed review clients, the JetBrains keyword mirror, and the
+tokenization harnesses remain. Authoring ergonomics ranks 1-5 are delivered;
+rank 6 remains. The export, audit, LSP, and CI grammar check are the starting
+points.
 
 ### Review surface
 
@@ -190,7 +191,17 @@ items in `docs/DESIGN_PRINCIPLES.md`; `doxa_tooling/lib/src/export.dart` and
 
 The `doxa review` command is delivered: it prints the locked statement, the
 source-level named-step outline, the dependencies, the trust flags, and an
-optional semantic diff. The LSP goal view remains.
+optional semantic diff. The editor view is delivered for VS Code. The
+`doxa/review` request takes `{uri, position?}`, reviews the saved file, and
+returns the review JSON plus the proof-state blocks that cover the position.
+The VS Code `Doxa: Show Review` command saves the document first and opens a
+panel with the statement, outline, dependencies/SCC, trust flags, and goals.
+The request is editor-agnostic. The JetBrains and Zed clients are follow-ups:
+the JetBrains connector can call `sendRequestAsync('doxa/review', ...)` but has
+no review panel, and the Zed extension has no custom panel. Anchors:
+`doxa_tooling/lib/src/lsp/handler.dart`, `editors/vscode/extension.js`,
+`doxa_tooling/test/lsp_review_test.dart`,
+`editors/vscode/test/extension.test.js`.
 
 ### Authoring ergonomics
 
@@ -271,7 +282,7 @@ The release track precedes this phase.
 | Trust pipeline (export, audit, compare, checker) | not separately estimated | — | Done |
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
-| Release track - review surface | 3 | 20.5 | Partial: the `doxa review` command is delivered; the LSP goal view remains |
+| Release track - review surface | 3 | 20.5 | Partial: the command, the `doxa/review` request, and the VS Code panel are delivered; JetBrains and Zed remain |
 | Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-5 delivered; rank 6 remains |
 | Release track - grammar lockstep | 2 | 26.5 | Done; the JetBrains keyword mirror and the tokenization harnesses remain follow-ups |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
