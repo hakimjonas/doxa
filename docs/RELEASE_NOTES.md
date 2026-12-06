@@ -51,13 +51,15 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 - `Eq` as an ordinary indexed inductive (not a kernel primitive)
 - Auto-`refl` synthesis when sides are definitionally equal
 - `sym`, `trans`, `cong`, `subst` derived from `Eq.rec`
+- `calc` chains infer a repeated `_` endpoint from the previous step or the goal
 - K-free, intensional equality (UIP not even statable)
 
 **Standard library**
 
 The standard library is the separate `doxa_stdlib` package.
 [`doxa_stdlib/README.md`](../doxa_stdlib/README.md) lists its modules, layout,
-and `package:` usage.
+and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
+`reverseReverse` outside the export fragment.
 
 **Tooling**
 - CLI (`doxa`): `check`, `repl`, `lsp`, and `fmt`
@@ -88,7 +90,8 @@ and `package:` usage.
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
   `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
-  `constructor`, and `have`, plus `calc(...)` equality chains
+  `constructor`, and `have`, plus `calc(...)` equality chains with `_`
+  endpoint inference
 - Records with field projection
 - Quotients: `Quot(A, R)` formation, `mk`, `lift`, `Quot.sound`, and
   `Quot.ind`
@@ -107,11 +110,11 @@ and `package:` usage.
   quotient types, SProp, records, let-blocks, subtypes/cumulativity,
   Prop elimination, and tactic infrastructure
 - 20 negative test programs verifying error diagnostics
-- 64 positive test programs exercising the full language
+- 66 positive test programs exercising the full language
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 56 blocks
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 59 blocks
   and skips 20 marked fragments
 
 ## Recursion measures
