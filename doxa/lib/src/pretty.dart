@@ -115,19 +115,21 @@ class _Printer {
     // elaboration, but we still render it sanely.
     TFree(:final name) => name,
     TApp(:final fn, :final arg) => _app(fn, arg, prec, depth: depth),
-    TLam(:final name, :final domain, :final body) => _lam(
+    TLam(:final name, :final domain, :final body, :final icit) => _lam(
       name,
       domain,
       body,
       prec,
       depth: depth,
+      icit: icit,
     ),
-    TPi(:final name, :final domain, :final codomain) => _pi(
+    TPi(:final name, :final domain, :final codomain, :final icit) => _pi(
       name,
       domain,
       codomain,
       prec,
       depth: depth,
+      icit: icit,
     ),
     TLet(:final name, :final domain, :final bound, :final body) => _let(
       name,
@@ -289,6 +291,7 @@ class _Printer {
     Term body,
     int prec, {
     required int depth,
+    required Icit icit,
   }) {
     final name = _freshBinder(hint);
     final domStr = term(domain, _precTop, depth: depth - 1);
@@ -297,7 +300,9 @@ class _Printer {
     // lambda doesn't wrap.
     final bodyStr = term(body, _precTop, depth: depth - 1);
     scope.removeLast();
-    final s = '($name: $domStr) => $bodyStr';
+    final binders =
+        icit == Icit.implicit ? '{$name: $domStr}' : '($name: $domStr)';
+    final s = '$binders => $bodyStr';
     // Lambda and arrow share the same syntactic "right-biased" shape.
     // Wrap only when appearing in application-argument position.
     return prec >= _precAppFn ? '($s)' : s;
@@ -309,11 +314,13 @@ class _Printer {
     Term codomain,
     int prec, {
     required int depth,
+    required Icit icit,
   }) {
     // Non-dependent arrow detection: hint is null AND the codomain
     // never references TBound(0). This is the syntactic shortcut
-    // `A -> B` rather than `(_: A) -> B`.
-    if (hint == null && !_referencesBound0(codomain)) {
+    // `A -> B` rather than `(_: A) -> B`. An implicit binder always
+    // prints its braces.
+    if (icit == Icit.explicit && hint == null && !_referencesBound0(codomain)) {
       final domStr = term(domain, _precAppFn, depth: depth - 1);
       scope.add('_'); // placeholder for index accounting
       // Right-associative: the codomain accepts another arrow without
@@ -328,7 +335,9 @@ class _Printer {
     scope.add(name);
     final codStr = term(codomain, _precTop, depth: depth - 1);
     scope.removeLast();
-    final s = '($name: $domStr) -> $codStr';
+    final binders =
+        icit == Icit.implicit ? '{$name: $domStr}' : '($name: $domStr)';
+    final s = '$binders -> $codStr';
     return prec >= _precAppFn ? '($s)' : s;
   }
 

@@ -626,15 +626,13 @@ parity argument shorter without hiding it.
 | 1 | Term-level equational chains repeat endpoints and types | `plusComm` (`proofs.doxa:84`), `multiplyComm` (`proofs.doxa:167`), `divAddModStep` (`proofs.doxa:819`) | Delivered: a `calc` step writes `_` to infer its left endpoint from the previous step, or its first left / last right endpoint from the goal; the formatter prints the placeholder and the step's proof | notation, elaborator |
 | 2 | Implicit inference was measured as failing at composition sites, so proofs use `symE`/`transE`/`congE`; the measurement was wrong | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | The implicit variants already solve the `plusComm` and `multiplyComm` sites; the original claim was a measurement error. No fix was needed; the explicit `symE`/`transE`/`congE` remain | measurement |
 | 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the non-fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
-| 4 | Surface notation is verbose for equality and lists | Statements write `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Delivered: `=` notation elaborates to `Eq`, and the comparison statements below use it. `++` for `append` and the `{...}` implicit-binder rendering remain open | notation, pretty-printer |
+| 4 | Surface notation is verbose for equality and lists | Statements wrote `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Delivered: `=` and `++` notation, and implicit binders render as `{...}`. The quoted stdlib excerpts keep their explicit `append`; the notation is additive | notation, pretty-printer |
 | 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:897`) and its helpers (`748-896`); `sqrt2` (`caseStudy.doxa:524`) and `ltTSuccK` (`caseStudy.doxa:501`) | Add a Nat arithmetic procedure that emits each solved side condition as a named `have` step; do not hide the side conditions | tactic |
 | 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:524`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Add a small prime, `IsSquare`, and square-root lemma layer, and a `norm_num`-style checker for concrete Nat arithmetic | lemma |
 
-Ranks 1 and 3 are delivered, and rank 4's equality notation is delivered.
-Rank 2 was not a gap; the baseline check at fa6853e and
-`doxa_tooling/test/programs/positive/implicit_composition.doxa` show the
-implicit forms solve. Rank 4's `++` and implicit-binder rendering, and ranks
-5-6, remain open.
+Ranks 1, 3, and 4 are delivered. Rank 2 was not a gap; the baseline check at
+fa6853e and `doxa_tooling/test/programs/positive/implicit_composition.doxa`
+show the implicit forms solve. Ranks 5-6 remain open.
 
 The list is ranked by effect on readable structure. Rank 1 changes how every
 proof reads. Rank 3 unblocks one example. Rank 4 changes how statements read

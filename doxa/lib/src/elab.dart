@@ -3000,6 +3000,25 @@ TacticResult _runInduction(String name, TacticState tstate, _ElabState est) {
 // Expression elaboration
 // ---------------------------------------------------------------------------
 
+/// Build `append A xs ys` from an element type and two list terms.
+///
+/// The top-level `append` binding carries the implicit element type, so the
+/// kernel term applies it explicitly: `append A xs ys`. The caller has
+/// already checked that both operands have type `List A`.
+Term _appendAppTerm(
+  _ElabState state,
+  Value carrierV,
+  Term lhsT,
+  Term rhsT,
+  DoxaSpan span,
+) {
+  if (state.ctx.env.lookupTop('append') == null) {
+    throw UnresolvedName('append', span);
+  }
+  final carrierT = quote(state.ctx.level, carrierV);
+  return TApp(TApp(TApp(const TTop('append'), carrierT), lhsT), rhsT);
+}
+
 /// Infer-mode elaboration: produce a Term paired with its inferred
 /// type as a Value.
 ///
@@ -3401,6 +3420,28 @@ TacticResult _runInduction(String name, TacticState tstate, _ElabState est) {
       }
       final rhsT = _checkExpr(state, rhs, lhsTypeV);
       return (TData('Eq', [carrierT, lhsT, rhsT]), const VProp());
+
+    case SAppendKind(:final lhs, :final rhs):
+      // `xs ++ ys` is sugar for `append A xs ys`. Infer the left list to
+      // obtain the element type A, check the right list against `List A`,
+      // and build the append application. The explicit `append A xs ys`
+      // form reaches the same term.
+      final (lhsT, lhsTypeV) = _inferExpr(state, lhs);
+      final forced = forceHeadMeta(state.ctx, lhsTypeV);
+      if (forced is! VData ||
+          forced.name != 'List' ||
+          forced.args.length != 1) {
+        const expectedList = VData('List', [VUnknown()]);
+        throw TypeMismatch(
+          lhsTypeV,
+          expectedList,
+          ConvMismatch(lhsTypeV, expectedList),
+          level: state.ctx.level,
+        );
+      }
+      final rhsT = _checkExpr(state, rhs, lhsTypeV);
+      final term = _appendAppTerm(state, forced.args[0], lhsT, rhsT, expr.span);
+      return (term, lhsTypeV);
 
     case SAppKind():
       // Fully iterative SApp processing — O(1) stack regardless of
@@ -3994,6 +4035,18 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
         final lhsT = _checkExpr(state, lhs, carrierV);
         final rhsT = _checkExpr(state, rhs, carrierV);
         return TData('Eq', [carrierT, lhsT, rhsT]);
+      }
+      break;
+    case SAppendKind(:final lhs, :final rhs):
+      // When the goal is `List A`, use A as the element type and check both
+      // operands against it. Otherwise fall through to the infer path.
+      final expectedV = forceHeadMeta(state.ctx, expected);
+      if (expectedV is VData &&
+          expectedV.name == 'List' &&
+          expectedV.args.length == 1) {
+        final lhsT = _checkExpr(state, lhs, expectedV);
+        final rhsT = _checkExpr(state, rhs, expectedV);
+        return _appendAppTerm(state, expectedV.args[0], lhsT, rhsT, expr.span);
       }
       break;
     case _:
@@ -5468,6 +5521,7 @@ Term _elabExpr(
     case SSPropKind():
     case SAppKind():
     case SEqKind():
+    case SAppendKind():
     case SPiKind():
     case SLetKind():
     case SLamKind():
@@ -7006,7 +7060,7 @@ void _forEachSurfaceIdent(
     case SAppKind(:final fn, :final arg):
       _forEachSurfaceIdent(fn, visit, bound: bound);
       _forEachSurfaceIdent(arg, visit, bound: bound);
-    case SEqKind(:final lhs, :final rhs):
+    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
       _forEachSurfaceIdent(lhs, visit, bound: bound);
       _forEachSurfaceIdent(rhs, visit, bound: bound);
     case SLamKind(:final param, :final domain, :final body):
@@ -8846,7 +8900,8 @@ Set<String> _surfaceNames(SExpr expr) {
       case SAppKind(:final fn, :final arg):
         walk(fn);
         walk(arg);
-      case SEqKind(:final lhs, :final rhs):
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
         walk(lhs);
         walk(rhs);
       case SLamKind(:final param, :final domain, :final body):
@@ -9018,6 +9073,11 @@ final class _MeasureEncodingRewriter {
         return _walkApp(head, args, state);
       case SEqKind(:final lhs, :final rhs):
         return SExpr(SEqKind(_walk(lhs, state), _walk(rhs, state)), expr.span);
+      case SAppendKind(:final lhs, :final rhs):
+        return SExpr(
+          SAppendKind(_walk(lhs, state), _walk(rhs, state)),
+          expr.span,
+        );
       case SLamKind(
         :final param,
         :final domain,
@@ -10376,7 +10436,8 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
         for (final arg in args) {
           walk(arg, subTerms, shadowed, masked);
         }
-      case SEqKind(:final lhs, :final rhs):
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
         walk(lhs, subTerms, shadowed, masked);
         walk(rhs, subTerms, shadowed, masked);
       case SLamKind(:final param, :final domain, :final body):
@@ -10580,7 +10641,7 @@ void _walkForRecursion({
         callerName: callerName,
         unguardedCrossCalls: unguardedCrossCalls,
       );
-    case SEqKind(:final lhs, :final rhs):
+    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
       for (final side in [lhs, rhs]) {
         _walkForRecursion(
           expr: side,
@@ -11222,7 +11283,7 @@ bool _hasRecursiveReferenceAt(
     case SAppKind(:final fn, :final arg):
       return _hasRecursiveReferenceAt(fn, blockMembers, shadowed) ||
           _hasRecursiveReferenceAt(arg, blockMembers, shadowed);
-    case SEqKind(:final lhs, :final rhs):
+    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
       return _hasRecursiveReferenceAt(lhs, blockMembers, shadowed) ||
           _hasRecursiveReferenceAt(rhs, blockMembers, shadowed);
     case SLamKind(:final param, :final domain, :final body):
@@ -11973,7 +12034,7 @@ void _collectRefs(
     case SAppKind(:final fn, :final arg):
       _collectRefs(fn, blockMembers, shadowed, acc);
       _collectRefs(arg, blockMembers, shadowed, acc);
-    case SEqKind(:final lhs, :final rhs):
+    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
       _collectRefs(lhs, blockMembers, shadowed, acc);
       _collectRefs(rhs, blockMembers, shadowed, acc);
     case SLamKind(:final param, :final domain, :final body):

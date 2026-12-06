@@ -17,6 +17,14 @@ project is ready.
   explicit `Eq A a b` form and the `==` boolean test are unchanged. A calc
   step's endpoint grammar stops below `=`, so `calc(a = b := h)` keeps its
   relation and separator.
+- `++` is the list-append infix: `xs ++ ys` elaborates to `append A xs ys`,
+  with the element type from `List A`. It is right-associative and binds
+  looser than `+` and tighter than the comparisons. The explicit `append`
+  application keeps its spelling; the notation is additive.
+- Implicit binders render as `{x: A}` in the formatter and the term display.
+  An implicit lambda prints `{x: A} => body` and an implicit Pi prints
+  `{x: A} -> body`; the source formatter previously printed the implicit
+  lambda with `->`.
 - A `calc` step endpoint may be written `_`. A later step's left endpoint is
   the previous step's right endpoint; the first left endpoint and the last
   right endpoint come from an equality goal. The formatter prints the

@@ -77,11 +77,14 @@ practice.
 Four infix operators spell the standard-library operations: `*` for `multiply`,
 `+` for `plus`, `<=` for `leq`, and `==` for `equals`. Each one is shorthand for
 an ordinary application, so `a + b` and `plus a b` are the same term. `*`
-binds tighter than `+`, both bind tighter than the comparisons, and the
+binds tighter than `+`; both bind tighter than the comparisons; the
 comparisons do not associate. The fifth infix, `=`, is propositional
 equality: `a = b` elaborates to `Eq Nat a b`, with the carrier taken from the
 type of `a`. It binds looser than the comparisons and tighter than `->`.
 `a = b` and `Eq Nat a b` denote the same type; `==` remains the boolean test.
+The sixth infix, `++`, is list append: `xs ++ ys` elaborates to
+`append A xs ys`, with the element type from `List A`. It is
+right-associative and binds looser than `+` and tighter than the comparisons.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
@@ -101,6 +104,8 @@ val sameBool: Bool := true_ == false_
 
 val sameList: Bool := cons two nil == cons two nil
 
+val appended: List Nat := cons two nil ++ cons zero nil
+
 val swap: (a: Nat) -> (b: Nat) -> a + b + zero = b + a :=
   (a: Nat) => (b: Nat) => calc(
     a + b + zero = a + (b + zero) := plusAssoc a b zero;
@@ -115,6 +120,9 @@ inside the comparison. The `==` operator takes its type from the arguments:
 it uses the `Eqb` instance for `Nat`, for `Bool`, or for `List Nat` by
 instance search. The `=` in `swap`'s type is the equality proposition; the
 explicit spelling `Eq Nat (a + b + zero) (b + a)` denotes the same type.
+`cons two nil ++ cons zero nil` is the sugared spelling of
+`append Nat (cons two nil) (cons zero nil)`; the explicit append application
+keeps its own spelling.
 
 The operators are not type-directed overloads. Each expands to one name: `+`
 is `plus` and nothing else, so the algebra classes' `add` is not reachable
@@ -124,11 +132,13 @@ selects that class's `multiply`; otherwise it selects the top-level `Nat`
 operation when that name is in scope. A local binding named `plus` shadows the
 standard-library `plus` for `a + b` just as it does for `plus a b`. `=` is not
 an expansion: it is the `Eq` proposition, not the `equals` projection behind
-`==`.
+`==`. `++` denotes the top-level `append` at the inferred `List A`; a local
+`append` does not change it.
 
 Comparison and equality do not chain. `a <= b <= c` and `a = b = c` are parse
 errors that name the second operator; parenthesize the inner relation, as in
-`(a <= b) == c` or `(a = b) = c`.
+`(a <= b) == c` or `(a = b) = c`. Append is right-associative, so
+`xs ++ ys ++ zs` is `xs ++ (ys ++ zs)`.
 
 The `calc` chain above uses the same grammar for its endpoints and its step
 proofs, so `a + b + zero = a + (b + zero)` is one step of the chain. Named
@@ -307,7 +317,9 @@ val example : Nat := idImp (succ zero)
 ```
 
 The solver uses Miller-pattern unification to solve omitted arguments from
-the surrounding type information.
+the surrounding type information. The formatter and the term display keep the
+braces on an implicit binder: an implicit lambda prints as
+`{A: Type} => body` and an implicit Pi as `{A: Type} -> body`.
 
 ---
 

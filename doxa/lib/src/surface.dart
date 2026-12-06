@@ -199,6 +199,34 @@ final class SEqKind extends SExprKind {
   String toString() => 'SEqKind($lhs = $rhs)';
 }
 
+/// List append: `xs ++ ys`.
+///
+/// The sugar for `append A xs ys`, where `A` is the element type of `xs`.
+/// The carrier is not written: elaboration takes it from the inferred type
+/// `List A` of [lhs], or from an expected `List A` in check mode. The
+/// explicit `append A xs ys` application is unchanged and keeps its
+/// spelling in the formatter.
+final class SAppendKind extends SExprKind {
+  /// The left list.
+  final SExpr lhs;
+
+  /// The right list.
+  final SExpr rhs;
+
+  /// Creates an append expression.
+  const SAppendKind(this.lhs, this.rhs);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SAppendKind && other.lhs == lhs && other.rhs == rhs;
+
+  @override
+  int get hashCode => Object.hash('SAppendKind', lhs, rhs);
+
+  @override
+  String toString() => 'SAppendKind($lhs ++ $rhs)';
+}
+
 /// A function application: `f(x)`.
 ///
 /// Multi-argument applications `f(x, y)` desugar during parsing into

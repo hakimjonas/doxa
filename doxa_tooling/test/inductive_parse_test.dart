@@ -28,6 +28,10 @@ SExprKind _shape(SExpr e) {
       SExpr(_shape(lhs), DoxaSpan.synthetic),
       SExpr(_shape(rhs), DoxaSpan.synthetic),
     ),
+    SAppendKind(:final lhs, :final rhs) => SAppendKind(
+      SExpr(_shape(lhs), DoxaSpan.synthetic),
+      SExpr(_shape(rhs), DoxaSpan.synthetic),
+    ),
     SLamKind(:final param, :final domain, :final body) => SLamKind(
       param,
       domain == null ? null : SExpr(_shape(domain), DoxaSpan.synthetic),
