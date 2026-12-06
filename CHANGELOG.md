@@ -6,6 +6,21 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Termination**
+
+- A `decreasing_by` block can discharge a general `sub m n` measure from a
+  proof parameter. `doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt`
+  (`Lt zero n -> Lt (sub (succ m) n) (succ m)`) from `subLtSucc` and defines
+  `divBySub`, whose block sees `pos : Lt zero n` and proves
+  `Lt (sub (succ m_) n) (succ m_)` with the lemma. Without the side condition
+  the obligation is false at `n = zero` and the declaration is rejected. A
+  guard match that binds the side condition in a branch is not yet supported.
+  A concrete call whose step subtracts more than one does not reduce in the
+  current evaluator, because `ltTrans` stores its premise proofs as lazy
+  constructor arguments; the type-checked obligation is unaffected.
+  The module is outside the rational fragment, so the export, the statement
+  hashes, and the checker are unchanged.
+
 **Authoring ergonomics**
 
 - Definitions use `:=`: top-level and local `val`, `fun`, `theorem`, the

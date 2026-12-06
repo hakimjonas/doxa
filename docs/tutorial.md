@@ -1459,6 +1459,39 @@ decreasing argument. The check runs at elaboration time. For mutual
 recursion, every member of a `fun ... and ...` block must decrease on the
 same argument across all mutual calls.
 
+### Measured recursion and side conditions
+
+A `decreases (e)` annotation supplies a Nat-valued measure instead of a
+syntactic sub-term. Without a block, the checker synthesizes the step proof
+for a value parameter or for a sum of two Nat parameters. A compound measure
+such as `sub m n` needs a `decreasing_by` block. The block proves
+`Lt M(call) M(current)` in the step's local context, which holds the
+parameters and the match binders, so a proof parameter is available:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+val subSuccLt: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt (sub (succ m) n) (succ m) :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) =>
+    ltOfLeq (sub (succ m) n) m (subLtSucc m n pos)
+
+fun divBySub(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divBySub (sub (succ m_) n) n pos)
+}
+```
+
+The same declarations are in `descent.doxa`. `descent.doxa` proves
+`subSuccLt` from `subLtSucc`: for a nonzero divisor `n`, `sub (succ m) n`
+is below `succ m`. Without `pos` the obligation fails at `n = zero`, so the
+checker rejects the function. The block proof is a named term; `omega`
+alone does not discharge this obligation. A match on a comparison that binds
+the side condition in a branch is not yet supported.
+
 ---
 
 ## 15. Propositional-level reasoning

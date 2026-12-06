@@ -637,6 +637,134 @@ fun down(n: Nat): Nat decreases (n) := match n {
     });
   });
 
+  group('proof-parameter side conditions', () {
+    test(
+      'an arithmetic descent with a proof parameter checks and computes',
+      () {
+        const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+val one: Nat := succ zero
+val two: Nat := succ one
+val five: Nat := succ (succ (succ two))
+val posOne: Lt zero one := ltSucc zero
+val posTwo: Lt zero two := ltZeroSucc one
+val descent_five_one: Eq Nat (divBySub five one posOne) five := refl five
+val descent_one_two: Eq Nat (divBySub one two posTwo) one := refl one
+''';
+        final r = runSource(src);
+        expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      },
+    );
+
+    test('the block sees the proof parameter and the measure', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun divWrong(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { exact subLtSelf m_ n } := match m {
+  case zero => zero
+  case succ m_ => succ (divWrong (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+      expect(r.stderr, contains('available binders: m, m_, n, pos'));
+    });
+
+    test('a missing side condition is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun divNoPos(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subLtSelf m_ n } := match m {
+  case zero => zero
+  case succ m_ => succ (divNoPos (sub (succ m_) n) n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+      expect(r.stderr, contains('available binders: m, m_, n\n'));
+    });
+
+    test('a wrong side-condition type is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+fun divWrongSide(m: Nat, n: Nat, pos: Eq Bool (zero <= n) true_): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divWrongSide (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('type mismatch'));
+      expect(r.stderr, contains('expected Lt zero'));
+    });
+
+    test('a wrong measure for the arithmetic descent is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+fun divWrongMeasure(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (succ m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divWrongMeasure (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(
+        r.stderr,
+        contains('obligation: Lt (succ (sub (succ m_) n)) (succ (succ m_))'),
+      );
+    });
+
+    test('omega alone does not close the arithmetic descent', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun divOmega(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { omega } := match m {
+  case zero => zero
+  case succ m_ => succ (divOmega (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+    });
+  });
+
   group('dependent Pi constructor arguments', () {
     test('D6.rec, D7.rec, and Acc.rec Nat type-check', () {
       // A later Pi domain may reference an earlier Pi binder. The

@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-06)
 
-Verified on this date: kernel 904 tests, tooling 984 tests, and stdlib 2 tests.
+Verified on this date: kernel 904 tests, tooling 991 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -100,8 +100,10 @@ completeness. Solved metavariables are validated at the solve site, and the
 implemented rules are specified in [`SPEC.md`](../SPEC.md).
 Quotient construction, elimination (`Quot.ind`), and soundness are checked.
 The termination surface covers structural recursion, a parameter measure, a
-sum measure, a `decreasing_by` block, and the nested measured match lowered to
-`Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The
+sum measure, a `decreasing_by` block, a proof-parameter side condition for a
+general `sub m n` measure, and the nested measured match lowered to
+`Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
+`doxa_stdlib/lib/stdlib/descent.doxa`). The
 completeness limits are general pattern unification, indexed recursors beyond
 the current first-order refinement, and the SPEC coverage limits in
 [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
@@ -140,14 +142,17 @@ Quotients have
 `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
 property of an arbitrary quotient element is provable. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
-`decreasing_by` block, and a nested measured match lowered to `Nat.rec`. A
+`decreasing_by` block, a proof-parameter side condition for a general
+`sub m n` measure, and a nested measured match lowered to `Nat.rec`. A
 general `sub m n` measure without a block is rejected with
-`DecreasesUnsupportedMeasure`, and a `decreasing_by` block on a lexicographic
-tuple is rejected because the block supports one measure component
-(`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still uses
-the guarded recursive path. A family-motive match over a non-indexed data type
-binds one induction hypothesis per direct recursive constructor argument. A
-recursive argument whose type is a function is rejected with
+`DecreasesUnsupportedMeasure`; with a block and a `Lt zero n` proof
+parameter, `subSuccLt` from `descent.doxa` supplies the obligation. A
+`decreasing_by` block on a lexicographic tuple is rejected because the block
+supports one measure component
+(`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still
+uses the guarded recursive path. A family-motive match over a non-indexed data
+type binds one induction hypothesis per direct recursive constructor argument.
+A recursive argument whose type is a function is rejected with
 `MatchFamilyRecursiveArgUnsupported`; the Pi-chain induction hypothesis is a
 later increment (`doxa/test/match_family_test.dart`).
 
@@ -203,9 +208,10 @@ bodies and `Quot.ind` are in.
 
 The termination track is closed to the documented limits. Structural
 recursion, the parameter measure, the sum measure, the `decreasing_by` block,
-and the nested measured match lowered to `Nat.rec` are delivered. A general
-`sub m n` measure with a side condition and the automated lexicographic
-encoding are not.
+a proof-parameter side condition for a general `sub m n` measure, and the
+nested measured match lowered to `Nat.rec` are delivered. A guard match that
+binds a comparison's side condition in a branch, and the automated
+lexicographic encoding, are not.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
@@ -226,10 +232,16 @@ Phase 30 follows. The list below records the open legs, not their order.
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general
      (`doxa/test/match_family_test.dart`).
-2. **Guard/side-condition language** for a general `sub m n` measure. The
-   current path rejects the measure without a block, and the block path cannot
-   state the side condition: `doxa_tooling/test/wf_recursion_test.dart`,
-   "a subtraction measure names its obligation".
+2. **Guard matches** for a general `sub m n` measure. The proof-parameter
+   side condition is delivered (`doxa_stdlib/lib/stdlib/descent.doxa`); a
+   `match` on a comparison or on a `Lt` proof, which binds the side condition
+   in the branch, is not. The block path cannot yet state a condition it does
+   not receive as a parameter: `doxa_tooling/test/wf_recursion_test.dart`,
+   "a subtraction measure names its obligation". A related evaluation limit:
+   a decrease proof that contains `ltTrans` stalls a concrete computation
+   because the guarded evaluator does not force the lazy proof arguments.
+   The single-step cases compute; the type-checked obligation is unaffected.
+   `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps".
 3. **Automated lexicographic encoding.** The lexicographic tuple itself still
    uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,
    "Ackermann checks and computes under a lexicographic measure".

@@ -33,9 +33,9 @@ roadmap is the order of the work that meets it.
 | Fact | Value | Anchor |
 |---|---|---|
 | Kernel tests | 904 | `cd doxa && dart test` |
-| Tooling tests | 984 | `cd doxa_tooling && dart test` |
+| Tooling tests | 991 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 62 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 64 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
@@ -44,11 +44,13 @@ roadmap is the order of the work that meets it.
 ### Termination surface
 
 Structural recursion, the parameter measure, the sum measure, a `decreasing_by`
-block, and the nested pure `sub` measure lowered to the recursor are delivered.
-The guard/side-condition language for a general `sub m n` and the automated
+block, a proof-parameter side condition for a general `sub m n` measure, and
+the nested pure `sub` measure lowered to the recursor are delivered. A guard
+match that binds the side condition in a branch and the automated
 lexicographic tuple are open limits. Anchors:
 `doxa_tooling/test/wf_recursion_test.dart`,
-`doxa/test/wf_decreasing_by_test.dart`, and
+`doxa/test/wf_decreasing_by_test.dart`,
+`doxa_stdlib/lib/stdlib/descent.doxa`, and
 `doxa_tooling/test/programs/positive/wf_nested_sub.doxa`.
 
 A non-indexed family `returning` expression lowers to the data type's recursor.
@@ -118,8 +120,9 @@ The external audit (`docs/KERNEL_AUDIT_2026-09-22.md`) prioritized three
 surface soundness gaps. Quotients are complete for the first slice: `mk`,
 `lift`, `Quot.sound`, and `Quot.ind` are checked, with the relation checked at
 formation. `decreases` checks structural recursion, a parameter measure, a sum
-measure, a `decreasing_by` block, and a nested measured match lowered to
-`Nat.rec`; the lexicographic tuple still uses the guarded recursive path.
+measure, a `decreasing_by` block, a proof-parameter side condition for a
+general `sub m n` measure, and a nested measured match lowered to `Nat.rec`;
+the lexicographic tuple still uses the guarded recursive path.
 Typeclasses were implemented after the audit (#14, #15, #19); Phase 29.5 is
 complete.
 
@@ -315,7 +318,8 @@ in that file's "Closed gaps" note.
 | One product-form record per module: every product declaration desugars to `mk`. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 3; `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
 | Indexed recursors beyond the current first-order refinement. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.2 |
-| Guard/side-condition language for a general `sub m n` measure. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "a subtraction measure names its obligation"; `docs/RELEASEWORTHY.md` "Next" |
+| Guard match for a general `sub m n` measure: the proof-parameter form is delivered (`doxa_stdlib/lib/stdlib/descent.doxa`); a match on a comparison or on a `Lt` proof, which binds the side condition in a branch, is next-track. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "a subtraction measure names its obligation"; `docs/RELEASEWORTHY.md` "Next" |
+| Evaluation of a decrease proof that contains `ltTrans`: `ltTrans` stores its premise proofs as lazy constructor arguments, and the guarded evaluator checks for a canonical constructor without forcing them. A concrete `divBySub` call whose step subtracts more than one therefore stalls after the first step. The type-checked obligation is unaffected; the single-step cases compute. | Documented limit | `doxa_stdlib/lib/stdlib/descent.doxa`; `doxa/lib/src/eval.dart` (guarded `VFun` unfolding); `doxa_tooling/test/wf_recursion_test.dart` group "proof-parameter side conditions" |
 | Automated lexicographic tuple encoding; the tuple still uses the guarded recursive path. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "Ackermann checks and computes under a lexicographic measure" |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |

@@ -345,9 +345,10 @@ A single component, `decreases (e)`, is a Nat-valued measure expression over
 the value parameters. The parser accepts the expression; without a
 `decreasing_by` block the encoder synthesizes the decrease proof for a value
 parameter and for a sum `p + q` of two Nat value parameters that descends on
-`p`. A subtraction measure such as `sub m n` needs a side condition and a
-monotonicity chain the library does not supply, so without a block it is
-rejected with a diagnostic.
+`p`. Without a block the encoder tracks syntactic sub-terms, not arithmetic
+facts, so a subtraction measure such as `sub m n` is rejected with a
+diagnostic. With a `decreasing_by` block, a `Lt zero n` proof parameter
+supplies the side condition and the block proves the obligation.
 
 A `decreasing_by { ... }` clause after the measure supplies the decrease proof
 for a call the synthesized path cannot discharge. The block is a tactic block,
@@ -412,6 +413,37 @@ compound term `sub (succ m_) one`, not a pattern binder. The block proves
 `Lt (sub (succ m_) one) (succ m_)` with `subStepLt` from `measureLemmas.doxa`.
 A wrong proof, or a block that leaves a subgoal, fails with a diagnostic that
 names the obligation and the available binders.
+
+A proof parameter supplies a side condition. The block runs in the step's
+local context, so a `Lt` or `Leq` parameter is in scope. The non-fragment
+module `doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt` from
+`subLtSucc` and defines `divBySub`. The checked block below restates both:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+val subSuccLt: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt (sub (succ m) n) (succ m) :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) =>
+    ltOfLeq (sub (succ m) n) m (subLtSucc m n pos)
+
+fun divBySub(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divBySub (sub (succ m_) n) n pos)
+}
+```
+
+The descent passes `sub (succ m_) n`; the obligation is
+`Lt (sub (succ m_) n) (succ m_)`, and the block proves it with the lemma.
+The block sees `m`, the predecessor `m_`, the divisor `n`, and the proof
+`pos`. Without the `Lt zero n` parameter the obligation is false at
+`n = zero`, and the declaration is rejected. `omega` alone does not close
+the obligation, so the proof is a named term. A match on a comparison or on
+a proof, which would bind the side condition in a branch, is not yet
+supported; the proof parameter is the supported form.
 
 A single-parameter measure with one match on that parameter is elaborated into
 the sound `Acc.rect` encoding without a block:
