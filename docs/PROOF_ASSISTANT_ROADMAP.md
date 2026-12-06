@@ -74,10 +74,11 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
 `rev = "70b7f7b20d04e221204e54a008a5ce3b8c6a5d07"`, and exercised in CI
-against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has a
-`decreasing_by` and `returning` case; the full-parse acceptance covers the
-standard library, both example directories, and the positive parser fixtures.
-The pin is a local external commit until the owner pushes it.
+against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has
+`decreasing_by`, `returning`, equality-type, and append cases; the full-parse
+acceptance covers the standard library, both example directories, and the
+positive parser fixtures. The pin is a local external commit until the owner
+pushes it.
 
 ## Phase 25.5: stabilize
 
