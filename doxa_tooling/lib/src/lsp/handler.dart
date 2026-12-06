@@ -2393,7 +2393,8 @@ final class LspHandler {
       case SAppKind(:final fn, :final arg):
         _walkExpr(fn, positions, binderTypes, idents, occurrences);
         _walkExpr(arg, positions, binderTypes, idents, occurrences);
-      case SEqKind(:final lhs, :final rhs):
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
         _walkExpr(lhs, positions, binderTypes, idents, occurrences);
         _walkExpr(rhs, positions, binderTypes, idents, occurrences);
       case SLamKind(:final param, :final paramSpan, :final domain, :final body):

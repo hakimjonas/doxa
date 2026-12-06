@@ -1148,6 +1148,10 @@
         },
         {
           "kind": "ref",
+          "name": "append_expression"
+        },
+        {
+          "kind": "ref",
           "name": "comparison"
         },
         {
@@ -2468,7 +2472,7 @@
     },
     "multiplication": {
       "kind": "prec_left",
-      "value": 6,
+      "value": 7,
       "content": {
         "kind": "seq",
         "elements": [
@@ -2489,7 +2493,7 @@
     },
     "addition": {
       "kind": "prec_left",
-      "value": 5,
+      "value": 6,
       "content": {
         "kind": "seq",
         "elements": [
@@ -2557,7 +2561,8 @@
             "name": "_expr"
           }
         ]
-      }
+      },
+      "note": "tree-sitter uses prec_left, so the mirror accepts a = b = c; the Dart parser rejects the chain and the kernel checker is authoritative"
     },
     "_expr_no_eq": {
       "kind": "choice",
@@ -2624,6 +2629,10 @@
         },
         {
           "kind": "ref",
+          "name": "append_expression"
+        },
+        {
+          "kind": "ref",
           "name": "comparison"
         },
         {
@@ -2639,6 +2648,27 @@
           "name": "sort"
         }
       ]
+    },
+    "append_expression": {
+      "kind": "prec_right",
+      "value": 5,
+      "content": {
+        "kind": "seq",
+        "elements": [
+          {
+            "kind": "ref",
+            "name": "_expr"
+          },
+          {
+            "kind": "lit",
+            "value": "++"
+          },
+          {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        ]
+      }
     }
   },
   "extras": [

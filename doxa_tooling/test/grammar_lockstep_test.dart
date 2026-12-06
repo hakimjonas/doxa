@@ -8,9 +8,9 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-const grammarRev = '229b4ac6de5e4b244339eae26c4c83623d3fce3e';
+const grammarRev = '70b7f7b20d04e221204e54a008a5ce3b8c6a5d07';
 const grammarIrSha256 =
-    'ce52cc653f750a0d07af4074236d880e32176b391f877f1747c480f6e4d8443c';
+    '428370570fca08f55abdb06c72bee3d3c05cd0056b8464a599679143582b714f';
 
 void main() {
   test('the Zed pin and the IR hash are the grammar-lockstep constants', () {
@@ -74,7 +74,7 @@ void main() {
     }
   });
 
-  test('the TextMate operator list covers := and =', () {
+  test('the TextMate operator list covers :=, =, and ++', () {
     final grammar =
         jsonDecode(
               File(
@@ -90,5 +90,6 @@ void main() {
         (pattern as Map<String, Object?>)['match']! as String,
     ];
     expect(matches.any((match) => match.contains(':=|=')), isTrue);
+    expect(matches.any((match) => match.contains('\\+\\+')), isTrue);
   });
 }

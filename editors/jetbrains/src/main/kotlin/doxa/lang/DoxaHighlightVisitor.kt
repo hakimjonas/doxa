@@ -75,7 +75,8 @@ class DoxaHighlightVisitor : HighlightVisitor {
                     remaining.startsWith("->") ||
                     remaining.startsWith("=>") ||
                     remaining.startsWith("<=") ||
-                    remaining.startsWith("==") -> {
+                    remaining.startsWith("==") ||
+                    remaining.startsWith("++") -> {
                     holder.add(
                         HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
                             .range(offset, offset + 2)

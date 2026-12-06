@@ -71,6 +71,9 @@ and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
 
 **Surface syntax**
 - ML-family surface: `fun`, `val`, `data`, `match`, `import`, `theorem`
+- Definitions and `have` steps use `:=`. The old `= p` proof form is not
+  accepted. `=` is the propositional equality `Eq A lhs rhs`, and `==` remains
+  the boolean test. A `type` alias keeps `=`.
 - Implicit arguments (`{A: Type}`) and explicit type parameters (`[A: Type]`)
 - Typeclasses: single-parameter classes, class-qualified projections
   (`Class.method`), superclasses with the derived parent dictionary,
@@ -115,7 +118,7 @@ and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
   `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 59 blocks
-  and skips 20 marked fragments
+  and skips 21 marked fragments
 
 ## Recursion measures
 

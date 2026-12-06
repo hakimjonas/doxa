@@ -721,6 +721,7 @@ class _Formatter {
     SSPropKind() => _Doc.txt('SProp'),
     SAppKind() => _visitAppExpr(expr),
     SEqKind(:final lhs, :final rhs) => _visitEq(lhs, rhs),
+    SAppendKind(:final lhs, :final rhs) => _visitAppend(lhs, rhs),
     SLamKind(:final param, :final domain, :final body, :final icit) =>
       _visitLam(param, domain, body, isImplicit: icit == Icit.implicit),
     SPiKind(:final param, :final domain, :final codomain, :final icit) =>
@@ -856,6 +857,26 @@ class _Formatter {
     return fn.kind is SAppKind ? _infixAtHead((fn.kind as SAppKind).fn) : null;
   }
 
+  /// Print `lhs ++ rhs` for an [SAppendKind], right-associative.
+  _Doc _visitAppend(SExpr lhs, SExpr rhs) {
+    _Doc operand(SExpr expr, {required bool left}) {
+      final precedence = _topPrecedence(expr);
+      final needsParens =
+          left
+              ? precedence <= _appendPrecedence
+              : precedence < _appendPrecedence;
+      return needsParens
+          ? _Doc.catAll([_Doc.txt('('), _visit(expr), _Doc.txt(')')])
+          : _visit(expr);
+    }
+
+    return _Doc.catAll([
+      operand(lhs, left: true),
+      _Doc.txt(' ++ '),
+      operand(rhs, left: false),
+    ]);
+  }
+
   /// Print `lhs = rhs` for an [SEqKind].
   ///
   /// Equality is non-associative, so an operand that is itself an equality is
@@ -908,6 +929,7 @@ class _Formatter {
   int _topPrecedence(SExpr expr) => switch (expr.kind) {
     SAppKind() => _infixShape(expr)?.bindingPower ?? _appPrecedence,
     SEqKind() => _eqPrecedence,
+    SAppendKind() => _appendPrecedence,
     SLamKind() ||
     SPiKind() ||
     SLetKind() ||
@@ -929,6 +951,10 @@ class _Formatter {
   /// the arrow, which has no operator precedence here.
   static const int _eqPrecedence = 5;
 
+  /// Binding power of append. It sits below `+` (20) and above the
+  /// comparisons (10). The operator is right-associative.
+  static const int _appendPrecedence = 15;
+
   bool _needsAppFunctionParens(SExpr expr) => switch (expr.kind) {
     SLamKind() ||
     SPiKind() ||
@@ -940,7 +966,8 @@ class _Formatter {
     SQuotLiftKind() ||
     SQuotSoundKind() ||
     SCalcKind() ||
-    SEqKind() => true,
+    SEqKind() ||
+    SAppendKind() => true,
     _ => false,
   };
 
@@ -956,7 +983,8 @@ class _Formatter {
     SQuotLiftKind() ||
     SQuotSoundKind() ||
     SCalcKind() ||
-    SEqKind() => true,
+    SEqKind() ||
+    SAppendKind() => true,
     _ => false,
   };
 
@@ -984,7 +1012,7 @@ class _Formatter {
         parts.add(_Doc.txt(': '));
         parts.add(_visit(domain));
       }
-      parts.add(_Doc.txt('} -> '));
+      parts.add(_Doc.txt('} => '));
     } else {
       parts.add(_Doc.txt('($param'));
       if (domain != null) {

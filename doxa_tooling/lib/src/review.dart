@@ -518,7 +518,8 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
     switch (expression.kind) {
       case SCalcHoleKind():
         break;
-      case SEqKind(:final lhs, :final rhs):
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
         walk(lhs);
         walk(rhs);
       case SLetKind(:final param, :final domain, :final bound, :final body):

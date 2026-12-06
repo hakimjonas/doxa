@@ -763,6 +763,27 @@ final Parser<ParseError, SExpr> _arith = defer(
   () => _leftChain(_leftChain(_app, _opToken('*')), _opToken('+')),
 );
 
+/// Append level: `xs ++ ys`, right-associative.
+///
+/// Append binds looser than `*` and `+` and tighter than the comparisons.
+/// The right-recursive tail is what makes `xs ++ ys ++ zs` parse as
+/// `xs ++ (ys ++ zs)`. The result is an [SAppendKind]; the elaborator fills
+/// the element type.
+final Parser<ParseError, SExpr> _appendLevel = defer(
+  () => _arith.flatMap(
+    (lhs) => _opToken('++')
+        .flatMap(
+          (_) => _appendLevel.map(
+            (rhs) => SExpr(
+              SAppendKind(lhs, rhs),
+              DoxaSpan(lhs.span.start, rhs.span.end),
+            ),
+          ),
+        )
+        .or(succeed<ParseError, SExpr>(lhs)),
+  ),
+);
+
 /// A comparison operator: `<=` or `==`.
 final Parser<ParseError, _OpToken> _cmpOp = _opToken('<=') | _opToken('==');
 
@@ -772,9 +793,9 @@ final Parser<ParseError, _OpToken> _cmpOp = _opToken('<=') | _opToken('==');
 /// unconsumed for [_noChainedComparison] to report. That keeps the level
 /// non-associative without giving the second operator a silent association.
 final Parser<ParseError, SExpr> _cmp = defer(
-  () => _arith.flatMap(
+  () => _appendLevel.flatMap(
     (lhs) => _cmpOp
-        .flatMap((op) => _arith.map((rhs) => _expandInfix(op, lhs, rhs)))
+        .flatMap((op) => _appendLevel.map((rhs) => _expandInfix(op, lhs, rhs)))
         .or(succeed<ParseError, SExpr>(lhs)),
   ),
 );

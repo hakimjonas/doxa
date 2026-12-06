@@ -32,11 +32,11 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 887 | `cd doxa && dart test` |
-| Tooling tests | 961 | `cd doxa_tooling && dart test` |
+| Kernel tests | 898 | `cd doxa && dart test` |
+| Tooling tests | 969 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 59 checked, 20 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
-| Export | 420 declarations; file SHA-256 `6a016a5b5011d01c2aa3ad73c0d63cd10fee15b400529a0f9176dc84c77577e8` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
+| Doc blocks | 59 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Export | 420 declarations; file SHA-256 `dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `b542a18f15e753b4ee7cc13885a5bac88759cac93660a1f09056f375a944e4f9` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
 | Version | 0.8.4 | `VERSION` |
@@ -73,11 +73,12 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
-`rev = "229b4ac6de5e4b244339eae26c4c83623d3fce3e"`, and exercised in CI
-against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has a
-`decreasing_by` and `returning` case; the full-parse acceptance covers the
-standard library, both example directories, and the positive parser fixtures.
-The pin is a local external commit until the owner pushes it.
+`rev = "70b7f7b20d04e221204e54a008a5ce3b8c6a5d07"`, and exercised in CI
+against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has
+`decreasing_by`, `returning`, equality-type, and append cases; the full-parse
+acceptance covers the standard library, both example directories, and the
+positive parser fixtures. The pin is a local external commit until the owner
+pushes it.
 
 ## Phase 25.5: stabilize
 
@@ -174,9 +175,8 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 This track precedes Phase 30. The review surface's `doxa review` command and
 the grammar lockstep's first slice are delivered; the LSP goal view, the
 JetBrains keyword mirror, and the tokenization harnesses remain. Authoring
-ergonomics ranks 1-3 are delivered, and rank 4's equality notation is
-delivered; rank 4's `++` and implicit-binder rendering and ranks 5-6 remain.
-The export, audit, LSP, and CI grammar check are the starting points.
+ergonomics ranks 1-4 are delivered; ranks 5-6 remain. The export, audit, LSP,
+and CI grammar check are the starting points.
 
 ### Review surface
 
@@ -194,33 +194,41 @@ optional semantic diff. The LSP goal view remains.
 
 ### Authoring ergonomics
 
-Ranks 1-3 of the comparison's list are delivered. A `calc` step writes `_` to
+Ranks 1-4 of the comparison's list are delivered. A `calc` step writes `_` to
 infer its left endpoint from the previous step, or its first left and last
 right endpoints from the goal. The implicit `sym`, `trans`, and `cong` solve
 the `plusComm` and `multiplyComm` composition sites, and `calc` lowers each
 composition to `transE` when it is in scope. `reverseAppend` and
 `reverseReverse` are in the non-fragment module
 `doxa_stdlib/lib/stdlib/listLemmas.doxa`. The `=` equality notation is
-delivered: `a = b` elaborates to `Eq A a b`, and definitions use `:=`.
-Rank 4's `++` and implicit-binder rendering, and ranks 5-6, remain open: the
-arithmetic side-condition procedure and the number-theory layer. Anchors:
+delivered: `a = b` elaborates to `Eq A a b`, and definitions use `:=`. The
+`++` append notation is delivered: `xs ++ ys` elaborates to `append A xs ys`,
+right-associative and looser than `+`. Implicit binders render as `{...}` in
+the formatter and the term display. Ranks 5-6 remain open: the arithmetic
+side-condition procedure and the number-theory layer. Anchors:
 `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6;
 `doxa/lib/src/elab.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`.
 
 ### Grammar lockstep
 
 The first slice is in place. The IR has `decreasing_by`, the missing tactic
-keywords, `calc`, the dotted quotient forms, the infix operators, expression
-`decreases` measures, and `impl` type parameters. The corpus has a
-`decreasing_by` and `returning` case with the expected tree. `generate.sh`
-writes the IR hash to `GENERATED_FROM`, copies the corpus to `test/corpus`,
-and runs the full-parse acceptance over the standard library, both example
-directories, and the positive parser fixtures. The CI has a
-regenerate-and-diff job and an IR-hash check; the Zed job runs the corpus. The
-Zed pin is `229b4ac6de5e4b244339eae26c4c83623d3fce3e`; that external commit
-is local and must be pushed before the CI can clone it. The TextMate keyword
-list is updated. The `grammar_lockstep_test.dart` test pins the Zed revision,
-the IR hash, and the Zed version.
+keywords, `calc`, the dotted quotient forms, the infix operators including
+`++`, expression `decreases` measures, and `impl` type parameters. The corpus
+has a `decreasing_by` and `returning` case, an equality-type case, and an
+append case with the expected tree. `generate.sh` writes the IR hash to
+`GENERATED_FROM`, copies the corpus to `test/corpus`, and runs the full-parse
+acceptance over the standard library, both example directories, and the
+positive parser fixtures. The CI has a regenerate-and-diff job and an IR-hash
+check; the Zed job runs the corpus. The Zed pin is
+`70b7f7b20d04e221204e54a008a5ce3b8c6a5d07`; that external commit is local and
+must be pushed before the CI can clone it. The TextMate keyword and operator
+lists are updated. The `grammar_lockstep_test.dart` test pins the Zed
+revision, the IR hash, and the Zed version.
+
+The tree-sitter equality rule is `prec_left`, so the mirror accepts
+`a = b = c`. The Dart parser rejects the chain and the kernel checker is
+authoritative; the divergence is recorded on the IR's `equality` rule. The
+corpus does not enshrine the chain.
 
 Remaining. The JetBrains highlighter keyword set does not yet include
 `decreases`, `decreasing_by`, or the newer tactics
@@ -263,7 +271,7 @@ The release track precedes this phase.
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
 | Release track - review surface | 3 | 20.5 | Partial: the `doxa review` command is delivered; the LSP goal view remains |
-| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-3 and the equality half of rank 4 delivered |
+| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-4 delivered |
 | Release track - grammar lockstep | 2 | 26.5 | Done; the JetBrains keyword mirror and the tokenization harnesses remain follow-ups |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 

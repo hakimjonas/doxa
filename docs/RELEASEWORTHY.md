@@ -85,9 +85,9 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-05)
 
-Verified on this date: kernel 887 tests, tooling 961 tests, and stdlib 2 tests.
+Verified on this date: kernel 898 tests, tooling 969 tests, and stdlib 2 tests.
 The fragment export is
-`6a016a5b5011d01c2aa3ad73c0d63cd10fee15b400529a0f9176dc84c77577e8`
+`dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9`
 (420 declarations), and the independent checker accepts 420 declarations.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
@@ -114,10 +114,11 @@ from the previous step, and the first left and last right endpoints from an
 equality goal. The non-fragment module
 `doxa_stdlib/lib/stdlib/listLemmas.doxa` supplies `reverseAppend` and
 `reverseReverse`.
-Four infix operators, `*`, `+`, `<=`, and `==`, spell `multiply`, `plus`, `leq`,
-and `equals`; each expands to one name, and `*` reaches a `Monoid` or `Ring`
-projection when a constraint supplies the dictionary, while `+` never reaches
-the classes' `add`.
+Six infix operators, `*`, `+`, `++`, `<=`, `==`, and `=`, spell `multiply`,
+`plus`, append, `leq`, `equals`, and `Eq`. Each of `*`, `+`, `<=`, and `==`
+expands to one name; `*` reaches a `Monoid` or `Ring` projection when a
+constraint supplies the dictionary, while `+` never reaches the classes'
+`add`. `++` elaborates to `append A lhs rhs`, and `=` to `Eq A lhs rhs`.
 Typeclasses cover single-parameter classes, class-qualified projections,
 instance search, explicit type arguments, parameterised instances,
 superclasses with the derived parent dictionary, local dictionaries,
@@ -196,8 +197,8 @@ The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
 surface's `doxa review` command and the grammar lockstep's first slice are
 delivered; the LSP goal view, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-3 are delivered;
-ranks 4-6 remain open. Phase 30 follows. The list below records the open legs,
+tokenization harnesses remain. Authoring ergonomics ranks 1-4 are delivered;
+ranks 5-6 remain open. Phase 30 follows. The list below records the open legs,
 not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
@@ -225,10 +226,9 @@ not their order.
 5. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Authoring ergonomics ranks 4-6.** The `=` and `++` notation and the
-   implicit-binder rendering (rank 4), the arithmetic side-condition procedure
-   (rank 5), and the number-theory lemma layer (rank 6) remain open:
-   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 4-6.
+6. **Authoring ergonomics ranks 5-6.** The arithmetic side-condition procedure
+   (rank 5) and the number-theory lemma layer (rank 6) remain open:
+   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 5-6.
 7. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
    other carriers such as `Bool`, `Vec`, and larger structures lack instances.
@@ -237,7 +237,7 @@ not their order.
    `doxa_stdlib/lib/stdlib/rational.doxa`.
 8. **Release track, then the deferred GUI/book pass and further LSP/editor
    polish.** The `doxa review` command and the grammar lockstep's first slice
-   are delivered; the LSP goal view, the authoring ranks 4-6, the JetBrains
+   are delivered; the LSP goal view, the authoring ranks 5-6, the JetBrains
    keyword mirror, and the tokenization harnesses remain. Phase 30 is the
    planned book; the LSP server and editor extensions are
    `doxa_tooling/lib/src/lsp`, `editors/vscode`, and `editors/jetbrains`. The

@@ -42,6 +42,17 @@ void main() {
       expect(prettyTerm(ee('(A: Type) -> A')), '(A: Type) -> A');
     });
 
+    test('implicit lambda prints braces and =>', () {
+      expect(
+        prettyTerm(ee('{A: Type} => (x: A) => x')),
+        '{A: Type} => (x: A) => x',
+      );
+    });
+
+    test('implicit Pi prints braces and ->', () {
+      expect(prettyTerm(ee('{A: Type} -> A -> A')), '{A: Type} -> A -> A');
+    });
+
     test('nested lambdas keep distinct names', () {
       expect(
         prettyTerm(ee('(A: Type) => (x: A) => x')),

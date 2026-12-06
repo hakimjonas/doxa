@@ -405,6 +405,59 @@ fun f(x: Nat): Nat {
     });
   });
 
+  group('append notation', () {
+    test('prints ++ for the sugar', () {
+      expect(
+        formatSource('val zs : List Nat := xs ++ ys'),
+        'val zs: List Nat := xs ++ ys\n',
+      );
+    });
+
+    test('keeps the explicit append application', () {
+      expect(
+        formatSource('val zs : List Nat := append xs ys'),
+        'val zs: List Nat := append xs ys\n',
+      );
+    });
+
+    test('++ is right-associative', () {
+      expect(
+        formatSource('val zs : List Nat := xs ++ ys ++ zs'),
+        'val zs: List Nat := xs ++ ys ++ zs\n',
+      );
+    });
+
+    test('a left-nested append keeps its parentheses', () {
+      expect(
+        formatSource('val zs : List Nat := (xs ++ ys) ++ zs'),
+        'val zs: List Nat := (xs ++ ys) ++ zs\n',
+      );
+    });
+
+    test('++ binds tighter than == and =', () {
+      expect(
+        formatSource('val b : Bool := xs ++ ys == zs'),
+        'val b: Bool := xs ++ ys == zs\n',
+      );
+      expect(
+        formatSource('val p : Prop := xs ++ ys = zs'),
+        'val p: Prop := xs ++ ys = zs\n',
+      );
+    });
+
+    test('implicit binders print braces', () {
+      expect(
+        formatSource('val g : {A: Type} -> A -> A := {A: Type} => (x: A) => x'),
+        'val g: {A: Type} -> A -> A := {A: Type} => (x: A) => x\n',
+      );
+    });
+
+    test('append formatting is a fixed point', () {
+      const source = 'val zs: List Nat := xs ++ ys ++ zs\n';
+      expect(formatSource(source), source);
+    });
+  });
+
   group('round-trip', () {
     test('formatted output parses successfully', () {
       final inputs = [

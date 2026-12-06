@@ -28,6 +28,10 @@ SExprKind shape(SExpr e) {
       SExpr(shape(lhs), DoxaSpan.synthetic),
       SExpr(shape(rhs), DoxaSpan.synthetic),
     ),
+    SAppendKind(:final lhs, :final rhs) => SAppendKind(
+      SExpr(shape(lhs), DoxaSpan.synthetic),
+      SExpr(shape(rhs), DoxaSpan.synthetic),
+    ),
     SLamKind(:final param, :final domain, :final body) => SLamKind(
       param,
       domain == null ? null : SExpr(shape(domain), DoxaSpan.synthetic),
@@ -308,6 +312,53 @@ void main() {
       final app = e.kind as SAppKind;
       expect(app.arg.kind, isA<SEqKind>());
       expectParseError(parseExpr('f a = b = c'));
+    });
+  });
+
+  group('append notation', () {
+    test('xs ++ ys parses to an SAppendKind', () {
+      final e = unwrap(parseExpr('xs ++ ys'));
+      final k = e.kind as SAppendKind;
+      expect(k.lhs.kind, const SIdentKind('xs'));
+      expect(k.rhs.kind, const SIdentKind('ys'));
+    });
+
+    test('++ is right-associative', () {
+      final e = unwrap(parseExpr('a ++ b ++ c'));
+      final k = e.kind as SAppendKind;
+      expect(k.lhs.kind, const SIdentKind('a'));
+      final rhs = k.rhs.kind as SAppendKind;
+      expect(rhs.lhs.kind, const SIdentKind('b'));
+      expect(rhs.rhs.kind, const SIdentKind('c'));
+    });
+
+    test('++ binds looser than + and tighter than == and =', () {
+      final cmp = unwrap(parseExpr('a + b ++ c == d')).kind as SAppKind;
+      final cmpLhs = (cmp.fn.kind as SAppKind).arg.kind as SAppendKind;
+      expect(cmpLhs.lhs.kind, isA<SAppKind>());
+      expect(cmpLhs.rhs.kind, const SIdentKind('c'));
+
+      final eq = unwrap(parseExpr('a ++ b = c')).kind as SEqKind;
+      expect(eq.lhs.kind, isA<SAppendKind>());
+      expect(eq.rhs.kind, const SIdentKind('c'));
+    });
+
+    test('++ binds tighter than ->', () {
+      final pi = unwrap(parseExpr('a ++ b -> c')).kind as SPiKind;
+      expect(pi.domain.kind, isA<SAppendKind>());
+      expect(pi.codomain.kind, const SIdentKind('c'));
+    });
+
+    test('a calc endpoint can spell append', () {
+      final e = unwrap(parseExpr('calc(xs ++ ys = zs := h)'));
+      final calc = e.kind as SCalcKind;
+      expect(calc.steps.single.lhs.kind, isA<SAppendKind>());
+      expect(calc.steps.single.rhs.kind, const SIdentKind('zs'));
+    });
+
+    test('the explicit append application is unchanged', () {
+      final e = unwrap(parseExpr('append xs ys'));
+      expect(e.kind, isA<SAppKind>());
     });
   });
 
