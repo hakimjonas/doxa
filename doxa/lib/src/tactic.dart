@@ -1318,6 +1318,12 @@ TacticResult omega(TacticState s) {
   final goalType = s.goalType;
   final level = s.ctx.level;
 
+  // The literal stage computes a goal whose leaves are all closed and
+  // closes it with the computed proof term. It declines a goal with a free
+  // variable, which the symbolic stages below handle.
+  final literal = _literalNatArithmetic(s);
+  if (literal != null) return literal;
+
   final goalTerm = quote(level, goalType);
   // The side-condition procedure owns Lt goals outright.
   if (_matchLt(goalTerm) != null) {
@@ -1840,6 +1846,71 @@ bool _normalisesToTrue(TacticState s, Term term) {
     return false;
   }
 }
+
+/// The literal Nat arithmetic stage of [omega].
+///
+/// It handles a goal whose leaves are all closed: `Eq Nat a b`,
+/// `Eq Bool lhs true_`/`false_`, and `Lt a b`. It evaluates both sides and
+/// closes a true goal with the computed proof (`refl`, or `ltTrueLt` with a
+/// `refl` witness). A false literal goal fails with a named diagnostic
+/// (`omega: the literal Nat sides differ`, `omega: the literal Bool side
+/// is not true_`/`is not false_`, or `omega: the literal Lt is false`).
+///
+/// A goal with a free variable is outside this stage: it returns `null`
+/// and the symbolic stages of [omega] run. The literal stage never
+/// rewrites or guesses a symbolic goal. This is the concrete/literal
+/// boundary, not a second decision procedure.
+TacticResult? _literalNatArithmetic(TacticState s) {
+  final level = s.ctx.level;
+  final goalTerm = quote(level, s.goalType);
+  if (!_isClosedTerm(goalTerm)) return null;
+  if (goalTerm is! TData) return null;
+
+  if (goalTerm.name == 'Lt' && goalTerm.args.length == 2) {
+    final a = goalTerm.args[0];
+    final b = goalTerm.args[1];
+    final holds = _tryEval(s, _ltTerm(a, b));
+    if (holds == null) return null;
+    if (holds is VConstr &&
+        holds.dataName == 'Bool' &&
+        holds.ctorName == 'true_') {
+      return exact(TApp(TApp(TApp(const TTop('ltTrueLt'), a), b), _reflTrue))(
+        s,
+      );
+    }
+    return const TacticFail('omega: the literal Lt is false');
+  }
+
+  if (goalTerm.name != 'Eq' || goalTerm.args.length != 3) return null;
+  final carrier = goalTerm.args[0];
+  if (carrier is! TData) return null;
+  if (carrier.name != 'Nat' && carrier.name != 'Bool') return null;
+
+  final lhs = goalTerm.args[1];
+  final rhs = goalTerm.args[2];
+  final lhsValue = _tryEval(s, lhs);
+  final rhsValue = _tryEval(s, rhs);
+  if (lhsValue == null || rhsValue == null) return null;
+  if (quote(level, lhsValue) == quote(level, rhsValue)) {
+    return refl(s);
+  }
+  if (carrier.name == 'Nat') {
+    return const TacticFail('omega: the literal Nat sides differ');
+  }
+  final expected = rhsValue is VConstr ? rhsValue.ctorName : null;
+  return TacticFail(
+    'omega: the literal Bool side is not ${expected ?? 'the expected value'}',
+  );
+}
+
+/// Whether [term] contains no local binder reference, so every leaf is a
+/// closed term.
+bool _isClosedTerm(Term term) => switch (term) {
+  TTop() || TType() || TProp() || TSProp() => true,
+  TConstr(:final args) || TData(:final args) => args.every(_isClosedTerm),
+  TApp(:final fn, :final arg) => _isClosedTerm(fn) && _isClosedTerm(arg),
+  _ => false,
+};
 
 /// `simpl`: normalise the goal, then run `simp` with no extra lemmas.
 ///

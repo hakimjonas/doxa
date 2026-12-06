@@ -32,10 +32,10 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 902 | `cd doxa && dart test` |
-| Tooling tests | 978 | `cd doxa_tooling && dart test` |
+| Kernel tests | 904 | `cd doxa && dart test` |
+| Tooling tests | 984 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 61 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 62 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
@@ -148,7 +148,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Task | Effort | Status | Description |
 |------|--------|--------|-------------|
 | `auto` tactic | 2-3 sessions | **Done** | Depth-bounded search: tries `refl`, `trivial`, then `apply` on lemmas in scope. Depth 0 to 20; default 5. |
-| `omega`-style arithmetic | 2-3 sessions | **Done** | Normalises both sides and tries the arithmetic lemmas in scope. The Nat side-condition procedure closes `Lt` and `Leq` goals from the order lemmas and reports a named diagnostic for an unsupported shape. Lemma matching, not a decision procedure. |
+| `omega`-style arithmetic | 2-3 sessions | **Done** | Normalises both sides and tries the arithmetic lemmas in scope. The Nat side-condition procedure closes `Lt` and `Leq` goals from the order lemmas. The literal stage closes a closed `Eq Nat`/`Lt`/`Leq`/`==` goal and reports a named diagnostic for a false literal; a goal with a free variable is outside it. Lemma matching, not a decision procedure. |
 
 ---
 
@@ -175,9 +175,8 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 This track precedes Phase 30. The review surface's `doxa review` command,
 the `doxa/review` LSP request, and the VS Code review panel are delivered;
 the JetBrains and Zed review clients, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-5 are delivered;
-rank 6 remains. The export, audit, LSP, and CI grammar check are the starting
-points.
+tokenization harnesses remain. Authoring ergonomics ranks 1-6 are delivered.
+The export, audit, LSP, and CI grammar check are the starting points.
 
 ### Review surface
 
@@ -205,7 +204,7 @@ no review panel, and the Zed extension has no custom panel. Anchors:
 
 ### Authoring ergonomics
 
-Ranks 1-5 of the comparison's list are delivered. A `calc` step writes `_` to
+Ranks 1-6 of the comparison's list are delivered. A `calc` step writes `_` to
 infer its left endpoint from the previous step, or its first left and last
 right endpoints from the goal. The implicit `sym`, `trans`, and `cong` solve
 the `plusComm` and `multiplyComm` composition sites, and `calc` lowers each
@@ -216,10 +215,14 @@ delivered: `a = b` elaborates to `Eq A a b`, and definitions use `:=`. The
 `++` append notation is delivered: `xs ++ ys` elaborates to `append A xs ys`,
 right-associative and looser than `+`. Implicit binders render as `{...}` in
 the formatter and the term display. `omega` runs the Nat side-condition
-procedure, and the `divAddMod` and `sqrt2` helpers name each `Lt`/`Leq` side
-condition with a `have`. Rank 6 remains open: the number-theory layer. Anchors:
+procedure and the literal Nat arithmetic stage, and the `divAddMod` and
+`sqrt2` helpers name each `Lt`/`Leq` side condition with a `have`. The
+number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`,
+the parity and quadratic-descent lemmas, and the prime facts); `caseStudy.doxa`
+imports it and keeps the `sqrt2` statement and proof. Anchors:
 `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6;
-`doxa/lib/src/tactic.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`.
+`doxa/lib/src/tactic.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`;
+`doxa_stdlib/lib/stdlib/natTheory.doxa`.
 
 ### Grammar lockstep
 
@@ -283,7 +286,7 @@ The release track precedes this phase.
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
 | Release track - review surface | 3 | 20.5 | Partial: the command, the `doxa/review` request, and the VS Code panel are delivered; JetBrains and Zed remain |
-| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-5 delivered; rank 6 remains |
+| Release track - authoring ergonomics | 4 | 24.5 | Done: ranks 1-6 delivered |
 | Release track - grammar lockstep | 2 | 26.5 | Done; the JetBrains keyword mirror and the tokenization harnesses remain follow-ups |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 

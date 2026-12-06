@@ -55,6 +55,27 @@ project is ready.
   `plusCommCalc` and `multiplyCommCalc`, the calc-form rewrites of examples 1
   and 3.
 
+**Number theory**
+
+- Added `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside the rational
+  fragment. It carries `even`, `twice`, `square`, `half`, `two`, `four`, the
+  parity and quadratic-descent lemmas (`sqrt2Parity`, `evenImpliesDouble`,
+  `multiply2Inj`, `squareDouble`, `multiply4Eq`, `multiplyTwoSucc`,
+  `ltTSuccK`), the `IsSquare` predicate with `squareIsSquare`, `isSquareZero`,
+  `isSquareOne`, `isSquareFour`, `squareMul`, `isSquareMul`, and
+  `isSquareFourMul`, and the prime facts `primeTwo`, `notPrimeZero`,
+  `notPrimeOne`.
+- `caseStudy.doxa` imports `natTheory.doxa` and keeps the `sqrt2` statement
+  and proof. The statement is unchanged. The module is outside the fragment,
+  so the export and the independent checker are unchanged.
+- `omega` now runs a concrete literal stage before the symbolic stages. For a
+  closed `Eq Nat a b`, `Eq Bool lhs true_`/`false_`, or `Lt a b` goal it
+  computes both sides and closes a true goal with `refl` or `ltTrueLt`. A
+  false literal fails with `omega: the literal Nat sides differ`,
+  `omega: the literal Lt is false`, or
+  `omega: the literal Bool side is not true_`/`is not false_`. A goal with a
+  free variable is outside the stage; the symbolic stages handle it.
+
 **Review command**
 
 - Added `doxa review [--json] [--decl NAME] [--diff FILE] [--export FILE]

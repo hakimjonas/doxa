@@ -338,6 +338,27 @@ val bad : (n: Nat) -> Lt zero n := by { intro n; omega }
     });
   });
 
+  group('omega literal Nat arithmetic', () {
+    test('closes a closed Eq Nat goal by computing both sides', () {
+      final env = _elabAndCheck('''
+$_nat
+val lit : Eq Nat (plus (succ (succ zero)) (succ (succ zero)))
+  (succ (succ (succ (succ zero)))) := by { omega }
+''');
+      expect(_binding(env, 'lit').name, 'lit');
+    });
+
+    test('reports the literal Nat diagnostic for an unequal closed goal', () {
+      expect(
+        () => _elabAndCheck('''
+$_nat
+val bad : Eq Nat (succ zero) (succ (succ zero)) := by { omega }
+'''),
+        _failsWith('omega: the literal Nat sides differ'),
+      );
+    });
+  });
+
   group('indexed cases', () {
     test('cases on Vec Nat m reaches both arms with a constant goal', () {
       final env = _elabAndCheck('''

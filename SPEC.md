@@ -230,6 +230,22 @@ val sideLtZero : (m: Nat) -> Lt zero (succ m) :=
   }
 ```
 
+`omega` also has a concrete literal stage. When every leaf of an
+`Eq Nat a b`, `Eq Bool lhs true_`/`false_`, or `Lt a b` goal is closed, it
+evaluates both sides and closes a true goal with the computed proof (`refl`,
+or `ltTrueLt` with a `refl` witness). A false literal goal fails with
+`omega: the literal Nat sides differ`, `omega: the literal Lt is false`, or
+`omega: the literal Bool side is not true_`/`is not false_`. The stage is for
+concrete goals only: a goal with a free variable is outside it, and the
+symbolic stages above handle it. The literal stage never rewrites or guesses a
+symbolic goal.
+
+The number-theory layer is outside the rational fragment in
+`doxa_stdlib/lib/stdlib/natTheory.doxa`. It supplies `even`, `square`,
+`half`, `IsSquare`, the quadratic-descent lemmas, and the small prime facts.
+`caseStudy.doxa` imports it and keeps only the `sqrt2` statement and proof;
+`rational.doxa` does not import it, so the export is unchanged.
+
 Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments.
 
 ```doxa

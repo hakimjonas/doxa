@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-06)
 
-Verified on this date: kernel 902 tests, tooling 978 tests, and stdlib 2 tests.
+Verified on this date: kernel 904 tests, tooling 984 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -116,9 +116,13 @@ Fourteen tactic steps are available: `intro`, `exact`, `apply`, `refl`,
 the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrans`, `leqRefl`, `leqSub`,
 `subLtSucc`, and related facts), and reports a named diagnostic for a shape it
 cannot solve. The `divAddMod` and `sqrt2` helpers name each side condition with
-a `have`. A `calc` step may write `_` for an endpoint: a later left endpoint is
-inferred from the previous step, and the first left and last right endpoints
-from an equality goal. The non-fragment module
+a `have`. `omega` also has a concrete literal stage: a closed `Eq Nat`, `Lt`,
+`Leq`, or `==` goal is evaluated and closed with `refl` or `ltTrueLt`, and a
+false literal fails with a named diagnostic (`omega: the literal Nat sides
+differ`, `omega: the literal Lt is false`). A goal with a free variable is
+outside the stage. A `calc` step may write `_` for an endpoint: a later left
+endpoint is inferred from the previous step, and the first left and last right
+endpoints from an equality goal. The non-fragment module
 `doxa_stdlib/lib/stdlib/listLemmas.doxa` supplies `reverseAppend` and
 `reverseReverse`.
 Six infix operators, `*`, `+`, `++`, `<=`, `==`, and `=`, spell `multiply`,
@@ -152,6 +156,9 @@ later increment (`doxa/test/match_family_test.dart`).
 The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 `Option`, `Sigma`, `Int`, equality, the `sqrt2` case study, the algebra
 monoids, additive groups, and rings with their commutative forms. The
+non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
+parity, square, and quadratic-descent lemmas, `IsSquare`, and the small prime
+facts. The
 instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, and `Rat`;
 `AddCommMonoid` for `Nat` and `Int`; `Monoid` and `CommMonoid` for `Nat`; and
 `AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` for `Int` and `Rat`
@@ -233,9 +240,12 @@ not their order.
 5. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Authoring ergonomics rank 6.** The number-theory lemma layer remains open;
-   the arithmetic side-condition procedure (rank 5) is delivered:
-   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", rank 6.
+6. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
+   `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`, the parity and
+   quadratic-descent lemmas, and the prime facts), and `omega` runs the literal
+   Nat arithmetic stage. `caseStudy.doxa` imports the layer and keeps the
+   `sqrt2` statement and proof. No authoring-ergonomics rank remains:
+   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
 7. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
    other carriers such as `Bool`, `Vec`, and larger structures lack instances.

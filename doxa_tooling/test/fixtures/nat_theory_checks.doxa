@@ -1,0 +1,53 @@
+// The Nat number-theory layer and the literal Nat arithmetic stage of
+// `omega`, checked through the CLI.
+import "../../../doxa_stdlib/lib/stdlib/natTheory.doxa"
+
+import "../../../doxa_stdlib/lib/stdlib/eqbInstances.doxa"
+
+val isSquareZeroCheck: IsSquare zero := isSquareZero
+
+val isSquareOneCheck: IsSquare (succ zero) := isSquareOne
+
+val isSquareFourCheck: IsSquare four := isSquareFour
+
+val squareMulCheck: (m: Nat) -> (n: Nat) -> Eq Nat (square (m * n)) (square m * square n) :=
+  squareMul
+
+val isSquareMulCheck: (a: Nat) -> (b: Nat) -> IsSquare a -> IsSquare b -> IsSquare (a * b) :=
+  isSquareMul
+
+val isSquareFourMulCheck: (n: Nat) -> IsSquare n -> IsSquare (four * n) := isSquareFourMul
+
+theorem computedHalf: Eq Nat (half four) two := by {
+  omega
+  }
+
+theorem computedSquare: Eq Nat (square two) four := by {
+  omega
+  }
+
+theorem litEqNat: Eq Nat (two + two) four := by {
+  omega
+  }
+
+theorem litLt: Lt two four := by {
+  omega
+  }
+
+theorem litLeq: Eq Bool (two <= four) true_ := by {
+  omega
+  }
+
+theorem litEq: Eq Bool (two == two) true_ := by {
+  omega
+  }
+
+theorem litEqFalse: Eq Bool (two == four) false_ := by {
+  omega
+  }
+
+theorem litHave: Eq Nat (two + two) four := by {
+  have hLit: Eq Nat (two + two) four := by {
+    omega
+    }; exact hLit
+  }
