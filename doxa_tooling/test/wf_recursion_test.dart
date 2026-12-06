@@ -647,16 +647,38 @@ import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/descent.doxa"
 val one: Nat := succ zero
 val two: Nat := succ one
-val five: Nat := succ (succ (succ two))
+val three: Nat := succ two
+val four: Nat := succ three
+val five: Nat := succ four
 val posOne: Lt zero one := ltSucc zero
 val posTwo: Lt zero two := ltZeroSucc one
+val posThree: Lt zero three := ltZeroSucc two
 val descent_five_one: Eq Nat (divBySub five one posOne) five := refl five
-val descent_one_two: Eq Nat (divBySub one two posTwo) one := refl one
+val descent_three_one: Eq Nat (divBySub three one posOne) three := refl three
+val descent_one_three: Eq Nat (divBySub one three posThree) one := refl one
+val descent_two_two: Eq Nat (divBySub two two posTwo) one := refl one
+val descent_three_two: Eq Nat (divBySub three two posTwo) two := refl two
+val descent_two_three: Eq Nat (divBySub two three posThree) one := refl one
+val descent_four_three: Eq Nat (divBySub four three posThree) two := refl two
 ''';
         final r = runSource(src);
         expect(r.code, 0, reason: 'stderr: ${r.stderr}');
       },
     );
+
+    test('a symbolic arithmetic descent stays stuck', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+val symbolic: (m: Nat) -> (n: Nat) -> (pos: Lt zero n) -> Eq Nat (divBySub m n pos) zero :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) => refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('type mismatch'));
+      expect(r.stderr, contains('natWf'));
+    });
 
     test('the block sees the proof parameter and the measure', () {
       const src = '''

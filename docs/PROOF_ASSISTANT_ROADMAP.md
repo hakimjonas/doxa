@@ -32,8 +32,8 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 904 | `cd doxa && dart test` |
-| Tooling tests | 991 | `cd doxa_tooling && dart test` |
+| Kernel tests | 908 | `cd doxa && dart test` |
+| Tooling tests | 992 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 64 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
@@ -47,9 +47,12 @@ Structural recursion, the parameter measure, the sum measure, a `decreasing_by`
 block, a proof-parameter side condition for a general `sub m n` measure, and
 the nested pure `sub` measure lowered to the recursor are delivered. A guard
 match that binds the side condition in a branch and the automated
-lexicographic tuple are open limits. Anchors:
+lexicographic tuple are open limits. The guarded unfolding forces a lazy value
+in the decreasing slot to weak head normal form before the canonical test, so
+the `divBySub` decrease proof, whose head is `ltTrans`, computes; a neutral or
+stuck argument still keeps the function stuck. Anchors:
 `doxa_tooling/test/wf_recursion_test.dart`,
-`doxa/test/wf_decreasing_by_test.dart`,
+`doxa/test/wf_decreasing_by_test.dart`, `doxa/test/vfun_lazy_dec_test.dart`,
 `doxa_stdlib/lib/stdlib/descent.doxa`, and
 `doxa_tooling/test/programs/positive/wf_nested_sub.doxa`.
 
@@ -319,7 +322,6 @@ in that file's "Closed gaps" note.
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
 | Indexed recursors beyond the current first-order refinement. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.2 |
 | Guard match for a general `sub m n` measure: the proof-parameter form is delivered (`doxa_stdlib/lib/stdlib/descent.doxa`); a match on a comparison or on a `Lt` proof, which binds the side condition in a branch, is next-track. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "a subtraction measure names its obligation"; `docs/RELEASEWORTHY.md` "Next" |
-| Evaluation of a decrease proof that contains `ltTrans`: `ltTrans` stores its premise proofs as lazy constructor arguments, and the guarded evaluator checks for a canonical constructor without forcing them. A concrete `divBySub` call whose step subtracts more than one therefore stalls after the first step. The type-checked obligation is unaffected; the single-step cases compute. | Documented limit | `doxa_stdlib/lib/stdlib/descent.doxa`; `doxa/lib/src/eval.dart` (guarded `VFun` unfolding); `doxa_tooling/test/wf_recursion_test.dart` group "proof-parameter side conditions" |
 | Automated lexicographic tuple encoding; the tuple still uses the guarded recursive path. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "Ackermann checks and computes under a lexicographic measure" |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |

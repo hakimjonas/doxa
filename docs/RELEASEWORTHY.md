@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-06)
 
-Verified on this date: kernel 904 tests, tooling 991 tests, and stdlib 2 tests.
+Verified on this date: kernel 908 tests, tooling 992 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -146,7 +146,11 @@ covers structural recursion, a parameter measure, a sum measure, a
 `sub m n` measure, and a nested measured match lowered to `Nat.rec`. A
 general `sub m n` measure without a block is rejected with
 `DecreasesUnsupportedMeasure`; with a block and a `Lt zero n` proof
-parameter, `subSuccLt` from `descent.doxa` supplies the obligation. A
+parameter, `subSuccLt` from `descent.doxa` supplies the obligation. The
+guarded unfolding forces a lazy value in the decreasing slot to weak head
+normal form before the canonical test, so the `divBySub` decrease proof,
+whose head is `ltTrans`, computes. A neutral or stuck decreasing argument
+still keeps the function stuck. A
 `decreasing_by` block on a lexicographic tuple is rejected because the block
 supports one measure component
 (`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still
@@ -237,11 +241,11 @@ Phase 30 follows. The list below records the open legs, not their order.
    `match` on a comparison or on a `Lt` proof, which binds the side condition
    in the branch, is not. The block path cannot yet state a condition it does
    not receive as a parameter: `doxa_tooling/test/wf_recursion_test.dart`,
-   "a subtraction measure names its obligation". A related evaluation limit:
-   a decrease proof that contains `ltTrans` stalls a concrete computation
-   because the guarded evaluator does not force the lazy proof arguments.
-   The single-step cases compute; the type-checked obligation is unaffected.
-   `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps".
+   "a subtraction measure names its obligation". The guarded unfolding forces
+   a lazy value in the decreasing slot to weak head normal form before the
+   canonical test, so the `divBySub` decrease proof, whose head is `ltTrans`,
+   computes; a neutral or stuck argument still keeps the function stuck
+   (`doxa/test/vfun_lazy_dec_test.dart`).
 3. **Automated lexicographic encoding.** The lexicographic tuple itself still
    uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,
    "Ackermann checks and computes under a lexicographic measure".

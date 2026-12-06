@@ -15,11 +15,15 @@ project is ready.
   `Lt (sub (succ m_) n) (succ m_)` with the lemma. Without the side condition
   the obligation is false at `n = zero` and the declaration is rejected. A
   guard match that binds the side condition in a branch is not yet supported.
-  A concrete call whose step subtracts more than one does not reduce in the
-  current evaluator, because `ltTrans` stores its premise proofs as lazy
-  constructor arguments; the type-checked obligation is unaffected.
   The module is outside the rational fragment, so the export, the statement
   hashes, and the checker are unchanged.
+- The guarded `fun` unfolding forces a `VLazy` in the decreasing-argument slot
+  to weak head normal form before the canonical constructor test. A decrease
+  proof whose head is `ltTrans` stores its premise proofs as lazy constructor
+  arguments, so the `divBySub` calls that previously stalled now compute:
+  `two two = one`, `three two = two`, `two three = one`, and
+  `four three = two`. A neutral or stuck decreasing argument still keeps the
+  function stuck; the canonical test is unchanged for every other value kind.
 
 **Authoring ergonomics**
 
