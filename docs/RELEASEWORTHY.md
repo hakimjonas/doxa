@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-06)
 
-Verified on this date: kernel 908 tests, tooling 992 tests, and stdlib 2 tests.
+Verified on this date: kernel 908 tests, tooling 997 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -143,7 +143,8 @@ Quotients have
 property of an arbitrary quotient element is provable. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
 `decreasing_by` block, a proof-parameter side condition for a general
-`sub m n` measure, and a nested measured match lowered to `Nat.rec`. A
+`sub m n` measure, a guard match on a Type-sorted decision, and a nested
+measured match lowered to `Nat.rec`. A
 general `sub m n` measure without a block is rejected with
 `DecreasesUnsupportedMeasure`; with a block and a `Lt zero n` proof
 parameter, `subSuccLt` from `descent.doxa` supplies the obligation. The
@@ -154,9 +155,12 @@ still keeps the function stuck. A
 `decreasing_by` block on a lexicographic tuple is rejected because the block
 supports one measure component
 (`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still
-uses the guarded recursive path. A family-motive match over a non-indexed data
-type binds one induction hypothesis per direct recursive constructor argument.
-A recursive argument whose type is a function is rejected with
+uses the guarded recursive path. The guard form is `LtDecision`, a Type-sorted
+decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
+(`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
+a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
+data type binds one induction hypothesis per direct recursive constructor
+argument. A recursive argument whose type is a function is rejected with
 `MatchFamilyRecursiveArgUnsupported`; the Pi-chain induction hypothesis is a
 later increment (`doxa/test/match_family_test.dart`).
 
@@ -212,10 +216,9 @@ bodies and `Quot.ind` are in.
 
 The termination track is closed to the documented limits. Structural
 recursion, the parameter measure, the sum measure, the `decreasing_by` block,
-a proof-parameter side condition for a general `sub m n` measure, and the
-nested measured match lowered to `Nat.rec` are delivered. A guard match that
-binds a comparison's side condition in a branch, and the automated
-lexicographic encoding, are not.
+a proof-parameter side condition for a general `sub m n` measure, a guard
+match on a Type-sorted decision, and the nested measured match lowered to
+`Nat.rec` are delivered. The automated lexicographic encoding is not.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
@@ -236,15 +239,14 @@ Phase 30 follows. The list below records the open legs, not their order.
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general
      (`doxa/test/match_family_test.dart`).
-2. **Guard matches** for a general `sub m n` measure. The proof-parameter
-   side condition is delivered (`doxa_stdlib/lib/stdlib/descent.doxa`); a
-   `match` on a comparison or on a `Lt` proof, which binds the side condition
-   in the branch, is not. The block path cannot yet state a condition it does
-   not receive as a parameter: `doxa_tooling/test/wf_recursion_test.dart`,
-   "a subtraction measure names its obligation". The guarded unfolding forces
-   a lazy value in the decreasing slot to weak head normal form before the
-   canonical test, so the `divBySub` decrease proof, whose head is `ltTrans`,
-   computes; a neutral or stuck argument still keeps the function stuck
+2. **Guard matches.** Delivered for a Type-sorted decision.
+   `LtDecision`'s `ltYes` branch binds `hpos : Lt zero n`, and the
+   `decreasing_by` block uses it
+   (`doxa_stdlib/lib/stdlib/guardDescent.doxa`,
+   `doxa_tooling/test/wf_recursion_test.dart`). A Prop-sorted `Or` cannot
+   drive a `Nat`, so the guard form requires a Type-sorted decision. The
+   proof-parameter side condition remains in `descent.doxa`, and the guarded
+   unfolding forces a lazy decreasing argument
    (`doxa/test/vfun_lazy_dec_test.dart`).
 3. **Automated lexicographic encoding.** The lexicographic tuple itself still
    uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,

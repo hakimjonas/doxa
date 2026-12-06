@@ -13,10 +13,20 @@ project is ready.
   (`Lt zero n -> Lt (sub (succ m) n) (succ m)`) from `subLtSucc` and defines
   `divBySub`, whose block sees `pos : Lt zero n` and proves
   `Lt (sub (succ m_) n) (succ m_)` with the lemma. Without the side condition
-  the obligation is false at `n = zero` and the declaration is rejected. A
-  guard match that binds the side condition in a branch is not yet supported.
+  the obligation is false at `n = zero` and the declaration is rejected.
   The module is outside the rational fragment, so the export, the statement
   hashes, and the checker are unchanged.
+- A guard match binds the side condition in a branch.
+  `doxa_stdlib/lib/stdlib/guardDescent.doxa` defines `LtDecision`, a
+  Type-sorted decision, and `ltDec` built by `Bool.rec` with the equation
+  motive. The decision on `ltDec zero n` binds `hpos : Lt zero n` in its
+  `ltYes` branch, and the `decreasing_by` blocks of `divGuard` and `modGuard`
+  use `subSuccLt m_ n hpos`. The functions check and compute, including
+  `5/2 = 2` and `5 mod 2 = 1`; a zero divisor returns zero in `divGuard` and
+  the dividend in `modGuard`, as conventions. A Prop-sorted `Or` cannot drive
+  a `Nat`, so the guard form requires a Type-sorted decision. The module is
+  outside the rational fragment, so the export, the statement hashes, and the
+  checker are unchanged.
 - The guarded `fun` unfolding forces a `VLazy` in the decreasing-argument slot
   to weak head normal form before the canonical constructor test. A decrease
   proof whose head is `ltTrans` stores its premise proofs as lazy constructor

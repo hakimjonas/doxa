@@ -1489,8 +1489,58 @@ The same declarations are in `descent.doxa`. `descent.doxa` proves
 `subSuccLt` from `subLtSucc`: for a nonzero divisor `n`, `sub (succ m) n`
 is below `succ m`. Without `pos` the obligation fails at `n = zero`, so the
 checker rejects the function. The block proof is a named term; `omega`
-alone does not discharge this obligation. A match on a comparison that binds
-the side condition in a branch is not yet supported.
+alone does not discharge this obligation. A match on a Type-sorted decision
+that binds the side condition in a branch is the guard form below.
+
+### Guard matches
+
+A proof parameter is one way to supply a side condition. The other is a match
+on a Type-sorted decision, which binds the branch proof. A Prop-sorted `Or`
+does not work: a match on `Or` whose body computes a `Nat` is rejected because
+`Prop` does not eliminate into `Type`. `guardDescent.doxa` defines
+
+<!-- doxa: fragment -->
+```doxa
+data LtDecision: Nat -> Nat -> Type {
+  ltYes: (m: Nat) -> (n: Nat) -> Lt m n -> LtDecision m n;
+  ltNo: (m: Nat) -> (n: Nat) -> Eq Bool (n <= m) true_ -> LtDecision m n;
+}
+```
+
+with `ltDec : (m) -> (n) -> LtDecision m n` built by `Bool.rec` and an
+equation motive. The decision on `ltDec zero n` binds `hpos : Lt zero n` in
+its `ltYes` branch, and `divGuard`'s block uses it:
+
+<!-- doxa: fragment -->
+```doxa
+fun divGuard(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n hpos } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => zero
+      case ltNo _ _ hle => succ (divGuard (sub (succ m_) n) n)
+    }
+    case ltNo _ _ _ => zero
+  }
+}
+```
+
+The measure match on `m` keeps the obligation
+`Lt (sub (succ m_) n) (succ m_)`, which `subSuccLt m_ n hpos` proves. A zero
+divisor returns zero; `modGuard` returns the dividend. Both are conventions.
+The checked computation below uses the module:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/guardDescent.doxa"
+
+val two: Nat := succ (succ zero)
+val five: Nat := succ (succ (succ two))
+val quotient: Eq Nat (divGuard five two) two := refl two
+val remainder: Eq Nat (modGuard five two) (succ zero) := refl (succ zero)
+```
 
 ---
 

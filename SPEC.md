@@ -441,9 +441,56 @@ The descent passes `sub (succ m_) n`; the obligation is
 The block sees `m`, the predecessor `m_`, the divisor `n`, and the proof
 `pos`. Without the `Lt zero n` parameter the obligation is false at
 `n = zero`, and the declaration is rejected. `omega` alone does not close
-the obligation, so the proof is a named term. A match on a comparison or on
-a proof, which would bind the side condition in a branch, is not yet
-supported; the proof parameter is the supported form.
+the obligation, so the proof is a named term.
+
+A guard match binds the side condition in a branch when the scrutinee is
+Type-sorted. A match on the Prop-sorted `Or` cannot drive a `Nat`: `Prop`
+does not eliminate into `Type`, so a match on `Or` whose body computes a
+`Nat` is rejected with a Prop-elimination error. `Bool.ind` has the same
+restriction: it eliminates a `Bool` into `Prop`, not into `Type`. The
+non-fragment module `doxa_stdlib/lib/stdlib/guardDescent.doxa` defines a
+Type-sorted decision and the two functions below:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/descent.doxa"
+
+data LtDecision: Nat -> Nat -> Type {
+  ltYes: (m: Nat) -> (n: Nat) -> Lt m n -> LtDecision m n;
+  ltNo: (m: Nat) -> (n: Nat) -> Eq Bool (n <= m) true_ -> LtDecision m n;
+}
+
+val ltDec: (m: Nat) -> (n: Nat) -> LtDecision m n :=
+  (m: Nat) => (n: Nat) => Bool.rec
+    ((b: Bool) => Eq Bool (lt m n) b -> LtDecision m n)
+    ((h: Eq Bool (lt m n) true_) => ltYes m n (ltTrueLt m n h))
+    ((h: Eq Bool (lt m n) false_) => ltNo m n (ltFalseLeq m n h))
+    (lt m n)
+    (refl (lt m n))
+
+fun divGuard(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n hpos } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => zero
+      case ltNo _ _ hle => succ (divGuard (sub (succ m_) n) n)
+    }
+    case ltNo _ _ _ => zero
+  }
+}
+```
+
+`Bool.rec` carries the equation `Eq Bool (lt m n) b` in its motive, so the
+true branch recovers `Lt m n` with `ltTrueLt` and the false branch recovers
+`Eq Bool (n <= m) true_` with `ltFalseLeq`. The decision on `ltDec zero n`
+binds `hpos : Lt zero n` in its `ltYes` branch. The measure match on `m`
+keeps the obligation `Lt (sub (succ m_) n) (succ m_)`, which is
+`subSuccLt m_ n hpos`. A zero divisor returns zero in `divGuard` and the
+dividend in `modGuard`; both are conventions, not mathematical claims. The
+`guardDescent.doxa` module defines the same declarations and both functions.
 
 A single-parameter measure with one match on that parameter is elaborated into
 the sound `Acc.rect` encoding without a block:
