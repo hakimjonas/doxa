@@ -6,6 +6,22 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Trust pipeline**
+
+- The export manifest emits a corecursive group only when every member is an
+  exported definition. A grouped function in a module outside the fragment no
+  longer leaves an orphan group: the `wf_lex.doxa` export has 204 declarations,
+  drops `wf_lex/group/holdB`, and the independent checker accepts it. The
+  rational fragment is unchanged (420 declarations, same file hash
+  `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` and core
+  hash `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`).
+- A synthetic `toy-v1` artifact with an `Acc` accessibility value and an
+  `Acc.rect` definition checks through the existing generic derived-recursor
+  path; no checker rule was added
+  (`doxa_checker/test/fixtures/acc_rect.export.json`). Onboarding a lex
+  function into the rational fragment would change the export and statement
+  lock and remains a separate owner decision.
+
 **Termination**
 
 - A plain two-parameter lexicographic measure `decreases (m, n)` is encoded

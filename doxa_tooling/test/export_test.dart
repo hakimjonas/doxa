@@ -433,6 +433,7 @@ void main() {
             )
             as Map;
     expect(natWfGroup['members'], ['natWf', 'natWfHelp']);
+    expect((manifest['groups'] as List<dynamic>), hasLength(28));
 
     final core = json['core'] as Map<String, Object?>;
     final coreDecls =
@@ -458,6 +459,51 @@ void main() {
     });
     expect(edges[natWf], contains(natWfHelp));
     expect(edges[natWfHelp], contains(natWf));
+  });
+
+  test('a skipped module drops its corecursive group', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-lex-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final source = _source('test/programs/positive/wf_lex.doxa');
+    final result = exportFragment(
+      root: source,
+      allowedModules: rationalModules,
+      fragmentName: 'rational-v1',
+      outDir: dir,
+    );
+    expect(result.declarationCount, 204);
+    final manifest = _json(result)['manifest'] as Map<String, Object?>;
+    final groups =
+        (manifest['groups'] as List<dynamic>).cast<Map<String, Object?>>();
+    expect(
+      groups.any((group) => (group['id'] as String).contains('wf_lex')),
+      isFalse,
+    );
+    expect(
+      (manifest['skipped'] as List<dynamic>).cast<Map<String, Object?>>(),
+      contains(
+        equals({
+          'module': 'wf_lex',
+          'declaration': null,
+          'reason': 'module-outside-fragment',
+        }),
+      ),
+    );
+  });
+
+  test('the Acc.rect fixture matches its export', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-acc-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final result = exportFragment(
+      root: _source('test/fixtures/export/acc_rect.doxa'),
+      allowedModules: {'acc_rect', preludeModuleId},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+    );
+    expect(
+      result.text,
+      File('test/fixtures/export/acc_rect.export.json').readAsStringSync(),
+    );
   });
 
   test('SProp and quotient forms are export errors', () {

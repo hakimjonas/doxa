@@ -83,9 +83,9 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-06)
+## Current position (2026-12-07)
 
-Verified on this date: kernel 912 tests, tooling 999 tests, and stdlib 2 tests.
+Verified on this date: kernel 912 tests, tooling 1001 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -254,11 +254,19 @@ Phase 30 follows. The list below records the open legs, not their order.
    proof-parameter side condition remains in `descent.doxa`, and the guarded
    unfolding forces a lazy decreasing argument
    (`doxa/test/vfun_lazy_dec_test.dart`).
-3. **Checker `Acc.rect` support.** The automated encoding emits a nested
-   `Acc.rect` application; a future fragment containing one would need the
-   independent checker to understand that recursor:
-   `doxa_checker/bin/doxa_checker.dart`. The current fragment contains no lex
-   function and is unchanged.
+3. **Checker `Acc.rect` support and skipped groups.** The export manifest now
+   emits a corecursive group only when every member is an exported definition,
+   so a grouped function in a module outside the fragment no longer leaves an
+   orphan group. The `wf_lex.doxa` export has 204 declarations and no
+   `wf_lex/group/holdB`, and the independent checker accepts it
+   (`doxa_tooling/lib/src/export.dart`, `doxa_tooling/test/export_test.dart`).
+   A synthetic `toy-v1` artifact with an `Acc` accessibility value and an
+   `Acc.rect` definition checks through the existing generic derived-recursor
+   path (`doxa_checker/test/fixtures/acc_rect.export.json`,
+   `doxa_checker/test/checker_test.dart`); no checker rule was added. Onboarding
+   a lex function into the rational fragment would add an `Acc.rect`
+   application to the fragment and change the export and statement lock; that
+   is a separate owner decision, and the current fragment is unchanged.
 4. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.

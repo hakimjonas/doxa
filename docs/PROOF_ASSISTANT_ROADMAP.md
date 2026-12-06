@@ -25,7 +25,7 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-06)
+## Current position (2026-12-07)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
@@ -33,7 +33,7 @@ roadmap is the order of the work that meets it.
 | Fact | Value | Anchor |
 |---|---|---|
 | Kernel tests | 912 | `cd doxa && dart test` |
-| Tooling tests | 999 | `cd doxa_tooling && dart test` |
+| Tooling tests | 1001 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 67 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
@@ -335,7 +335,7 @@ in that file's "Closed gaps" note.
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |
 | Quotient carrier and lift result at `Type 0`. | Documented limit | `doxa/test/quotient_test.dart:855`; the quotient row in `docs/SPEC_COVERAGE.md` |
 | Library carriers: algebra instances cover `Nat`, `List A`, `Int`, and `Rat`; `Bool`, `Vec`, and larger structures lack instances. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
-| Checker `Acc.rect` support for a future fragment that contains a generated application. | Next-track | `doxa_checker/bin/doxa_checker.dart`; `docs/RELEASEWORTHY.md` "Next" |
+| Checker `Acc.rect` support: the generic derived-recursor path checks a synthetic `toy-v1` artifact with an `Acc.rect` definition (`doxa_checker/test/fixtures/acc_rect.export.json`, `doxa_checker/test/checker_test.dart`). Onboarding a lex function into the rational fragment is a separate owner decision; the export manifest now drops a group whose module is skipped. | Documented limit | `doxa_checker/lib/src/checker.dart` (`_buildRecursor`); `doxa_tooling/lib/src/export.dart` (group filter); `docs/RELEASEWORTHY.md` "Next" |
 | The `refl` equation-argument finding. | Documented limit | The note below. |
 
 ### The `refl` equation-argument finding

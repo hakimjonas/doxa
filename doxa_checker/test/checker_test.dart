@@ -31,6 +31,21 @@ void main() {
     expect(summary.groups, 1);
   });
 
+  test('the Acc.rect synthetic artifact checks', () {
+    final artifact = loadArtifact('test/fixtures/acc_rect.export.json');
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'toy-v1');
+    expect(summary.declarations, 5);
+    expect(summary.inductives, 3);
+    expect(summary.definitions, 2);
+    expect(summary.groups, 0);
+    expect(
+      artifact.globals.data.containsKey('doxa_stdlib/stdlib/prelude/Acc'),
+      isTrue,
+    );
+    expect(artifact.globals.defs.containsKey('acc_rect/accRectToy'), isTrue);
+  });
+
   test('a core hash mismatch is rejected', () {
     final artifact = _toy();
     final manifest = artifact['manifest']! as Map<String, Object?>;
