@@ -81,7 +81,7 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
@@ -102,8 +102,8 @@ void main() {
       expect(val.type, isNotNull);
     });
 
-    test('theorem with = works (no :=)', () {
-      final r = parseProgram('theorem t : Type = Type');
+    test('theorem with := works (no :=)', () {
+      final r = parseProgram('theorem t : Type := Type');
       expect(r, isA<Success<ParseError, SProgram>>());
     });
 
@@ -115,17 +115,17 @@ void main() {
 
   group('by block parsing', () {
     test('by { refl } parses', () {
-      final r = parseProgram('val x : Type = by { refl }');
+      final r = parseProgram('val x : Type := by { refl }');
       expect(r, isA<Success<ParseError, SProgram>>());
     });
 
     test('by { intro x; exact x } parses', () {
-      final r = parseProgram('val x : Type = by { intro x; exact x }');
+      final r = parseProgram('val x : Type := by { intro x; exact x }');
       expect(r, isA<Success<ParseError, SProgram>>());
     });
 
     test('by { refl | trivial } parses (alternatives)', () {
-      final r = parseProgram('val x : Type = by { refl | trivial }');
+      final r = parseProgram('val x : Type := by { refl | trivial }');
       expect(r, isA<Success<ParseError, SProgram>>());
     });
   });
@@ -133,7 +133,7 @@ void main() {
   group('tactic elaboration', () {
     test('intro and exact prove (A: Type) -> A -> A', () {
       final prog = _parse('''
-val id : (A: Type) -> A -> A = by { intro A; intro x; exact x }
+val id : (A: Type) -> A -> A := by { intro A; intro x; exact x }
 ''');
       final env = elabProgram(prog);
       expect(
@@ -143,14 +143,14 @@ val id : (A: Type) -> A -> A = by { intro A; intro x; exact x }
     });
 
     test('by block in infer mode fails', () {
-      expect(() => _elab('val x = by { refl }'), throwsA(isA<TacticFailed>()));
+      expect(() => _elab('val x := by { refl }'), throwsA(isA<TacticFailed>()));
     });
 
     test('rewrite using an equality', () {
       // Simpler: just rewrite.  The rewrite should leave a subgoal
       // of the same type (since x = x).  Needs prelude for Eq.
       final env = _elab('''
-val rewrite_test : (A: Type) -> (x: A) -> (h: Eq A x x) -> Eq A x x =
+val rewrite_test : (A: Type) -> (x: A) -> (h: Eq A x x) -> Eq A x x :=
   (A: Type) => (x: A) => (h: Eq A x x) => by { rewrite h; exact h }
 ''');
       expect(
@@ -161,7 +161,7 @@ val rewrite_test : (A: Type) -> (x: A) -> (h: Eq A x x) -> Eq A x x =
 
     test('rewrite identity test with trivial', () {
       final env = _elab('''
-val rewrite_trivial : (A: Type) -> (x: A) -> (h: Eq A x x) -> Eq A x x =
+val rewrite_trivial : (A: Type) -> (x: A) -> (h: Eq A x x) -> Eq A x x :=
   (A: Type) => (x: A) => (h: Eq A x x) => by { rewrite h | trivial; exact h }
 ''');
       expect(
@@ -174,7 +174,7 @@ val rewrite_trivial : (A: Type) -> (x: A) -> (h: Eq A x x) -> Eq A x x =
       // Prove: (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y
       // by induction on h. The refl arm is refined to Eq A a a.
       final env = _elab('''
-val induction_eq : (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y =
+val induction_eq : (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y :=
   (A: Type) => (x: A) => (y: A) => (h: Eq A x y) => by { induction h; refl }
 ''');
       expect(
@@ -187,7 +187,7 @@ val induction_eq : (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y =
       // Simple single-constructor type to avoid multi-subgoal sequencing.
       final env = _elab('''
 data Wrap : Prop { wrap : Wrap; }
-val induction_wrap : (w: Wrap) -> Wrap = (w: Wrap) => by {
+val induction_wrap : (w: Wrap) -> Wrap := (w: Wrap) => by {
   induction w; exact wrap
 }
 ''');
@@ -224,7 +224,7 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
@@ -277,7 +277,7 @@ data Nat : Type {
     test('induction arms are consumed in order and the IH is usable', () {
       final env = _elabAndCheck('''
 $_natPlus
-val plusZero : (n: Nat) -> Eq Nat (plus n zero) n = (n: Nat) => by {
+val plusZero : (n: Nat) -> Eq Nat (plus n zero) n := (n: Nat) => by {
   induction n;
   refl;
   rewrite ih;
@@ -290,7 +290,7 @@ val plusZero : (n: Nat) -> Eq Nat (plus n zero) n = (n: Nat) => by {
     test('a reflexivity goal closes with one refl per arm', () {
       final env = _elabAndCheck('''
 $_natPlus
-val plus_refl : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
+val plus_refl : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) :=
   (n: Nat) => by {
     induction n;
     refl;
@@ -304,7 +304,7 @@ val plus_refl : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
       expect(
         () => _elabAndCheck('''
 $_natPlus
-val plus_incomplete : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
+val plus_incomplete : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) :=
   (n: Nat) => by {
     induction n;
     refl

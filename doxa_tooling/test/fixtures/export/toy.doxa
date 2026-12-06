@@ -10,17 +10,17 @@ typeclass Show[A: Type] {
 }
 
 impl Show[Toy] {
-  fun show(x: Toy): Toy = x;
+  fun show(x: Toy): Toy := x;
 }
 
-val answer : Toy = {
-  val x : Toy = Toy.succ Toy.zero;
+val answer : Toy := {
+  val x : Toy := Toy.succ Toy.zero;
   x
 }
 
-fun double(t: Toy): Toy = match t {
+fun double(t: Toy): Toy := match t {
   case zero => zero
   case succ t_ => succ (succ (double t_))
 }
 
-val proof : Eq Toy answer answer = refl answer
+val proof : Eq Toy answer answer := refl answer

@@ -39,7 +39,7 @@ void main() {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
@@ -51,7 +51,7 @@ fun plus(m: Nat, n: Nat): Nat = match m {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun pred(n: Nat): Nat = match n {
+fun pred(n: Nat): Nat := match n {
   case zero => zero
   case succ m => m
 }
@@ -65,11 +65,11 @@ fun pred(n: Nat): Nat = match n {
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-fun isEven(n: Nat): Bool = match n {
+fun isEven(n: Nat): Bool := match n {
   case zero => true_
   case succ m => isOdd m
 }
-and isOdd(n: Nat): Bool = match n {
+and isOdd(n: Nat): Bool := match n {
   case zero => false_
   case succ m => isEven m
 }
@@ -82,7 +82,7 @@ and isOdd(n: Nat): Bool = match n {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(n: Nat): Nat = match n {
+fun f(n: Nat): Nat := match n {
   case zero => zero
   case succ m => match m {
     case zero => zero
@@ -99,7 +99,7 @@ fun f(n: Nat): Nat = match n {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun lenExplicit[A: Type](xs: List A): Nat {struct xs} = match xs {
+fun lenExplicit[A: Type](xs: List A): Nat {struct xs} := match xs {
   case nil => zero
   case cons _ t => succ (lenExplicit A t)
 }
@@ -112,7 +112,7 @@ fun lenExplicit[A: Type](xs: List A): Nat {struct xs} = match xs {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun f[A: Type](xs: List A): Nat {struct xs} = match xs {
+fun f[A: Type](xs: List A): Nat {struct xs} := match xs {
   case nil => zero
   case cons _ t => f A zero t
 }
@@ -136,7 +136,7 @@ fun f[A: Type](xs: List A): Nat {struct xs} = match xs {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun loop(n: Nat): Nat = loop n
+fun loop(n: Nat): Nat := loop n
 ''');
       expect(
         () => checkStructuralRecursion(fun, {'loop'}, <String, int>{}),
@@ -156,14 +156,14 @@ fun loop(n: Nat): Nat = loop n
       final fKind = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(n: Nat): Nat = g n
-and g(n: Nat): Nat = f n
+fun f(n: Nat): Nat := g n
+and g(n: Nat): Nat := f n
 ''', memberName: 'f');
       final gKind = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(n: Nat): Nat = g n
-and g(n: Nat): Nat = f n
+fun f(n: Nat): Nat := g n
+and g(n: Nat): Nat := f n
 ''', memberName: 'g');
       expect(
         () => checkStructuralRecursion(
@@ -180,8 +180,8 @@ and g(n: Nat): Nat = f n
       // Bare `f` with no args can't be checked against a designated-arg
       // position.
       final fun = _parseFun('''
-fun f(x: Type): Type = x
-and g(x: Type): Type = f
+fun f(x: Type): Type := x
+and g(x: Type): Type := f
 ''', memberName: 'g');
       expect(
         () => checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{}),
@@ -199,16 +199,16 @@ and g(x: Type): Type = f
       // `f A` sits in an arrow codomain; A is g's designated arg.  No
       // cycle exists because f doesn't call back, so the block is valid.
       final fun = _parseFun('''
-fun f(A: Type): Type = A
-and g(A: Type): Type = A -> f A
+fun f(A: Type): Type := A
+and g(A: Type): Type := A -> f A
 ''', memberName: 'g');
       checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
     });
 
     test('ref inside a let body accepted (no cycle)', () {
       final fun = _parseFun('''
-fun f(A: Type): Type = A
-and g(A: Type): Type = { val x: Type = A; f x }
+fun f(A: Type): Type := A
+and g(A: Type): Type := { val x: Type := A; f x }
 ''', memberName: 'g');
       checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
     });
@@ -229,7 +229,7 @@ and g(A: Type): Type = { val x: Type = A; f x }
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
@@ -243,8 +243,8 @@ fun plus(m: Nat, n: Nat): Nat = match m {
       // The body's `f` refers to the let binding, not the block member,
       // so shadowing suppresses the recursion check.
       final fun = _parseFun('''
-fun f(A: Type): Type = A
-and g(A: Type): Type = { val f: Type = A; f }
+fun f(A: Type): Type := A
+and g(A: Type): Type := { val f: Type := A; f }
 ''', memberName: 'g');
       checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
     });
@@ -252,8 +252,8 @@ and g(A: Type): Type = { val f: Type = A; f }
     test('param-level shadow of a block member is fine', () {
       // `f` inside g's body is the parameter, not the block member.
       final fun = _parseFun('''
-fun f(x: Type): Type = x
-and g(f: Type): Type = f
+fun f(x: Type): Type := x
+and g(f: Type): Type := f
 ''', memberName: 'g');
       checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
     });
@@ -262,8 +262,8 @@ and g(f: Type): Type = f
       // The lambda binds `f` (same name as a block member), so `f` in the
       // lambda body is not the block member.
       final fun = _parseFun('''
-fun f(x: Type): Type = x
-and g(A: Type): Type -> Type = (f: Type) => f
+fun f(x: Type): Type := x
+and g(A: Type): Type -> Type := (f: Type) => f
 ''', memberName: 'g');
       checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
     });
@@ -273,7 +273,7 @@ and g(A: Type): Type -> Type = (f: Type) => f
     test('non-recursive fun with block members in scope: no-op', () {
       // No reference to any block member in the body, so the walker is a
       // no-op.
-      final fun = _parseFun('fun f(x: Type): Type = x');
+      final fun = _parseFun('fun f(x: Type): Type := x');
       checkStructuralRecursion(fun, {'f'}, <String, int>{});
     });
 
@@ -284,8 +284,8 @@ and g(A: Type): Type -> Type = (f: Type) => f
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(): Type = zero
-and g(x: Type): Type = f
+fun f(): Type := zero
+and g(x: Type): Type := f
 ''', memberName: 'f');
       // The body `zero` (type Nat) must be convertible with the declared
       // return type Type, so this produces a type-level error, not a
@@ -300,7 +300,7 @@ and g(x: Type): Type = f
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(a: Nat, b: List): List {struct b} = match b {
+fun f(a: Nat, b: List): List {struct b} := match b {
   case nil => nil
   case cons x xs => cons x (f a xs)
 }
@@ -312,7 +312,7 @@ fun f(a: Nat, b: List): List {struct b} = match b {
       final fun = _parseFun('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(n: Nat): Nat {struct n} = match n {
+fun f(n: Nat): Nat {struct n} := match n {
   case zero => zero
   case succ m => f m
 }
@@ -326,7 +326,7 @@ fun f(n: Nat): Nat {struct n} = match n {
           _parseProg('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun f(n: Nat): Nat {struct x} = n
+fun f(n: Nat): Nat {struct x} := n
 '''),
         ),
         throwsA(isA<StructAnnotationNotFound>()),

@@ -66,28 +66,28 @@ class _BufferedSink implements IOSink {
 }
 
 const _numerals = '''
-val n0: Nat = zero
-val n1: Nat = succ n0
-val n2: Nat = succ n1
-val n3: Nat = succ n2
-val n4: Nat = succ n3
-val n5: Nat = succ n4
-val n6: Nat = succ n5
-val n7: Nat = succ n6
-val p0: Int = pos n0
-val p1: Int = pos n1
-val p2: Int = pos n2
-val p3: Int = pos n3
-val p4: Int = pos n4
-val p5: Int = pos n5
-val p6: Int = pos n6
-val p7: Int = pos n7
-val m2: Int = neg n1
-val m3: Int = neg n2
-val m4: Int = neg n3
-val m5: Int = neg n4
-val m6: Int = neg n5
-val m7: Int = neg n6
+val n0: Nat := zero
+val n1: Nat := succ n0
+val n2: Nat := succ n1
+val n3: Nat := succ n2
+val n4: Nat := succ n3
+val n5: Nat := succ n4
+val n6: Nat := succ n5
+val n7: Nat := succ n6
+val p0: Int := pos n0
+val p1: Int := pos n1
+val p2: Int := pos n2
+val p3: Int := pos n3
+val p4: Int := pos n4
+val p5: Int := pos n5
+val p6: Int := pos n6
+val p7: Int := pos n7
+val m2: Int := neg n1
+val m3: Int := neg n2
+val m4: Int := neg n3
+val m5: Int := neg n4
+val m6: Int := neg n5
+val m7: Int := neg n6
 ''';
 
 String _src(String body) => '''
@@ -135,11 +135,11 @@ void main() {
       for (final (divExpr, divExpected, modExpr, modExpected) in rows) {
         buffer.writeln(
           'val ${divExpr.replaceAll(' ', '_')}_d: '
-          'Eq Int ($divExpr) $divExpected = refl',
+          'Eq Int ($divExpr) $divExpected := refl',
         );
         buffer.writeln(
           'val ${modExpr.replaceAll(' ', '_')}_m: '
-          'Eq Int ($modExpr) $modExpected = refl',
+          'Eq Int ($modExpr) $modExpected := refl',
         );
       }
       final r = runSource(_src(buffer.toString()));
@@ -150,16 +150,16 @@ void main() {
   test('exact quotient magnitudes', () {
     final r = runSource(
       _src('''
-val one: Nat = succ zero
-val two: Nat = succ (succ zero)
-val five: Nat = succ (succ (succ (succ (succ zero))))
-val negFive: Int = neg five
+val one: Nat := succ zero
+val two: Nat := succ (succ zero)
+val five: Nat := succ (succ (succ (succ (succ zero))))
+val negFive: Int := neg five
 
-val t1: Eq Nat (intAbs (intDiv negFive (pos two))) (div (intAbs negFive) two) =
+val t1: Eq Nat (intAbs (intDiv negFive (pos two))) (div (intAbs negFive) two) :=
   intAbsIntDivPos negFive one (refl zero)
-val t2: Eq Nat (intAbs (intDiv negFive (pos two))) (div (intAbs negFive) two) =
+val t2: Eq Nat (intAbs (intDiv negFive (pos two))) (div (intAbs negFive) two) :=
   intAbsIntDivAt negFive two one (refl two) (refl zero)
-val t3: Eq Nat (intAbs (intNegate (pos five))) five =
+val t3: Eq Nat (intAbs (intNegate (pos five))) five :=
   intAbsNegPos five
 '''),
     );
@@ -174,13 +174,13 @@ val b1: Eq
   (intPlus
     (intMultiply (ipS (bezoutPair (plus n6 n4) n6 n4)) (pos n6))
     (intMultiply (ipT (bezoutPair (plus n6 n4) n6 n4)) (pos n4)))
-  (pos (gcdAcc (plus n6 n4) n6 n4)) = bezoutSpec (plus n6 n4) n6 n4
+  (pos (gcdAcc (plus n6 n4) n6 n4)) := bezoutSpec (plus n6 n4) n6 n4
 val b2: Eq
   Int
   (intPlus
     (intMultiply (ipS (bezoutPair (plus n3 n5) n3 n5)) (pos n3))
     (intMultiply (ipT (bezoutPair (plus n3 n5) n3 n5)) (pos n5)))
-  (pos (gcdAcc (plus n3 n5) n3 n5)) = bezoutSpec (plus n3 n5) n3 n5
+  (pos (gcdAcc (plus n3 n5) n3 n5)) := bezoutSpec (plus n3 n5) n3 n5
 '''),
     );
     expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -189,19 +189,19 @@ val b2: Eq
   test('Int uniqueness support', () {
     final r = runSource(
       _src('''
-val u1: Eq Nat (intAbs (intMultiply m6 p2)) (intAbs m6 * n2) =
+val u1: Eq Nat (intAbs (intMultiply m6 p2)) (intAbs m6 * n2) :=
   intAbsMultiplyRight m6 n2
-val u2: Eq Bool (intSign (intMultiply m6 p2)) (intSign m6) =
+val u2: Eq Bool (intSign (intMultiply m6 p2)) (intSign m6) :=
   intSignMultiplyPos m6 n1
-val u3: Eq Int m6 m6 =
+val u3: Eq Int m6 m6 :=
   intEqOfAbsSign m6 m6 (refl (intAbs m6)) (refl (intSign m6))
-val u4: Eq Int m6 m6 =
+val u4: Eq Int m6 m6 :=
   intMultiplyCancelPos n2 m6 m6 (ltZeroSucc n1) (refl (intMultiply m6 p2))
-val u5: Eq Int (intMod m6 p2) p0 =
+val u5: Eq Int (intMod m6 p2) p0 :=
   intModZeroOfDivides m6 n2 (refl zero)
-val u6: Eq Int m6 m6 =
+val u6: Eq Int m6 m6 :=
   intLeqAntisym m6 m6 (refl true_) (refl true_)
-val u7: Eq Int m6 m6 =
+val u7: Eq Int m6 m6 :=
   intEqbSound m6 m6 (refl true_)
 '''),
     );

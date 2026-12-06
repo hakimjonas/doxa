@@ -11,9 +11,9 @@ void main() {
   group('IncrementalCheckSession', () {
     const initial = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
-val second : Bool = first
-val third : Bool = second
+val first : Bool := true_
+val second : Bool := first
+val third : Bool := second
 ''';
 
     test('later edit reuses the earlier declaration prefix', () {
@@ -22,9 +22,9 @@ val third : Bool = second
 
       const changed = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
-val second : Bool = first
-val third : Bool = false_
+val first : Bool := true_
+val second : Bool := first
+val third : Bool := false_
 ''';
       final output = session.update(changed);
       expect(output, isA<CheckSuccess>());
@@ -39,9 +39,9 @@ val third : Bool = false_
       session.update(initial);
       const changed = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
-val second : Bool = false_
-val third : Bool = second
+val first : Bool := true_
+val second : Bool := false_
+val third : Bool := second
 ''';
       expect(session.update(changed), isA<CheckSuccess>());
       expect(session.lastRecheckStart, 2);
@@ -53,9 +53,9 @@ val third : Bool = second
       session.update(initial);
       const broken = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
-val second : Bool = first
-val third : Bool = Type
+val first : Bool := true_
+val second : Bool := first
+val third : Bool := Type
 ''';
       expect(session.update(broken), isA<CheckFailure>());
       expect(session.lastReusedDeclarationCount, 3);
@@ -67,7 +67,7 @@ val third : Bool = Type
     test('parse failure retains records for a later repair', () {
       final session = IncrementalCheckSession(filename: 'incremental.doxa');
       session.update(initial);
-      const broken = 'val first : Bool = true_\n)';
+      const broken = 'val first : Bool := true_\n)';
 
       expect(session.update(broken), isA<CheckFailure>());
       expect(session.lastFallbackReason, 'parse_failure');
@@ -78,7 +78,7 @@ val third : Bool = Type
     });
 
     test('parse failures retain their furthest source span', () {
-      const source = 'val value : Type =\n';
+      const source = 'val value : Type :=\n';
 
       final output = checkSourceOutput(source);
 
@@ -94,15 +94,15 @@ val third : Bool = Type
       final session = IncrementalCheckSession(filename: 'incremental.doxa');
       const broken = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
-val second : Bool = first
-val third : Bool = Type
+val first : Bool := true_
+val second : Bool := first
+val third : Bool := Type
 ''';
       const repaired = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
-val second : Bool = first
-val third : Bool = second
+val first : Bool := true_
+val second : Bool := first
+val third : Bool := second
 ''';
 
       expect(session.update(broken), isA<CheckFailure>());
@@ -146,7 +146,7 @@ val third : Bool = second
         final session = IncrementalCheckSession(
           filename: '${directory.path}/root.doxa',
         );
-        const source = 'import "dependency.doxa"\nval x : One = one\n';
+        const source = 'import "dependency.doxa"\nval x : One := one\n';
         expect(session.update(source), isA<CheckSuccess>());
         expect(session.importsPath(dependency.path), isTrue);
 
@@ -164,9 +164,9 @@ val third : Bool = second
   group('IncrementalCheckSession partial semantics', () {
     const prefix = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-val first : Bool = true_
+val first : Bool := true_
 ''';
-    const broken = '$prefix\nval second : Bool = Type\n';
+    const broken = '$prefix\nval second : Bool := Type\n';
 
     test('a failure carries the checked prefix before the first error', () {
       final session = IncrementalCheckSession(filename: 'partial.doxa');
@@ -192,7 +192,7 @@ val first : Bool = true_
     test('a failure in the first declaration carries no partial info', () {
       final session = IncrementalCheckSession(filename: 'partial.doxa');
       final output = session.update(
-        'val broken : Bool = Type\nval later : Bool = true_\n',
+        'val broken : Bool := Type\nval later : Bool := true_\n',
       );
       expect(output, isA<CheckFailure>());
       final failure = output as CheckFailure;
@@ -206,7 +206,7 @@ val first : Bool = true_
       final session = IncrementalCheckSession(filename: 'partial.doxa');
       expect(session.update(broken), isA<CheckFailure>());
 
-      final output = session.update('$prefix\nval second : Bool = first\n');
+      final output = session.update('$prefix\nval second : Bool := first\n');
       expect(output, isA<CheckSuccess>());
       expect(session.lastReusedDeclarationCount, 2);
       expect(session.lastRecheckedDeclarationCount, 1);
@@ -228,8 +228,8 @@ val first : Bool = true_
         );
         const source =
             'import "dependency.doxa"\n'
-            'val good : One = one\n'
-            'val broken : One = Type\n';
+            'val good : One := one\n'
+            'val broken : One := Type\n';
 
         final output = session.update(source);
         expect(output, isA<CheckFailure>());
@@ -258,18 +258,18 @@ val first : Bool = true_
           filename: '${directory.path}/root.doxa',
         );
         expect(
-          session.update('import "dependency.doxa"\nval good : One = one\n'),
+          session.update('import "dependency.doxa"\nval good : One := one\n'),
           isA<CheckSuccess>(),
         );
 
         final parseFailure = session.update(
-          'import "dependency.doxa"\nval good : One =\n',
+          'import "dependency.doxa"\nval good : One :=\n',
         );
         expect(parseFailure, isA<CheckFailure>());
         expect((parseFailure as CheckFailure).imports, isNull);
 
         final resolutionFailure = session.update(
-          'import "missing.doxa"\nval good : One = one\n',
+          'import "missing.doxa"\nval good : One := one\n',
         );
         expect(resolutionFailure, isA<CheckFailure>());
         expect((resolutionFailure as CheckFailure).imports, isNull);

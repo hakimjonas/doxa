@@ -11,4 +11,4 @@ data Bool: Type {
   false_: Bool;
 }
 
-val wrong: Nat = succ true_
+val wrong: Nat := succ true_

@@ -8,17 +8,17 @@ const _source =
     'data Bool : Type { true_ : Bool; false_ : Bool; }\n'
     'typeclass Eqb[A: Type] { fun eqb(x: A, y: A): Bool; }\n'
     'impl Eqb[Nat] {\n'
-    '  fun eqb(x: Nat, y: Nat): Bool = true_\n'
+    '  fun eqb(x: Nat, y: Nat): Bool := true_\n'
     '}\n'
     'data Point : Type { x : Nat; y : Nat; }\n'
-    'val p : Point = Point.mk zero (succ zero)\n'
-    'val first : Nat = p.x\n';
+    'val p : Point := Point.mk zero (succ zero)\n'
+    'val first : Nat := p.x\n';
 
 void main() {
   group('LSP navigation through definition targets', () {
     test('resolves an impl method return type', () {
       final handler = _open(_source);
-      final offset = _source.indexOf(': Bool = true_') + 2;
+      final offset = _source.indexOf(': Bool := true_') + 2;
       final position = _position(_source, offset);
 
       expect(_hover(handler, position), isNotNull);
@@ -45,12 +45,12 @@ void main() {
       final references = _references(handler, position);
       expect(
         _referencePositions(references),
-        contains((line: 7, character: 16)),
+        contains((line: 7, character: 17)),
       );
       expect(_prepareRename(handler, position), isNotNull);
       expect(
         _renamePositions(handler, position),
-        contains((line: 7, character: 16)),
+        contains((line: 7, character: 17)),
       );
     });
 

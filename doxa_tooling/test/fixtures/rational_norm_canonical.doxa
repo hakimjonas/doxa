@@ -1,46 +1,46 @@
 import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
-fun addViaGroup[A: AddGroup](x: A, y: A): A = add x y
+fun addViaGroup[A: AddGroup](x: A, y: A): A := add x y
 
-val addViaGroupRat: (x: Rat) -> (y: Rat) -> Eq Rat (addViaGroup Rat x y) (ratAdd x y) =
+val addViaGroupRat: (x: Rat) -> (y: Rat) -> Eq Rat (addViaGroup Rat x y) (ratAdd x y) :=
   (x: Rat) => (y: Rat) => refl (ratAdd x y)
 
-fun mulViaRing[A: Ring](x: A, y: A): A = x * y
+fun mulViaRing[A: Ring](x: A, y: A): A := x * y
 
-fun oneViaRing[A: Ring](): A = one
+fun oneViaRing[A: Ring](): A := one
 
-val mulViaRingRat: (x: Rat) -> (y: Rat) -> Eq Rat (mulViaRing Rat x y) (ratMultiply x y) =
+val mulViaRingRat: (x: Rat) -> (y: Rat) -> Eq Rat (mulViaRing Rat x y) (ratMultiply x y) :=
   (x: Rat) => (y: Rat) => refl (ratMultiply x y)
 
-val oneViaRingRat: Eq Rat (oneViaRing Rat) ratOne = refl ratOne
+val oneViaRingRat: Eq Rat (oneViaRing Rat) ratOne := refl ratOne
 
-val two: Nat = succ (succ zero)
+val two: Nat := succ (succ zero)
 
-val one: Nat = succ zero
+val one: Nat := succ zero
 
-val three: Nat = succ (succ (succ zero))
+val three: Nat := succ (succ (succ zero))
 
-val five: Nat = succ (succ (succ (succ (succ zero))))
+val five: Nat := succ (succ (succ (succ (succ zero))))
 
-val rZeroFive: Rat = ratNorm (pos zero) five
+val rZeroFive: Rat := ratNorm (pos zero) five
 
-val zn: Eq Rat rZeroFive ratZero = ratNormZero five
+val zn: Eq Rat rZeroFive ratZero := ratNormZero five
 
-val rZeroZero: Rat = ratNorm (pos zero) zero
+val rZeroZero: Rat := ratNorm (pos zero) zero
 
-val cz: Eq Nat (gcd (intAbs (ratNum rZeroZero)) (ratDen rZeroZero)) (succ zero) =
+val cz: Eq Nat (gcd (intAbs (ratNum rZeroZero)) (ratDen rZeroZero)) (succ zero) :=
   ratNormCoprime (pos zero) zero
 
-val rPos: Rat = ratNorm (pos three) two
+val rPos: Rat := ratNorm (pos three) two
 
-val dposPos: Lt zero (ratDen rPos) = ratNormDenPositive (pos three) two
+val dposPos: Lt zero (ratDen rPos) := ratNormDenPositive (pos three) two
 
-val copPos: Eq Nat (gcd (intAbs (ratNum rPos)) (ratDen rPos)) (succ zero) =
+val copPos: Eq Nat (gcd (intAbs (ratNum rPos)) (ratDen rPos)) (succ zero) :=
   ratNormCoprime (pos three) two
 
-val rNeg: Rat = ratNorm (neg one) two
+val rNeg: Rat := ratNorm (neg one) two
 
-val dposNeg: Lt zero (ratDen rNeg) = ratNormDenPositive (neg one) two
+val dposNeg: Lt zero (ratDen rNeg) := ratNormDenPositive (neg one) two
 
-val copNeg: Eq Nat (gcd (intAbs (ratNum rNeg)) (ratDen rNeg)) (succ zero) =
+val copNeg: Eq Nat (gcd (intAbs (ratNum rNeg)) (ratDen rNeg)) (succ zero) :=
   ratNormCoprime (neg one) two

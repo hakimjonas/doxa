@@ -247,33 +247,33 @@ data Vec[A: Type] : Nat -> Type {
   });
 
   group('end-to-end: val bindings referencing inductives type-check', () {
-    test('val x: Nat = zero', () {
+    test('val x: Nat := zero', () {
       final env = _elabAndCheck('''
 data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
 
-val x : Nat = zero
+val x : Nat := zero
 ''');
       // Bindings: Nat.rec + Nat.ind (auto-emitted for Type-sorted
       // data) + user's `x`.
       expect(env.bindings.map((b) => b.name), ['Nat.rec', 'Nat.ind', 'x']);
     });
 
-    test('val three: Nat = succ (succ (succ zero))', () {
+    test('val three: Nat := succ (succ (succ zero))', () {
       final env = _elabAndCheck('''
 data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
 
-val three : Nat = succ (succ (succ zero))
+val three : Nat := succ (succ (succ zero))
 ''');
       expect(env.bindings.map((b) => b.name), ['Nat.rec', 'Nat.ind', 'three']);
     });
 
-    test('val xs: List[Nat] = cons zero nil', () {
+    test('val xs: List[Nat] := cons zero nil', () {
       final env = _elabAndCheck('''
 data Nat : Type { zero : Nat; }
 data List[A: Type] : Type {
@@ -281,7 +281,7 @@ data List[A: Type] : Type {
   cons : A -> List[A] -> List[A];
 }
 
-val xs : List[Nat] = cons zero nil
+val xs : List[Nat] := cons zero nil
 ''');
       expect(env.bindings.map((b) => b.name), [
         'Nat.rec',
@@ -294,15 +294,15 @@ val xs : List[Nat] = cons zero nil
   });
 
   group('unannotated lambda (check mode against a Pi)', () {
-    test('val f: Nat -> Nat = (x) => succ x checks', () {
+    test('val f: Nat -> Nat := (x) => succ x checks', () {
       final env = _elabAndCheck('''
 data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
 
-val f : Nat -> Nat = (x) => succ x
-val two : Nat = f (succ zero)
+val f : Nat -> Nat := (x) => succ x
+val two : Nat := f (succ zero)
 ''');
       expect(env.bindings.map((b) => b.name), [
         'Nat.rec',
@@ -320,7 +320,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val bad = (x) => succ x
+val bad := (x) => succ x
 '''),
         throwsA(isA<LambdaRequiresAnnotation>()),
       );
@@ -328,14 +328,14 @@ val bad = (x) => succ x
   });
 
   group('unannotated local block binding (inferred from bound expr)', () {
-    test('{ val a = zero; succ a } checks', () {
+    test('{ val a := zero; succ a } checks', () {
       final env = _elabAndCheck('''
 data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
 
-val r : Nat = { val a = zero; succ a }
+val r : Nat := { val a := zero; succ a }
 ''');
       expect(env.bindings.map((b) => b.name), ['Nat.rec', 'Nat.ind', 'r']);
     });
@@ -347,7 +347,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val r : Nat = { val a = zero; val b : Nat = succ a; succ b }
+val r : Nat := { val a := zero; val b : Nat := succ a; succ b }
 ''');
       expect(env.bindings.map((b) => b.name), ['Nat.rec', 'Nat.ind', 'r']);
     });

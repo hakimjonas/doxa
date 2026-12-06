@@ -11,7 +11,7 @@ data Vec[A: Type]: Nat -> Type {
   vcons: (n: Nat) -> A -> Vec A n -> Vec A (succ n);
 }
 
-val subst: (A: Type) -> (P: A -> Type) -> (x: A) -> (y: A) -> Eq A x y -> P x -> P y =
+val subst: (A: Type) -> (P: A -> Type) -> (x: A) -> (y: A) -> Eq A x y -> P x -> P y :=
   (A: Type) => (P: A -> Type) => (x: A) => (y: A) => (p: Eq A x y) => (px: P x) => Eq.rect
     A
     ((a: A) => (b: A) => (_: Eq A a b) => P a -> P b)
@@ -22,10 +22,10 @@ val subst: (A: Type) -> (P: A -> Type) -> (x: A) -> (y: A) -> Eq A x y -> P x ->
     px
 // The motive is a dependently-typed function: Vec indexed by its length.
 
-val P: Nat -> Type = (n: Nat) => Vec Nat n
+val P: Nat -> Type := (n: Nat) => Vec Nat n
 // Transport a Vec[Nat] zero across Eq[Nat] zero zero. Result remains
 // Vec[Nat] zero (the motive has the same shape at zero and zero).
 
-val v_zero: Vec Nat zero = vnil
+val v_zero: Vec Nat zero := vnil
 
-val transported: Vec Nat zero = subst Nat P zero zero (refl zero) v_zero
+val transported: Vec Nat zero := subst Nat P zero zero (refl zero) v_zero

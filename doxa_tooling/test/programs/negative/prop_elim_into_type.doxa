@@ -12,7 +12,7 @@ data PT: Prop {
 }
 // Scrutinee lives in Prop, result type `Bool` lives in Type.
 
-fun leak(x: PT): Bool = match x {
+fun leak(x: PT): Bool := match x {
   case p1 => t
   case p2 => f
 }

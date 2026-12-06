@@ -11,7 +11,7 @@ import "bool.doxa"
 import "list.doxa"
 // Structural equality on Nat.
 
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -23,7 +23,7 @@ fun equalsNat(x: Nat, y: Nat): Bool = match x {
 }
 // Structural equality on Bool.
 
-fun equalsBool(x: Bool, y: Bool): Bool = match x {
+fun equalsBool(x: Bool, y: Bool): Bool := match x {
   case true_ => match y {
     case true_ => true_
     case false_ => false_
@@ -37,7 +37,7 @@ fun equalsBool(x: Bool, y: Bool): Bool = match x {
 // dictionary for A, and the tail comparison recurses on a strict
 // sub-term of xs.
 
-fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
+fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} := match xs {
   case nil => match ys {
     case nil => true_
     case cons _ _ => false_
@@ -49,13 +49,13 @@ fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = equalsBool x y;
+  fun equals(x: Bool, y: Bool): Bool := equalsBool x y;
 }
 
 impl [A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = equalsList A x y;
+  fun equals(x: List A, y: List A): Bool := equalsList A x y;
 }

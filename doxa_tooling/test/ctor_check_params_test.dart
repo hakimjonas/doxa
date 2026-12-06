@@ -76,7 +76,7 @@ data Box3[A: Type, R: A -> A -> Prop]: Type {
 val apply_box:
   (R: Nat -> Nat -> Prop) ->
   (f: (y: Nat) -> R y zero -> Box3 Nat R) ->
-  Box3 Nat R =
+  Box3 Nat R :=
   (R: Nat -> Nat -> Prop) =>
   (f: (y: Nat) -> R y zero -> Box3 Nat R) =>
   box3 zero f
@@ -97,8 +97,8 @@ data Box[A: Type, x: A]: Type {
 data Box2[A: Type, R: A -> A -> Prop]: Type {
   box2: Box2 A R;
 }
-val b1: Box Nat zero = box
-val b2: Box2 Nat ((a: Nat) => (b: Nat) => Triv) = box2
+val b1: Box Nat zero := box
+val b2: Box2 Nat ((a: Nat) => (b: Nat) => Triv) := box2
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -117,7 +117,7 @@ data Bool: Type {
 data Box3[A: Type, R: A -> A -> Prop]: Type {
   box3: (x: A) -> ((y: A) -> R y x -> Box3 A R) -> Box3 A R;
 }
-val bad: Box3 Nat ((a: Nat) => (b: Nat) => Triv) = box3 zero true_
+val bad: Box3 Nat ((a: Nat) => (b: Nat) => Triv) := box3 zero true_
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -138,10 +138,10 @@ data B2: Type {
 data D[A: Type, B: Type]: Type {
   mkD: (x: B) -> D A B;
 }
-fun f(d: D B1 B2): B2 = match d {
+fun f(d: D B1 B2): B2 := match d {
   case mkD x => x
 }
-val t: B2 = f (mkD b2)
+val t: B2 := f (mkD b2)
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -161,7 +161,7 @@ data C1: Type {
 data D3[A: Type, B: Type, C: Type]: Type {
   mk3: (x: C) -> D3 A B C;
 }
-fun f3(d: D3 A1 B1 C1): C1 = match d {
+fun f3(d: D3 A1 B1 C1): C1 := match d {
   case mk3 x => x
 }
 ''';
@@ -182,7 +182,7 @@ data D[n: Nat, m: Nat]: Nat -> Type {
   mkA: D n m n;
   mkB: D n m m;
 }
-fun f(d: D zero (succ zero) (succ zero)): Nat = match d {
+fun f(d: D zero (succ zero) (succ zero)): Nat := match d {
   case mkA => zero
 }
 ''';
@@ -199,8 +199,8 @@ data AccP[A: Type, R: A -> A -> Prop]: A -> Prop {
   acc_introP: (x: A) ->
     ((y: A) -> R y x -> AccP A R y) -> AccP A R x;
 }
-fun ltP(a: Nat, b: Nat): Prop = Lt a b
-fun nat_wfP(n: Nat): AccP Nat ltP n = match n {
+fun ltP(a: Nat, b: Nat): Prop := Lt a b
+fun nat_wfP(n: Nat): AccP Nat ltP n := match n {
   case zero => acc_introP zero
     ((y: Nat) => (h: Lt y zero) => False.rec
       ((_: False) => AccP Nat ltP y)
@@ -217,7 +217,7 @@ fun nat_wfP(n: Nat): AccP Nat ltP n = match n {
   case succ k => acc_introP (succ k)
     ((y: Nat) => (h: Lt y (succ k)) => nat_wfP_help k y h)
 } and nat_wfP_help(k: Nat, y: Nat, h: Lt y (succ k)):
-    AccP Nat ltP y {struct h} = match h {
+    AccP Nat ltP y {struct h} := match h {
   case ltSucc y_ => nat_wfP y_
   case ltTrans y_ m _ p1 p2 => match nat_wfP_help k m p2 {
     case acc_introP _ f => f y_ p1
@@ -227,7 +227,7 @@ fun strong_ind_implP(
   n: Nat,
   P: Nat -> Prop,
   step: (n: Nat) -> ((k: Nat) -> Lt k n -> P k) -> P n
-): P n =
+): P n :=
   AccP.rec Nat ltP
     ((m: Nat) => (v: AccP Nat ltP m) => P m)
     n

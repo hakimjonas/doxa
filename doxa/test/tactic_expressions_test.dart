@@ -57,7 +57,7 @@ data Nat : Type {
 ''';
 
 const _cong = '''
-fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y) =
+fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y) :=
   Eq.rec
     A
     ((a: A) => (b: A) => (_: Eq A a b) => Eq B (f a) (f b))
@@ -73,7 +73,7 @@ void main() {
       final env = _elabAndCheck('''
 $_nat
 $_cong
-val exact_cong : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat (succ n) (succ m) =
+val exact_cong : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat (succ n) (succ m) :=
   by {
     intro n;
     intro m;
@@ -89,7 +89,7 @@ val exact_cong : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat (succ n) (succ m) 
 data PairEqual[A: Type] : A -> A -> Prop {
   mkEq : (z: A) -> PairEqual A z z;
 }
-val exact_mkEq : (A: Type) -> (x: A) -> (y: A) -> PairEqual A x y -> PairEqual A y x =
+val exact_mkEq : (A: Type) -> (x: A) -> (y: A) -> PairEqual A x y -> PairEqual A y x :=
   by {
     intro A;
     intro x;
@@ -105,7 +105,7 @@ val exact_mkEq : (A: Type) -> (x: A) -> (y: A) -> PairEqual A x y -> PairEqual A
     test('apply fills holes the goal constrains and reports the rest', () {
       final env = _elabAndCheck('''
 $_nat
-fun pair_lemma(a: Nat, b: Nat, p: Eq Nat a b): Eq Nat b a =
+fun pair_lemma(a: Nat, b: Nat, p: Eq Nat a b): Eq Nat b a :=
   Eq.rec
     Nat
     ((x: Nat) => (y: Nat) => (_: Eq Nat x y) => Eq Nat y x)
@@ -113,7 +113,7 @@ fun pair_lemma(a: Nat, b: Nat, p: Eq Nat a b): Eq Nat b a =
     b
     ((z: Nat) => refl z)
     p
-val apply_forced : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat m n =
+val apply_forced : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat m n :=
   by {
     intro n;
     intro m;
@@ -128,8 +128,8 @@ val apply_forced : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat m n =
     test('apply exposes two explicit arguments as ordered goals', () {
       final env = _elabAndCheck('''
 $_nat
-fun two_nats(a: Nat, b: Nat): Nat = a
-val apply_two : Nat = by {
+fun two_nats(a: Nat, b: Nat): Nat := a
+val apply_two : Nat := by {
   apply two_nats;
   exact zero;
   exact (succ zero)
@@ -141,8 +141,8 @@ val apply_two : Nat = by {
     test('a leftover apply goal reports the apply expression span', () {
       const source = '''
 $_nat
-fun two_nats(a: Nat, b: Nat): Nat = a
-val apply_leftover : Nat = by {
+fun two_nats(a: Nat, b: Nat): Nat := a
+val apply_leftover : Nat := by {
   apply two_nats;
   exact zero
 }
@@ -164,9 +164,9 @@ val apply_leftover : Nat = by {
     test('a hidden unsolved meta reports the alternative that left it', () {
       const source = '''
 $_nat
-fun implicit_any{A: Type}(x: Nat): Nat = x
-fun two_nats(a: Nat, b: Nat): Nat = a
-val alternative : Nat = by {
+fun implicit_any{A: Type}(x: Nat): Nat := x
+fun two_nats(a: Nat, b: Nat): Nat := a
+val alternative : Nat := by {
   apply two_nats;
   exact zero
 |
@@ -198,7 +198,7 @@ val alternative : Nat = by {
       final env = _elabAndCheck('''
 $_nat
 $_cong
-val apply_cong : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat (succ n) (succ m) =
+val apply_cong : (n: Nat) -> (m: Nat) -> Eq Nat n m -> Eq Nat (succ n) (succ m) :=
   by {
     intro n;
     intro m;

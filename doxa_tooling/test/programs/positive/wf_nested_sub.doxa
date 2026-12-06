@@ -13,7 +13,7 @@ import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
 
 fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by {
   exact subStepLt m__
-  } = match m {
+  } := match m {
   case zero => zero
   case succ m_ => match m_ {
     case zero => zero
@@ -21,8 +21,8 @@ fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by {
   }
 }
 
-val four: Nat = succ (succ (succ (succ zero)))
+val four: Nat := succ (succ (succ (succ zero)))
 
-val five: Nat = succ four
+val five: Nat := succ four
 
-val subMeasure_five: Eq Nat (subMeasure five) four = refl four
+val subMeasure_five: Eq Nat (subMeasure five) four := refl four

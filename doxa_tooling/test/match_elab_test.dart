@@ -47,13 +47,13 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun pred(n: Nat): Nat = match n {
+fun pred(n: Nat): Nat := match n {
   case zero => zero
   case succ m => m
 }
 
-val two : Nat = succ (succ zero)
-val one : Nat = pred two
+val two : Nat := succ (succ zero)
+val one : Nat := pred two
 ''');
     });
 
@@ -64,7 +64,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun pred(n: Nat): Nat = match n returning Nat {
+fun pred(n: Nat): Nat := match n returning Nat {
   case zero => zero
   case succ m => m
 }
@@ -83,13 +83,13 @@ data List[A: Type] : Type {
   cons : A -> List[A] -> List[A];
 }
 
-fun headOr(def: Nat, xs: List[Nat]): Nat = match xs {
+fun headOr(def: Nat, xs: List[Nat]): Nat := match xs {
   case nil => def
   case cons x rest => x
 }
 
-val xs : List[Nat] = cons (succ zero) nil
-val n  : Nat       = headOr zero xs
+val xs : List[Nat] := cons (succ zero) nil
+val n  : Nat       := headOr zero xs
 ''');
     });
 
@@ -100,7 +100,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun isZero(n: Nat): Nat = match n {
+fun isZero(n: Nat): Nat := match n {
   case zero => succ zero
   case _ => zero
 }
@@ -114,7 +114,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun always(n: Nat): Nat = match n returning Nat {
+fun always(n: Nat): Nat := match n returning Nat {
   case _ => zero
 }
 ''');
@@ -127,7 +127,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun oneIfSucc(n: Nat): Nat = match n {
+fun oneIfSucc(n: Nat): Nat := match n {
   case zero => zero
   case succ _ => succ zero
 }
@@ -141,7 +141,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val x = match zero returning Nat {
+val x := match zero returning Nat {
   case zero => zero
   case succ m => m
 }
@@ -155,7 +155,7 @@ data Bool : Type {
   false_ : Bool;
 }
 
-fun not_(b: Bool): Bool = match b {
+fun not_(b: Bool): Bool := match b {
   case true_  => false_
   case false_ => true_
 }
@@ -172,7 +172,7 @@ fun not_(b: Bool): Bool = match b {
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-val x : Nat = match zero returning Bool {
+val x : Nat := match zero returning Bool {
   case zero => zero
   case succ m => m
 }
@@ -185,7 +185,7 @@ val x : Nat = match zero returning Bool {
       _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val x : Nat = match zero returning Nat {
+val x : Nat := match zero returning Nat {
   case zero => zero
   case succ m => m
 }
@@ -196,7 +196,7 @@ val x : Nat = match zero returning Nat {
       _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val x : Nat = match zero {
+val x : Nat := match zero {
   case zero => zero
   case succ m => m
 }
@@ -209,11 +209,11 @@ val x : Nat = match zero {
       _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val x = match zero {
+val x := match zero {
   case zero => zero
   case succ m => m
 }
-val xType : Nat = x
+val xType : Nat := x
 ''');
     });
 
@@ -228,7 +228,7 @@ data Vec : Nat -> Type {
   vcons : (n: Nat) -> Nat -> Vec n -> Vec (succ n);
 }
 
-val x = match vnil {
+val x := match vnil {
   case vnil => zero
   case vcons n h t => n
 }
@@ -244,7 +244,7 @@ val x = match vnil {
         () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
 }
 '''),
@@ -261,7 +261,7 @@ fun bad(n: Nat): Nat = match n {
         () => _elabAndCheck('''
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-fun bad(b: Bool): Bool = match b {
+fun bad(b: Bool): Bool := match b {
   case true_ => false_
 }
 '''),
@@ -280,7 +280,7 @@ fun bad(b: Bool): Bool = match b {
         () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case nil => zero
   case cons x y => zero
 }
@@ -303,7 +303,7 @@ fun bad(n: Nat): Nat = match n {
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
   case true_ => zero
 }
@@ -328,7 +328,7 @@ fun bad(n: Nat): Nat = match n {
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case true_ => zero
   case false_ => zero
 }
@@ -354,7 +354,7 @@ fun bad(n: Nat): Nat = match n {
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case true_ => zero
   case false_ => zero
 }
@@ -379,7 +379,7 @@ fun bad(n: Nat): Nat = match n {
         () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
   case zero => zero
   case succ m => m
@@ -400,7 +400,7 @@ fun bad(n: Nat): Nat = match n {
         () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
   case succ => zero
 }
@@ -419,7 +419,7 @@ fun bad(n: Nat): Nat = match n {
         () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
   case succ x y => x
 }
@@ -437,7 +437,7 @@ fun bad(n: Nat): Nat = match n {
         () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val x : Nat = match zero {
+val x : Nat := match zero {
   case _ => zero
 }
 '''),
@@ -453,7 +453,7 @@ val x : Nat = match zero {
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
-val x : Nat = match zero {
+val x : Nat := match zero {
   case zero => true_
   case succ m => m
 }
@@ -466,7 +466,7 @@ val x : Nat = match zero {
       _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun pred(n: Nat): Nat = match n {
+fun pred(n: Nat): Nat := match n {
   case zero => zero
   case succ p => p
 }
@@ -479,7 +479,7 @@ fun pred(n: Nat): Nat = match n {
       _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun doublePred(n: Nat): Nat = match n {
+fun doublePred(n: Nat): Nat := match n {
   case zero => zero
   case succ p => succ p
 }
@@ -493,13 +493,13 @@ fun doublePred(n: Nat): Nat = match n {
         _parse('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun pred(n: Nat): Nat = match n {
+fun pred(n: Nat): Nat := match n {
   case zero => zero
   case succ m => m
 }
 
-val two : Nat = succ (succ zero)
-val one : Nat = pred two
+val two : Nat := succ (succ zero)
+val one : Nat := pred two
 '''),
       );
       final acc = <TopBinding>[];

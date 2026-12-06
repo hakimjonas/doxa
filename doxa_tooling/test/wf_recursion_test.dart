@@ -68,8 +68,8 @@ void main() {
     test('Acc type exists in prelude', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun rel(a: Nat, b: Nat) : Prop = Eq[Nat] a b
-val accProp : Prop = Acc[Nat] rel zero
+fun rel(a: Nat, b: Nat) : Prop := Eq[Nat] a b
+val accProp : Prop := Acc[Nat] rel zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -81,7 +81,7 @@ val accProp : Prop = Acc[Nat] rel zero
       // mismatch, which proves the constructor name resolves.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val intro = Acc[Nat].accIntro zero
+val intro := Acc[Nat].accIntro zero
 ''';
       final r = runSource(src);
       expect(r.stderr, contains('arity mismatch'));
@@ -90,7 +90,7 @@ val intro = Acc[Nat].accIntro zero
     test('Acc.rec recursor exists', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val rec = Acc[Nat].rec
+val rec := Acc[Nat].rec
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -99,7 +99,7 @@ val rec = Acc[Nat].rec
     test('decreases on a non-recursive fun is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun identity(x : Nat) : Nat decreases (x) = x
+fun identity(x : Nat) : Nat decreases (x) := x
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -109,7 +109,7 @@ fun identity(x : Nat) : Nat decreases (x) = x
     test('decreases with an unknown parameter is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(x : Nat) : Nat decreases (y) = f x
+fun f(x : Nat) : Nat decreases (y) := f x
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -120,7 +120,7 @@ fun f(x : Nat) : Nat decreases (y) = f x
     test('decreases on a non-recursive helper is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun helper(m : Nat, n : Nat) : Nat decreases (m) = plus m (plus m n)
+fun helper(m : Nat, n : Nat) : Nat decreases (m) := plus m (plus m n)
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -130,7 +130,7 @@ fun helper(m : Nat, n : Nat) : Nat decreases (m) = plus m (plus m n)
     test('decreases with {struct} is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(x : Nat) : Nat {struct x} decreases (x) = x
+fun f(x : Nat) : Nat {struct x} decreases (x) := x
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -140,7 +140,7 @@ fun f(x : Nat) : Nat {struct x} decreases (x) = x
     test('structural recursion still works', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun my_plus(a : Nat, b : Nat) : Nat = match a {
+fun my_plus(a : Nat, b : Nat) : Nat := match a {
   case zero => b
   case succ a_ => succ (my_plus a_ b)
 }
@@ -150,7 +150,7 @@ fun my_plus(a : Nat, b : Nat) : Nat = match a {
     });
 
     test('decreases on a fun with no value parameters is rejected', () {
-      const src = 'fun f{A : Type} : Type decreases (x) = A';
+      const src = 'fun f{A : Type} : Type decreases (x) := A';
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains('decreases names an invalid measure'));
@@ -160,7 +160,7 @@ fun my_plus(a : Nat, b : Nat) : Nat = match a {
     test('decreases with a duplicate parameter is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(x : Nat) : Nat decreases (x, x) = f x
+fun f(x : Nat) : Nat decreases (x, x) := f x
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -171,7 +171,7 @@ fun f(x : Nat) : Nat decreases (x, x) = f x
     test('decreases with an empty measure is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n : Nat) : Nat decreases () = f n
+fun f(n : Nat) : Nat decreases () := f n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -182,7 +182,7 @@ fun f(n : Nat) : Nat decreases () = f n
     test('the bare spelling is a parse error', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(a: Nat, b: Nat): Nat decreases a b = f a b
+fun f(a: Nat, b: Nat): Nat decreases a b := f a b
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -194,17 +194,17 @@ fun f(a: Nat, b: Nat): Nat decreases a b = f a b
     test('a malformed measure is a parse error', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(m: Nat, n: Nat): Nat decreases (sub m n) n = f m n
+fun f(m: Nat, n: Nat): Nat decreases (sub m n) n := f m n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains('error: parse error'));
       expect(r.stderr, contains('Unexpected "n"'));
-      expect(r.stderr, contains('expected: "="'));
+      expect(r.stderr, contains('expected: ":="'));
     });
 
     test('decreases is a reserved word', () {
-      const src = 'val decreases = 0';
+      const src = 'val decreases := 0';
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains('unexpected reserved word "decreases"'));
@@ -214,7 +214,7 @@ fun f(m: Nat, n: Nat): Nat decreases (sub m n) n = f m n
       // A call that grows the measured argument must not be accepted.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun bad(n: Nat): Eq Nat zero (succ zero) decreases (n) = bad (succ n)
+fun bad(n: Nat): Eq Nat zero (succ zero) decreases (n) := bad (succ n)
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -228,7 +228,7 @@ fun bad(n: Nat): Eq Nat zero (succ zero) decreases (n) = bad (succ n)
     test('multi-parameter decreases with no descent is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(a: Nat, b: Nat): Nat decreases (a, b) = f a b
+fun f(a: Nat, b: Nat): Nat decreases (a, b) := f a b
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -242,7 +242,7 @@ fun f(a: Nat, b: Nat): Nat decreases (a, b) = f a b
     test('a call that swaps the measured parameters is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(a: Nat, b: Nat): Nat decreases (a) = f b a
+fun f(a: Nat, b: Nat): Nat decreases (a) := f b a
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -253,7 +253,7 @@ fun f(a: Nat, b: Nat): Nat decreases (a) = f b a
     test('a call in the return type is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Eq Nat (f n) (f n) decreases (n) = refl (f n)
+fun f(n: Nat): Eq Nat (f n) (f n) decreases (n) := refl (f n)
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -263,7 +263,7 @@ fun f(n: Nat): Eq Nat (f n) (f n) decreases (n) = refl (f n)
     test('an unapplied self-reference is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) = plus f n
+fun f(n: Nat): Nat decreases (n) := plus f n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -273,7 +273,7 @@ fun f(n: Nat): Nat decreases (n) = plus f n
     test('a self-call through a lambda is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) = ((x: Nat) => f (succ x)) n
+fun f(n: Nat): Nat decreases (n) := ((x: Nat) => f (succ x)) n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -284,7 +284,7 @@ fun f(n: Nat): Nat decreases (n) = ((x: Nat) => f (succ x)) n
     test('a call on an arithmetic term is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(m: Nat, n: Nat): Nat decreases (m, n) = f (sub m n) n
+fun f(m: Nat, n: Nat): Nat decreases (m, n) := f (sub m n) n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -295,8 +295,8 @@ fun f(m: Nat, n: Nat): Nat decreases (m, n) = f (sub m n) n
     test('mutual-block member with decreases is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) = g n
-and g(n: Nat): Nat = f n
+fun f(n: Nat): Nat decreases (n) := g n
+and g(n: Nat): Nat := f n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -312,16 +312,16 @@ and g(n: Nat): Nat = f n
       // first. `refl` forces the guard to unfold both descents.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun ack(m: Nat, n: Nat): Nat decreases (m, n) = match m {
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case zero => succ n
   case succ m_ => match n {
     case zero => ack m_ (succ zero)
     case succ n_ => ack m_ (ack m n_)
   }
 }
-val two: Nat = succ (succ zero)
-val seven: Nat = succ (succ (succ (succ (succ (succ (succ zero))))))
-val ack22: Eq Nat (ack two two) seven = refl seven
+val two: Nat := succ (succ zero)
+val seven: Nat := succ (succ (succ (succ (succ (succ (succ zero))))))
+val ack22: Eq Nat (ack two two) seven := refl seven
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -332,7 +332,7 @@ val ack22: Eq Nat (ack two two) seven = refl seven
       // zero branch holds a and decreases b.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun holdB(a: Nat, b: Nat): Nat decreases (b, a) = match a {
+fun holdB(a: Nat, b: Nat): Nat decreases (b, a) := match a {
   case zero => match b {
     case zero => zero
     case succ b_ => holdB a b_
@@ -347,7 +347,7 @@ fun holdB(a: Nat, b: Nat): Nat decreases (b, a) = match a {
     test('a Nat.ind step binder is a strict sub-term', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) = Nat.ind
+fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) := Nat.ind
   ((k: Nat) => Eq Nat zero zero)
   (refl zero)
   ((k: Nat) => (ih: Eq Nat zero zero) => stepLoop k)
@@ -361,7 +361,7 @@ fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) = Nat.ind
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-fun down(n: Nat): Nat decreases (n) = match n {
+fun down(n: Nat): Nat decreases (n) := match n {
   case zero => zero
   case succ n_ => down n_
 }
@@ -375,13 +375,13 @@ fun down(n: Nat): Nat decreases (n) = match n {
       // `natWf zero` and Acc.rec to `step zero ... = refl zero`.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-fun P(n: Nat): Prop = Eq Nat n n
-fun step(n: Nat, ih: (k: Nat) -> Lt k n -> P k): P n = refl n
-val observed: Nat = Eq.rect Nat
+fun P(n: Nat): Prop := Eq Nat n n
+fun step(n: Nat, ih: (k: Nat) -> Lt k n -> P k): P n := refl n
+val observed: Nat := Eq.rect Nat
   ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => Nat)
   zero zero ((z: Nat) => zero)
   (strongInd P step zero)
-val observed_iota: Eq Nat observed zero = refl zero
+val observed_iota: Eq Nat observed zero := refl zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -391,14 +391,14 @@ val observed_iota: Eq Nat observed zero = refl zero
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+fun swap(m: Nat, n: Nat): Nat decreases (m) := match m {
   case zero => n
   case succ m_ => swap m_ (succ n)
 }
-val one: Nat = succ zero
-val two: Nat = succ one
-val three: Nat = succ two
-val swap_two_one: Eq Nat (swap two one) three = refl three
+val one: Nat := succ zero
+val two: Nat := succ one
+val three: Nat := succ two
+val swap_two_one: Eq Nat (swap two one) three := refl three
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -407,7 +407,7 @@ val swap_two_one: Eq Nat (swap two one) three = refl three
     test('a subtraction measure names its obligation', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(m: Nat, n: Nat): Nat decreases (sub m n) = match m {
+fun f(m: Nat, n: Nat): Nat decreases (sub m n) := match m {
   case zero => n
   case succ m_ => f m_ n
 }
@@ -428,14 +428,14 @@ fun f(m: Nat, n: Nat): Nat decreases (sub m n) = match m {
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) := match m {
   case zero => n
   case succ m_ => succ (sumAdd m_ n)
 }
-val two: Nat = succ (succ zero)
-val three: Nat = succ two
-val five: Nat = succ (succ three)
-val sumAdd_two_three: Eq Nat (sumAdd two three) five = refl five
+val two: Nat := succ (succ zero)
+val three: Nat := succ two
+val five: Nat := succ (succ three)
+val sumAdd_two_three: Eq Nat (sumAdd two three) five := refl five
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -446,7 +446,7 @@ val sumAdd_two_three: Eq Nat (sumAdd two three) five = refl five
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun sumSwap(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+fun sumSwap(m: Nat, n: Nat): Nat decreases (m + n) := match m {
   case zero => n
   case succ m_ => sumSwap m_ (succ n)
 }
@@ -466,7 +466,7 @@ fun sumSwap(m: Nat, n: Nat): Nat decreases (m + n) = match m {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) := match m {
   case zero => n
   case succ m_ => succ (sumAdd m_ n)
 }
@@ -485,12 +485,12 @@ fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact subStepLt m_ } = match m {
+fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact subStepLt m_ } := match m {
   case zero => zero
   case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
 }
-val three: Nat = succ (succ (succ zero))
-val subOne_three: Eq Nat (subOne three) three = refl three
+val three: Nat := succ (succ (succ zero))
+val subOne_three: Eq Nat (subOne three) three := refl three
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -501,7 +501,7 @@ val subOne_three: Eq Nat (subOne three) three = refl three
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact ltSucc zero } = match m {
+fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact ltSucc zero } := match m {
   case zero => zero
   case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
 }
@@ -520,7 +520,7 @@ fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact ltSucc zero } = matc
     test('a decreasing_by block needs one measure component', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } = f m n
+fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } := f m n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -533,7 +533,7 @@ fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } = f
     test('multiple call sites reject the block instead of falling back', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
+fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } := match n {
   case zero => zero
   case succ n_ => plus (f n_) (f n_)
 }
@@ -554,16 +554,16 @@ fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n_ } = match n {
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } = match m {
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } := match m {
   case zero => zero
   case succ m_ => match m_ {
     case zero => zero
     case succ m__ => succ (subMeasure m_)
   }
 }
-val four: Nat = succ (succ (succ (succ zero)))
-val five: Nat = succ four
-val subMeasure_five: Eq Nat (subMeasure five) four = refl four
+val four: Nat := succ (succ (succ (succ zero)))
+val five: Nat := succ four
+val subMeasure_five: Eq Nat (subMeasure five) four := refl four
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -574,7 +574,7 @@ val subMeasure_five: Eq Nat (subMeasure five) four = refl four
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact ltSucc zero } = match m {
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact ltSucc zero } := match m {
   case zero => zero
   case succ m_ => match m_ {
     case zero => zero
@@ -599,7 +599,7 @@ fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact 
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
-fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } = match m {
+fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact subStepLt m__ } := match m {
   case zero => zero
   case succ m_ => match m_ {
     case zero => zero
@@ -622,7 +622,7 @@ fun subMeasure(m: Nat): Nat decreases (sub m (succ zero)) decreasing_by { exact 
     test('the automated encoding needs the well-founded lemmas', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun down(n: Nat): Nat decreases (n) = match n {
+fun down(n: Nat): Nat decreases (n) := match n {
   case zero => zero
   case succ n_ => down n_
 }
@@ -650,9 +650,9 @@ data D6[A: Type]: Type {
 data D7[A: Type, B: Type]: Type {
   mk7: ((x: A) -> (y: B) -> Eq A x x -> Eq B y y -> D7 A B) -> D7 A B;
 }
-val r6 = D6.rec Nat
-val r7 = D7.rec Nat Nat
-val racc = Acc.rec Nat
+val r6 := D6.rec Nat
+val r7 := D7.rec Nat Nat
+val racc := Acc.rec Nat
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -663,8 +663,8 @@ val racc = Acc.rec Nat
       // recursive argument.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun rel(a: Nat, b: Nat): Prop = Eq Nat a b
-val acc_eq: (n: Nat) -> Acc Nat rel n -> Eq Nat n n =
+fun rel(a: Nat, b: Nat): Prop := Eq Nat a b
+val acc_eq: (n: Nat) -> Acc Nat rel n -> Eq Nat n n :=
   (n: Nat) => (h: Acc Nat rel n) => Acc.rec Nat rel
     ((x: Nat) => (v: Acc Nat rel x) => Eq Nat x x)
     n
@@ -691,7 +691,7 @@ val d4_iota: (f: (y: Nat) -> D4 Nat) ->
   Eq Nat (D4.rec Nat ((v: D4 Nat) => Nat)
     ((x: Nat) => (f: (y: Nat) -> D4 Nat) =>
       (ih: (y: Nat) -> Nat) => zero)
-    (mk4 zero f)) zero =
+    (mk4 zero f)) zero :=
   (f: (y: Nat) -> D4 Nat) => refl zero
 data D5[A: Type]: Type {
   mk5: (x: A) -> ((y: A) -> Eq A y x -> D5 A) -> D5 A;
@@ -700,10 +700,10 @@ val d5_iota: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) ->
   Eq Nat (D5.rec Nat ((v: D5 Nat) => Nat)
     ((x: Nat) => (f: (y: Nat) -> Eq Nat y x -> D5 Nat) =>
       (ih: (y: Nat) -> (e: Eq Nat y x) -> Nat) => zero)
-    (mk5 x f)) zero =
+    (mk5 x f)) zero :=
   (x: Nat) => (f: (y: Nat) -> Eq Nat y x -> D5 Nat) => refl zero
-fun rel(a: Nat, b: Nat): Prop = Eq Nat a b
-val acc_rect_true: (n: Nat) -> Acc Nat rel n -> Nat =
+fun rel(a: Nat, b: Nat): Prop := Eq Nat a b
+val acc_rect_true: (n: Nat) -> Acc Nat rel n -> Nat :=
   (n: Nat) => (h: Acc Nat rel n) => Acc.rect Nat rel
     ((x: Nat) => (v: Acc Nat rel x) => Nat)
     n
@@ -713,7 +713,7 @@ val acc_rect_true: (n: Nat) -> Acc Nat rel n -> Nat =
     h
 val acc_rect_iota:
   (n: Nat) -> (f: (y: Nat) -> rel y n -> Acc Nat rel y) ->
-  Eq Nat (acc_rect_true n (accIntro n f)) zero =
+  Eq Nat (acc_rect_true n (accIntro n f)) zero :=
   (n: Nat) => (f: (y: Nat) -> rel y n -> Acc Nat rel y) => refl zero
 ''';
       final r = runSource(src);
@@ -726,8 +726,8 @@ val acc_rect_iota:
       // `(y) -> (r) -> Eq Nat y y`.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun rel(a: Nat, b: Nat): Prop = Eq Nat a b
-val acc_true: (n: Nat) -> Acc Nat rel n -> Eq Nat n n =
+fun rel(a: Nat, b: Nat): Prop := Eq Nat a b
+val acc_true: (n: Nat) -> Acc Nat rel n -> Eq Nat n n :=
   (n: Nat) => (h: Acc Nat rel n) => Acc.rec Nat rel
     ((x: Nat) => (v: Acc Nat rel x) => Eq Nat x x)
     n
@@ -736,14 +736,14 @@ val acc_true: (n: Nat) -> Acc Nat rel n -> Eq Nat n n =
       (ih: (y: Nat) -> (r: rel y x) -> Eq Nat y y) => refl x)
     h
 val observe:
-  (n: Nat) -> (f: (y: Nat) -> rel y n -> Acc Nat rel y) -> Nat =
+  (n: Nat) -> (f: (y: Nat) -> rel y n -> Acc Nat rel y) -> Nat :=
   (n: Nat) => (f: (y: Nat) -> rel y n -> Acc Nat rel y) => Eq.rect Nat
     ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => Nat)
     n n ((z: Nat) => zero)
     (acc_true n (accIntro n f))
 val observe_iota:
   (n: Nat) -> (f: (y: Nat) -> rel y n -> Acc Nat rel y) ->
-  Eq Nat (observe n f) zero =
+  Eq Nat (observe n f) zero :=
   (n: Nat) => (f: (y: Nat) -> rel y n -> Acc Nat rel y) => refl zero
 ''';
       final r = runSource(src);
@@ -758,16 +758,16 @@ import "../doxa_stdlib/lib/stdlib/nat.doxa"
 data D4[A: Type]: Type {
   mk4: (x: A) -> ((y: A) -> D4 A) -> D4 A;
 }
-val step: (x: Nat) -> (f: (y: Nat) -> D4 Nat) -> ((y: Nat) -> Nat) -> Nat =
+val step: (x: Nat) -> (f: (y: Nat) -> D4 Nat) -> ((y: Nat) -> Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> D4 Nat) => (ih: (y: Nat) -> Nat) => succ (ih x)
-val d4_use: (x: Nat) -> (f: (y: Nat) -> D4 Nat) -> Nat =
+val d4_use: (x: Nat) -> (f: (y: Nat) -> D4 Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> D4 Nat) =>
     D4.rec Nat ((_: D4 Nat) => Nat) step (mk4 x f)
-val d4_expected: (x: Nat) -> (f: (y: Nat) -> D4 Nat) -> Nat =
+val d4_expected: (x: Nat) -> (f: (y: Nat) -> D4 Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> D4 Nat) =>
     succ (D4.rec Nat ((_: D4 Nat) => Nat) step (f x))
 val d4_use_iota: (x: Nat) -> (f: (y: Nat) -> D4 Nat) ->
-  Eq Nat (d4_use x f) (d4_expected x f) =
+  Eq Nat (d4_use x f) (d4_expected x f) :=
   (x: Nat) => (f: (y: Nat) -> D4 Nat) => refl (d4_expected x f)
 ''';
       final r = runSource(src);
@@ -783,17 +783,17 @@ data D5[A: Type]: Type {
   mk5: (x: A) -> ((y: A) -> Eq A y x -> D5 A) -> D5 A;
 }
 val step5: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) ->
-    ((y: Nat) -> (e: Eq Nat y x) -> Nat) -> Nat =
+    ((y: Nat) -> (e: Eq Nat y x) -> Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> Eq Nat y x -> D5 Nat) =>
   (ih: (y: Nat) -> (e: Eq Nat y x) -> Nat) => succ (ih x (refl x))
-val d5_use: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) -> Nat =
+val d5_use: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> Eq Nat y x -> D5 Nat) =>
     D5.rec Nat ((_: D5 Nat) => Nat) step5 (mk5 x f)
-val d5_expected: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) -> Nat =
+val d5_expected: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> Eq Nat y x -> D5 Nat) =>
     succ (D5.rec Nat ((_: D5 Nat) => Nat) step5 (f x (refl x)))
 val d5_use_iota: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) ->
-  Eq Nat (d5_use x f) (d5_expected x f) =
+  Eq Nat (d5_use x f) (d5_expected x f) :=
   (x: Nat) => (f: (y: Nat) -> Eq Nat y x -> D5 Nat) =>
     refl (d5_expected x f)
 ''';
@@ -807,31 +807,31 @@ val d5_use_iota: (x: Nat) -> (f: (y: Nat) -> Eq Nat y x -> D5 Nat) ->
       // `Acc.rect`.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun rel(a: Nat, b: Nat): Prop = Eq Nat a b
+fun rel(a: Nat, b: Nat): Prop := Eq Nat a b
 val acc_motive:
-  (x: Nat) -> (v: Acc Nat rel x) -> Type =
+  (x: Nat) -> (v: Acc Nat rel x) -> Type :=
   (x: Nat) => (v: Acc Nat rel x) => (r: rel x x) -> Nat
 val acc_step:
   (x: Nat) ->
   (f: (y: Nat) -> rel y x -> Acc Nat rel y) ->
   (ih: (y: Nat) -> (r: rel y x) -> (r2: rel y y) -> Nat) ->
-  (r: rel x x) -> Nat =
+  (r: rel x x) -> Nat :=
   (x: Nat) =>
   (f: (y: Nat) -> rel y x -> Acc Nat rel y) =>
   (ih: (y: Nat) -> (r: rel y x) -> (r2: rel y y) -> Nat) =>
   (r: rel x x) => ih x r r
-val acc_ih: (n: Nat) -> (h: Acc Nat rel n) -> (r: rel n n) -> Nat =
+val acc_ih: (n: Nat) -> (h: Acc Nat rel n) -> (r: rel n n) -> Nat :=
   (n: Nat) => (h: Acc Nat rel n) =>
     Acc.rect Nat rel acc_motive n acc_step h
 val acc_expected:
   (n: Nat) -> (f: (y: Nat) -> rel y n -> Acc Nat rel y) ->
-  (r: rel n n) -> Nat =
+  (r: rel n n) -> Nat :=
   (n: Nat) => (f: (y: Nat) -> rel y n -> Acc Nat rel y) => (r: rel n n) =>
     Acc.rect Nat rel acc_motive n acc_step (f n r) r
 val acc_ih_iota:
   (n: Nat) -> (f: (y: Nat) -> rel y n -> Acc Nat rel y) ->
   (r: rel n n) ->
-  Eq Nat (acc_ih n (accIntro n f) r) (acc_expected n f r) =
+  Eq Nat (acc_ih n (accIntro n f) r) (acc_expected n f r) :=
   (n: Nat) => (f: (y: Nat) -> rel y n -> Acc Nat rel y) => (r: rel n n) =>
     refl (acc_expected n f r)
 ''';
@@ -849,18 +849,18 @@ data Tree[A: Type]: Type {
   leafT: Tree A;
   nodeT: (x: A) -> ((y: A) -> Tree A) -> Tree A;
 }
-val tree_count: (t: Tree Nat) -> Nat =
+val tree_count: (t: Tree Nat) -> Nat :=
   (t: Tree Nat) => Tree.rec Nat ((_: Tree Nat) => Nat)
     zero
     ((x: Nat) => (f: (y: Nat) -> Tree Nat) =>
       (ih: (y: Nat) -> Nat) => succ (ih x))
     t
-val tree_use: (x: Nat) -> (f: (y: Nat) -> Tree Nat) -> Nat =
+val tree_use: (x: Nat) -> (f: (y: Nat) -> Tree Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> Tree Nat) => tree_count (nodeT x f)
-val tree_expected: (x: Nat) -> (f: (y: Nat) -> Tree Nat) -> Nat =
+val tree_expected: (x: Nat) -> (f: (y: Nat) -> Tree Nat) -> Nat :=
   (x: Nat) => (f: (y: Nat) -> Tree Nat) => succ (tree_count (f x))
 val tree_iota: (x: Nat) -> (f: (y: Nat) -> Tree Nat) ->
-  Eq Nat (tree_use x f) (tree_expected x f) =
+  Eq Nat (tree_use x f) (tree_expected x f) :=
   (x: Nat) => (f: (y: Nat) -> Tree Nat) => refl (tree_expected x f)
 ''';
       final r = runSource(src);
@@ -875,7 +875,7 @@ val tree_iota: (x: Nat) -> (f: (y: Nat) -> Tree Nat) ->
       // inside the block was previously invisible to the checker.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) = match n {
+fun f(n: Nat): Nat decreases (n) := match n {
   case zero => zero
   case succ n_ => plus (f n_) (by { exact f (succ n) })
 }
@@ -889,7 +889,7 @@ fun f(n: Nat): Nat decreases (n) = match n {
     test('a structural mixed call inside a by block is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun g(n: Nat): Nat = match n {
+fun g(n: Nat): Nat := match n {
   case zero => zero
   case succ n_ => plus (g n_) (by { exact g (succ n) })
 }
@@ -904,7 +904,7 @@ fun g(n: Nat): Nat = match n {
       // check because the function was not recognised as recursive.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun bad3(n: Nat): Nat = by { exact bad3 (succ n) }
+fun bad3(n: Nat): Nat := by { exact bad3 (succ n) }
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -915,7 +915,7 @@ fun bad3(n: Nat): Nat = by { exact bad3 (succ n) }
     test('a non-recursive by block still checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun idp(n: Nat): Eq Nat n n = by { exact refl n }
+fun idp(n: Nat): Eq Nat n n := by { exact refl n }
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -924,7 +924,7 @@ fun idp(n: Nat): Eq Nat n n = by { exact refl n }
     test('a harmless by block in a recursive function still checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun h(n: Nat): Nat = match n {
+fun h(n: Nat): Nat := match n {
   case zero => zero
   case succ n_ => plus (h n_) (by { exact zero })
 }
@@ -936,9 +936,9 @@ fun h(n: Nat): Nat = match n {
     test('a call inside a have proof is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) = match n {
+fun f(n: Nat): Nat decreases (n) := match n {
   case zero => zero
-  case succ n_ => plus (f n_) (by { have q : Nat = f (succ n); exact zero })
+  case succ n_ => plus (f n_) (by { have q : Nat := f (succ n); exact zero })
 }
 ''';
       final r = runSource(src);
@@ -949,7 +949,7 @@ fun f(n: Nat): Nat decreases (n) = match n {
     test('a call inside a nested by block is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat decreases (n) = by { exact (by { exact f (succ n) }) }
+fun f(n: Nat): Nat decreases (n) := by { exact (by { exact f (succ n) }) }
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -958,10 +958,10 @@ fun f(n: Nat): Nat decreases (n) = by { exact (by { exact f (succ n) }) }
 
     test('calls inside apply, rewrite, simp, and cases are rejected', () {
       const sources = [
-        'fun f(n: Nat): Nat decreases (n) = by { apply f }',
-        'fun f(n: Nat): Nat decreases (n) = by { rewrite f (succ n); exact zero }',
-        'fun f(n: Nat): Nat decreases (n) = by { simp [f (succ n)] }',
-        'fun f(n: Nat): Nat decreases (n) = by { cases n; exact f (succ n) }',
+        'fun f(n: Nat): Nat decreases (n) := by { apply f }',
+        'fun f(n: Nat): Nat decreases (n) := by { rewrite f (succ n); exact zero }',
+        'fun f(n: Nat): Nat decreases (n) := by { simp [f (succ n)] }',
+        'fun f(n: Nat): Nat decreases (n) := by { cases n; exact f (succ n) }',
       ];
       for (final body in sources) {
         final r = runSource('''
@@ -975,7 +975,7 @@ $body
     test('auto in a recursive block is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat = match n {
+fun f(n: Nat): Nat := match n {
   case zero => by { auto }
   case succ n_ => f n_
 }
@@ -989,7 +989,7 @@ fun f(n: Nat): Nat = match n {
     test('omega in a recursive block is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Eq Nat zero zero = match n {
+fun f(n: Nat): Eq Nat zero zero := match n {
   case zero => by { omega }
   case succ n_ => f n_
 }
@@ -1002,8 +1002,8 @@ fun f(n: Nat): Eq Nat zero zero = match n {
     test('auto in a mutually recursive block is rejected', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat = by { auto }
-and g(n: Nat): Nat = f n
+fun f(n: Nat): Nat := by { auto }
+and g(n: Nat): Nat := f n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -1013,7 +1013,7 @@ and g(n: Nat): Nat = f n
     test('a non-recursive by { auto } proof still checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun idp(n: Nat): Eq Nat n n = by { auto }
+fun idp(n: Nat): Eq Nat n n := by { auto }
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -1022,9 +1022,9 @@ fun idp(n: Nat): Eq Nat n n = by { auto }
     test('a non-recursive by { omega } proof still checks', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-fun pz(n: Nat): Eq Nat (plus n zero) n = by { omega }
+fun pz(n: Nat): Eq Nat (plus n zero) n := by { omega }
 
-val plus_zero_again : (n: Nat) -> Eq Nat (plus n zero) n =
+val plus_zero_again : (n: Nat) -> Eq Nat (plus n zero) n :=
   by { intro n; omega }
 ''';
       final r = runSource(src);

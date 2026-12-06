@@ -1,5 +1,5 @@
 import "dependency.doxa"
 
-val current: Status = ready
+val current: Status := ready
 
-fun preserve(status: Status): Status = keep status
+fun preserve(status: Status): Status := keep status

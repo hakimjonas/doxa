@@ -335,7 +335,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val example : Nat = zero
+val example : Nat := zero
 ''';
       final prog = _unwrap(parseProgram(src));
       expect(prog.decls, hasLength(2));

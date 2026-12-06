@@ -457,11 +457,11 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val f = (n: Nat) => match n {
+val f := (n: Nat) => match n {
   case zero => zero
   case succ m => m
 }
-val g : (n: Nat) -> Nat = f
+val g : (n: Nat) -> Nat := f
 '''),
       );
       expect(env.bindings.map((b) => b.name), contains('g'));
@@ -479,7 +479,7 @@ data Eq[A: Type]: A -> A -> Prop {
   refl: (x: A) -> Eq A x x;
 }
 
-val f = (n: Nat) => match n {
+val f := (n: Nat) => match n {
   case succ m => refl m
   case zero => refl zero
 }
@@ -498,7 +498,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val f = (n: Nat) => match n {
+val f := (n: Nat) => match n {
   case zero => zero
 }
 '''),
@@ -524,7 +524,7 @@ data P : Prop {
   p2 : P;
 }
 
-val f = (p: P) => match p {
+val f := (p: P) => match p {
   case p1 => zero
   case p2 => zero
 }
@@ -549,7 +549,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val f = (n: Nat) => match n {
+val f := (n: Nat) => match n {
   case zero => zero
   case zero => zero
   case succ m => m
@@ -586,7 +586,7 @@ data Eq[A: Type] : A -> A -> Prop {
   refl : (x: A) -> Eq A x x;
 }
 
-fun intMultiply(b: Nat, x: Nat): Nat = match b {
+fun intMultiply(b: Nat, x: Nat): Nat := match b {
   case zero => zero
   case succ b_ => match x {
     case zero => zero
@@ -594,10 +594,10 @@ fun intMultiply(b: Nat, x: Nat): Nat = match b {
   }
 }
 
-val reflNat: (a: Nat) -> Eq Nat a a = (a: Nat) => refl a
+val reflNat: (a: Nat) -> Eq Nat a a := (a: Nat) => refl a
 
 val probe: (b: Nat) -> (x: Nat) -> (y: Nat)
-  -> Eq Nat (intMultiply b x) (intMultiply b y) =
+  -> Eq Nat (intMultiply b x) (intMultiply b y) :=
   (b: Nat) => (x: Nat) => (y: Nat) => reflNat (intMultiply b x)
 '''),
         ),

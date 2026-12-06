@@ -5,7 +5,7 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (m_ + n)
 }
@@ -19,6 +19,6 @@ data D: Nat -> Type {
   pack: (n: Nat) -> (m: Nat) -> D (n + m);
 }
 
-fun bad(n: Nat, d: D n): Vec Nat n = match d {
+fun bad(n: Nat, d: D n): Vec Nat n := match d {
   case pack a b => vnil
 }

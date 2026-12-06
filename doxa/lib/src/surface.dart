@@ -245,7 +245,7 @@ final class SLamKind extends SExprKind {
       'SLamKind($param, $domain, $body${icit == Icit.implicit ? ", implicit" : ""})';
 }
 
-/// A local let-binding: `let x: T = e1 in e2` or `let x = e1 in e2`
+/// A local let-binding: `val x: T := e1; e2` or `val x := e1; e2`
 /// (v2). The type annotation is optional, when absent, elaboration
 /// infers the type from the bound expression.
 ///
@@ -656,7 +656,7 @@ final class SImportKind extends SDeclKind {
   }
 }
 
-/// A value binding: `val x: T = e` or `val x = e`.
+/// A value binding: `val x: T := e` or `val x := e`.
 final class SValKind extends SDeclKind {
   @override
   final String name;
@@ -806,7 +806,7 @@ final class SFunBlockKind extends SDeclKind {
       'SFunBlockKind([${members.map((m) => m.fun.name).join(', ')}])';
 }
 
-/// A function declaration: `fun f[A: Type](x: A): A = x`.
+/// A function declaration: `fun f[A: Type](x: A): A := x`.
 ///
 /// Desugars during elaboration to an `SValKind` whose type is the
 /// implied Pi over type params and value params, and whose body is the
@@ -1330,7 +1330,7 @@ final class STacticOmega extends STacticStep {
   String toString() => 'STacticOmega';
 }
 
-/// `have name : T = proof` or `have name : T`: adds a local fact.
+/// `have name : T := proof` or `have name : T`: adds a local fact.
 ///
 /// The declared type and the optional proof are elaborated in the tactic's
 /// current context. Without a proof the fact becomes a subgoal, worked on

@@ -97,98 +97,99 @@ typeclass CommRing[A: Type]: Ring A {
 }
 
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = x + y;
-  fun addZero(): Nat = zero;
-  fun addAssoc(x: Nat, y: Nat, z: Nat): Eq Nat (x + y + z) (x + (y + z)) = plusAssoc x y z;
-  fun addZeroLeft(x: Nat): Eq Nat (zero + x) x = refl x;
-  fun addZeroRight(x: Nat): Eq Nat (x + zero) x = plusZero x;
+  fun add(x: Nat, y: Nat): Nat := x + y;
+  fun addZero(): Nat := zero;
+  fun addAssoc(x: Nat, y: Nat, z: Nat): Eq Nat (x + y + z) (x + (y + z)) := plusAssoc x y z;
+  fun addZeroLeft(x: Nat): Eq Nat (zero + x) x := refl x;
+  fun addZeroRight(x: Nat): Eq Nat (x + zero) x := plusZero x;
 }
 
 impl AddCommMonoid[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat (x + y) (y + x) = plusComm x y;
+  fun addComm(x: Nat, y: Nat): Eq Nat (x + y) (y + x) := plusComm x y;
 }
 
 impl Monoid[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = x * y;
-  fun one(): Nat = succ zero;
-  fun multiplyAssoc(x: Nat, y: Nat, z: Nat): Eq Nat (x * y * z) (x * (y * z)) = multiplyAssoc x y z;
-  fun multiplyOneLeft(x: Nat): Eq Nat (succ zero * x) x = plusZero x;
-  fun multiplyOneRight(x: Nat): Eq Nat (x * succ zero) x = multiplyOne x;
+  fun multiply(x: Nat, y: Nat): Nat := x * y;
+  fun one(): Nat := succ zero;
+  fun multiplyAssoc(x: Nat, y: Nat, z: Nat): Eq Nat (x * y * z) (x * (y * z)) := multiplyAssoc x y z;
+  fun multiplyOneLeft(x: Nat): Eq Nat (succ zero * x) x := plusZero x;
+  fun multiplyOneRight(x: Nat): Eq Nat (x * succ zero) x := multiplyOne x;
 }
 
 impl CommMonoid[Nat] {
-  fun multiplyComm(x: Nat, y: Nat): Eq Nat (x * y) (y * x) = multiplyComm x y;
+  fun multiplyComm(x: Nat, y: Nat): Eq Nat (x * y) (y * x) := multiplyComm x y;
 }
 
 impl [A: Type] AddMonoid[List A] {
-  fun add(xs: List A, ys: List A): List A = append xs ys;
-  fun addZero(): List A = nil;
+  fun add(xs: List A, ys: List A): List A := append xs ys;
+  fun addZero(): List A := nil;
   fun addAssoc(xs: List A, ys: List A, zs: List A): Eq
     (List A)
     (append (append xs ys) zs)
-    (append xs (append ys zs)) = appendAssoc A xs ys zs;
-  fun addZeroLeft(xs: List A): Eq (List A) (append nil xs) xs = refl xs;
-  fun addZeroRight(xs: List A): Eq (List A) (append xs nil) xs = appendNil A xs;
+    (append xs (append ys zs)) := appendAssoc A xs ys zs;
+  fun addZeroLeft(xs: List A): Eq (List A) (append nil xs) xs := refl xs;
+  fun addZeroRight(xs: List A): Eq (List A) (append xs nil) xs := appendNil A xs;
 }
 
 impl AddMonoid[Int] {
-  fun add(x: Int, y: Int): Int = intPlus x y;
-  fun addZero(): Int = pos zero;
-  fun addAssoc(x: Int, y: Int, z: Int): Eq Int (intPlus (intPlus x y) z) (intPlus x (intPlus y z)) =
+  fun add(x: Int, y: Int): Int := intPlus x y;
+  fun addZero(): Int := pos zero;
+  fun addAssoc(x: Int, y: Int, z: Int): Eq Int (intPlus (intPlus x y) z) (intPlus x (intPlus y z)) :=
     intPlusAssoc x y z;
-  fun addZeroLeft(x: Int): Eq Int (intPlus (pos zero) x) x = intPlusZeroLeft x;
-  fun addZeroRight(x: Int): Eq Int (intPlus x (pos zero)) x = intPlusZeroRight x;
+  fun addZeroLeft(x: Int): Eq Int (intPlus (pos zero) x) x := intPlusZeroLeft x;
+  fun addZeroRight(x: Int): Eq Int (intPlus x (pos zero)) x := intPlusZeroRight x;
 }
 
 impl AddCommMonoid[Int] {
-  fun addComm(x: Int, y: Int): Eq Int (intPlus x y) (intPlus y x) = intPlusComm x y;
+  fun addComm(x: Int, y: Int): Eq Int (intPlus x y) (intPlus y x) := intPlusComm x y;
 }
 
 impl AddGroup[Int] {
-  fun negate(x: Int): Int = intNegate x;
-  fun addNegateLeft(x: Int): Eq Int (intPlus (intNegate x) x) (pos zero) = intAddNegateLeft x;
-  fun addNegateRight(x: Int): Eq Int (intPlus x (intNegate x)) (pos zero) = intAddNegateRight x;
+  fun negate(x: Int): Int := intNegate x;
+  fun addNegateLeft(x: Int): Eq Int (intPlus (intNegate x) x) (pos zero) := intAddNegateLeft x;
+  fun addNegateRight(x: Int): Eq Int (intPlus x (intNegate x)) (pos zero) := intAddNegateRight x;
 }
 
 impl AddCommGroup[Int] {
-  fun addComm(x: Int, y: Int): Eq Int (intPlus x y) (intPlus y x) = intPlusComm x y;
+  fun addComm(x: Int, y: Int): Eq Int (intPlus x y) (intPlus y x) := intPlusComm x y;
 }
 
 impl Ring[Int] {
-  fun multiply(x: Int, y: Int): Int = intMultiply x y;
-  fun one(): Int = pos (succ zero);
+  fun multiply(x: Int, y: Int): Int := intMultiply x y;
+  fun one(): Int := pos (succ zero);
   fun multiplyAssoc(x: Int, y: Int, z: Int): Eq
     Int
     (intMultiply (intMultiply x y) z)
-    (intMultiply x (intMultiply y z)) = intMultiplyAssoc x y z;
-  fun multiplyOneLeft(x: Int): Eq Int (intMultiply (pos (succ zero)) x) x = intMultiplyOneLeft x;
-  fun multiplyOneRight(x: Int): Eq Int (intMultiply x (pos (succ zero))) x = intMultiplyOneRight x;
+    (intMultiply x (intMultiply y z)) := intMultiplyAssoc x y z;
+  fun multiplyOneLeft(x: Int): Eq Int (intMultiply (pos (succ zero)) x) x := intMultiplyOneLeft x;
+  fun multiplyOneRight(x: Int): Eq Int (intMultiply x (pos (succ zero))) x := intMultiplyOneRight x;
   fun multiplyAdd(x: Int, y: Int, z: Int): Eq
     Int
     (intMultiply (intPlus x y) z)
-    (intPlus (intMultiply x z) (intMultiply y z)) = intMultiplyAdd x y z;
+    (intPlus (intMultiply x z) (intMultiply y z)) := intMultiplyAdd x y z;
   fun addMultiply(x: Int, y: Int, z: Int): Eq
     Int
     (intMultiply x (intPlus y z))
-    (intPlus (intMultiply x y) (intMultiply x z)) = intAddMultiply x y z;
+    (intPlus (intMultiply x y) (intMultiply x z)) := intAddMultiply x y z;
 }
 
 impl CommRing[Int] {
-  fun addComm(x: Int, y: Int): Eq Int (intPlus x y) (intPlus y x) = intPlusComm x y;
-  fun multiplyComm(x: Int, y: Int): Eq Int (intMultiply x y) (intMultiply y x) = intMultiplyComm x y;
+  fun addComm(x: Int, y: Int): Eq Int (intPlus x y) (intPlus y x) := intPlusComm x y;
+  fun multiplyComm(x: Int, y: Int): Eq Int (intMultiply x y) (intMultiply y x) :=
+    intMultiplyComm x y;
 }
 
-fun sum[A: AddMonoid](xs: List A): A = match xs {
+fun sum[A: AddMonoid](xs: List A): A := match xs {
   case nil => addZero
   case cons x rest => add x (sum A rest)
 }
 
-fun sumViaComm[A: AddCommMonoid](xs: List A): A = sum A xs
+fun sumViaComm[A: AddCommMonoid](xs: List A): A := sum A xs
 
-fun double[A: AddGroup](x: A): A = add x x
+fun double[A: AddGroup](x: A): A := add x x
 
-fun negTwice[A: AddGroup](x: A): A = negate (negate x)
+fun negTwice[A: AddGroup](x: A): A := negate (negate x)
 
-fun square[A: Ring](x: A): A = x * x
+fun square[A: Ring](x: A): A := x * x
 
-val squareOne: Eq Int (square Int (pos (succ zero))) (pos (succ zero)) = refl (pos (succ zero))
+val squareOne: Eq Int (square Int (pos (succ zero))) (pos (succ zero)) := refl (pos (succ zero))

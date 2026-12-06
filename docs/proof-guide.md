@@ -36,7 +36,7 @@ The even function computes parity by structural recursion:
 
 <!-- doxa: fragment -->
 ```doxa
-fun even(n: Nat): Bool = match n {
+fun even(n: Nat): Bool := match n {
   case zero => true_
   case succ n_ => match even n_ {
     case true_ => false_
@@ -49,7 +49,7 @@ A helper parityFlipB expresses the recurrence:
 
 <!-- doxa: fragment -->
 ```doxa
-fun parityFlipB(b: Bool): Bool = match b {
+fun parityFlipB(b: Bool): Bool := match b {
   case true_ => false_
   case false_ => true_
 }

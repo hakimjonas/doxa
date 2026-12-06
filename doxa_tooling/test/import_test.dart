@@ -39,8 +39,8 @@ void main() {
     test('import "stdlib/nat.doxa" makes Nat, plus, etc. available', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val x : Nat = zero
-val y : Nat = plus zero zero
+val x : Nat := zero
+val y : Nat := plus zero zero
 ''';
       final r = runSource(src, filename: 'import_test.doxa');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -50,8 +50,8 @@ val y : Nat = plus zero zero
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/list.doxa"
-val xs : List[Nat] = nil
-val n : Nat = length xs
+val xs : List[Nat] := nil
+val n : Nat := length xs
 ''';
       final r = runSource(src, filename: 'import_test.doxa');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -61,7 +61,7 @@ val n : Nat = length xs
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val x : Nat = zero
+val x : Nat := zero
 ''';
       final r = runSource(src, filename: 'import_test.doxa');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -79,7 +79,7 @@ val x : Nat = zero
       final tmpDir = Directory.systemTemp.createTempSync('doxa_import_test_');
       try {
         final file = File('${tmpDir.path}/self_import.doxa')
-          ..writeAsStringSync('import "self_import.doxa"\nval x : Nat = zero');
+          ..writeAsStringSync('import "self_import.doxa"\nval x : Nat := zero');
         final r = runFile(file);
         expect(r.code, 1);
         expect(r.stderr, contains('cyclic import'));
@@ -105,7 +105,7 @@ val x : Nat = zero
         'data Bool : Type { true_ : Bool; false_ : Bool; }\n',
       );
       final target = File('${sourceDirectory.path}/proofs.doxa')
-        ..writeAsStringSync('import "bool.doxa"\nval value : Bool = true_\n');
+        ..writeAsStringSync('import "bool.doxa"\nval value : Bool := true_\n');
       final link = Link('${linkDirectory.path}/proofs.doxa')
         ..createSync(target.path);
 
@@ -117,7 +117,7 @@ val x : Nat = zero
     test('transitive import works (list imports nat which imports bool)', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/list.doxa"
-val xs : List[Nat] = nil
+val xs : List[Nat] := nil
 ''';
       final r = runSource(src, filename: 'import_test.doxa');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');

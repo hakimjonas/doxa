@@ -11,11 +11,11 @@ data Bool: Type {
   false_: Bool;
 }
 
-fun f(b: Bool): Nat = Bool.rec ((_: Bool) => Nat) zero (succ zero) b and g(x: Nat): Nat = match x {
+fun f(b: Bool): Nat := Bool.rec ((_: Bool) => Nat) zero (succ zero) b and g(x: Nat): Nat := match x {
   case zero => zero
   case succ m => g m
 }
 
-val y: Nat = f true_
+val y: Nat := f true_
 
-val z: Nat = g (succ zero)
+val z: Nat := g (succ zero)

@@ -10,21 +10,21 @@ data Bool: Type {
 
 typeclass Tag[A: Type] {
   fun tag(x: A): Nat;
-  fun describe(x: A): Nat = tag x;
+  fun describe(x: A): Nat := tag x;
 }
 
 impl Tag[Bool] {
-  fun tag(x: Bool): Nat = succ zero;
+  fun tag(x: Bool): Nat := succ zero;
 }
 
-val defaulted: Nat = describe true_
+val defaulted: Nat := describe true_
 
 impl Tag[Nat] {
-  fun tag(x: Nat): Nat = zero;
-  fun describe(x: Nat): Nat = succ (succ zero);
+  fun tag(x: Nat): Nat := zero;
+  fun describe(x: Nat): Nat := succ (succ zero);
 }
 
-val overridden: Nat = describe zero
+val overridden: Nat := describe zero
 
 typeclass Eqb[A: Type] {
   fun equals(x: A, y: A): Bool;
@@ -32,15 +32,15 @@ typeclass Eqb[A: Type] {
 
 typeclass Ord[A: Type]: Eqb A {
   fun compare(x: A, y: A): Bool;
-  fun notEquals(x: A, y: A): Bool = x == y;
+  fun notEquals(x: A, y: A): Bool := x == y;
 }
 
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = x;
+  fun equals(x: Bool, y: Bool): Bool := x;
 }
 
 impl Ord[Bool] {
-  fun compare(x: Bool, y: Bool): Bool = true_;
+  fun compare(x: Bool, y: Bool): Bool := true_;
 }
 
-val superclassDefault: Bool = notEquals true_ false_
+val superclassDefault: Bool := notEquals true_ false_

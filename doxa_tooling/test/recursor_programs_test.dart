@@ -89,7 +89,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val plus : Nat -> Nat -> Nat =
+val plus : Nat -> Nat -> Nat :=
   (m: Nat) => (n: Nat) =>
     Nat.rec
       ((_: Nat) => Nat)
@@ -97,7 +97,7 @@ val plus : Nat -> Nat -> Nat =
       ((_: Nat) => (rec: Nat) => succ rec)
       m
 
-val result : Nat = plus zero zero
+val result : Nat := plus zero zero
 ''');
       final result = _valueOf(env, 'result');
       expect(_natDepth(result), 0);
@@ -110,7 +110,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val plus : Nat -> Nat -> Nat =
+val plus : Nat -> Nat -> Nat :=
   (m: Nat) => (n: Nat) =>
     Nat.rec
       ((_: Nat) => Nat)
@@ -118,8 +118,8 @@ val plus : Nat -> Nat -> Nat =
       ((_: Nat) => (rec: Nat) => succ rec)
       m
 
-val one : Nat = succ zero
-val result : Nat = plus zero one
+val one : Nat := succ zero
+val result : Nat := plus zero one
 ''');
       expect(_natDepth(_valueOf(env, 'result')), 1);
     });
@@ -131,7 +131,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val plus : Nat -> Nat -> Nat =
+val plus : Nat -> Nat -> Nat :=
   (m: Nat) => (n: Nat) =>
     Nat.rec
       ((_: Nat) => Nat)
@@ -139,9 +139,9 @@ val plus : Nat -> Nat -> Nat =
       ((_: Nat) => (rec: Nat) => succ rec)
       m
 
-val one : Nat = succ zero
-val two : Nat = succ one
-val result : Nat = plus one one
+val one : Nat := succ zero
+val two : Nat := succ one
+val result : Nat := plus one one
 ''');
       expect(_natDepth(_valueOf(env, 'result')), 2);
     });
@@ -153,7 +153,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val plus : Nat -> Nat -> Nat =
+val plus : Nat -> Nat -> Nat :=
   (m: Nat) => (n: Nat) =>
     Nat.rec
       ((_: Nat) => Nat)
@@ -161,8 +161,8 @@ val plus : Nat -> Nat -> Nat =
       ((_: Nat) => (rec: Nat) => succ rec)
       m
 
-val two : Nat = succ (succ zero)
-val four : Nat = plus two two
+val two : Nat := succ (succ zero)
+val four : Nat := plus two two
 ''');
       expect(_natDepth(_valueOf(env, 'four')), 4);
     });
@@ -174,7 +174,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val plus : Nat -> Nat -> Nat =
+val plus : Nat -> Nat -> Nat :=
   (m: Nat) => (n: Nat) =>
     Nat.rec
       ((_: Nat) => Nat)
@@ -182,9 +182,9 @@ val plus : Nat -> Nat -> Nat =
       ((_: Nat) => (rec: Nat) => succ rec)
       m
 
-val three : Nat = succ (succ (succ zero))
-val four : Nat = succ (succ (succ (succ zero)))
-val seven : Nat = plus three four
+val three : Nat := succ (succ (succ zero))
+val four : Nat := succ (succ (succ (succ zero)))
+val seven : Nat := plus three four
 ''');
       expect(_natDepth(_valueOf(env, 'seven')), 7);
     });
@@ -198,14 +198,14 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val double : Nat -> Nat =
+val double : Nat -> Nat :=
   Nat.rec
     ((_: Nat) => Nat)
     zero
     ((_: Nat) => (rec: Nat) => succ (succ rec))
 
-val three : Nat = succ (succ (succ zero))
-val six : Nat = double three
+val three : Nat := succ (succ (succ zero))
+val six : Nat := double three
 ''');
       expect(_natDepth(_valueOf(env, 'six')), 6);
     });
@@ -224,19 +224,19 @@ data List[A: Type] : Type {
   cons : A -> List[A] -> List[A];
 }
 
-val length : List[Nat] -> Nat =
+val length : List[Nat] -> Nat :=
   List.rec
     Nat
     ((_: List[Nat]) => Nat)
     zero
     ((_: Nat) => (_: List[Nat]) => (rec: Nat) => succ rec)
 
-val xs : List[Nat] =
+val xs : List[Nat] :=
   cons zero
     (cons (succ zero)
       (cons (succ (succ zero)) nil))
 
-val n : Nat = length xs
+val n : Nat := length xs
 ''');
       expect(_natDepth(_valueOf(env, 'n')), 3);
     });

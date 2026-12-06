@@ -54,14 +54,14 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
 ''';
 
 const _proofs = '''
-val plusZero : (n: Nat) -> Eq Nat (plus n zero) n = by {
+val plusZero : (n: Nat) -> Eq Nat (plus n zero) n := by {
   intro n;
   induction n;
   refl;
@@ -79,7 +79,7 @@ void main() {
     test('walks both arms of Nat', () {
       final env = _elabAndCheck('''
 $_nat
-val two_cases : (n: Nat) -> Eq Nat (plus zero n) n = by {
+val two_cases : (n: Nat) -> Eq Nat (plus zero n) n := by {
   intro n;
   cases n;
   refl;
@@ -93,7 +93,7 @@ val two_cases : (n: Nat) -> Eq Nat (plus zero n) n = by {
       final env = _elabAndCheck('''
 $_nat
 $_proofs
-val named_arm : (n: Nat) -> Eq Nat (plus n zero) n = by {
+val named_arm : (n: Nat) -> Eq Nat (plus n zero) n := by {
   intro n;
   cases n;
   refl;
@@ -108,7 +108,7 @@ val named_arm : (n: Nat) -> Eq Nat (plus n zero) n = by {
       expect(
         () => _elabAndCheck('''
 $_nat
-val bad : (n: Nat) -> Eq Nat n n = by { intro n; cases z }
+val bad : (n: Nat) -> Eq Nat n n := by { intro n; cases z }
 '''),
         _failsWith('cases: variable "z" not in scope'),
       );
@@ -117,7 +117,7 @@ val bad : (n: Nat) -> Eq Nat n n = by { intro n; cases z }
     test('rejects a non-inductive variable', () {
       expect(
         () => _elabAndCheck('''
-val bad : (A: Type) -> A = by { intro A; cases A }
+val bad : (A: Type) -> A := by { intro A; cases A }
 '''),
         _failsWith('cases: variable is not of an inductive type'),
       );
@@ -131,7 +131,7 @@ $_nat
 data Pair2 : Type {
   pair2 : (a: Nat) -> (b: Nat) -> Pair2;
 }
-val pair : Pair2 = by { constructor; exact zero; exact zero }
+val pair : Pair2 := by { constructor; exact zero; exact zero }
 ''');
       expect(_binding(env, 'pair').name, 'pair');
     });
@@ -143,7 +143,7 @@ data D: Nat -> Type {
   d0: D zero;
   d1: (n: Nat) -> D n -> D (succ n);
 }
-val d_succ : (n: Nat) -> D n -> D (succ n) = by {
+val d_succ : (n: Nat) -> D n -> D (succ n) := by {
   intro n;
   intro p;
   constructor;
@@ -155,7 +155,7 @@ val d_succ : (n: Nat) -> D n -> D (succ n) = by {
 
     test('closes a parameterized nullary equality constructor', () {
       final env = _elabAndCheck('''
-val eq_refl : (A: Type) -> (x: A) -> Eq A x x = by {
+val eq_refl : (A: Type) -> (x: A) -> Eq A x x := by {
   intro A;
   intro x;
   constructor
@@ -169,8 +169,8 @@ val eq_refl : (A: Type) -> (x: A) -> Eq A x x = by {
 $_nat
 $_list
 $_option
-val list0 : List Nat = by { constructor }
-val option0 : Option Nat = by { constructor }
+val list0 : List Nat := by { constructor }
+val option0 : Option Nat := by { constructor }
 ''');
       expect(_binding(env, 'list0').name, 'list0');
       expect(_binding(env, 'option0').name, 'option0');
@@ -180,7 +180,7 @@ val option0 : Option Nat = by { constructor }
       final env = _elabAndCheck('''
 $_nat
 $_vec
-val vnil0 : Vec Nat zero = by { constructor }
+val vnil0 : Vec Nat zero := by { constructor }
 ''');
       expect(_binding(env, 'vnil0').name, 'vnil0');
     });
@@ -191,7 +191,7 @@ val vnil0 : Vec Nat zero = by { constructor }
       final env = _elabAndCheck('''
 $_nat
 $_vec
-val vcons1 : (n: Nat) -> (x: Nat) -> (xs: Vec Nat n) -> Vec Nat (succ n) = by {
+val vcons1 : (n: Nat) -> (x: Nat) -> (xs: Vec Nat n) -> Vec Nat (succ n) := by {
   intro n;
   intro x;
   intro xs;
@@ -210,7 +210,7 @@ $_nat
 data D: Nat -> Type {
   d0: D zero;
 }
-val bad : D (succ zero) = by { constructor }
+val bad : D (succ zero) := by { constructor }
 '''),
         _failsWith('constructor: no constructor matches the goal'),
       );
@@ -219,7 +219,7 @@ val bad : D (succ zero) = by { constructor }
     test('rejects a non-inductive goal', () {
       expect(
         () => _elabAndCheck('''
-val bad : (A: Type) -> A -> A = by { constructor }
+val bad : (A: Type) -> A -> A := by { constructor }
 '''),
         _failsWith('constructor: goal is not an inductive type'),
       );
@@ -229,7 +229,7 @@ val bad : (A: Type) -> A -> A = by { constructor }
   group('auto', () {
     test('closes a goal from a hypothesis', () {
       final env = _elabAndCheck('''
-val identity : (A: Type) -> A -> A = by { intro A; intro x; auto }
+val identity : (A: Type) -> A -> A := by { intro A; intro x; auto }
 ''');
       expect(_binding(env, 'identity').name, 'identity');
     });
@@ -238,7 +238,7 @@ val identity : (A: Type) -> A -> A = by { intro A; intro x; auto }
       final stopwatch = Stopwatch()..start();
       expect(
         () => _elabAndCheck('''
-val bad : (A: Type) -> A = by { intro A; auto }
+val bad : (A: Type) -> A := by { intro A; auto }
 '''),
         _failsWith('auto: no proof found at depth 5'),
       );
@@ -248,7 +248,7 @@ val bad : (A: Type) -> A = by { intro A; auto }
     test('rejects a depth outside 0 to 20', () {
       expect(
         () => _elabAndCheck('''
-val bad : (A: Type) -> A -> A = by { intro A; intro x; auto 21 }
+val bad : (A: Type) -> A -> A := by { intro A; intro x; auto 21 }
 '''),
         _failsWith('auto: depth must be between 0 and 20'),
       );
@@ -260,7 +260,7 @@ val bad : (A: Type) -> A -> A = by { intro A; intro x; auto 21 }
       final env = _elabAndCheck('''
 $_nat
 $_proofs
-val plus_zero_again : (n: Nat) -> Eq Nat (plus n zero) n = by {
+val plus_zero_again : (n: Nat) -> Eq Nat (plus n zero) n := by {
   intro n;
   omega
 }
@@ -272,7 +272,7 @@ val plus_zero_again : (n: Nat) -> Eq Nat (plus n zero) n = by {
       expect(
         () => _elabAndCheck('''
 $_nat
-val bad : (n: Nat) -> Eq Nat n (succ n) = by { intro n; omega }
+val bad : (n: Nat) -> Eq Nat n (succ n) := by { intro n; omega }
 '''),
         _failsWith('omega: could not solve the arithmetic goal'),
       );
@@ -284,7 +284,7 @@ val bad : (n: Nat) -> Eq Nat n (succ n) = by { intro n; omega }
       final env = _elabAndCheck('''
 $_nat
 $_vec
-val vec_const : (m: Nat) -> Vec Nat m -> Nat = by {
+val vec_const : (m: Nat) -> Vec Nat m -> Nat := by {
   intro m;
   intro v;
   cases v;
@@ -303,7 +303,7 @@ val vec_const : (m: Nat) -> Vec Nat m -> Nat = by {
 $_nat
 $_vecN
 $_parity
-val vecn_parity : (n: Nat) -> VecN (succ n) -> P (succ n) = by {
+val vecn_parity : (n: Nat) -> VecN (succ n) -> P (succ n) := by {
   intro n;
   intro v;
   cases v;
@@ -319,7 +319,7 @@ val vecn_parity : (n: Nat) -> VecN (succ n) -> P (succ n) = by {
       final env = _elabAndCheck('''
 $_nat
 $_lt
-val lt_const : (a: Nat) -> (b: Nat) -> Lt a b -> Nat = by {
+val lt_const : (a: Nat) -> (b: Nat) -> Lt a b -> Nat := by {
   intro a;
   intro b;
   intro h;
@@ -337,7 +337,7 @@ val lt_const : (a: Nat) -> (b: Nat) -> Lt a b -> Nat = by {
 $_nat
 $_vecN
 $_parity
-val bad : (n: Nat) -> VecN (succ n) -> P (succ n) = by {
+val bad : (n: Nat) -> VecN (succ n) -> P (succ n) := by {
   intro n;
   intro v;
   cases v;

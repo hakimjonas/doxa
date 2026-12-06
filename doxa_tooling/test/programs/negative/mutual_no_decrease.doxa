@@ -5,4 +5,4 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-fun f(n: Nat): Nat = g n and g(n: Nat): Nat = f n
+fun f(n: Nat): Nat := g n and g(n: Nat): Nat := f n

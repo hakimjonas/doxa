@@ -58,7 +58,7 @@ void main() {
       );
       expect(session.proofState, isNotNull);
 
-      final (result, _) = session.processInput('val x : Type = Type');
+      final (result, _) = session.processInput('val x : Type := Type');
       expect(result, isA<ReplError>());
       expect((result as ReplError).message, contains('during a proof'));
     });
@@ -209,7 +209,7 @@ void main() {
         'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
       );
       (_, session) = session.processInput(
-        'fun plus(m: Nat, n: Nat): Nat = match m {'
+        'fun plus(m: Nat, n: Nat): Nat := match m {'
         ' case zero => n case succ k => succ (plus k n) }',
       );
       (_, session) = session.processInput(
@@ -304,7 +304,7 @@ void main() {
         'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
       );
       (_, session) = session.processInput(
-        'fun two_nats(a: Nat, b: Nat): Nat = a',
+        'fun two_nats(a: Nat, b: Nat): Nat := a',
       );
       (_, session) = session.processInput(':goal theorem apply_two : Nat');
 
@@ -366,7 +366,7 @@ void main() {
       (_, session) = session.processInput(':step intro A');
       (_, session) = session.processInput(':step intro x');
 
-      final (have, afterHave) = session.processInput(':step have h : A = x');
+      final (have, afterHave) = session.processInput(':step have h : A := x');
       session = afterHave;
       final text = (have as ReplMeta).text;
       expect(text, contains('Added h.'));

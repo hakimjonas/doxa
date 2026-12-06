@@ -248,8 +248,8 @@ void main() {
   });
 
   group('declarations', () {
-    test('val x = y', () {
-      final r = unwrap(parseProgram('val x = y'));
+    test('val x := y', () {
+      final r = unwrap(parseProgram('val x := y'));
       expect(r.decls, hasLength(1));
       final d = r.decls[0].kind as SValKind;
       expect(d.name, 'x');
@@ -258,7 +258,7 @@ void main() {
     });
 
     test('val with type annotation', () {
-      final r = unwrap(parseProgram('val x: Type = Type'));
+      final r = unwrap(parseProgram('val x: Type := Type'));
       final d = r.decls[0].kind as SValKind;
       expect(d.name, 'x');
       expect(d.type?.kind, const STypeKind(null));
@@ -271,8 +271,20 @@ void main() {
       expect(d.name, 'T');
     });
 
+    test('the legacy = definition separator is rejected', () {
+      expectParseError(parseProgram('val x: Type = Type'));
+      expectParseError(parseProgram('val x = Type'));
+      expectParseError(parseProgram('fun id(x: A): A = x'));
+      expectParseError(parseProgram('theorem t : Type = Type'));
+      expectParseError(parseExpr('{ val x: Type = Type; x }'));
+      expect(
+        parseTacticStep('have h : P = p'),
+        isA<Failure<ParseError, Object?>>(),
+      );
+    });
+
     test('fun with params', () {
-      final r = unwrap(parseProgram('fun id(x: A): A = x'));
+      final r = unwrap(parseProgram('fun id(x: A): A := x'));
       final d = r.decls[0].kind as SFunKind;
       expect(d.name, 'id');
       expect(d.typeParams, isEmpty);
@@ -284,7 +296,7 @@ void main() {
     });
 
     test('fun with type params', () {
-      final r = unwrap(parseProgram('fun id[A: Type](x: A): A = x'));
+      final r = unwrap(parseProgram('fun id[A: Type](x: A): A := x'));
       final d = r.decls[0].kind as SFunKind;
       expect(d.typeParams, hasLength(1));
       expect(d.typeParams[0].name, 'A');
@@ -293,7 +305,7 @@ void main() {
     });
 
     test('fun with implicit type params', () {
-      final r = unwrap(parseProgram('fun id{A: Type}(x: A): A = x'));
+      final r = unwrap(parseProgram('fun id{A: Type}(x: A): A := x'));
       final d = r.decls[0].kind as SFunKind;
       expect(d.typeParams, hasLength(1));
       expect(d.typeParams[0].name, 'A');
@@ -302,7 +314,7 @@ void main() {
     });
 
     test('fun mixing explicit and implicit type params', () {
-      final r = unwrap(parseProgram('fun f[A: Type]{B: Type}(x: A): B = x'));
+      final r = unwrap(parseProgram('fun f[A: Type]{B: Type}(x: A): B := x'));
       final d = r.decls[0].kind as SFunKind;
       expect(d.typeParams, hasLength(2));
       expect(d.typeParams[0].name, 'A');
@@ -312,7 +324,7 @@ void main() {
     });
 
     test('fun with multiple names in implicit group', () {
-      final r = unwrap(parseProgram('fun g{A: Type, B: Type}(x: A): B = x'));
+      final r = unwrap(parseProgram('fun g{A: Type, B: Type}(x: A): B := x'));
       final d = r.decls[0].kind as SFunKind;
       expect(d.typeParams, hasLength(2));
       expect(d.typeParams[0].name, 'A');
@@ -322,16 +334,16 @@ void main() {
     });
 
     test('multiple declarations', () {
-      final r = unwrap(parseProgram('val x = y val z = w'));
+      final r = unwrap(parseProgram('val x := y val z := w'));
       expect(r.decls, hasLength(2));
     });
 
     test('missing declaration body reports one expression expectation', () {
-      final result = parseProgram('val value : Type =\n');
+      final result = parseProgram('val value : Type :=\n');
 
       expect(result, isA<Failure<ParseError, SProgram>>());
       final failure = result as Failure<ParseError, SProgram>;
-      expect(failure.furthest.offset, 'val value : Type =\n'.length);
+      expect(failure.furthest.offset, 'val value : Type :=\n'.length);
       expect(
         failure.errors.whereType<CustomError>().map((error) => error.message),
         contains('expected an expression'),
@@ -340,7 +352,7 @@ void main() {
 
     test('reads leading imports before a later incomplete declaration', () {
       final imports = parseLeadingImports(
-        'import "dependency.doxa"\nval value : Type =\n',
+        'import "dependency.doxa"\nval value : Type :=\n',
       );
 
       expect(imports, hasLength(1));
@@ -398,7 +410,7 @@ void main() {
       final pi = unwrap(parseExpr('(x: A) -> x')).kind as SPiKind;
       final fun =
           unwrap(
-                parseProgram('fun id[A: Type](value: A) : A = value'),
+                parseProgram('fun id[A: Type](value: A) : A := value'),
               ).decls.single.kind
               as SFunKind;
 

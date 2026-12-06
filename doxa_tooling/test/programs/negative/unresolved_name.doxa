@@ -1,4 +1,4 @@
 // Expects: UnresolvedName.
 //
 // `nonexistent` isn't bound.
-val x = nonexistent
+val x := nonexistent

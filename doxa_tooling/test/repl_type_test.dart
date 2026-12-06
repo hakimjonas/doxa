@@ -52,14 +52,14 @@ ReplSession _session() {
     session,
     'data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }',
   );
-  session = _declare(session, 'fun id2{A: Type}(x: A): A = x');
+  session = _declare(session, 'fun id2{A: Type}(x: A): A := x');
   session = _declare(
     session,
     'typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }',
   );
   session = _declare(session, '''
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = match x {
+  fun equals(x: Nat, y: Nat): Bool := match x {
     case zero => true_
     case succ n => false_
   };
@@ -67,7 +67,7 @@ impl Eqb[Nat] {
 ''');
   session = _declare(
     session,
-    'fun same[A: Eqb](x: A, y: A): Bool = equals x y',
+    'fun same[A: Eqb](x: A, y: A): Bool := equals x y',
   );
   return session;
 }

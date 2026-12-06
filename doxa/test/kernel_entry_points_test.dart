@@ -33,7 +33,7 @@ void main() {
     test('checkProgram and elabProgram agree on a valid program', () {
       final program = _parse('''
 $_nat
-val id : (A: Type) -> A -> A = (A: Type) => (x: A) => x
+val id : (A: Type) -> A -> A := (A: Type) => (x: A) => x
 ''');
       final elaborated = elabProgram(program);
       final checked = checkProgram(program);

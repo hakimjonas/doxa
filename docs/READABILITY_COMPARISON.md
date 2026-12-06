@@ -77,10 +77,10 @@ Source: `src/Init/Data/Nat/Basic.lean:158-161`, Lean core commit
 `1798f21af46b9a87eebd232bb797095b9bfdfa9e`.
 
 ```text
-protected theorem add_comm : ∀ (n m : Nat), n + m = m + n
+protected theorem add_comm : ∀ (n m : Nat), n + m := m + n
   | n, 0   => Eq.symm (Nat.zero_add n)
   | n, m+1 => by
-    have : succ (n + m) = succ (m + n) := by apply congrArg; apply Nat.add_comm
+    have : succ (n + m) := succ (m + n) := by apply congrArg; apply Nat.add_comm
     rw [succ_add m n]
     apply this
 ```
@@ -92,7 +92,7 @@ Trust: quoted, not re-checked.
 Source: `doxa_stdlib/lib/stdlib/proofs.doxa:84-96`.
 
 ```text
-val plusComm: (m: Nat) -> (n: Nat) -> Eq Nat (m + n) (n + m) =
+val plusComm: (m: Nat) -> (n: Nat) -> Eq Nat (m + n) (n + m) :=
   (m: Nat) => Nat.ind
     ((k: Nat) => (n: Nat) -> Eq Nat (k + n) (n + k))
     ((n: Nat) => symE Nat (n + zero) n (plusZero n))
@@ -150,7 +150,7 @@ Source: `src/Init/Data/Nat/Basic.lean:166-168`, Lean core commit
 `1798f21af46b9a87eebd232bb797095b9bfdfa9e`.
 
 ```text
-protected theorem add_assoc : ∀ (n m k : Nat), (n + m) + k = n + (m + k)
+protected theorem add_assoc : ∀ (n m k : Nat), (n + m) + k := n + (m + k)
   | _, _, 0      => rfl
   | n, m, succ k => congrArg succ (Nat.add_assoc n m k)
 ```
@@ -162,7 +162,7 @@ Trust: quoted, not re-checked.
 Source: `doxa_stdlib/lib/stdlib/proofs.doxa:109-117`.
 
 ```text
-val plusAssoc: (m: Nat) -> (n: Nat) -> (p: Nat) -> Eq Nat (m + n + p) (m + (n + p)) =
+val plusAssoc: (m: Nat) -> (n: Nat) -> (p: Nat) -> Eq Nat (m + n + p) (m + (n + p)) :=
   (m: Nat) => Nat.ind
     ((k: Nat) => (n: Nat) -> (p: Nat) -> Eq Nat (k + n + p) (k + (n + p)))
     ((n: Nat) => (p: Nat) => refl (n + p))
@@ -209,7 +209,7 @@ Source: `src/Init/Data/Nat/Basic.lean:215-218`, Lean core commit
 `1798f21af46b9a87eebd232bb797095b9bfdfa9e`.
 
 ```text
-protected theorem mul_comm : ∀ (n m : Nat), n * m = m * n
+protected theorem mul_comm : ∀ (n m : Nat), n * m := m * n
   | n, 0      => (Nat.zero_mul n).symm ▸ (Nat.mul_zero n).symm ▸ rfl
   | n, succ m => (mul_succ n m).symm ▸ (succ_mul m n).symm ▸ (Nat.mul_comm n m).symm ▸ rfl
 ```
@@ -221,7 +221,7 @@ Trust: quoted, not re-checked.
 Source: `doxa_stdlib/lib/stdlib/proofs.doxa:167-185`.
 
 ```text
-val multiplyComm: (m: Nat) -> (n: Nat) -> Eq Nat (m * n) (n * m) =
+val multiplyComm: (m: Nat) -> (n: Nat) -> Eq Nat (m * n) (n * m) :=
   (m: Nat) => Nat.ind
     ((k: Nat) => (n: Nat) -> Eq Nat (k * n) (n * k))
     ((n: Nat) => symE Nat (n * zero) zero (multiplyZero n))
@@ -283,12 +283,12 @@ Source: `src/Init/Data/List/Lemmas.lean:2478-2481` and `2484-2485`,
 Lean core commit `1798f21af46b9a87eebd232bb797095b9bfdfa9e`.
 
 ```text
-theorem reverseAux_reverseAux_nil {as bs : List α} : reverseAux (reverseAux as bs) [] = reverseAux bs as := by
+theorem reverseAux_reverseAux_nil {as bs : List α} : reverseAux (reverseAux as bs) [] := reverseAux bs as := by
   induction as generalizing bs with
   | nil => rfl
   | cons a as ih => simp [reverseAux, ih]
 
-@[simp, grind =] theorem reverse_reverse (as : List α) : as.reverse.reverse = as := by
+@[simp, grind =] theorem reverse_reverse (as : List α) : as.reverse.reverse := as := by
   simp only [reverse]; rw [reverseAux_reverseAux_nil]; rfl
 ```
 
@@ -304,7 +304,7 @@ comparison program imports the module and checks it.
 ```text
 val reverseAppend: (A: Type)
 -> (xs: List A)
-  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) =
+  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) :=
   (A: Type) => List.ind
     A
     ((xs: List A) => (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)))
@@ -317,7 +317,7 @@ val reverseAppend: (A: Type)
       _ = append (reverse ys) (append (reverse rest) (cons x nil)) := appendAssoc A (reverse ys) (reverse rest) (cons x nil)
     ))
 
-val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs =
+val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs :=
   (A: Type) => List.ind
     A
     ((xs: List A) => Eq (List A) (reverse (reverse xs)) xs)
@@ -375,7 +375,7 @@ Source: `src/Init/Data/Nat/Div/Basic.lean:241-250`, Lean core commit
 `1798f21af46b9a87eebd232bb797095b9bfdfa9e`.
 
 ```text
-theorem div_add_mod (m n : Nat) : n * (m / n) + m % n = m := by
+theorem div_add_mod (m n : Nat) : n * (m / n) + m % n := m := by
   rw [div_eq_ite, mod_eq_ite]
   have h : Decidable (0 < n ∧ n ≤ m) := inferInstance
   cases h with
@@ -397,7 +397,7 @@ block `modStep` (748), `modStepLt` (753), `modAccLtSucc` (780),
 `divAddModAcc` (882), and `divAddMod` (897), 149 helper lines.
 
 ```text
-val divAddMod: (m: Nat) -> (n: Nat) -> Lt zero n -> Eq Nat (div m n * n + mod m n) m =
+val divAddMod: (m: Nat) -> (n: Nat) -> Lt zero n -> Eq Nat (div m n * n + mod m n) m :=
   (m: Nat) => (n: Nat) => Nat.ind
     ((k: Nat) => Lt zero k -> Eq Nat (div m k * k + mod m k) m)
     ((h: Lt zero zero) => False.rec
@@ -458,7 +458,7 @@ Sources:
   `commMonoid` as its multiplicative structure.
 
 ```text
-protected theorem mul_comm (a b : Rat) : a * b = b * a := by
+protected theorem mul_comm (a b : Rat) : a * b := b * a := by
   simp [mul_def, normalize_eq_mkRat, Int.mul_comm, Nat.mul_comm]
 ```
 
@@ -478,16 +478,16 @@ line. Trust: quoted, not re-checked.
 Source: `doxa_stdlib/lib/stdlib/rational.doxa:2452-2482`.
 
 ```text
-fun ratMultiplyComm(x: Rat, y: Rat): Eq Rat (ratMultiply x y) (ratMultiply y x) = match x {
+fun ratMultiplyComm(x: Rat, y: Rat): Eq Rat (ratMultiply x y) (ratMultiply y x) := match x {
   case mk a b hb hc1 => match y {
     case mk c d hd hc2 => {
-      val bd: Nat = b * d;
-      val db: Nat = d * b;
-      val hbd: Lt zero bd = multiplyPositive b d hb hd;
-      val hdb: Lt zero db = multiplyPositive d b hd hb;
-      val eNum: Eq Int (intMultiply a c) (intMultiply c a) = intMultiplyComm a c;
-      val eDen: Eq Int (pos db) (pos bd) = congE Nat Int ((t: Nat) => pos t) db bd (multiplyComm d b);
-      val cross: Eq Int (intMultiply (intMultiply a c) (pos db)) (intMultiply (intMultiply c a) (pos bd)) = transE
+      val bd: Nat := b * d;
+      val db: Nat := d * b;
+      val hbd: Lt zero bd := multiplyPositive b d hb hd;
+      val hdb: Lt zero db := multiplyPositive d b hd hb;
+      val eNum: Eq Int (intMultiply a c) (intMultiply c a) := intMultiplyComm a c;
+      val eDen: Eq Int (pos db) (pos bd) := congE Nat Int ((t: Nat) => pos t) db bd (multiplyComm d b);
+      val cross: Eq Int (intMultiply (intMultiply a c) (pos db)) (intMultiply (intMultiply c a) (pos bd)) := transE
         Int
         (intMultiply (intMultiply a c) (pos db))
         (intMultiply (intMultiply c a) (pos db))
@@ -567,12 +567,12 @@ line 523.
 Excerpt:
 
 ```text
-val sqrt2: (n: Nat) -> (m: Nat) -> Eq Nat (square n) (two * square m) -> Eq Nat n zero =
+val sqrt2: (n: Nat) -> (m: Nat) -> Eq Nat (square n) (two * square m) -> Eq Nat n zero :=
   (n: Nat) => (m: Nat) => (h: Eq Nat (square n) (two * square m)) => strongInd
     ((x: Nat) => (m: Nat) -> Eq Nat (square x) (two * square m) -> Eq Nat x zero)
     ((x: Nat) => (ih: (k: Nat) -> Lt k x -> (m: Nat) -> Eq Nat (square k) (two * square m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq Nat (square x) (two * square m)) => {
-      val hEven: Eq Bool (even x) true_ = sqrt2Parity x m hX;
-      val hDouble: Eq Nat x (two * half x) = evenImpliesDouble x hEven;
+      val hEven: Eq Bool (even x) true_ := sqrt2Parity x m hX;
+      val hDouble: Eq Nat x (two * half x) := evenImpliesDouble x hEven;
       ...
       Nat.ind
         ((t0: Nat) => Eq Nat x (two * t0) -> Eq Nat x zero)

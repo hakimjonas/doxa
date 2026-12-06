@@ -27,7 +27,7 @@ data Eq[A: Type]: A -> A -> Prop {
 
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
@@ -64,10 +64,10 @@ typeclass Right[A: Type] {
   fun tag(x: A): A;
 }
 impl Left[Nat] {
-  fun tag(x: Nat): Nat = zero;
+  fun tag(x: Nat): Nat := zero;
 }
 impl Right[Nat] {
-  fun tag(x: Nat): Nat = succ x;
+  fun tag(x: Nat): Nat := succ x;
 }
 ''';
 
@@ -86,10 +86,10 @@ void main() {
         pp('''
 $_prelude
 $_twoTags
-val qualifiedLeft: Nat = Left.tag (succ zero)
-val qualifiedRight: Nat = Right.tag (succ zero)
-val leftEq: Eq Nat (Left.tag (succ zero)) zero = refl zero
-val rightEq: Eq Nat (Right.tag (succ zero)) (succ (succ zero)) =
+val qualifiedLeft: Nat := Left.tag (succ zero)
+val qualifiedRight: Nat := Right.tag (succ zero)
+val leftEq: Eq Nat (Left.tag (succ zero)) zero := refl zero
+val rightEq: Eq Nat (Right.tag (succ zero)) (succ (succ zero)) :=
   refl (succ (succ zero))
 '''),
       );
@@ -107,10 +107,10 @@ val rightEq: Eq Nat (Right.tag (succ zero)) (succ (succ zero)) =
         pp('''
 $_prelude
 $_twoTags
-fun underLeft[A: Left](x: A): A = tag x
-fun underRight[A: Right](x: A): A = tag x
-val leftResult: Nat = underLeft Nat (succ zero)
-val rightResult: Nat = underRight Nat (succ zero)
+fun underLeft[A: Left](x: A): A := tag x
+fun underRight[A: Right](x: A): A := tag x
+val leftResult: Nat := underLeft Nat (succ zero)
+val rightResult: Nat := underRight Nat (succ zero)
 '''),
       );
 
@@ -127,16 +127,16 @@ val rightResult: Nat = underRight Nat (succ zero)
         pp('''
 $_prelude
 $_twoTags
-fun withLeft(x: Nat): Nat = {
-  val d : Left Nat = mkLeft ((y: Nat) => zero);
+fun withLeft(x: Nat): Nat := {
+  val d : Left Nat := mkLeft ((y: Nat) => zero);
   tag x
 }
-fun withRight(x: Nat): Nat = {
-  val d : Right Nat = mkRight ((y: Nat) => succ y);
+fun withRight(x: Nat): Nat := {
+  val d : Right Nat := mkRight ((y: Nat) => succ y);
   tag x
 }
-val localLeft: Nat = withLeft (succ zero)
-val localRight: Nat = withRight (succ zero)
+val localLeft: Nat := withLeft (succ zero)
+val localRight: Nat := withRight (succ zero)
 '''),
       );
 
@@ -152,9 +152,9 @@ typeclass Only[A: Type] {
   fun only(x: A): A;
 }
 impl Only[Nat] {
-  fun only(x: Nat): Nat = succ x;
+  fun only(x: Nat): Nat := succ x;
 }
-val resolved: Nat = only zero
+val resolved: Nat := only zero
 '''),
       );
 
@@ -167,7 +167,7 @@ val resolved: Nat = only zero
           pp('''
 $_prelude
 $_twoTags
-val bad: Nat = tag (succ zero)
+val bad: Nat := tag (succ zero)
 '''),
         ),
         throwsA(
@@ -195,13 +195,13 @@ typeclass Sub[A: Type]: Base A {
   fun extra(): A;
 }
 impl Base[Nat] {
-  fun probe(x: Nat): Nat = zero;
+  fun probe(x: Nat): Nat := zero;
 }
 impl Other[Nat] {
-  fun probe(x: Nat): Nat = succ x;
+  fun probe(x: Nat): Nat := succ x;
 }
 impl Sub[Nat] {
-  fun extra(): Nat = succ zero;
+  fun extra(): Nat := succ zero;
 }
 ''';
 
@@ -210,10 +210,10 @@ impl Sub[Nat] {
         pp('''
 $_prelude
 $classes
-fun throughSub[A: Sub](x: A): A = probe x
-fun throughOther[A: Other](x: A): A = probe x
-val subResult: Nat = throughSub Nat (succ zero)
-val otherResult: Nat = throughOther Nat (succ zero)
+fun throughSub[A: Sub](x: A): A := probe x
+fun throughOther[A: Other](x: A): A := probe x
+val subResult: Nat := throughSub Nat (succ zero)
+val otherResult: Nat := throughOther Nat (succ zero)
 '''),
       );
 
@@ -226,9 +226,9 @@ val otherResult: Nat = throughOther Nat (succ zero)
         pp('''
 $_prelude
 $classes
-val viaSub: Nat = Sub.probe (succ zero)
-val viaBase: Nat = Base.probe (succ zero)
-val viaSubEq: Eq Nat (Sub.probe (succ zero)) zero = refl zero
+val viaSub: Nat := Sub.probe (succ zero)
+val viaBase: Nat := Base.probe (succ zero)
+val viaSubEq: Eq Nat (Sub.probe (succ zero)) zero := refl zero
 '''),
       );
 
@@ -255,18 +255,18 @@ typeclass Ring[A: Type]: AddGroup A {
   fun multiply(x: A, y: A): A;
 }
 impl Monoid[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = x;
+  fun multiply(x: Nat, y: Nat): Nat := x;
 }
 impl AddGroup[Nat] {
-  fun add(x: Nat, y: Nat): Nat = plus x y;
+  fun add(x: Nat, y: Nat): Nat := plus x y;
 }
 impl Ring[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = y;
+  fun multiply(x: Nat, y: Nat): Nat := y;
 }
-fun monoidMul[A: Monoid](x: A, y: A): A = multiply x y
-fun ringMul[A: Ring](x: A, y: A): A = multiply x y
-val left: Nat = monoidMul Nat zero (succ zero)
-val right: Nat = ringMul Nat zero (succ zero)
+fun monoidMul[A: Monoid](x: A, y: A): A := multiply x y
+fun ringMul[A: Ring](x: A, y: A): A := multiply x y
+val left: Nat := monoidMul Nat zero (succ zero)
+val right: Nat := ringMul Nat zero (succ zero)
 '''),
       );
 
@@ -309,18 +309,18 @@ typeclass Ringy[A: Type]: Base A {
 $_prelude
 $classes
 impl MulOnly[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = succ x;
+  fun multiply(x: Nat, y: Nat): Nat := succ x;
 }
 impl Base[Nat] {
-  fun add(x: Nat, y: Nat): Nat = plus x y;
+  fun add(x: Nat, y: Nat): Nat := plus x y;
 }
 impl Ringy[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = plus x y;
-  fun ownLaw(x: Nat): Eq Nat (plus x x) (plus x x) = refl (plus x x);
-  fun parentLaw(x: Nat): Eq Nat (plus x x) (plus x x) = refl (plus x x);
+  fun multiply(x: Nat, y: Nat): Nat := plus x y;
+  fun ownLaw(x: Nat): Eq Nat (plus x x) (plus x x) := refl (plus x x);
+  fun parentLaw(x: Nat): Eq Nat (plus x x) (plus x x) := refl (plus x x);
 }
-val own : Eq Nat zero zero = Ringy.ownLaw zero
-val parent : Eq Nat zero zero = Ringy.parentLaw zero
+val own : Eq Nat zero zero := Ringy.ownLaw zero
+val parent : Eq Nat zero zero := Ringy.parentLaw zero
 '''),
       );
 
@@ -341,13 +341,13 @@ typeclass Only[A: Type] {
   fun only(x: A): A;
 }
 impl Only[Nat] {
-  fun only(x: Nat): Nat = succ x;
+  fun only(x: Nat): Nat := succ x;
 }
-fun only(x: Nat): Nat = zero
-fun underOnly[A: Only](x: A): A = only x
-val top: Nat = only (succ zero)
-val viaClass: Nat = Only.only (succ zero)
-val constrained: Nat = underOnly Nat (succ zero)
+fun only(x: Nat): Nat := zero
+fun underOnly[A: Only](x: A): A := only x
+val top: Nat := only (succ zero)
+val viaClass: Nat := Only.only (succ zero)
+val constrained: Nat := underOnly Nat (succ zero)
 '''),
       );
 
@@ -364,14 +364,14 @@ typeclass Only[A: Type] {
   fun only(x: A): A;
 }
 impl Only[Nat] {
-  fun only(x: Nat): Nat = succ x;
+  fun only(x: Nat): Nat := succ x;
 }
-fun only(x: Nat): Nat = zero
-fun underLocal(x: Nat): Nat = {
-  val d : Only Nat = mkOnly ((y: Nat) => succ y);
+fun only(x: Nat): Nat := zero
+fun underLocal(x: Nat): Nat := {
+  val d : Only Nat := mkOnly ((y: Nat) => succ y);
   only x
 }
-val local: Nat = underLocal (succ zero)
+val local: Nat := underLocal (succ zero)
 '''),
       );
 
@@ -390,7 +390,7 @@ typeclass Marked[A: Type] {
   fun mark(x: A, y: A): A;
   fun markLaw(x: A, y: A): Eq A (mark x y) (mark x y);
 }
-fun mark(x: Nat, y: Nat): Nat = y
+fun mark(x: Nat, y: Nat): Nat := y
 '''),
         );
 
@@ -412,19 +412,19 @@ typeclass Mult[A: Type] {
   fun multiply(x: A, y: A): A;
   fun multiplyLaw(x: A, y: A): Eq A (multiply x y) (multiply x y);
 }
-fun multiply(m: Nat, n: Nat): Nat = zero
+fun multiply(m: Nat, n: Nat): Nat := zero
 impl Mult[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = plus x y;
-  fun multiplyLaw(x: Nat, y: Nat): Eq Nat (plus x y) (plus x y) = refl (plus x y);
+  fun multiply(x: Nat, y: Nat): Nat := plus x y;
+  fun multiplyLaw(x: Nat, y: Nat): Eq Nat (plus x y) (plus x y) := refl (plus x y);
 }
-fun square[A: Mult](x: A): A = multiply x x
-fun starSquare[A: Mult](x: A): A = x * x
-val topLevel : Eq Nat (multiply (succ zero) (succ zero)) zero = refl zero
-val classUse : Eq Nat (square Nat (succ zero)) (succ (succ zero)) =
+fun square[A: Mult](x: A): A := multiply x x
+fun starSquare[A: Mult](x: A): A := x * x
+val topLevel : Eq Nat (multiply (succ zero) (succ zero)) zero := refl zero
+val classUse : Eq Nat (square Nat (succ zero)) (succ (succ zero)) :=
   refl (succ (succ zero))
-val starUse : Eq Nat (starSquare Nat (succ zero)) (succ (succ zero)) =
+val starUse : Eq Nat (starSquare Nat (succ zero)) (succ (succ zero)) :=
   refl (succ (succ zero))
-val qualified : Eq Nat (Mult.multiply (succ zero) (succ zero)) (succ (succ zero)) =
+val qualified : Eq Nat (Mult.multiply (succ zero) (succ zero)) (succ (succ zero)) :=
   refl (succ (succ zero))
 '''),
       );
@@ -469,19 +469,19 @@ typeclass CommRing[A: Type]: Ring A {
 $_prelude
 $classes
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = zero;
+  fun add(x: Nat, y: Nat): Nat := zero;
 }
 impl AddCommMonoid[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
+  fun addComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
 }
-fun viaMonoid(x: Nat): Eq Nat zero zero = {
-  val d : AddCommMonoid Nat =
+fun viaMonoid(x: Nat): Eq Nat zero zero := {
+  val d : AddCommMonoid Nat :=
     mkAddCommMonoid
       (mkAddMonoid ((y: Nat) => (z: Nat) => zero))
       ((y: Nat) => (z: Nat) => refl zero);
   addComm x x
 }
-val localMonoid : Eq Nat zero zero = viaMonoid zero
+val localMonoid : Eq Nat zero zero := viaMonoid zero
 '''),
       );
       expect(_ctorName(_evalBinding(monoid, 'localMonoid')), 'refl');
@@ -491,22 +491,22 @@ val localMonoid : Eq Nat zero zero = viaMonoid zero
 $_prelude
 $classes
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = zero;
+  fun add(x: Nat, y: Nat): Nat := zero;
 }
 impl AddGroup[Nat] {
-  fun negate(x: Nat): Nat = zero;
+  fun negate(x: Nat): Nat := zero;
 }
 impl AddCommGroup[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
+  fun addComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
 }
-fun viaGroup(x: Nat): Eq Nat zero zero = {
-  val d : AddCommGroup Nat =
+fun viaGroup(x: Nat): Eq Nat zero zero := {
+  val d : AddCommGroup Nat :=
     mkAddCommGroup
       (mkAddGroup (mkAddMonoid ((y: Nat) => (z: Nat) => zero)) ((y: Nat) => y))
       ((y: Nat) => (z: Nat) => refl zero);
   addComm x x
 }
-val localGroup : Eq Nat zero zero = viaGroup zero
+val localGroup : Eq Nat zero zero := viaGroup zero
 '''),
       );
       expect(_ctorName(_evalBinding(group, 'localGroup')), 'refl');
@@ -516,20 +516,20 @@ val localGroup : Eq Nat zero zero = viaGroup zero
 $_prelude
 $classes
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = zero;
+  fun add(x: Nat, y: Nat): Nat := zero;
 }
 impl AddGroup[Nat] {
-  fun negate(x: Nat): Nat = zero;
+  fun negate(x: Nat): Nat := zero;
 }
 impl Ring[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = zero;
+  fun multiply(x: Nat, y: Nat): Nat := zero;
 }
 impl CommRing[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
-  fun multiplyComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
+  fun addComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
+  fun multiplyComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
 }
-fun viaRing(x: Nat): Eq Nat zero zero = {
-  val d : CommRing Nat =
+fun viaRing(x: Nat): Eq Nat zero zero := {
+  val d : CommRing Nat :=
     mkCommRing
       (mkRing
         (mkAddGroup (mkAddMonoid ((y: Nat) => (z: Nat) => zero)) ((y: Nat) => y))
@@ -538,8 +538,8 @@ fun viaRing(x: Nat): Eq Nat zero zero = {
       ((y: Nat) => (z: Nat) => refl zero);
   addComm x x
 }
-fun multiplyViaRing(x: Nat): Eq Nat zero zero = {
-  val d : CommRing Nat =
+fun multiplyViaRing(x: Nat): Eq Nat zero zero := {
+  val d : CommRing Nat :=
     mkCommRing
       (mkRing
         (mkAddGroup (mkAddMonoid ((y: Nat) => (z: Nat) => zero)) ((y: Nat) => y))
@@ -548,8 +548,8 @@ fun multiplyViaRing(x: Nat): Eq Nat zero zero = {
       ((y: Nat) => (z: Nat) => refl zero);
   multiplyComm x x
 }
-val localRing : Eq Nat zero zero = viaRing zero
-val localMultiply : Eq Nat zero zero = multiplyViaRing zero
+val localRing : Eq Nat zero zero := viaRing zero
+val localMultiply : Eq Nat zero zero := multiplyViaRing zero
 '''),
       );
       expect(_ctorName(_evalBinding(ring, 'localRing')), 'refl');
@@ -565,7 +565,7 @@ val localMultiply : Eq Nat zero zero = multiplyViaRing zero
           pp('''
 $_prelude
 $classes
-val bad: Eq Nat zero zero = addComm zero zero
+val bad: Eq Nat zero zero := addComm zero zero
 '''),
         ),
         throwsA(
@@ -590,28 +590,28 @@ val bad: Eq Nat zero zero = addComm zero zero
 $_prelude
 $classes
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = zero;
+  fun add(x: Nat, y: Nat): Nat := zero;
 }
 impl AddGroup[Nat] {
-  fun negate(x: Nat): Nat = zero;
+  fun negate(x: Nat): Nat := zero;
 }
 impl Ring[Nat] {
-  fun multiply(x: Nat, y: Nat): Nat = zero;
+  fun multiply(x: Nat, y: Nat): Nat := zero;
 }
 impl AddCommMonoid[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
+  fun addComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
 }
 impl AddCommGroup[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
+  fun addComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
 }
 impl CommRing[Nat] {
-  fun addComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
-  fun multiplyComm(x: Nat, y: Nat): Eq Nat zero zero = refl zero;
+  fun addComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
+  fun multiplyComm(x: Nat, y: Nat): Eq Nat zero zero := refl zero;
 }
-val monoidQualified : Eq Nat zero zero = AddCommMonoid.addComm zero zero
-val groupQualified : Eq Nat zero zero = AddCommGroup.addComm zero zero
-val ringAddQualified : Eq Nat zero zero = CommRing.addComm zero zero
-val ringMultiplyQualified : Eq Nat zero zero = CommRing.multiplyComm zero zero
+val monoidQualified : Eq Nat zero zero := AddCommMonoid.addComm zero zero
+val groupQualified : Eq Nat zero zero := AddCommGroup.addComm zero zero
+val ringAddQualified : Eq Nat zero zero := CommRing.addComm zero zero
+val ringMultiplyQualified : Eq Nat zero zero := CommRing.multiplyComm zero zero
 '''),
       );
 

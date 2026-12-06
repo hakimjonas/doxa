@@ -42,7 +42,7 @@ Level _levelOf(Value v) {
 }
 
 const _identity = '''
-fun identity{A: Type}(value: A): A = value
+fun identity{A: Type}(value: A): A := value
 ''';
 
 void main() {
@@ -52,7 +52,7 @@ void main() {
       // whose type is `Type 1`, not the closed codomain `Type 0`.
       final error = _rejectDuringElaboration(
         '$_identity'
-        'fun applyIdentity(value: Type): Type = identity value\n',
+        'fun applyIdentity(value: Type): Type := identity value\n',
       );
       expect(_levelOf(error.got), const LLevel(1));
       expect(_levelOf(error.expected), const LLevel(0));
@@ -60,7 +60,7 @@ void main() {
 
     test('the direct form keeps the same rejection', () {
       final error = _rejectDuringElaboration(
-        'val direct: (value: Type) -> Type = (value: Type) => Type\n',
+        'val direct: (value: Type) -> Type := (value: Type) => Type\n',
       );
       expect(_levelOf(error.got), const LLevel(1));
       expect(_levelOf(error.expected), const LLevel(0));

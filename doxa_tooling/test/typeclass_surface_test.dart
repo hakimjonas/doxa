@@ -83,7 +83,7 @@ typeclass Default[A: Type] {
   fun default(): A;
 }
 impl Default[Nat] {
-  fun default(): Nat = zero;
+  fun default(): Nat := zero;
 }
 ''';
       final r = runSource(src);
@@ -139,11 +139,11 @@ typeclass WithDefault[A: Type]: Default[A] {
       // dictionary type, followed by a call that needs the dictionary.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/algebra.doxa"
-fun g(x: Nat): Nat = {
-  val d : AddMonoid Nat = _impl_AddMonoid_Nat;
+fun g(x: Nat): Nat := {
+  val d : AddMonoid Nat := _impl_AddMonoid_Nat;
   add x x
 }
-val r : Eq Nat (g (succ zero)) (succ (succ zero)) = refl (succ (succ zero))
+val r : Eq Nat (g (succ zero)) (succ (succ zero)) := refl (succ (succ zero))
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -155,7 +155,7 @@ val r : Eq Nat (g (succ zero)) (succ (succ zero)) = refl (succ (succ zero))
       // of SPEC's Projection names order.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/algebra.doxa"
-val bad: Nat = one
+val bad: Nat := one
 ''';
       final r = runSource(src);
       expect(r.code, 1);
@@ -170,7 +170,7 @@ val bad: Nat = one
       // name that reported ambiguity before the top-level step now checks.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/algebra.doxa"
-val twice_two: Eq Nat (multiply (succ zero) (succ zero)) (succ zero) =
+val twice_two: Eq Nat (multiply (succ zero) (succ zero)) (succ zero) :=
   refl (succ zero)
 ''';
       final r = runSource(src);
@@ -184,12 +184,12 @@ typeclass Eqb[A: Type] {
   fun equals(x: A, y: A): Bool;
 }
 data Color : Type { red : Color; blue : Color; }
-val bad: Bool = equals red red
+val bad: Bool := equals red red
 ''';
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains('no instance found'));
-      expect(r.stderr, contains('test.doxa:6:17'));
+      expect(r.stderr, contains('test.doxa:6:18'));
       expect(r.stderr, isNot(contains('test.doxa:2:')));
     });
 
@@ -197,7 +197,7 @@ val bad: Bool = equals red red
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 impl Default[Nat] {
-  fun default(): Nat = zero;
+  fun default(): Nat := zero;
 }
 ''';
       final r = runSource(src);

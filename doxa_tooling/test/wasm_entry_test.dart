@@ -19,10 +19,10 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun if_[A: Type](b: Bool, t: A, f: A): A =
+fun if_[A: Type](b: Bool, t: A, f: A): A :=
   Bool.rec ((_: Bool) => A) t f b
 
-val y : Nat = if_ Nat true_ (succ zero) zero
+val y : Nat := if_ Nat true_ (succ zero) zero
 ''';
       final result = checkSourceString(src);
       expect(result, startsWith('OK:'));
@@ -41,7 +41,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val oops : Bool = zero
+val oops : Bool := zero
 ''';
       final result = checkSourceString(src);
       expect(result, contains('error: type mismatch'));

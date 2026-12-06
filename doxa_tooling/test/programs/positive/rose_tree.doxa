@@ -16,8 +16,8 @@ data Nat: Type {
 }
 // A RoseTree[Nat] with no children.
 
-val leaf: RoseTree Nat = node zero nil
+val leaf: RoseTree Nat := node zero nil
 // A RoseTree[Nat] whose root holds `succ zero` and has one child
 // (a leaf).
 
-val oneChild: RoseTree Nat = node (succ zero) (cons leaf nil)
+val oneChild: RoseTree Nat := node (succ zero) (cons leaf nil)

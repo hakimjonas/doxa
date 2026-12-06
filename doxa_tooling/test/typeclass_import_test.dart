@@ -39,7 +39,7 @@ typeclass Eqb[A: Type] {
   fun equals(x: A, y: A): Bool;
 }
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = match x {
+  fun equals(x: Nat, y: Nat): Bool := match x {
     case zero => true_
     case succ n => false_
   };
@@ -47,7 +47,7 @@ impl Eqb[Nat] {
 ''');
     final mainFile = File('${directory.path}/main.doxa')..writeAsStringSync('''
 import "eqb.doxa"
-val r: Bool = equals zero zero
+val r: Bool := equals zero zero
 ''');
 
     final source = SourceFile(
@@ -72,11 +72,11 @@ data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
 typeclass Eqb[A: Type] {
   fun equals(x: A, y: A): Bool;
 }
-fun andb(a: Bool, b: Bool): Bool = match a {
+fun andb(a: Bool, b: Bool): Bool := match a {
   case true_ => b
   case false_ => false_
 }
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -86,7 +86,7 @@ fun equalsNat(x: Nat, y: Nat): Bool = match x {
     case succ m => equalsNat n m
   }
 }
-fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
+fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} := match xs {
   case nil => match ys {
     case nil => true_
     case cons _ _ => false_
@@ -97,15 +97,15 @@ fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
   }
 }
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 impl[A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = equalsList A x y;
+  fun equals(x: List A, y: List A): Bool := equalsList A x y;
 }
 ''');
     final mainFile = File('${directory.path}/main.doxa')..writeAsStringSync('''
 import "eqb.doxa"
-val r: Bool = equals (cons zero nil) (cons zero nil)
+val r: Bool := equals (cons zero nil) (cons zero nil)
 ''');
 
     final source = SourceFile(

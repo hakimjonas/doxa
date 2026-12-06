@@ -49,19 +49,19 @@ A function is written with `fun`, taking explicit arguments and returning a
 named type. A `val` gives a name to a term:
 
 ```doxa
-fun id(x: Type): Type = x
+fun id(x: Type): Type := x
 
-fun compose(f: Type -> Type, g: Type -> Type): Type -> Type =
+fun compose(f: Type -> Type, g: Type -> Type): Type -> Type :=
   (x: Type) => f(g(x))
 
-val zero: (A: Type) -> (A -> A) -> A -> A =
+val zero: (A: Type) -> (A -> A) -> A -> A :=
   (A: Type) => (s: A -> A) => (z: A) => z
 
-val succ: ((A: Type) -> (A -> A) -> A -> A) -> (A: Type) -> (A -> A) -> A -> A =
+val succ: ((A: Type) -> (A -> A) -> A -> A) -> (A: Type) -> (A -> A) -> A -> A :=
   (n: (A: Type) -> (A -> A) -> A -> A) => (A: Type) => (s: A -> A) => (z: A) =>
     s(n(A)(s)(z))
 
-val one = succ zero
+val one := succ zero
 ```
 
 The lambda notation `(x: T) => body` is the standard ML-family abstraction.
@@ -84,21 +84,21 @@ comparisons do not associate.
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 import "package:doxa_stdlib/stdlib/eqbInstances.doxa"
 
-val two: Nat = succ (succ zero)
+val two: Nat := succ (succ zero)
 
-val productFirst: Nat = two + two * two
+val productFirst: Nat := two + two * two
 
-val sumFirst: Nat = (two + two) * two
+val sumFirst: Nat := (two + two) * two
 
-val atMost: Bool = two <= two + two
+val atMost: Bool := two <= two + two
 
-val sameNat: Bool = two == two
+val sameNat: Bool := two == two
 
-val sameBool: Bool = true_ == false_
+val sameBool: Bool := true_ == false_
 
-val sameList: Bool = cons two nil == cons two nil
+val sameList: Bool := cons two nil == cons two nil
 
-val swap: (a: Nat) -> (b: Nat) -> Eq Nat (a + b + zero) (b + a) =
+val swap: (a: Nat) -> (b: Nat) -> Eq Nat (a + b + zero) (b + a) :=
   (a: Nat) => (b: Nat) => calc(
     a + b + zero = a + (b + zero) := plusAssoc a b zero;
     a + (b + zero) = a + b := cong ((x: Nat) => a + x) (plusZero b);
@@ -161,8 +161,8 @@ data List[A: Type] : Type {
   cons : A -> List[A] -> List[A];
 }
 
-val empty : List[Nat] = nil
-val three  : List[Nat] = cons (succ (succ zero)) (cons (succ zero) (cons zero nil))
+val empty : List[Nat] := nil
+val three  : List[Nat] := cons (succ (succ zero)) (cons (succ zero) (cons zero nil))
 ```
 
 Indices let the type depend on a value. `Vec` is a length-indexed vector:
@@ -195,7 +195,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
@@ -227,17 +227,17 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
 
-fun cong{A: Type}{B: Type}{x: A}{y: A}(f: A -> B, p: Eq[A] x y): Eq[B] (f x) (f y) =
+fun cong{A: Type}{B: Type}{x: A}{y: A}(f: A -> B, p: Eq[A] x y): Eq[B] (f x) (f y) :=
   match p { case refl a => refl (f a) }
 
-fun idDep[A: Type](x: A): A = x
+fun idDep[A: Type](x: A): A := x
 
-fun plusZeroRight(n: Nat): Eq[Nat] (plus n zero) n =
+fun plusZeroRight(n: Nat): Eq[Nat] (plus n zero) n :=
   Nat.ind
     ((k: Nat) => Eq[Nat] (plus k zero) k)
     (refl zero)
@@ -262,17 +262,17 @@ sides are definitionally equal, the elaborator synthesises `refl`
 automatically. The standard lemmas follow from Eq's eliminator:
 
 ```doxa
-fun sym{A: Type}{x: A}{y: A}(p: Eq[A] x y): Eq[A] y x =
+fun sym{A: Type}{x: A}{y: A}(p: Eq[A] x y): Eq[A] y x :=
   match p { case refl a => refl a }
 
-fun trans{A: Type}{x: A}{y: A}{z: A}(p: Eq[A] x y, q: Eq[A] y z): Eq[A] x z =
+fun trans{A: Type}{x: A}{y: A}{z: A}(p: Eq[A] x y, q: Eq[A] y z): Eq[A] x z :=
   Eq.rec A
     ((a: A) => (b: A) => (_: Eq[A] a b) => Eq[A] b z -> Eq[A] a z)
     x y
     ((c: A) => (h: Eq[A] c z) => h)
     p q
 
-fun cong{A: Type}{B: Type}{x: A}{y: A}(f: A -> B, p: Eq[A] x y): Eq[B] (f x) (f y) =
+fun cong{A: Type}{B: Type}{x: A}{y: A}(f: A -> B, p: Eq[A] x y): Eq[B] (f x) (f y) :=
   match p { case refl a => refl (f a) }
 ```
 
@@ -294,9 +294,9 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun idImp{A: Type}(x: A): A = x
+fun idImp{A: Type}(x: A): A := x
 
-val example : Nat = idImp (succ zero)
+val example : Nat := idImp (succ zero)
 ```
 
 The solver uses Miller-pattern unification to solve omitted arguments from
@@ -338,18 +338,18 @@ path.
 ## 9. Tactics
 
 A tactic block `by { ... }` replaces a proof term with a sequence of
-steps. The block follows a `val` or `theorem` declaration using `=`:
+steps. The block follows a `val` or `theorem` declaration using `:=`:
 
 ```doxa
-theorem idProof : (A: Type) -> A -> A = by { intro A; intro x; exact x }
+theorem idProof : (A: Type) -> A -> A := by { intro A; intro x; exact x }
 
-theorem sample : (A: Type) -> A -> A = by { refl | intro A; intro x; exact x }
+theorem sample : (A: Type) -> A -> A := by { refl | intro A; intro x; exact x }
 ```
 
 Available commands: `intro name`, `exact expr`, `apply expr`, `refl`,
 `rewrite proof`, `induction name`, `cases name`, `revert name`, `trivial`,
 `simp [lemmas]`, `auto [depth]`, `omega`, `constructor`, and
-`have name: T = proof`. The no-proof form `have name: T` leaves the fact as a
+`have name: T := proof`. The no-proof form `have name: T` leaves the fact as a
 subgoal. `calc(...)` is a term rather than a step: it stands where an
 expression can, including inside `exact`.
 Alternatives are separated by `|`; the first alternative that closes
@@ -377,12 +377,12 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
 
-theorem plusZero : (n: Nat) -> Eq Nat (plus n zero) n = by {
+theorem plusZero : (n: Nat) -> Eq Nat (plus n zero) n := by {
   intro n;
   induction n;
   refl;
@@ -422,7 +422,7 @@ following proof uses `plusZero` and `plusSucc` from the standard library:
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
 val plus_nested : (m: Nat) -> (n: Nat) ->
-    Eq Nat (plus (plus m (succ n)) zero) (succ (plus m n)) = by {
+    Eq Nat (plus (plus m (succ n)) zero) (succ (plus m n)) := by {
   intro m;
   intro n;
   simp [plusZero, plusSucc]
@@ -446,12 +446,12 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
 
-val two_cases : (n: Nat) -> Eq Nat (plus zero n) n = by {
+val two_cases : (n: Nat) -> Eq Nat (plus zero n) n := by {
   intro n;
   cases n;
   refl;
@@ -475,7 +475,7 @@ data D: Nat -> Type {
   d1: (n: Nat) -> D n -> D (succ n);
 }
 
-val d_succ : (n: Nat) -> D n -> D (succ n) = by {
+val d_succ : (n: Nat) -> D n -> D (succ n) := by {
   intro n;
   intro p;
   constructor;
@@ -502,7 +502,7 @@ indices and value, which is definitionally the method type the recursor
 demands. Symmetry of equality is then one `refl` step:
 
 ```doxa
-theorem eq_sym : (A: Type) -> (x: A) -> (y: A) -> Eq[A] x y -> Eq[A] y x = by {
+theorem eq_sym : (A: Type) -> (x: A) -> (y: A) -> Eq[A] x y -> Eq[A] y x := by {
   intro A;
   intro x;
   intro y;
@@ -532,13 +532,13 @@ data Vec[A: Type] : Nat -> Type {
   vcons : (n: Nat) -> A -> Vec[A] n -> Vec[A] (succ n);
 }
 
-fun vlength{A: Type, n: Nat}(v: Vec[A] n): Nat = match v {
+fun vlength{A: Type, n: Nat}(v: Vec[A] n): Nat := match v {
   case vnil => zero
   case vcons _ _ rest => succ (vlength rest)
 }
 
 theorem vlength_succ : (A: Type) -> (n: Nat) -> (v: Vec[A] (succ n)) ->
-    Eq[Nat] (vlength v) (succ n) = by {
+    Eq[Nat] (vlength v) (succ n) := by {
   intro A;
   intro n;
   intro v;
@@ -566,7 +566,7 @@ constrains an explicit argument, that argument is solved during
 
 ### Named steps and chains
 
-`have name: T = proof` adds a local fact. The type and the proof elaborate
+`have name: T := proof` adds a local fact. The type and the proof elaborate
 in the current context, the fact joins the goal's context under `name`, and
 the main goal continues. Omitting the proof leaves the fact as a subgoal;
 that subgoal comes first, and the fact is in scope only after it is closed.
@@ -574,7 +574,7 @@ that subgoal comes first, and the fact is in scope only after it is closed.
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
-theorem add_zero_step : (a: Nat) -> Eq Nat (plus a zero) a = by {
+theorem add_zero_step : (a: Nat) -> Eq Nat (plus a zero) a := by {
   intro a;
   have z : Eq Nat (plus a zero) a;
   exact plusZero a;
@@ -591,7 +591,7 @@ the arithmetic lemmas reads as the two rewrites it performs:
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
 val assoc_chain : (a: Nat) -> (b: Nat) ->
-    Eq Nat (plus (plus a b) zero) (plus a b) =
+    Eq Nat (plus (plus a b) zero) (plus a b) :=
   (a: Nat) => (b: Nat) => calc(
     plus (plus a b) zero = plus a (plus b zero) := plusAssoc a b zero;
     plus a (plus b zero) = plus a b := cong ((x: Nat) => plus a x) (plusZero b)
@@ -611,7 +611,7 @@ written twice. The first left endpoint and the last right endpoint can also be
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
-val swap_chain : (a: Nat) -> (b: Nat) -> Eq Nat (a + b) (b + a) =
+val swap_chain : (a: Nat) -> (b: Nat) -> Eq Nat (a + b) (b + a) :=
   (a: Nat) => (b: Nat) => calc(
     a + b = a + b := refl (a + b);
     _ = b + a := plusComm a b
@@ -635,7 +635,7 @@ constant-motive `List.ind` base case accepts the hole.
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
 val appendBase : (A: Type) -> (ys: List A) ->
-    Eq (List A) (append nil ys) (append nil ys) =
+    Eq (List A) (append nil ys) (append nil ys) :=
   (A: Type) => List.ind A
     ((xs: List A) => (ys: List A) -> Eq (List A) (append xs ys) (append xs ys))
     ((ys: List A) => calc(
@@ -867,7 +867,7 @@ idProof : (A: Type) -> A -> A
 | `:step trivial`       | Try refl, then context lookup |
 | `:step auto [depth]`  | Depth-bounded proof search (default 5, range 0 to 20) |
 | `:step omega`         | Bounded arithmetic convenience for `Nat` goals |
-| `:step have name: T [= p]` | Add a local fact; without the proof, the fact becomes a subgoal |
+| `:step have name: T [:= p]` | Add a local fact; without the proof, the fact becomes a subgoal |
 | `:undo`               | Revert the last step |
 | `:print`              | Show the proof term so far |
 | `:abort`              | Abandon the proof |
@@ -893,8 +893,8 @@ data Box[A: Type] : Type {
   value : A;
 }
 
-val boxed : Box[Nat] = Box.mk (succ zero)
-val unboxed : Nat = boxed.value
+val boxed : Box[Nat] := Box.mk (succ zero)
+val unboxed : Nat := boxed.value
 ```
 
 Every field projects. With two fields, both `p.x` and `p.y` check:
@@ -902,9 +902,9 @@ Every field projects. With two fields, both `p.x` and `p.y` check:
 ```doxa
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Point : Type { x : Nat; y : Nat; }
-val p : Point = Point.mk zero (succ zero)
-val first : Nat = p.x
-val second : Nat = p.y
+val p : Point := Point.mk zero (succ zero)
+val first : Nat := p.x
+val second : Nat := p.y
 ```
 
 A module declares at most one product-form record: every product-form
@@ -945,23 +945,23 @@ typeclass Eqb[A: Type] {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = match x {
+  fun equals(x: Nat, y: Nat): Bool := match x {
     case zero => true_
     case succ n => false_
   };
 }
 
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = match x {
+  fun equals(x: Bool, y: Bool): Bool := match x {
     case true_ => y
     case false_ => false_
   };
 }
 
-fun same[A: Eqb](x: A, y: A): Bool = equals x y
+fun same[A: Eqb](x: A, y: A): Bool := equals x y
 
-val natSame : Bool = same Nat zero zero
-val boolSame : Bool = same Bool true_ true_
+val natSame : Bool := same Nat zero zero
+val boolSame : Bool := same Bool true_ true_
 ```
 
 `typeclass Eqb[A: Type]` produces the dictionary type `Eqb[A]`, a
@@ -1007,7 +1007,7 @@ typeclass Eqb[A: Type] {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = match x {
+  fun equals(x: Nat, y: Nat): Bool := match x {
     case zero => true_
     case succ n => false_
   };
@@ -1018,12 +1018,12 @@ data List[A: Type] : Type {
   cons : A -> List A -> List A;
 }
 
-fun andb(a: Bool, b: Bool): Bool = match a {
+fun andb(a: Bool, b: Bool): Bool := match a {
   case true_ => b
   case false_ => false_
 }
 
-fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
+fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} := match xs {
   case nil => match ys {
     case nil => true_
     case cons _ _ => false_
@@ -1035,10 +1035,10 @@ fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
 }
 
 impl[A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = equalsList A x y;
+  fun equals(x: List A, y: List A): Bool := equalsList A x y;
 }
 
-val listSame : Bool = equals (cons zero nil) (cons zero nil)
+val listSame : Bool := equals (cons zero nil) (cons zero nil)
 ```
 
 `impl[A: Eqb] Eqb[List A]` elaborates to a binding
@@ -1059,8 +1059,8 @@ The standard library ships the class and instances for `Nat`, `Bool`, and
 ```doxa
 import "package:doxa_stdlib/stdlib/Eqb/package.doxa"
 
-val natSame : Bool = equals zero zero
-val listSame : Bool = equals (cons zero nil) (cons zero nil)
+val natSame : Bool := equals zero zero
+val listSame : Bool := equals (cons zero nil) (cons zero nil)
 ```
 
 Search for a goal `C T` takes the head of `T`, selects the instance
@@ -1100,7 +1100,7 @@ typeclass Ord[A: Type]: Eqb[A] {
   fun compare(x: A, y: A): Bool;
 }
 
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -1112,16 +1112,16 @@ fun equalsNat(x: Nat, y: Nat): Bool = match x {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl Ord[Nat] {
-  fun compare(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun compare(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
-fun eqViaOrd[A: Ord](x: A, y: A): Bool = equals x y
+fun eqViaOrd[A: Ord](x: A, y: A): Bool := equals x y
 
-val throughParent : Bool = eqViaOrd Nat zero zero
+val throughParent : Bool := eqViaOrd Nat zero zero
 ```
 
 The parent's methods stay the parent's projections. `Ord` adds only `compare`.
@@ -1151,12 +1151,12 @@ typeclass Pair[A: Type, B: Type] {
 }
 
 impl Pair[Nat, Bool] {
-  fun fst(x: Nat, y: Bool): Nat = x;
-  fun snd(x: Nat, y: Bool): Bool = y;
+  fun fst(x: Nat, y: Bool): Nat := x;
+  fun snd(x: Nat, y: Bool): Bool := y;
 }
 
-val first : Nat = fst zero true_
-val second : Bool = snd zero true_
+val first : Nat := fst zero true_
+val second : Bool := snd zero true_
 ```
 
 Search matches both class arguments positionally. A mismatch at either
@@ -1209,10 +1209,10 @@ supplies `AddMonoid` and a `CommRing` dictionary also supplies `Ring`,
 ```doxa
 import "package:doxa_stdlib/stdlib/algebra.doxa"
 
-val two : Nat = sum Nat (cons (succ zero) (cons (succ zero) nil))
-val two_eq : Eq Nat two (succ (succ zero)) = refl two
-val viaComm : Nat = sumViaComm Nat (cons (succ zero) (cons (succ zero) nil))
-val viaComm_eq : Eq Nat viaComm (succ (succ zero)) = refl viaComm
+val two : Nat := sum Nat (cons (succ zero) (cons (succ zero) nil))
+val two_eq : Eq Nat two (succ (succ zero)) := refl two
+val viaComm : Nat := sumViaComm Nat (cons (succ zero) (cons (succ zero) nil))
+val viaComm_eq : Eq Nat viaComm (succ (succ zero)) := refl viaComm
 ```
 
 Both folds reduce the two-element list to `succ (succ zero)`, so `refl`
@@ -1229,10 +1229,10 @@ register the `Int` operations and the proofs of those laws, and `double` and
 ```doxa
 import "package:doxa_stdlib/stdlib/algebra.doxa"
 
-val minusOne : Int = negate (pos (succ zero))
-val minusOne_eq : Eq Int minusOne (neg zero) = refl minusOne
-val two : Int = double Int (pos (succ zero))
-val two_eq : Eq Int two (pos (succ (succ zero))) = refl two
+val minusOne : Int := negate (pos (succ zero))
+val minusOne_eq : Eq Int minusOne (neg zero) := refl minusOne
+val two : Int := double Int (pos (succ zero))
+val two_eq : Eq Int two (pos (succ (succ zero))) := refl two
 ```
 
 A projection binds the class parameter implicitly, so `negate` takes the
@@ -1248,12 +1248,12 @@ multiplies a value by itself under a `Ring` constraint:
 import "package:doxa_stdlib/stdlib/algebra.doxa"
 
 val square_two : Eq Int (square Int (pos (succ (succ zero))))
-  (pos (succ (succ (succ (succ zero))))) =
+  (pos (succ (succ (succ (succ zero))))) :=
   refl (pos (succ (succ (succ (succ zero)))))
-val ringProduct : Int = Ring.multiply (pos (succ zero)) (pos (succ zero))
-val ringProduct_eq : Eq Int ringProduct (pos (succ zero)) = refl ringProduct
-val monoidProduct : Nat = Monoid.multiply (succ zero) (succ zero)
-val monoidProduct_eq : Eq Nat monoidProduct (succ zero) = refl monoidProduct
+val ringProduct : Int := Ring.multiply (pos (succ zero)) (pos (succ zero))
+val ringProduct_eq : Eq Int ringProduct (pos (succ zero)) := refl ringProduct
+val monoidProduct : Nat := Monoid.multiply (succ zero) (succ zero)
+val monoidProduct_eq : Eq Nat monoidProduct (succ zero) := refl monoidProduct
 ```
 
 The `square` law `squareOne` is proved in the module.
@@ -1275,14 +1275,14 @@ outside a class or a local dictionary. The class-qualified forms select one:
 import "package:doxa_stdlib/stdlib/algebra.doxa"
 
 val commAdd : Eq Int (AddCommGroup.add (pos (succ zero)) (pos (succ zero)))
-  (pos (succ (succ zero))) = refl (pos (succ (succ zero)))
+  (pos (succ (succ zero))) := refl (pos (succ (succ zero)))
 val commMul : Eq Int (CommRing.multiply (pos (succ zero)) (pos (succ zero)))
-  (pos (succ zero)) = refl (pos (succ zero))
-val groupCommLaw : Eq Int (pos (succ (succ zero))) (pos (succ (succ zero))) =
+  (pos (succ zero)) := refl (pos (succ zero))
+val groupCommLaw : Eq Int (pos (succ (succ zero))) (pos (succ (succ zero))) :=
   AddCommGroup.addComm (pos (succ zero)) (pos (succ zero))
-val ringAddLaw : Eq Int (pos (succ (succ zero))) (pos (succ (succ zero))) =
+val ringAddLaw : Eq Int (pos (succ (succ zero))) (pos (succ (succ zero))) :=
   CommRing.addComm (pos (succ zero)) (pos (succ zero))
-val ringMultiplyLaw : Eq Int (pos (succ zero)) (pos (succ zero)) =
+val ringMultiplyLaw : Eq Int (pos (succ zero)) (pos (succ zero)) :=
   CommRing.multiplyComm (pos (succ zero)) (pos (succ zero))
 ```
 
@@ -1303,7 +1303,7 @@ data Default[A: Type] : Type {
   default : A;
 }
 
-val natDefault : Default[Nat] = Default.mk zero
+val natDefault : Default[Nat] := Default.mk zero
 ```
 
 ---
@@ -1324,25 +1324,25 @@ data Pair: Type {
   pair: (a: Nat) -> (b: Nat) -> Pair;
 }
 
-fun sum(p: Pair): Nat = plus p.a p.b
+fun sum(p: Pair): Nat := plus p.a p.b
 
-fun sameSum(x: Pair, y: Pair): Prop = Eq Nat (sum x) (sum y)
+fun sameSum(x: Pair, y: Pair): Prop := Eq Nat (sum x) (sum y)
 
-val inject : (p: Pair) -> Quot(Pair, sameSum) = (p: Pair) => mk p
+val inject : (p: Pair) -> Quot(Pair, sameSum) := (p: Pair) => mk p
 
 val soundAt : (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq (Quot(Pair, sameSum)) (mk x) (mk y) =
+    Eq (Quot(Pair, sameSum)) (mk x) (mk y) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) => Quot.sound h
 
-val sumQ : Quot(Pair, sameSum) -> Nat =
+val sumQ : Quot(Pair, sameSum) -> Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 
-val computes : (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) =
+val computes : (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) :=
   (p: Pair) => refl (sum p)
 ```
 
 `mk` and `lift` are check-mode forms: the expected type names the quotient
-and the result type, so a bare `val q = mk p` is rejected. `lift`'s
+and the result type, so a bare `val q := mk p` is rejected. `lift`'s
 compatibility proof has type
 `(x: A) -> (y: A) -> R x y -> Eq B (f x) (f y)`; a function that does not
 respect the relation is rejected there. `computes` closes by `refl` because
@@ -1365,8 +1365,8 @@ data STrue : SProp {
   strue : STrue;
 }
 
-val p : STrue = strue
-val q : STrue = strue
+val p : STrue := strue
+val q : STrue := strue
 // p == q definitionally.
 ```
 
@@ -1415,12 +1415,12 @@ data Nat : Type {
 
 data False : Prop { }
 
-fun isZero(n: Nat): Prop = match n {
+fun isZero(n: Nat): Prop := match n {
   case zero => Eq[Nat] zero zero
   case succ k => False
 }
 
-val succNeZero : (n: Nat) -> Eq[Nat] (succ n) zero -> False =
+val succNeZero : (n: Nat) -> Eq[Nat] (succ n) zero -> False :=
   (n: Nat) => (p: Eq[Nat] (succ n) zero) =>
     Eq.rec Nat
       ((a: Nat) => (b: Nat) => (_: Eq[Nat] a b) => isZero b -> isZero a)

@@ -36,7 +36,7 @@ roadmap is the order of the work that meets it.
 | Tooling tests | 953 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 59 checked, 20 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
-| Export | 420 declarations; file SHA-256 `3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
+| Export | 420 declarations; file SHA-256 `6a016a5b5011d01c2aa3ad73c0d63cd10fee15b400529a0f9176dc84c77577e8` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `b542a18f15e753b4ee7cc13885a5bac88759cac93660a1f09056f375a944e4f9` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
 | Version | 0.8.4 | `VERSION` |

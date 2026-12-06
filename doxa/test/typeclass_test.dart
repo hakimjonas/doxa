@@ -46,7 +46,7 @@ void main() {
 
     test('impl Eq[Int] parses to SImplKind', () {
       final prog = pp(
-        'impl Eq[Int] { fun equals(x: Int, y: Int): Bool = true }',
+        'impl Eq[Int] { fun equals(x: Int, y: Int): Bool := true }',
       );
       expect(prog.decls.length, 1);
       final kind = prog.decls.first.kind;
@@ -57,14 +57,14 @@ void main() {
     });
 
     test('fun with constrained param [A: Eq] parses', () {
-      final prog = pp('fun find[A: Eq](x: A): A = x');
+      final prog = pp('fun find[A: Eq](x: A): A := x');
       expect(prog.decls.length, 1);
       final kind = prog.decls.first.kind;
       expect(kind, isA<SFunKind>());
     });
 
     test('fun with multi-constraint [A: Eq & Ord] parses', () {
-      final prog = pp('fun sorted[A: Eq & Ord](xs: List[A]): List[A] = xs');
+      final prog = pp('fun sorted[A: Eq & Ord](xs: List[A]): List[A] := xs');
       expect(prog.decls.length, 1);
       final kind = prog.decls.first.kind;
       expect(kind, isA<SFunKind>());
@@ -93,14 +93,14 @@ void main() {
   group('Instance parsing', () {
     test('SImplKind parsing from full program', () {
       final prog = pp(
-        'impl Eq[Int] { fun equals(x: Int, y: Int): Bool = true }',
+        'impl Eq[Int] { fun equals(x: Int, y: Int): Bool := true }',
       );
       final impl = prog.decls.first.kind as SImplKind;
       expect(impl.typeclassRef.kind, isA<SAppKind>());
     });
 
     test('Simple fun constraint works', () {
-      final prog = pp('fun id[A: Type](x: A): A = x');
+      final prog = pp('fun id[A: Type](x: A): A := x');
       expect(prog.decls.length, 1);
     });
   });
@@ -112,13 +112,13 @@ void main() {
     });
 
     test('simple val with type annotation works', () {
-      final topEnv = elabProgram(pp('val x: Type 1 = Type'));
+      final topEnv = elabProgram(pp('val x: Type 1 := Type'));
       expect(topEnv.bindings.length, 1);
       expect(topEnv.bindings.first.name, 'x');
     });
 
     test('simple fun elaborates', () {
-      final topEnv = elabProgram(pp('fun id[A: Type](x: A): A = x'));
+      final topEnv = elabProgram(pp('fun id[A: Type](x: A): A := x'));
       expect(topEnv.bindings.length, 1);
       expect(topEnv.bindings.first.name, 'id');
     });
@@ -142,7 +142,7 @@ typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool }
-impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool = true_ }
+impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool := true_ }
 '''),
       );
       expect(env.classRegistry['Eqb']!.instances.length, 1);
@@ -168,8 +168,8 @@ typeclass Ord[A: Type]: Eqb[A] { fun cmp(x: A, y: A): Bool }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool }
-impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool = true_ }
-impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool = false_ }
+impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool := true_ }
+impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool := false_ }
 '''),
         ),
         throwsA(isA<OverlappingInstances>()),

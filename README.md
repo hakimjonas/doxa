@@ -70,12 +70,12 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
 
-val zeroPlus: (n: Nat) -> Eq[Nat] (plus zero n) n =
+val zeroPlus: (n: Nat) -> Eq[Nat] (plus zero n) n :=
   (n: Nat) => refl n
 ```
 
@@ -99,8 +99,8 @@ Then import the library by package URI:
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-val two: Nat = succ (succ zero)
-val four: Nat = plus two two
+val two: Nat := succ (succ zero)
+val four: Nat := plus two two
 ```
 
 The resolver reads the nearest `.dart_tool/package_config.json` above the

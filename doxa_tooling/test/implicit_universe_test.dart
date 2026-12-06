@@ -6,7 +6,7 @@ import 'package:doxa_tooling/src/output.dart';
 import 'package:doxa_tooling/src/web_check.dart';
 import 'package:test/test.dart';
 
-const _identity = 'fun identity{A: Type}(value: A): A = value\n';
+const _identity = 'fun identity{A: Type}(value: A): A := value\n';
 
 CheckError _singleError(String src) {
   final output = checkSourceOutput(src);
@@ -19,7 +19,7 @@ CheckError _singleError(String src) {
 void main() {
   group('implicit-universe diagnostics', () {
     test('the indirect form fails at the application with Type/Type 1', () {
-      const called = 'fun applyIdentity(value: Type): Type = identity value\n';
+      const called = 'fun applyIdentity(value: Type): Type := identity value\n';
       const src = '$_identity$called';
       final error = _singleError(src);
       expect(error.kind, 'type_mismatch');
@@ -34,7 +34,8 @@ void main() {
     });
 
     test('the direct form keeps the same kind and detail', () {
-      const src = 'val direct: (value: Type) -> Type = (value: Type) => Type\n';
+      const src =
+          'val direct: (value: Type) -> Type := (value: Type) => Type\n';
       final error = _singleError(src);
       expect(error.kind, 'type_mismatch');
       expect(error.expected, 'Type');
@@ -44,7 +45,7 @@ void main() {
     test('a well-typed implicit call still checks', () {
       const src =
           '$_identity'
-          'fun applyIdentity{B: Type}(value: B): B = identity value\n';
+          'fun applyIdentity{B: Type}(value: B): B := identity value\n';
       final output = checkSourceOutput(src);
       expect(output, isA<CheckSuccess>());
     });

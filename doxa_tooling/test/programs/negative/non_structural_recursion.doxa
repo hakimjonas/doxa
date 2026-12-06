@@ -6,4 +6,4 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-fun loop(n: Nat): Nat = loop n
+fun loop(n: Nat): Nat := loop n

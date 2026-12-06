@@ -177,7 +177,7 @@ data Vec[A: Type] : Nat -> Type {
       // top-level registry, not a bare telescope env.
       final env = _elab('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }

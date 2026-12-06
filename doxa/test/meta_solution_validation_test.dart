@@ -37,7 +37,7 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }

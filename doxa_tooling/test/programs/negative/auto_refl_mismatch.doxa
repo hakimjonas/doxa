@@ -5,4 +5,4 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-val p: Eq Nat zero (succ zero) = refl
+val p: Eq Nat zero (succ zero) := refl

@@ -631,7 +631,9 @@ String? _textBefore(SExpr start, int end, String sourceText) {
     return _sourceText(start.span, sourceText);
   }
   var text = sourceText.substring(from, to).trim();
-  if (text.endsWith('=')) {
+  if (text.endsWith(':=')) {
+    text = text.substring(0, text.length - 2).trimRight();
+  } else if (text.endsWith('=')) {
     text = text.substring(0, text.length - 1).trimRight();
   }
   return text.isEmpty ? null : text;

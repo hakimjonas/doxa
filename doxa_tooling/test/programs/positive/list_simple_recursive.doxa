@@ -7,13 +7,13 @@ data List[A: Type]: Type {
 }
 // Trivial: returns its arg.
 
-fun dup{A: Type}(xs: List A): List A = match xs {
+fun dup{A: Type}(xs: List A): List A := match xs {
   case nil => nil
   case cons x rest => dup rest
 }
 // Two implicits, single-arg rec.
 
-fun dupTwo{A: Type, B: Type}(xs: List A): List A = match xs {
+fun dupTwo{A: Type, B: Type}(xs: List A): List A := match xs {
   case nil => nil
   case cons x rest => dupTwo rest
 }

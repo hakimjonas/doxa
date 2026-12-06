@@ -213,7 +213,7 @@ data T : Type { a : T; a : T; }
 
     test('ctor name collides with earlier val binding', () {
       final prog = _parse('''
-val x : Type 1 = Type
+val x : Type 1 := Type
 data T : Type { x : T; }
 ''');
       expect(() => elabProgram(prog), throwsA(isA<DuplicateDeclaration>()));
@@ -221,7 +221,7 @@ data T : Type { x : T; }
 
     test('data decl name collides with earlier val binding', () {
       final prog = _parse('''
-val Nat : Type 1 = Type
+val Nat : Type 1 := Type
 data Nat : Type { zero : Nat; }
 ''');
       expect(() => elabProgram(prog), throwsA(isA<DuplicateDeclaration>()));
@@ -284,7 +284,7 @@ data List[A: Type] : Type {
       () {
         final prog = _parse('''
 data Nat : Type { zero : Nat; }
-val ex : Nat = zero
+val ex : Nat := zero
 ''');
         // elabProgram runs elaboration only (no checking), so it must
         // not throw: name resolution finds Nat and zero, and the val's

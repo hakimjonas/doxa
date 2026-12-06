@@ -66,15 +66,15 @@ class _BufferedSink implements IOSink {
 }
 
 const _numerals = '''
-val n0: Nat = zero
-val n1: Nat = succ n0
-val n2: Nat = succ n1
-val n6: Nat = succ (succ (succ (succ (succ (succ n0)))))
-val p0: Int = pos n0
-val p2: Int = pos n2
-val p7: Int = pos (succ n6)
-val m2: Int = neg n1
-val m7: Int = neg n6
+val n0: Nat := zero
+val n1: Nat := succ n0
+val n2: Nat := succ n1
+val n6: Nat := succ (succ (succ (succ (succ (succ n0)))))
+val p0: Int := pos n0
+val p2: Int := pos n2
+val p7: Int := pos (succ n6)
+val m2: Int := neg n1
+val m7: Int := neg n6
 ''';
 
 String _src(String body) => '''
@@ -92,7 +92,7 @@ void main() {
     for (var i = 0; i < _pairs.length; i++) {
       final (a, b) = _pairs[i];
       buffer.writeln(
-        'val low$i: Eq Bool (intLeq (pos zero) (intMod $a $b)) true_ = refl',
+        'val low$i: Eq Bool (intLeq (pos zero) (intMod $a $b)) true_ := refl',
       );
     }
     final r = runSource(_src(buffer.toString()));
@@ -106,7 +106,7 @@ void main() {
       buffer.writeln(
         'val up$i: Eq Bool '
         '(intLeq (intPlus (intMod $a $b) (pos (succ zero))) (pos (intAbs $b))) '
-        'true_ = refl',
+        'true_ := refl',
       );
     }
     final r = runSource(_src(buffer.toString()));
@@ -116,21 +116,21 @@ void main() {
   test('the bound theorems apply with explicit nonzero hypotheses', () {
     const body = '''
 val use_nonneg_pos: (h: Eq Int p2 (pos zero) -> False) ->
-  Eq Bool (intLeq (pos zero) (intMod p7 p2)) true_ =
+  Eq Bool (intLeq (pos zero) (intMod p7 p2)) true_ :=
   (h: Eq Int p2 (pos zero) -> False) => intModNonneg p7 p2 h
-val z_nonneg_pos: Nat = zero
+val z_nonneg_pos: Nat := zero
 val use_lt_pos: (h: Eq Int p2 (pos zero) -> False) ->
-  Eq Bool (intLeq (intPlus (intMod p7 p2) (pos (succ zero))) (pos (intAbs p2))) true_ =
+  Eq Bool (intLeq (intPlus (intMod p7 p2) (pos (succ zero))) (pos (intAbs p2))) true_ :=
   (h: Eq Int p2 (pos zero) -> False) => intModLt p7 p2 h
-val z_lt_pos: Nat = zero
+val z_lt_pos: Nat := zero
 val use_nonneg_neg: (h: Eq Int m2 (pos zero) -> False) ->
-  Eq Bool (intLeq (pos zero) (intMod p7 m2)) true_ =
+  Eq Bool (intLeq (pos zero) (intMod p7 m2)) true_ :=
   (h: Eq Int m2 (pos zero) -> False) => intModNonneg p7 m2 h
-val z_nonneg_neg: Nat = zero
+val z_nonneg_neg: Nat := zero
 val use_lt_neg: (h: Eq Int m2 (pos zero) -> False) ->
-  Eq Bool (intLeq (intPlus (intMod p7 m2) (pos (succ zero))) (pos (intAbs m2))) true_ =
+  Eq Bool (intLeq (intPlus (intMod p7 m2) (pos (succ zero))) (pos (intAbs m2))) true_ :=
   (h: Eq Int m2 (pos zero) -> False) => intModLt p7 m2 h
-val z_lt_neg: Nat = zero
+val z_lt_neg: Nat := zero
 ''';
     final r = runSource(_src(body));
     expect(r.code, 0, reason: 'stderr: ${r.stderr}');

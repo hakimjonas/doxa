@@ -63,9 +63,9 @@ void main() {
 data Bool : Type { true_ : Bool; false_ : Bool; }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val a : Bool = zero
-val b : Bool = succ
-val c : Bool = true_
+val a : Bool := zero
+val b : Bool := succ
+val c : Bool := true_
 ''';
       final source = SourceFile(filename: 'test.doxa', text: src);
       final outBuf = _BufferedSink();
@@ -94,8 +94,8 @@ val c : Bool = true_
 data Bool : Type { true_ : Bool; false_ : Bool; }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val broken : Bool = zero
-val also_broken : Bool = broken
+val broken : Bool := zero
+val also_broken : Bool := broken
 ''';
         final source = SourceFile(filename: 'test.doxa', text: src);
         final outBuf = _BufferedSink();
@@ -120,9 +120,9 @@ val also_broken : Bool = broken
 data Bool : Type { true_ : Bool; false_ : Bool; }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val a : Bool = zero
-val b : Bool = succ
-val c : Bool = true_
+val a : Bool := zero
+val b : Bool := succ
+val c : Bool := true_
 ''';
       final result = checkSourceString(src);
       // Should contain 2 error: type mismatch lines.
@@ -137,7 +137,7 @@ val c : Bool = true_
 data Bool : Type { true_ : Bool; false_ : Bool; }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val x : Bool = zero
+val x : Bool := zero
 ''';
       final source = SourceFile(filename: 'test.doxa', text: src);
       final outBuf = _BufferedSink();

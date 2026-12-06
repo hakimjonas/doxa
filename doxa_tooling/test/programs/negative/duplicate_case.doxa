@@ -5,7 +5,7 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
   case succ _ => zero
   case zero => zero

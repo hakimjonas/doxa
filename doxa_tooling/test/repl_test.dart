@@ -21,7 +21,7 @@ void main() {
       );
       session = next;
       // Add a val.
-      (_, next) = session.processInput('val x : Bool = true_');
+      (_, next) = session.processInput('val x : Bool := true_');
       session = next;
 
       final (result, _) = session.processInput(':browse');

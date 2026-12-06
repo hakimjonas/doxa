@@ -21,14 +21,14 @@ const _prologue = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => true_
   case succ _ => false_
 }
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
-fun const{A: Type}{B: Type}(x: A, y: B): A = x
+fun const{A: Type}{B: Type}(x: A, y: B): A := x
 ''';
 
 ({int code, String out, String err}) _check(String source) {
@@ -44,30 +44,30 @@ fun const{A: Type}{B: Type}(x: A, y: B): A = x
 
 void main() {
   test('the reproducer checks instead of aborting', () {
-    final r = _check('$_prologue\nval q = equals zero zero\n');
+    final r = _check('$_prologue\nval q := equals zero zero\n');
     expect(r.code, 0, reason: r.err);
     expect(r.out, startsWith('OK:'));
   });
 
   test('a declaration with an undetermined type reports a diagnostic', () {
-    final r = _check('$_prologue\nval q = const zero\n');
+    final r = _check('$_prologue\nval q := const zero\n');
     expect(r.code, 1);
     expect(
       r.err,
       contains('error: cannot infer the type of declaration "q"'),
       reason: r.err,
     );
-    expect(r.err, contains('unannotated.doxa:13:9'), reason: r.err);
+    expect(r.err, contains('unannotated.doxa:13:10'), reason: r.err);
     expect(
       r.err,
       contains('The body leaves an implicit argument undetermined'),
       reason: r.err,
     );
-    expect(r.err, contains('val q: T = ...'), reason: r.err);
+    expect(r.err, contains('val q: T := ...'), reason: r.err);
   });
 
   test('the annotated form is unchanged', () {
-    final r = _check('$_prologue\nval q: Bool = equals zero zero\n');
+    final r = _check('$_prologue\nval q: Bool := equals zero zero\n');
     expect(r.code, 0, reason: r.err);
     expect(r.out, startsWith('OK:'));
   });
@@ -78,10 +78,10 @@ void main() {
       for (final decl in [
         'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
         'data Bool : Type { true_ : Bool; false_ : Bool; }',
-        'fun equalsNat(x: Nat, y: Nat): Bool = match x {'
+        'fun equalsNat(x: Nat, y: Nat): Bool := match x {'
             ' case zero => true_ case succ _ => false_ }',
         'typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }',
-        'impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool = equalsNat x y; }',
+        'impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool := equalsNat x y; }',
       ]) {
         final (result, next) = session.processInput(decl);
         expect(result, isA<ReplDeclResult>(), reason: '$result');
@@ -89,7 +89,7 @@ void main() {
       }
 
       final (declResult, after) = session.processInput(
-        'val q = equals zero zero',
+        'val q := equals zero zero',
       );
       expect(declResult, isA<ReplDeclResult>(), reason: '$declResult');
       expect((declResult as ReplDeclResult).type, 'Bool');
@@ -103,21 +103,21 @@ void main() {
       var session = ReplSession();
       for (final decl in [
         'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
-        'fun const{A: Type}{B: Type}(x: A, y: B): A = x',
+        'fun const{A: Type}{B: Type}(x: A, y: B): A := x',
       ]) {
         final (result, next) = session.processInput(decl);
         expect(result, isA<ReplDeclResult>(), reason: '$result');
         session = next;
       }
 
-      final (result, after) = session.processInput('val q = const zero');
+      final (result, after) = session.processInput('val q := const zero');
       expect(result, isA<ReplError>(), reason: '$result');
       expect(
         (result as ReplError).message,
         contains('cannot infer the type of declaration "q"'),
       );
 
-      final (nextResult, _) = after.processInput('val r: Nat = zero');
+      final (nextResult, _) = after.processInput('val r: Nat := zero');
       expect(nextResult, isA<ReplDeclResult>(), reason: '$nextResult');
     });
   });

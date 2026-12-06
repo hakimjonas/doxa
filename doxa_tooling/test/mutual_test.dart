@@ -19,15 +19,15 @@ SProgram pp(String src) {
 void main() {
   group('Parsing mutual blocks', () {
     test('single fun parses to SFunKind (not wrapped)', () {
-      final p = pp('fun f(x: Type): Type = x');
+      final p = pp('fun f(x: Type): Type := x');
       expect(p.decls, hasLength(1));
       expect(p.decls[0].kind, isA<SFunKind>());
     });
 
     test('fun + and parses to SFunBlockKind', () {
       final p = pp('''
-        fun f(x: Type): Type = x
-        and g(y: Type): Type = y
+        fun f(x: Type): Type := x
+        and g(y: Type): Type := y
       ''');
       expect(p.decls, hasLength(1));
       expect(p.decls[0].kind, isA<SFunBlockKind>());
@@ -37,9 +37,9 @@ void main() {
 
     test('three-fun block', () {
       final p = pp('''
-        fun f(x: Type): Type = x
-        and g(x: Type): Type = x
-        and h(x: Type): Type = x
+        fun f(x: Type): Type := x
+        and g(x: Type): Type := x
+        and h(x: Type): Type := x
       ''');
       expect(p.decls, hasLength(1));
       final k = p.decls[0].kind as SFunBlockKind;
@@ -55,8 +55,8 @@ void main() {
     test('two funs that don\'t reference each other elaborate', () {
       final env = elabProgram(
         pp('''
-        fun f(x: Type): Type = x
-        and g(y: Type): Type = y
+        fun f(x: Type): Type := x
+        and g(y: Type): Type := y
       '''),
       );
       expect(env.bindings, hasLength(2));
@@ -67,9 +67,9 @@ void main() {
     test('three-fun block elaborates when non-recursive', () {
       final env = elabProgram(
         pp('''
-        fun f(x: Type): Type = x
-        and g(x: Type): Type = x
-        and h(x: Type): Type = x
+        fun f(x: Type): Type := x
+        and g(x: Type): Type := x
+        and h(x: Type): Type := x
       '''),
       );
       expect(env.bindings, hasLength(3));
@@ -82,7 +82,7 @@ void main() {
       // not a strict sub-term of itself.
       expect(
         () => elabProgram(
-          pp('fun f(x: Type): Type = f x and g(x: Type): Type = x'),
+          pp('fun f(x: Type): Type := f x and g(x: Type): Type := x'),
         ),
         throwsA(
           isA<NonStructuralRecursion>().having(
@@ -99,8 +99,8 @@ void main() {
       () {
         final env = elabProgram(
           pp('''
-        fun f(x: Type): Type = x
-        and g(x: Type): Type = f x
+        fun f(x: Type): Type := x
+        and g(x: Type): Type := f x
       '''),
         );
         expect(env.bindings, hasLength(2));
@@ -113,8 +113,8 @@ void main() {
       expect(
         () => elabProgram(
           pp('''
-          fun f(A: Type): Type = A
-          and g(A: Type): f A = A
+          fun f(A: Type): Type := A
+          and g(A: Type): f A := A
         '''),
         ),
         throwsA(isA<UnresolvedName>()),
@@ -124,8 +124,8 @@ void main() {
     test('ref through a non-dep arrow codomain accepted (no cycle)', () {
       final env = elabProgram(
         pp('''
-        fun f(A: Type): Type = A
-        and g(A: Type): Type = A -> f A
+        fun f(A: Type): Type := A
+        and g(A: Type): Type := A -> f A
       '''),
       );
       expect(env.bindings, hasLength(2));
@@ -136,8 +136,8 @@ void main() {
     test('ref inside a let body accepted (no cycle)', () {
       final env = elabProgram(
         pp('''
-        fun f(A: Type): Type = A
-        and g(A: Type): Type = { val x: Type = A; f x }
+        fun f(A: Type): Type := A
+        and g(A: Type): Type := { val x: Type := A; f x }
       '''),
       );
       expect(env.bindings, hasLength(2));
@@ -150,8 +150,8 @@ void main() {
     test('shadowing through a let binder hides the block member', () {
       final env = elabProgram(
         pp('''
-        fun f(A: Type): Type = A
-        and g(A: Type): Type = { val f: Type = A; f }
+        fun f(A: Type): Type := A
+        and g(A: Type): Type := { val f: Type := A; f }
       '''),
       );
       expect(env.bindings, hasLength(2));
@@ -160,8 +160,8 @@ void main() {
     test('shadowing: a param named like a block member is NOT flagged', () {
       final env = elabProgram(
         pp('''
-        fun f(x: Type): Type = x
-        and g(f: Type): Type = f
+        fun f(x: Type): Type := x
+        and g(f: Type): Type := f
       '''),
       );
       expect(env.bindings, hasLength(2));
@@ -173,8 +173,8 @@ void main() {
       expect(
         () => elabProgram(
           pp('''
-          fun f(x: Type): Type = x
-          and f(y: Type): Type = y
+          fun f(x: Type): Type := x
+          and f(y: Type): Type := y
         '''),
         ),
         throwsA(isA<DuplicateDeclaration>()),
@@ -185,9 +185,9 @@ void main() {
       expect(
         () => elabProgram(
           pp('''
-          val f: Type 1 = Type
-          fun f(x: Type): Type = x
-          and g(x: Type): Type = x
+          val f: Type 1 := Type
+          fun f(x: Type): Type := x
+          and g(x: Type): Type := x
         '''),
         ),
         throwsA(isA<DuplicateDeclaration>()),

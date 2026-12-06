@@ -54,10 +54,10 @@ void main() {
       const source =
           'data Bool : Type { true_ : Bool; false_ : Bool; }\n'
           'data Nat : Type { zero : Nat; succ : Nat -> Nat; }\n'
-          'fun even(n: Nat): Bool = match n {\n'
+          'fun even(n: Nat): Bool := match n {\n'
           '  case zero => true_\n'
           '  case succ k => odd k\n'
-          '} and odd(n: Nat): Bool = match n {\n'
+          '} and odd(n: Nat): Bool := match n {\n'
           '  case zero => false_\n'
           '  case succ k => even k\n'
           '}\n';
@@ -112,10 +112,10 @@ void main() {
     test('classify Prop-sorted and Type-sorted declarations', () {
       const source =
           'data Nat : Type { zero : Nat; succ : Nat -> Nat; }\n'
-          'val proofVal : Eq Nat zero zero = refl zero\n'
-          'fun proofFun(n: Nat): Eq Nat n n = refl n\n'
-          'val two : Nat = succ (succ zero)\n'
-          'fun idn(n: Nat): Nat = n\n';
+          'val proofVal : Eq Nat zero zero := refl zero\n'
+          'fun proofFun(n: Nat): Eq Nat n n := refl n\n'
+          'val two : Nat := succ (succ zero)\n'
+          'fun idn(n: Nat): Nat := n\n';
 
       final output = checkSourceOutput(source, filename: 'sorts.doxa');
 

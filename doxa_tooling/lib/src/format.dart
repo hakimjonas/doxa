@@ -403,20 +403,20 @@ class _Formatter {
 
   void _visitTypeAlias(STypeAliasKind k) {
     _write('type ${k.name}');
-    _writeAssignment(k.body);
+    _writeAssignment(k.body, sep: '=');
   }
 
-  void _writeAssignment(SExpr body) {
+  void _writeAssignment(SExpr body, {String sep = ':='}) {
     if (body.kind is SMatchKind ||
         body.kind is SLetKind ||
         body.kind is SByKind) {
       _space();
-      _write('= ');
+      _write('$sep ');
       _writeDoc(_visit(body));
       return;
     }
     _space();
-    _write('=');
+    _write(sep);
     _writeDoc(
       _Doc.grp(_Doc.nst(_indentSize, _Doc.catAll([_Doc.line, _visit(body)]))),
     );
@@ -564,7 +564,7 @@ class _Formatter {
         _write(': ');
         _writeDoc(_visit(_extractPiReturnType(let.domain!)));
         _space();
-        _write('= ');
+        _write(':= ');
         _writeDoc(_visit(_innermostLambdaBody(let.bound)));
       } else {
         _write('val ${let.param}');
@@ -573,7 +573,7 @@ class _Formatter {
           _writeDoc(_visit(let.domain!));
         }
         _space();
-        _write('= ');
+        _write(':= ');
         _writeDoc(_visit(let.bound));
       }
       _write(';');
@@ -659,7 +659,7 @@ class _Formatter {
     _writeDoc(_visit(retType));
     if (m.defaultBody != null) {
       _space();
-      _write('= ');
+      _write(':= ');
       _writeDoc(_visit(m.defaultBody!));
     }
   }
@@ -1129,7 +1129,7 @@ class _Formatter {
       bindParts.add(_Doc.txt(': '));
       bindParts.add(_visit(_extractPiReturnType(domain!)));
       bindParts.add(_Doc.space);
-      bindParts.add(_Doc.txt('= '));
+      bindParts.add(_Doc.txt(':= '));
       bindParts.add(_visit(_innermostLambdaBody(bound)));
     } else {
       bindParts.add(_Doc.txt('val $param'));
@@ -1138,7 +1138,7 @@ class _Formatter {
         bindParts.add(_visit(domain));
       }
       bindParts.add(_Doc.space);
-      bindParts.add(_Doc.txt('= '));
+      bindParts.add(_Doc.txt(':= '));
       bindParts.add(_visit(bound));
     }
     final bodyDoc =
@@ -1262,7 +1262,7 @@ class _Formatter {
     STacticHave(:final name, :final type, :final proof) => _Doc.catAll([
       _Doc.txt('have $name: '),
       _visit(type),
-      if (proof != null) ...[_Doc.txt(' = '), _visit(proof)],
+      if (proof != null) ...[_Doc.txt(' := '), _visit(proof)],
     ]),
   };
 

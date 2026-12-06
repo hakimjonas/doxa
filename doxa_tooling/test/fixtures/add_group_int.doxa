@@ -3,7 +3,7 @@
 // composes the inverse twice, so both `refl` proofs run on the `Int` instance.
 import "../../../doxa_stdlib/lib/stdlib/algebra.doxa"
 
-val double_one: Eq Int (double Int (pos (succ zero))) (pos (succ (succ zero))) =
+val double_one: Eq Int (double Int (pos (succ zero))) (pos (succ (succ zero))) :=
   refl (pos (succ (succ zero)))
 
-val negTwice_zero: Eq Int (negTwice Int (pos zero)) (pos zero) = refl (pos zero)
+val negTwice_zero: Eq Int (negTwice Int (pos zero)) (pos zero) := refl (pos zero)

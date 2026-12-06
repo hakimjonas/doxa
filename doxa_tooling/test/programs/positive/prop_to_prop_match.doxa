@@ -11,9 +11,9 @@ data QT: Prop {
   q2: QT;
 }
 
-fun pmap(x: PT): QT = match x {
+fun pmap(x: PT): QT := match x {
   case p1 => q1
   case p2 => q2
 }
 
-val r: QT = pmap p1
+val r: QT := pmap p1

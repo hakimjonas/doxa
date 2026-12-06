@@ -8,6 +8,6 @@ data A: B -> Type {
 }
 // Smoke check: construct an A instance indexed on a B.
 
-val b: B = cb
+val b: B := cb
 
-val a: A b = ca b
+val a: A b := ca b

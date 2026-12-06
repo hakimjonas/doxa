@@ -10,17 +10,17 @@ import "nat.doxa"
 
 import "proofs.doxa"
 
-val plusLtSucc: (m: Nat) -> (n: Nat) -> Lt (m + n) (succ m + n) =
+val plusLtSucc: (m: Nat) -> (n: Nat) -> Lt (m + n) (succ m + n) :=
   (m: Nat) => (n: Nat) => ltSucc (m + n)
 // Truncated subtraction is below the successor of the minuend.
 
-val subLtSelf: (m: Nat) -> (n: Nat) -> Lt (sub m n) (succ m) =
+val subLtSelf: (m: Nat) -> (n: Nat) -> Lt (sub m n) (succ m) :=
   (m: Nat) => (n: Nat) => ltOfLeq (sub m n) m (leqSub m n)
 // A one-step sub descent: `sub (succ m) one` is `sub m zero`, which is `m`.
 // The transport keeps the proof in the `ltSucc` constructor so the library's
 // `natWf` accessor reduces it.
 
-val subStepLt: (m: Nat) -> Lt (sub (succ m) (succ zero)) (succ m) =
+val subStepLt: (m: Nat) -> Lt (sub (succ m) (succ zero)) (succ m) :=
   (m: Nat) => Eq.rec
     Nat
     ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => Lt a (succ m) -> Lt b (succ m))

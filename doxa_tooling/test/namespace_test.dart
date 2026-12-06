@@ -72,8 +72,8 @@ void main() {
     test('Nat.zero resolves via import "nat.doxa"', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val x : Nat = Nat.zero
-val y : Nat = Nat.plus Nat.zero Nat.zero
+val x : Nat := Nat.zero
+val y : Nat := Nat.plus Nat.zero Nat.zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -82,8 +82,8 @@ val y : Nat = Nat.plus Nat.zero Nat.zero
     test('unqualified zero still works (backward compat)', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val x : Nat = zero
-val y : Nat = plus zero zero
+val x : Nat := zero
+val y : Nat := plus zero zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -92,9 +92,9 @@ val y : Nat = plus zero zero
     test('mixed qualified and unqualified access', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val x : Nat = Nat.zero
-val y : Nat = plus zero x
-val z : Nat = Nat.plus x y
+val x : Nat := Nat.zero
+val y : Nat := plus zero x
+val z : Nat := Nat.plus x y
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -103,8 +103,8 @@ val z : Nat = Nat.plus x y
     test('import "nat.doxa" as N enables N.zero', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa" as N
-val x : Nat = N.zero
-val y : Nat = N.plus N.zero N.zero
+val x : Nat := N.zero
+val y : Nat := N.plus N.zero N.zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -113,9 +113,9 @@ val y : Nat = N.plus N.zero N.zero
     test('alias coexists with unqualified access', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa" as N
-val x : Nat = zero
-val y : Nat = N.zero
-val z : Nat = plus x y
+val x : Nat := zero
+val y : Nat := N.zero
+val z : Nat := plus x y
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -127,8 +127,8 @@ val z : Nat = plus x y
       // resolves without an "unresolved name" error.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val n : Nat = Nat.zero
-val use_rec = Nat.rec
+val n : Nat := Nat.zero
+val use_rec := Nat.rec
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -138,9 +138,9 @@ val use_rec = Nat.rec
       // nat.doxa transitively imports bool.doxa, so use alias for disambiguation.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa" as N
-val a : Nat = N.zero
-val b : Bool = N.true_
-val c : Bool = N.and_ b b
+val a : Nat := N.zero
+val b : Bool := N.true_
+val c : Bool := N.and_ b b
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -150,8 +150,8 @@ val c : Bool = N.and_ b b
       // Selective import must include data decl names for type references.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa" { Nat, zero, plus } as N
-val x : Nat = N.zero
-val y : Nat = N.plus x x
+val x : Nat := N.zero
+val y : Nat := N.plus x x
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -164,8 +164,8 @@ val y : Nat = N.plus x x
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/bool.doxa"
-val x : Nat = zero
-val b : Bool = true_
+val x : Nat := zero
+val b : Bool := true_
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -174,9 +174,9 @@ val b : Bool = true_
     test('namespace-qualified types work: Nat.zero, Nat.plus, etc.', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val x : Nat = Nat.zero
-val b : Bool = Nat.true_
-val c : Bool = Nat.and_ b b
+val x : Nat := Nat.zero
+val b : Bool := Nat.true_
+val c : Bool := Nat.and_ b b
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -186,7 +186,7 @@ val c : Bool = Nat.and_ b b
       // Uses alias for the type name qualification.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa" as N
-val x : N.Nat = N.zero
+val x : N.Nat := N.zero
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');

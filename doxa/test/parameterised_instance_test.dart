@@ -34,7 +34,7 @@ typeclass Eqb[A: Type] {
 ''';
 
 const _andb = '''
-fun andb(a: Bool, b: Bool): Bool = match a {
+fun andb(a: Bool, b: Bool): Bool := match a {
   case true_ => b
   case false_ => false_
 }
@@ -42,7 +42,7 @@ fun andb(a: Bool, b: Bool): Bool = match a {
 
 /// Structural helper for the Nat instance.
 const _natHelper = '''
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -56,7 +56,7 @@ fun equalsNat(x: Nat, y: Nat): Bool = match x {
 
 const _natInstance = '''
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 ''';
 
@@ -68,7 +68,7 @@ impl Eqb[Nat] {
 /// position. The instance delegates to this function because a method body
 /// cannot resolve its own instance.
 const _listHelper = '''
-fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
+fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} := match xs {
   case nil => match ys {
     case nil => true_
     case cons _ _ => false_
@@ -82,7 +82,7 @@ fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
 
 const _listInstance = '''
 impl[A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = equalsList A x y;
+  fun equals(x: List A, y: List A): Bool := equalsList A x y;
 }
 ''';
 
@@ -109,7 +109,7 @@ void main() {
           _program('''
 $_natInstance
 $_listInstance
-val r: Bool = equals (cons zero nil) (cons zero nil)
+val r: Bool := equals (cons zero nil) (cons zero nil)
 '''),
         ),
       );
@@ -145,7 +145,7 @@ val r: Bool = equals (cons zero nil) (cons zero nil)
           _program('''
 $_natInstance
 $_listInstance
-val r: Bool = equals (cons zero (cons zero nil)) (cons zero (cons zero nil))
+val r: Bool := equals (cons zero (cons zero nil)) (cons zero (cons zero nil))
 '''),
         ),
       );
@@ -159,7 +159,7 @@ val r: Bool = equals (cons zero (cons zero nil)) (cons zero (cons zero nil))
           _program('''
 $_natInstance
 $_listInstance
-val r: Bool = equals (cons (cons zero nil) nil) (cons (cons zero nil) nil)
+val r: Bool := equals (cons (cons zero nil) nil) (cons (cons zero nil) nil)
 '''),
         ),
       );
@@ -173,8 +173,8 @@ val r: Bool = equals (cons (cons zero nil) nil) (cons (cons zero nil) nil)
           pp(
             _program('''
 $_listInstance
-val xs: List Bool = nil
-val bad: Bool = equals xs xs
+val xs: List Bool := nil
+val bad: Bool := equals xs xs
 '''),
           ),
         ),
@@ -192,7 +192,7 @@ val bad: Bool = equals xs xs
           pp(
             _program('''
 $_listInstance
-val bad: Bool = equals zero zero
+val bad: Bool := equals zero zero
 '''),
           ),
         ),
@@ -235,7 +235,7 @@ $_listInstance
           pp(
             _program('''
 impl[A: Eqb] Eqb[A] {
-  fun equals(x: A, y: A): Bool = true_;
+  fun equals(x: A, y: A): Bool := true_;
 }
 '''),
           ),
@@ -249,7 +249,7 @@ impl[A: Eqb] Eqb[A] {
           pp(
             _program('''
 impl Eqb[List Nat] {
-  fun equals(x: List Nat, y: List Nat): Bool = true_;
+  fun equals(x: List Nat, y: List Nat): Bool := true_;
 }
 '''),
           ),
@@ -263,7 +263,7 @@ impl Eqb[List Nat] {
           pp(
             _program('''
 impl[A: Eqb] Eqb[Pair A A] {
-  fun equals(x: Pair A A, y: Pair A A): Bool = true_;
+  fun equals(x: Pair A A, y: Pair A A): Bool := true_;
 }
 '''),
           ),
@@ -280,8 +280,8 @@ impl[A: Eqb] Eqb[Pair A A] {
       final source = _program('''
 $_natInstance
 $_listInstance
-val deep: $deep = nil
-val bad: Bool = equals deep deep
+val deep: $deep := nil
+val bad: Bool := equals deep deep
 ''');
       final use = source.indexOf('equals deep deep');
       expect(
@@ -306,8 +306,8 @@ val bad: Bool = equals deep deep
           _program('''
 $_natInstance
 $_listInstance
-fun sameList[A: Eqb](xs: List A, ys: List A): Bool = equals xs ys
-val r: Bool = sameList Nat (cons zero nil) (cons zero nil)
+fun sameList[A: Eqb](xs: List A, ys: List A): Bool := equals xs ys
+val r: Bool := sameList Nat (cons zero nil) (cons zero nil)
 '''),
         ),
       );
@@ -327,9 +327,9 @@ typeclass Boom[A: Type] {
   fun boom(x: A): Void;
 }
 impl Boom[Nat] {
-  fun boom(x: Nat): Void = boom x;
+  fun boom(x: Nat): Void := boom x;
 }
-val v : Void = boom zero
+val v : Void := boom zero
 '''),
           ),
         ),
@@ -351,10 +351,10 @@ typeclass Boom[A: Type] {
   fun boom(x: A): Void;
 }
 impl[A: Type] Boom[List A] {
-  fun boom(x: List A): Void = boom x;
+  fun boom(x: List A): Void := boom x;
 }
-val xs : List Nat = nil
-val v : Void = boom xs
+val xs : List Nat := nil
+val v : Void := boom xs
 '''),
           ),
         ),

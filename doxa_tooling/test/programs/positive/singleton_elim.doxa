@@ -12,11 +12,11 @@ data Unit: Prop {
 }
 // Single-ctor Prop, zero args → admits Prop → Type elim.
 
-fun unitToBool(u: Unit): Bool = match u {
+fun unitToBool(u: Unit): Bool := match u {
   case mkUnit => t
 }
 
-val b1: Bool = unitToBool mkUnit
+val b1: Bool := unitToBool mkUnit
 // Two-param Prop-sorted conjunction.
 
 data And[A: Prop, B: Prop]: Prop {
@@ -25,8 +25,8 @@ data And[A: Prop, B: Prop]: Prop {
 // Single-ctor Prop with both ctor args Prop-sorted, eliminated into a
 // Type-sorted Bool: the multi-arg Prop-carrying singleton case.
 
-fun andToT(pq: And Unit Unit): Bool = match pq {
+fun andToT(pq: And Unit Unit): Bool := match pq {
   case conj _ _ => t
 }
 
-val b2: Bool = andToT (conj mkUnit mkUnit)
+val b2: Bool := andToT (conj mkUnit mkUnit)

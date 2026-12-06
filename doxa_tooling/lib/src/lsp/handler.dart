@@ -1185,7 +1185,8 @@ final class LspHandler {
           trimmed.startsWith('typeclass ') ||
           trimmed.startsWith('impl ') ||
           trimmed.startsWith('match ') ||
-          trimmed.startsWith('val ') && trimmed.contains('={')) {
+          trimmed.startsWith('val ') &&
+              (trimmed.contains('={') || trimmed.contains(':= {'))) {
         final startLine = i;
         // Find the matching closing brace.
         var depth = 0;

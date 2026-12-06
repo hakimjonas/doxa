@@ -48,7 +48,7 @@ void main() {
     test('a second <= is reported at the operator', () {
       final stderr = checkFixture('chained_comparison.doxa');
       expect(stderr, contains('error: parse error'));
-      expect(stderr, contains('chained_comparison.doxa:4:31'));
+      expect(stderr, contains('chained_comparison.doxa:4:32'));
       expect(
         stderr,
         contains(
@@ -61,7 +61,7 @@ void main() {
     test('a second == is reported at the operator', () {
       final stderr = checkFixture('chained_equality.doxa');
       expect(stderr, contains('error: parse error'));
-      expect(stderr, contains('chained_equality.doxa:4:31'));
+      expect(stderr, contains('chained_equality.doxa:4:32'));
       expect(
         stderr,
         contains(
@@ -78,21 +78,21 @@ void main() {
       for (final decl in [
         'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
         'data Bool : Type { true_ : Bool; false_ : Bool; }',
-        'fun plus(m: Nat, n: Nat): Nat = match m {'
+        'fun plus(m: Nat, n: Nat): Nat := match m {'
             ' case zero => n case succ m_ => succ (plus m_ n) }',
-        'fun multiply(m: Nat, n: Nat): Nat = match m {'
+        'fun multiply(m: Nat, n: Nat): Nat := match m {'
             ' case zero => zero case succ m_ => plus n (multiply m_ n) }',
-        'fun leq(m: Nat, n: Nat): Bool = match m {'
+        'fun leq(m: Nat, n: Nat): Bool := match m {'
             ' case zero => true_'
             ' case succ m_ => match n {'
             ' case zero => false_ case succ n_ => leq m_ n_ } }',
-        'fun equalsNat(x: Nat, y: Nat): Bool = match x {'
+        'fun equalsNat(x: Nat, y: Nat): Bool := match x {'
             ' case zero => match y {'
             ' case zero => true_ case succ _ => false_ }'
             ' case succ n => match y {'
             ' case zero => false_ case succ m => equalsNat n m } }',
         'typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }',
-        'impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool = equalsNat x y; }',
+        'impl Eqb[Nat] { fun equals(x: Nat, y: Nat): Bool := equalsNat x y; }',
       ]) {
         final (result, next) = session.processInput(decl);
         expect(result, isA<ReplDeclResult>(), reason: '$result');
@@ -137,7 +137,7 @@ void main() {
     test('classifies the four operators as operators', () {
       final tokens =
           tokenizeDoxaSpans(
-            'val p = a <= b == c + d * e',
+            'val p := a <= b == c + d * e',
           ).where((s) => s.token is Operator).map((s) => s.token.text).toList();
       expect(tokens, ['<=', '==', '+', '*']);
     });
@@ -145,7 +145,7 @@ void main() {
     test('does not split -> or => into a comparison', () {
       final tokens =
           tokenizeDoxaSpans(
-            'val f = (x: Nat) => x\nval t = Nat -> Nat',
+            'val f := (x: Nat) => x\nval t := Nat -> Nat',
           ).where((s) => s.token is Operator).map((s) => s.token.text).toList();
       expect(tokens, ['=>', '->']);
     });

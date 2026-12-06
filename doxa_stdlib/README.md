@@ -80,7 +80,7 @@ A Doxa program imports the sources by path:
 ```doxa
 import "../lib/stdlib/nat.doxa"
 
-val two: Nat = succ (succ zero)
+val two: Nat := succ (succ zero)
 ```
 
 ## Using the library from a Doxa project
@@ -103,7 +103,7 @@ Then import the library by package URI:
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-val two: Nat = succ (succ zero)
+val two: Nat := succ (succ zero)
 ```
 
 The resolver reads the nearest `.dart_tool/package_config.json` above the
@@ -127,5 +127,5 @@ instances, and the folds:
 ```doxa
 import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
 
-val two: Nat = sum Nat (cons (succ zero) (cons (succ zero) nil))
+val two: Nat := sum Nat (cons (succ zero) (cons (succ zero) nil))
 ```

@@ -87,7 +87,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 Verified on this date: kernel 875 tests, tooling 953 tests, and stdlib 2 tests.
 The fragment export is
-`3688bf6879be71295e1121558b678232512cd4eff5e2bd9e93b0eab801478445`
+`6a016a5b5011d01c2aa3ad73c0d63cd10fee15b400529a0f9176dc84c77577e8`
 (420 declarations), and the independent checker accepts 420 declarations.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 

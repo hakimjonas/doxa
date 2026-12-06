@@ -69,7 +69,7 @@ data Vec[A: Type]: Nat -> Type {
   vnil: Vec A zero;
   vcons: (n: Nat) -> A -> Vec A n -> Vec A (succ n);
 }
-fun vlength{A: Type, n: Nat}(v: Vec A n): Nat = match v {
+fun vlength{A: Type, n: Nat}(v: Vec A n): Nat := match v {
   case vnil => zero
   case vcons _ _ rest => succ (vlength rest)
 }
@@ -79,7 +79,7 @@ void main() {
   group('indexed-family induction', () {
     test('eq_sym completes through the tactic', () {
       final env = _elabAndCheck('''
-val eq_sym : (A: Type) -> (x: A) -> (y: A) -> Eq A x y -> Eq A y x = by {
+val eq_sym : (A: Type) -> (x: A) -> (y: A) -> Eq A x y -> Eq A y x := by {
   intro A;
   intro x;
   intro y;
@@ -96,7 +96,7 @@ val eq_sym : (A: Type) -> (x: A) -> (y: A) -> Eq A x y -> Eq A y x = by {
       // `Eq Nat (vlength v) n` and neither `refl` nor `rewrite ih` fits.
       final env = _elabAndCheck('''
 $_vec
-val vlengthIndex : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n =
+val vlengthIndex : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
   by {
     intro A;
     intro n;
@@ -120,7 +120,7 @@ val vlengthIndex : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n
       final env = _elabAndCheck('''
 $_vec
 val vlength_succ : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
-    Eq Nat (vlength v) (succ n) = by {
+    Eq Nat (vlength v) (succ n) := by {
   intro A;
   intro n;
   intro v;
@@ -140,7 +140,7 @@ val vlength_succ : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
         () => _elabAndCheck('''
 $_vec
 val bad_vlength_succ : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
-    Eq Nat (vlength v) (succ n) = by {
+    Eq Nat (vlength v) (succ n) := by {
   intro A;
   intro n;
   intro v;
@@ -158,7 +158,7 @@ val bad_vlength_succ : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
       // hypothesis `h : Eq A x y` no longer fits it.
       expect(
         () => _elabAndCheck('''
-val bad : (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y =
+val bad : (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y :=
   (A: Type) => (x: A) => (y: A) => (h: Eq A x y) => by {
     induction h;
     exact h
