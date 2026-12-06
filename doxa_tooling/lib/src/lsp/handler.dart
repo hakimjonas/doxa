@@ -1942,8 +1942,11 @@ final class LspHandler {
       '```doxa\nby { ... }\n```\n\nOpens a tactic block that replaces a proof '
           'term with a sequence of steps.',
     'calc' =>
-      '```doxa\ncalc(lhs = rhs := proof; ...)\n```\n\nChains equality steps '
-          'from the first endpoint to the last.',
+      '```doxa\ncalc(lhs = rhs := proof; _ = rhs := proof)\n```\n\n'
+          'Chains equality steps from the first endpoint to the last. A later '
+          'step\'s left endpoint may be `_`; the first left and last right '
+          'endpoints may be `_` when the chain is checked against an equality '
+          'goal.',
     'intro' =>
       '```doxa\nintro\n```\n\nIntroduces a Pi binder, optionally naming it.',
     'exact' =>
@@ -2380,6 +2383,8 @@ final class LspHandler {
     List<({String name, int start})> occurrences,
   ) {
     switch (expr.kind) {
+      case SCalcHoleKind():
+        break;
       case SIdentKind(:final name):
         idents.add((name: name, start: expr.span.start));
       case SDotKind(:final qualifier):

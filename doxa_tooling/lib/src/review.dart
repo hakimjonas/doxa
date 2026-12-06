@@ -516,6 +516,8 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
 
   walk = (SExpr expression) {
     switch (expression.kind) {
+      case SCalcHoleKind():
+        break;
       case SLetKind(:final param, :final domain, :final bound, :final body):
         add(
           'val',

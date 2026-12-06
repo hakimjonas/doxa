@@ -1,0 +1,19 @@
+// The implicit composition sites from the readability comparison's
+// examples 1 and 3, without `calc`. `trans`, `sym`, and `cong` are the
+// implicit lemmas in `eq.doxa`; the elaborator solves their carrier and
+// index arguments from the explicit proof arguments.
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+// plusComm's successor case.
+
+val plusCommSucc: (k: Nat)
+-> (n: Nat) -> Eq Nat (k + n) (n + k) -> Eq Nat (succ (k + n)) (n + succ k) =
+  (k: Nat) => (n: Nat) => (ih: Eq Nat (k + n) (n + k)) => trans
+    (cong ((x: Nat) => succ x) ih)
+    (sym (plusSucc n k))
+// multiplyComm's successor case.
+
+val multiplyCommSucc: (k: Nat)
+-> (n: Nat) -> Eq Nat (k * n) (n * k) -> Eq Nat (succ k * n) (n * succ k) =
+  (k: Nat) => (n: Nat) => (ih: Eq Nat (k * n) (n * k)) => trans
+    (refl (n + k * n))
+    (trans (cong ((z: Nat) => n + z) ih) (sym (multiplySuccRight n k)))

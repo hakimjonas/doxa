@@ -1,0 +1,48 @@
+// List reverse lemmas outside the rational fragment.
+//
+// `rational.doxa` does not import this module, so the export and the
+// independent checker are unchanged. The lemmas are the ones the
+// readability comparison's example 4 needs.
+import "proofs.doxa"
+// reverse (append xs ys) = append (reverse ys) (reverse xs).
+
+val reverseAppend: (A: Type)
+-> (xs: List A)
+  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) =
+  (A: Type) => List.ind
+    A
+    ((xs: List A) => (ys: List A)
+    -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)))
+    ((ys: List A) => calc(
+      reverse (append nil ys) = append (reverse ys) (reverse nil) := sym (appendNil A (reverse ys))
+    ))
+    ((x: A) => (rest: List A) => (ih: (ys: List A)
+    -> Eq (List A) (reverse (append rest ys)) (append (reverse ys) (reverse rest))) => (ys: List A) => calc(
+      reverse (append (cons x rest) ys) = append (reverse (append rest ys)) (cons x nil) := refl
+        (append (reverse (append rest ys)) (cons x nil));
+      _ = append (append (reverse ys) (reverse rest)) (cons x nil) := cong
+        ((z: List A) => append z (cons x nil))
+        (ih ys);
+      _ = append (reverse ys) (append (reverse rest) (cons x nil)) := appendAssoc
+        A
+        (reverse ys)
+        (reverse rest)
+        (cons x nil)
+    ))
+// reverse (reverse xs) = xs.
+
+val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs =
+  (A: Type) => List.ind
+    A
+    ((xs: List A) => Eq (List A) (reverse (reverse xs)) xs)
+    (refl nil)
+    ((x: A) => (rest: List A) => (ih: Eq (List A) (reverse (reverse rest)) rest) => calc(
+      reverse (reverse (cons x rest)) = append (reverse (cons x nil)) (reverse (reverse rest)) := reverseAppend
+        A
+        (reverse rest)
+        (cons x nil);
+      _ = append (reverse (cons x nil)) rest := cong
+        ((z: List A) => append (reverse (cons x nil)) z)
+        ih;
+      _ = cons x rest := refl (cons x rest)
+    ))

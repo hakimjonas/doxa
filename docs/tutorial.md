@@ -603,6 +603,56 @@ The chain elaborates to the transitivity proof `Eq Nat (plus (plus a b) zero)
 single-step chain is its own proof. `calc` is a term, so it also stands inside
 `exact` and as an application argument.
 
+A step can leave an endpoint as `_`. A later step's left endpoint is the
+previous step's right endpoint, so the repeated endpoint does not need to be
+written twice. The first left endpoint and the last right endpoint can also be
+`_` when the chain is checked against an equality goal:
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val swap_chain : (a: Nat) -> (b: Nat) -> Eq Nat (a + b) (b + a) =
+  (a: Nat) => (b: Nat) => calc(
+    a + b = a + b := refl (a + b);
+    _ = b + a := plusComm a b
+  )
+```
+
+The `_` has two sources: the previous step's right endpoint, or the goal's
+left or right endpoint. A `_` on a non-final right endpoint, or a leading or
+trailing `_` with no equality goal, is rejected with
+`calc endpoint was not inferred`. The inferred chain elaborates to the same
+term as the explicit one.
+
+A goal-derived `_` is not inferred when the expected type at the calc site is
+a neutral application of a partially applied motive with an inner binder, as
+in the `List.ind` base case of `listLemmas.doxa`. Write the first endpoint
+there. The base case below has that shape and checks with the explicit
+endpoint; replacing it with `_` reports `calc endpoint was not inferred`. A
+constant-motive `List.ind` base case accepts the hole.
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val appendBase : (A: Type) -> (ys: List A) ->
+    Eq (List A) (append nil ys) (append nil ys) =
+  (A: Type) => List.ind A
+    ((xs: List A) => (ys: List A) -> Eq (List A) (append xs ys) (append xs ys))
+    ((ys: List A) => calc(
+      append nil ys = append nil ys := refl (append nil ys)
+    ))
+    ((x: A) => (rest: List A) => (ih: (ys: List A) ->
+        Eq (List A) (append rest ys) (append rest ys)) =>
+      (ys: List A) => refl (append (cons x rest) ys))
+    nil
+```
+
+The equality lemmas `sym`, `trans`, and `cong` in `eq.doxa` take their type
+and index arguments implicitly. A composition site writes
+`trans (cong f p) (sym q)`; the elaborator solves the implicit arguments from
+the proof arguments. The explicit `symE`, `transE`, and `congE` remain for
+sites where inference is not wanted.
+
 ---
 
 ## 9b. Interactive proof mode

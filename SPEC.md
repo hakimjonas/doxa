@@ -75,6 +75,40 @@ is rejected as not a type. `calc` is a reserved word and a term, so it stands
 where any expression can, including as an application argument and inside
 `exact`.
 
+A step's endpoint may be written `_`. A later step's left endpoint `_` is the
+previous step's right endpoint. The first step's left endpoint `_` and the last
+step's right endpoint `_` come from the goal when the chain is checked against
+an equality `Eq A lhs rhs`. A `_` right endpoint is accepted only on the last
+step. Without a goal equality, the first left and last right holes have no
+source and are rejected with `calc endpoint was not inferred`; a `_` on a
+non-final right endpoint is rejected with the same diagnostic. The inferred
+chain elaborates to the same term as the explicit form.
+
+A goal-derived `_` is not inferred when the expected type at the calc site is
+a neutral application of a partially applied motive with an inner binder, as
+in the `List.ind` base case of `doxa_stdlib/lib/stdlib/listLemmas.doxa`: the
+expected type is not reduced to an `Eq` there. Write an explicit first
+endpoint in that position. A constant-motive `List.ind` base case checks with
+the hole.
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val add_swap : (a: Nat) -> (b: Nat) -> Eq Nat (plus a b) (plus b a) =
+  (a: Nat) => (b: Nat) => calc(
+    plus a b = plus a b := refl (plus a b);
+    _ = plus b a := plusComm a b
+  )
+```
+
+The equality lemmas in `eq.doxa` (`sym`, `trans`, `cong`) take their carrier
+and index arguments implicitly. The elaborator solves them from the explicit
+proof argument, so a composition site writes `trans (cong f p) (sym q)`
+without repeating types. The explicit `symE`, `transE`, and `congE` remain for
+sites where inference is not wanted. A `calc` chain lowers each composition to
+`transE` when that name is in scope with the transitivity type, and otherwise
+to an inlined `Eq.rec`; both lowerings produce the same proof.
+
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 

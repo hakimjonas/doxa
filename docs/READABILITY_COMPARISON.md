@@ -16,8 +16,8 @@ the Doxa proof and its source, the source line count, the named
 intermediate steps, the tactic calls and their depth, the library lemmas
 used, a rubric score for each side, and the trust status. All seven are
 expressible in Doxa with the current library. Example 4 needed a new
-helper lemma (`reverseAppend`), which the comparison program checks; no
-kernel or fragment change was needed. The Rat and sqrt2 proofs are
+helper lemma (`reverseAppend`), now in the non-fragment module
+`listLemmas.doxa`; no kernel or fragment change was needed. The Rat and sqrt2 proofs are
 checked in their own modules because `caseStudy.doxa` and `algebra.doxa`
 both declare `square`, so one program cannot import both.
 
@@ -55,8 +55,10 @@ Pinned sources:
 The Doxa proofs named as existing are in
 `doxa_stdlib/lib/stdlib/proofs.doxa`, `rational.doxa`, and
 `caseStudy.doxa`. The new list proofs are in
-`doxa_tooling/test/programs/positive/readability_comparison.doxa`, which
-checks 215 declarations with `doxa check`. Doxa excerpts below are
+`doxa_stdlib/lib/stdlib/listLemmas.doxa`. The comparison program
+`doxa_tooling/test/programs/positive/readability_comparison.doxa` imports the
+list module and the standard library and checks 217 declarations with
+`doxa check`. Doxa excerpts below are
 whitespace-compressed; the cited source span and the checked program are
 authoritative. Lean excerpts reproduce the quoted source lines; the one instance quote
 is abbreviated where it says so.
@@ -130,7 +132,9 @@ names its lemma, but each `transE` repeats three endpoints and the
 
 The Doxa proof has more named steps than the Lean proof, yet it is not
 easier to read because each composition spells types and endpoints.
-The gap is a term-level chain that infers endpoints, not more lemmas.
+The gap is a term-level chain that infers endpoints, not more lemmas. The
+calc-form rewrite is `plusCommCalc` in the comparison program; it uses the
+implicit `sym` and `cong` and writes `_` for the repeated endpoint.
 
 ## Example 2: Nat.add_assoc and plusAssoc
 
@@ -262,7 +266,8 @@ rewrites are unlabelled. Doxa 3: the outer proof names its two steps, but the
 ### Gap
 
 Both proofs hide the arithmetic, Lean in `▸` transport and Doxa in a
-long helper. A chain notation would expose the rewrite order in both.
+long helper. A chain notation would expose the rewrite order in both. The
+calc-form rewrite is `multiplyCommCalc` in the comparison program.
 
 ## Example 4: List.reverse_reverse and reverseReverse
 
@@ -291,77 +296,64 @@ Trust: quoted, not re-checked.
 
 ### Doxa proof
 
-New proof in
-`doxa_tooling/test/programs/positive/readability_comparison.doxa:16-57`.
-The file imports `proofs.doxa` and defines two lemmas:
-`reverseAppend` (16-39) and `reverseReverse` (40-57).
+The proof is in `doxa_stdlib/lib/stdlib/listLemmas.doxa`, a module outside
+the rational fragment. It defines `reverseAppend` and `reverseReverse` with
+the `calc` form and the implicit `sym` and `cong` composition lemmas. The
+comparison program imports the module and checks it.
 
 ```text
 val reverseAppend: (A: Type)
 -> (xs: List A)
-  -> (ys: List A)
-    -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) =
+  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) =
   (A: Type) => List.ind
     A
     ((xs: List A) => (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)))
-    ((ys: List A) => symE (List A) (append (reverse ys) nil) (reverse ys) (appendNil A (reverse ys)))
-    ((x: A) => (rest: List A) => (ih: (ys: List A) -> Eq (List A) (reverse (append rest ys)) (append (reverse ys) (reverse rest))) => (ys: List A) => transE
-      (List A)
-      (reverse (append (cons x rest) ys))
-      (append (reverse (append rest ys)) (cons x nil))
-      (append (reverse ys) (append (reverse rest) (cons x nil)))
-      (refl (append (reverse (append rest ys)) (cons x nil)))
-      (transE
-        (List A)
-        (append (reverse (append rest ys)) (cons x nil))
-        (append (append (reverse ys) (reverse rest)) (cons x nil))
-        (append (reverse ys) (append (reverse rest) (cons x nil)))
-        (cong ((z: List A) => append z (cons x nil)) (ih ys))
-        (appendAssoc A (reverse ys) (reverse rest) (cons x nil))))
+    ((ys: List A) => calc(
+      reverse (append nil ys) = append (reverse ys) (reverse nil) := sym (appendNil A (reverse ys))
+    ))
+    ((x: A) => (rest: List A) => (ih: (ys: List A) -> Eq (List A) (reverse (append rest ys)) (append (reverse ys) (reverse rest))) => (ys: List A) => calc(
+      reverse (append (cons x rest) ys) = append (reverse (append rest ys)) (cons x nil) := refl (append (reverse (append rest ys)) (cons x nil));
+      _ = append (append (reverse ys) (reverse rest)) (cons x nil) := cong ((z: List A) => append z (cons x nil)) (ih ys);
+      _ = append (reverse ys) (append (reverse rest) (cons x nil)) := appendAssoc A (reverse ys) (reverse rest) (cons x nil)
+    ))
 
 val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs =
   (A: Type) => List.ind
     A
     ((xs: List A) => Eq (List A) (reverse (reverse xs)) xs)
     (refl nil)
-    ((x: A) => (rest: List A) => (ih: Eq (List A) (reverse (reverse rest)) rest) => transE
-      (List A)
-      (reverse (reverse (cons x rest)))
-      (append (reverse (cons x nil)) (reverse (reverse rest)))
-      (cons x rest)
-      (reverseAppend A (reverse rest) (cons x nil))
-      (transE
-        (List A)
-        (append (reverse (cons x nil)) (reverse (reverse rest)))
-        (append (reverse (cons x nil)) rest)
-        (cons x rest)
-        (cong ((z: List A) => append (reverse (cons x nil)) z) ih)
-        (refl (cons x rest))))
+    ((x: A) => (rest: List A) => (ih: Eq (List A) (reverse (reverse rest)) rest) => calc(
+      reverse (reverse (cons x rest)) = append (reverse (cons x nil)) (reverse (reverse rest)) := reverseAppend A (reverse rest) (cons x nil);
+      _ = append (reverse (cons x nil)) rest := cong ((z: List A) => append (reverse (cons x nil)) z) ih;
+      _ = cons x rest := refl (cons x rest)
+    ))
 ```
 
-Trust: checked by the comparison program (215 declarations). The helper
-`reverseAppend` is not in the rational-v1 export fragment because the
-program is not exported.
+Trust: checked by the comparison program (217 declarations). The module is
+not in the rational-v1 export fragment, so `reverseAppend` and
+`reverseReverse` are not exported.
 
 ### Metrics
 
 | Field | Lean | Doxa |
 |---|---|---|
-| Source lines | 2 (+4 helper) | 18 (+24 helper) |
+| Source lines | 2 (+4 helper) | 15 (+24 helper) |
 | Named intermediate steps | 1 helper (`reverseAux_reverseAux_nil`) | 1 helper (`reverseAppend`) |
-| Tactic calls and depth | `by`, `simp only`, `rw`, `rfl`; depth 1 | none; `List.ind`, `transE`, `cong`; depth 2 |
-| Library lemmas | `reverseAux_reverseAux_nil`, `reverse` simplification | `appendNil`, `appendAssoc`, `cong`, `symE`, `transE` |
+| Tactic calls and depth | `by`, `simp only`, `rw`, `rfl`; depth 1 | none; `List.ind`, `calc`, `cong`; depth 2 |
+| Library lemmas | `reverseAux_reverseAux_nil`, `reverse` simplification | `appendNil`, `appendAssoc`, `cong`, `sym`, `calc` |
 
-Rubric: Lean 3, Doxa 3.
+Rubric: Lean 3, Doxa 4.
 
 Lean 3: the helper is named, but `simp only` and `rw` hide the list
-algebra. Doxa 3: the induction and the helper are explicit, but 42 lines
-of `transE` and `cong` are needed for a statement Lean proves in 2.
+algebra. Doxa 4: the induction and the helper are explicit, and `calc` names
+each step once. The `_` left endpoints are the previous step's right
+endpoints.
 
 ### Gap
 
-Doxa has no `reverseAppend` or `reverseReverse` in the library. The new
-proof adds them. This is a lemma gap, not an elaboration gap.
+Doxa had no `reverseAppend` or `reverseReverse` in the library. The
+non-fragment module `listLemmas.doxa` adds them, and the comparison program
+imports it. This was a lemma gap, not an elaboration gap. Delivered.
 
 ## Example 5: Nat.div_add_mod and divAddMod
 
@@ -622,7 +614,7 @@ parity argument shorter without hiding it.
 | 1. `Nat.add_comm` / `plusComm` | Two-case induction, one `have`, `apply`/`rw` | `Nat.ind`, `symE`, `transE`, `congE` | 4 / 13 (+15) | 1 / 0 | apply, rw / none | 3 / 3 | Endpoint repetition in `transE` |
 | 2. `Nat.add_assoc` / `plusAssoc` | Two-case induction, `congrArg` | `Nat.ind`, `cong` | 3 / 9 | 0 / 0 | none / none | 4 / 4 | Motive and type annotations only |
 | 3. `Nat.mul_comm` / `multiplyComm` | Term-mode `▸` chain | Nested `transE`, 49-line helper | 4 / 19 (+49) | 0 / 0 | none / none | 2 / 3 | `▸` chain vs nested `transE` |
-| 4. `List.reverse_reverse` / `reverseReverse` | `simp only`, `rw`, `rfl`, named helper | `List.ind`, `transE`, `cong`, named helper | 2 (+4) / 18 (+24) | 1 / 1 | simp, rw, rfl / none | 3 / 3 | Missing `reverseAppend` lemma |
+| 4. `List.reverse_reverse` / `reverseReverse` | `simp only`, `rw`, `rfl`, named helper | `List.ind`, `calc`, `cong`, named helper | 2 (+4) / 15 (+24) | 1 / 1 | simp, rw, rfl / none | 3 / 4 | `reverseAppend` and `reverseReverse` added to `listLemmas.doxa` |
 | 5. `Nat.div_add_mod` / `divAddMod` | Well-founded recursion, `cases`, `simp` | `Nat.ind`, 8 helper declarations | 10 / 13 (+149) | 2 / 8 | wf rec, cases, simp, rw / none | 2 / 3 | Arithmetic side conditions |
 | 6. `Rat.mul_comm` / `ratMultiplyComm` | One `simp` call | `match`, 7 named `val`s, `ratNormInvariant` | 2 (+1) / 31 | 0 / 7 | simp / none | 1 / 4 | `simp` normalization vs explicit steps |
 | 7. `irrational_sqrt_two` / `sqrt2` | One `simpa` step | `strongInd`, 24 named `val`s | 2 / 142 (+513) | 0 / 24 | simpa / none | 1 / 3 | Library depth vs explicit case study |
@@ -631,17 +623,21 @@ parity argument shorter without hiding it.
 
 | Rank | Gap | Evidence (example and line) | Proposed improvement | Scope |
 |---|---|---|---|---|
-| 1 | Term-level equational chains repeat endpoints and types | `plusComm` (`proofs.doxa:84`), `multiplyComm` (`proofs.doxa:167`), `divAddModStep` (`proofs.doxa:819`) | Add a `calc` term form that infers each endpoint from the previous step and the goal, while printing every step's lemma | notation, elaborator |
-| 2 | Implicit argument inference fails at composition sites, so proofs use `symE`/`transE`/`congE` | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | Make the implicit variants solve the `plusComm` and `multiplyComm` call sites, or add a hybrid that infers types and prints endpoints | elaborator |
-| 3 | The list library has no reverse lemmas | `reverseReverse` (`readability_comparison.doxa:40`) needs `reverseAppend` (`readability_comparison.doxa:16`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Add `reverseAppend` and `reverseReverse` to `list.doxa` and `proofs.doxa`, using the checked comparison program as the source | lemma |
+| 1 | Term-level equational chains repeat endpoints and types | `plusComm` (`proofs.doxa:84`), `multiplyComm` (`proofs.doxa:167`), `divAddModStep` (`proofs.doxa:819`) | Delivered: a `calc` step writes `_` to infer its left endpoint from the previous step, or its first left / last right endpoint from the goal; the formatter prints the placeholder and the step's proof | notation, elaborator |
+| 2 | Implicit inference was measured as failing at composition sites, so proofs use `symE`/`transE`/`congE`; the measurement was wrong | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | The implicit variants already solve the `plusComm` and `multiplyComm` sites; the original claim was a measurement error. No fix was needed; the explicit `symE`/`transE`/`congE` remain | measurement |
+| 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the non-fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
 | 4 | Surface notation is verbose for equality and lists | Statements write `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Add `=` and `++` notation that elaborate to `Eq` and `append`, and render implicit binders as `{...}` | notation, pretty-printer |
 | 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:897`) and its helpers (`748-896`); `sqrt2` (`caseStudy.doxa:524`) and `ltTSuccK` (`caseStudy.doxa:501`) | Add a Nat arithmetic procedure that emits each solved side condition as a named `have` step; do not hide the side conditions | tactic |
 | 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:524`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Add a small prime, `IsSquare`, and square-root lemma layer, and a `norm_num`-style checker for concrete Nat arithmetic | lemma |
 
-The list is ranked by effect on readable structure. Ranks 1 and 2 change
-how every proof reads. Rank 3 unblocks one example. Rank 4 changes how
-statements read more than how proofs read. Ranks 5 and 6 shorten proofs
-but can hide or move the argument, so they come last.
+Ranks 1 and 3 are delivered. Rank 2 was not a gap; the baseline check at
+fa6853e and `doxa_tooling/test/programs/positive/implicit_composition.doxa`
+show the implicit forms solve. Ranks 4-6 remain open.
+
+The list is ranked by effect on readable structure. Rank 1 changes how every
+proof reads. Rank 3 unblocks one example. Rank 4 changes how statements read
+more than how proofs read. Ranks 5 and 6 shorten proofs but can hide or move
+the argument, so they come last.
 
 ## What this does not measure
 

@@ -1407,12 +1407,38 @@ final class SByKind extends SExprKind {
   String toString() => 'SByKind($steps)';
 }
 
+/// A `calc` endpoint hole: the underscore in `_ = rhs := proof`.
+///
+/// The hole stands only in a `calc` endpoint. The elaborator replaces it
+/// with the previous step's right endpoint, or with an endpoint read from
+/// the chain's goal type. It is not a general wildcard expression.
+final class SCalcHoleKind extends SExprKind {
+  /// Creates a calc endpoint hole.
+  const SCalcHoleKind();
+
+  @override
+  bool operator ==(Object other) => other is SCalcHoleKind;
+
+  @override
+  int get hashCode => Object.hash('SCalcHoleKind', 0);
+
+  @override
+  String toString() => 'SCalcHoleKind()';
+}
+
 /// One step of a `calc` chain: `lhs = rhs := proof`.
 final class SCalcStep {
   /// The step's left endpoint, the previous step's right endpoint.
+  ///
+  /// An [SCalcHoleKind] means the endpoint is inferred: the first step's
+  /// hole comes from the goal's left endpoint, and a later step's hole
+  /// comes from the previous step's right endpoint.
   final SExpr lhs;
 
   /// The step's right endpoint.
+  ///
+  /// An [SCalcHoleKind] is accepted only on the last step, where it comes
+  /// from the goal's right endpoint.
   final SExpr rhs;
 
   /// The proof of `Eq A lhs rhs`.
@@ -1442,7 +1468,9 @@ final class SCalcStep {
 ///
 /// An atom-level expression. Every endpoint has the type of the first
 /// endpoint; each step proves the equality between its own endpoints; the
-/// chain elaborates to the transitivity proof `Eq A first last`.
+/// chain elaborates to the transitivity proof `Eq A first last`. An endpoint
+/// written `_` is inferred from the previous step or from the chain's goal
+/// type; the chain then elaborates to the same term as the explicit form.
 final class SCalcKind extends SExprKind {
   /// The chain's steps, in source order.
   final List<SCalcStep> steps;
