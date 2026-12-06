@@ -198,6 +198,38 @@ depth. `omega` normalises both sides of an equality and tries the arithmetic
 lemmas in scope; it is not a decision procedure. Semicolons sequence steps;
 `|` separates alternatives.
 
+For an `Lt a b` goal or an `Eq Bool (a <= b) true_` goal, `omega` first runs
+a Nat side-condition procedure. It reads the goal's endpoints and closes the
+goal from a local hypothesis or one of the order lemmas. For `Lt a b` it
+supports a hypothesis of the exact type, `ltSucc` (`b` is `succ a`),
+`ltZeroSucc` (`a` is `zero`), `ltTrueLt` (a hypothesis `lt a b = true_`),
+`ltOfLeq` (`b` is `succ n` and a hypothesis `a <= n`), `ltSuccMono` (both
+sides are successors and the hypothesis is the predecessor relation),
+`ltTrans` (two hypotheses chain), and a concrete instance that normalises
+`lt a b` to `true_`. For `Eq Bool (a <= b) true_` it supports a hypothesis of
+the exact type, `leqRefl` (`a` and `b` are convertible), `leqSub` (`a` is
+`sub m n` and `b` is `m`), `subLtSucc` (`a` is `succ (sub (succ m) w)` and
+`b` is `succ m`), `ltFalseLeq` (a hypothesis `lt b a = false_`),
+`leqSuccRight` (`b` is `succ b'` and a hypothesis `a <= b'`), `leqTrans`
+(two hypotheses chain), and a concrete instance that normalises `a <= b` to
+`true_`. The procedure is a fixed lemma search, not a decision procedure. A
+goal outside those shapes fails with
+`omega: unsupported Nat Lt side-condition` or
+`omega: unsupported Nat Leq side-condition`; it is never closed by a silent
+fallback. The `divAddMod` and `sqrt2` developments name each side condition
+with a `have` step, so the arithmetic the helper blocks used to hide is
+visible:
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val sideLtZero : (m: Nat) -> Lt zero (succ m) :=
+  (m: Nat) => by {
+    have hLtZero : Lt zero (succ m) := by { omega };
+    exact hLtZero
+  }
+```
+
 Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments.
 
 ```doxa

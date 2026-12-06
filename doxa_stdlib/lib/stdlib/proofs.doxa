@@ -767,11 +767,15 @@ val modStepLt: (d: Nat)
       -> ((m2: Nat) -> Eq Bool (m2 <= j) true_ -> Lt (modAcc j m2 (succ d)) (succ d))
         -> Lt (modStep d j m x) (succ d))
     ((e: Eq Bool (lt m (succ d)) true_) => (g: Eq Bool (m <= succ j) true_) => (k: (m2: Nat)
-    -> Eq Bool (m2 <= j) true_ -> Lt (modAcc j m2 (succ d)) (succ d)) => ltTrueLt m (succ d) e)
+    -> Eq Bool (m2 <= j) true_ -> Lt (modAcc j m2 (succ d)) (succ d)) => by {
+      have hLtM: Lt m (succ d) := ltTrueLt m (succ d) e; exact hLtM
+      })
     ((e: Eq Bool (lt m (succ d)) false_) => (g: Eq Bool (m <= succ j) true_) => (k: (m2: Nat)
-    -> Eq Bool (m2 <= j) true_ -> Lt (modAcc j m2 (succ d)) (succ d)) => k
-      (sub m (succ d))
-      (subSuccLeq m d j g))
+    -> Eq Bool (m2 <= j) true_ -> Lt (modAcc j m2 (succ d)) (succ d)) => by {
+      have hLeqSub: Eq Bool (sub m (succ d) <= j) true_ := subSuccLeq m d j g; exact k
+        (sub m (succ d))
+        hLeqSub
+      })
     b
     eq
     h
@@ -783,13 +787,19 @@ val modAccLtSucc: (d: Nat)
     ((j: Nat) => (m: Nat) -> Eq Bool (m <= j) true_ -> Lt (modAcc j m (succ d)) (succ d))
     ((m: Nat) => (h: Eq Bool (m <= zero) true_) => Nat.ind
       ((i: Nat) => Eq Bool (i <= zero) true_ -> Lt i (succ d))
-      ((h0: Eq Bool (zero <= zero) true_) => ltZeroSucc d)
+      ((h0: Eq Bool (zero <= zero) true_) => by {
+        have hLtZero: Lt zero (succ d) := by {
+          omega
+          }; exact hLtZero
+        })
       ((i: Nat) => (ih: Eq Bool (i <= zero) true_ -> Lt i (succ d)) => (h1: Eq
         Bool
         (succ i <= zero)
-        true_) => False.rec
-        ((_: False) => Lt (succ i) (succ d))
-        (trueNeFalse (symE Bool false_ true_ h1)))
+        true_) => by {
+        have hContra: False := trueNeFalse (symE Bool false_ true_ h1); exact False.rec
+          ((_: False) => Lt (succ i) (succ d))
+          hContra
+        })
       m
       h)
     ((j: Nat) => (ih: (m: Nat) -> Eq Bool (m <= j) true_ -> Lt (modAcc j m (succ d)) (succ d)) => (m: Nat) => (h: Eq
@@ -803,12 +813,16 @@ val modAccLtSucc: (d: Nat)
 val modLt: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt (mod m n) n :=
   (m: Nat) => (n: Nat) => Nat.ind
     ((k: Nat) => Lt zero k -> Lt (mod m k) k)
-    ((h: Lt zero zero) => False.rec ((_: False) => Lt (mod m zero) zero) (ltZeroAbsurd h))
-    ((k: Nat) => (ih: Lt zero k -> Lt (mod m k) k) => (h: Lt zero (succ k)) => modAccLtSucc
-      k
-      m
-      m
-      (leqRefl m))
+    ((h: Lt zero zero) => by {
+      have hNoPos: False := ltZeroAbsurd h; exact False.rec
+        ((_: False) => Lt (mod m zero) zero)
+        hNoPos
+      })
+    ((k: Nat) => (ih: Lt zero k -> Lt (mod m k) k) => (h: Lt zero (succ k)) => by {
+      have hLeqM: Eq Bool (m <= m) true_ := by {
+        omega
+        }; exact modAccLtSucc k m m hLeqM
+      })
     n
 
 fun divStep(d: Nat, j: Nat, m: Nat, b: Bool): Nat := match b {
@@ -843,38 +857,46 @@ val divAddModStep: (d: Nat)
     ((e: Eq Bool (lt m (succ d)) false_) => (g: Eq
       Nat
       (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))
-      (sub m (succ d))) => transE
-      Nat
-      (succ d + divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))
-      (succ d + (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d)))
-      m
-      (plusAssoc
+      (sub m (succ d))) => by {
+      have hAssoc: Eq
+        Nat
+        (succ d + divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))
+        (succ d + (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))) := plusAssoc
         (succ d)
         (divAcc j (sub m (succ d)) (succ d) * succ d)
-        (modAcc j (sub m (succ d)) (succ d)))
-      (transE
+        (modAcc j (sub m (succ d)) (succ d)); have hCong: Eq
         Nat
         (succ d + (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d)))
+        (succ d + sub m (succ d)) := congE
+        Nat
+        Nat
+        ((t: Nat) => succ d + t)
+        (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))
+        (sub m (succ d))
+        g; have hComm: Eq Nat (succ d + sub m (succ d)) (sub m (succ d) + succ d) := symE
+        Nat
+        (sub m (succ d) + succ d)
         (succ d + sub m (succ d))
+        (plusComm (sub m (succ d)) (succ d)); have hLeqSucc: Eq Bool (succ d <= m) true_ := ltFalseLeq
         m
-        (congE
-          Nat
-          Nat
-          ((t: Nat) => succ d + t)
-          (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))
-          (sub m (succ d))
-          g)
+        (succ d)
+        e; have hSubAdd: Eq Nat (sub m (succ d) + succ d) m := subAdd m (succ d) hLeqSucc; exact transE
+        Nat
+        (succ d + divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d))
+        (succ d + (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc j (sub m (succ d)) (succ d)))
+        m
+        hAssoc
         (transE
           Nat
+          (succ d + (divAcc j (sub m (succ d)) (succ d) * succ d + modAcc
+            j
+            (sub m (succ d))
+            (succ d)))
           (succ d + sub m (succ d))
-          (sub m (succ d) + succ d)
           m
-          (symE
-            Nat
-            (sub m (succ d) + succ d)
-            (succ d + sub m (succ d))
-            (plusComm (sub m (succ d)) (succ d)))
-          (subAdd m (succ d) (ltFalseLeq m (succ d) e)))))
+          hCong
+          (transE Nat (succ d + sub m (succ d)) (sub m (succ d) + succ d) m hComm hSubAdd))
+      })
     b
     eq
     ih
@@ -897,9 +919,11 @@ val divAddModAcc: (d: Nat)
 val divAddMod: (m: Nat) -> (n: Nat) -> Lt zero n -> Eq Nat (div m n * n + mod m n) m :=
   (m: Nat) => (n: Nat) => Nat.ind
     ((k: Nat) => Lt zero k -> Eq Nat (div m k * k + mod m k) m)
-    ((h: Lt zero zero) => False.rec
-      ((_: False) => Eq Nat (div m zero * zero + mod m zero) m)
-      (ltZeroAbsurd h))
+    ((h: Lt zero zero) => by {
+      have hNoPos: False := ltZeroAbsurd h; exact False.rec
+        ((_: False) => Eq Nat (div m zero * zero + mod m zero) m)
+        hNoPos
+      })
     ((k: Nat) => (ih: Lt zero k -> Eq Nat (div m k * k + mod m k) m) => (h: Lt zero (succ k)) => divAddModAcc
       k
       m

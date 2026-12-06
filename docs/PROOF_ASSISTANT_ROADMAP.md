@@ -32,12 +32,12 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 898 | `cd doxa && dart test` |
-| Tooling tests | 969 | `cd doxa_tooling && dart test` |
+| Kernel tests | 902 | `cd doxa && dart test` |
+| Tooling tests | 971 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 59 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
-| Export | 420 declarations; file SHA-256 `dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
-| Export core hash | `b542a18f15e753b4ee7cc13885a5bac88759cac93660a1f09056f375a944e4f9` | `export.json`, `manifest.coreSha256` |
+| Doc blocks | 61 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
+| Export core hash | `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
 | Version | 0.8.4 | `VERSION` |
 
@@ -148,7 +148,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Task | Effort | Status | Description |
 |------|--------|--------|-------------|
 | `auto` tactic | 2-3 sessions | **Done** | Depth-bounded search: tries `refl`, `trivial`, then `apply` on lemmas in scope. Depth 0 to 20; default 5. |
-| `omega`-style arithmetic | 2-3 sessions | **Done** | Normalises both sides and tries the arithmetic lemmas in scope. Lemma matching, not a decision procedure. |
+| `omega`-style arithmetic | 2-3 sessions | **Done** | Normalises both sides and tries the arithmetic lemmas in scope. The Nat side-condition procedure closes `Lt` and `Leq` goals from the order lemmas and reports a named diagnostic for an unsupported shape. Lemma matching, not a decision procedure. |
 
 ---
 
@@ -194,7 +194,7 @@ optional semantic diff. The LSP goal view remains.
 
 ### Authoring ergonomics
 
-Ranks 1-4 of the comparison's list are delivered. A `calc` step writes `_` to
+Ranks 1-5 of the comparison's list are delivered. A `calc` step writes `_` to
 infer its left endpoint from the previous step, or its first left and last
 right endpoints from the goal. The implicit `sym`, `trans`, and `cong` solve
 the `plusComm` and `multiplyComm` composition sites, and `calc` lowers each
@@ -204,10 +204,11 @@ composition to `transE` when it is in scope. `reverseAppend` and
 delivered: `a = b` elaborates to `Eq A a b`, and definitions use `:=`. The
 `++` append notation is delivered: `xs ++ ys` elaborates to `append A xs ys`,
 right-associative and looser than `+`. Implicit binders render as `{...}` in
-the formatter and the term display. Ranks 5-6 remain open: the arithmetic
-side-condition procedure and the number-theory layer. Anchors:
+the formatter and the term display. `omega` runs the Nat side-condition
+procedure, and the `divAddMod` and `sqrt2` helpers name each `Lt`/`Leq` side
+condition with a `have`. Rank 6 remains open: the number-theory layer. Anchors:
 `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6;
-`doxa/lib/src/elab.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`.
+`doxa/lib/src/tactic.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`.
 
 ### Grammar lockstep
 
@@ -271,7 +272,7 @@ The release track precedes this phase.
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
 | Release track - review surface | 3 | 20.5 | Partial: the `doxa review` command is delivered; the LSP goal view remains |
-| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-4 delivered |
+| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-5 delivered; rank 6 remains |
 | Release track - grammar lockstep | 2 | 26.5 | Done; the JetBrains keyword mirror and the tokenization harnesses remain follow-ups |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 

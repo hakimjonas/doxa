@@ -225,7 +225,7 @@ void main() {
     );
     expect(
       sha256.convert(utf8.encode(result.text)).toString(),
-      'dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9',
+      'b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc',
     );
     expect(result.declarationCount, 420);
   }, timeout: const Timeout(Duration(minutes: 2)));

@@ -1302,13 +1302,37 @@ TacticResult Function(TacticState) auto({int depth = 5}) => (s) {
 
 /// `omega`: solve simple arithmetic goals on `Nat`.
 ///
-/// Normalises both sides of an `Eq Nat lhs rhs` goal via `nf()` and
-/// returns `refl` if they become syntactically identical.  Handles
-/// common patterns: `plusComm`, `plusAssoc`, `plusZero`,
-/// `multiplyZero`, etc. by trying known lemmas from the environment.
+/// For an `Eq Nat lhs rhs` goal it normalises both sides by evaluation and
+/// returns `refl` when they become syntactically identical. It then tries a
+/// fixed list of arithmetic lemmas (`plusComm`, `plusAssoc`, `plusZero`,
+/// `multiplyZero`, and so on) from the environment.
+///
+/// For an `Lt a b` goal, or an `Eq Bool (a <= b) true_` goal, it first runs
+/// the Nat side-condition procedure [natArith]. That procedure closes the
+/// goal from a local hypothesis or from the library's order facts
+/// (`ltSucc`, `ltZeroSucc`, `ltTrueLt`, `ltSuccMono`, `ltTrans`, `ltOfLeq`,
+/// `leqRefl`, `leqSub`, `ltFalseLeq`, `leqSuccRight`, `leqTrans`, and
+/// `subLtSucc`). When no rule applies it reports which family it could not
+/// solve instead of falling back silently.
 TacticResult omega(TacticState s) {
   final goalType = s.goalType;
   final level = s.ctx.level;
+
+  final goalTerm = quote(level, goalType);
+  // The side-condition procedure owns Lt goals outright.
+  if (_matchLt(goalTerm) != null) {
+    return natArith(s);
+  }
+
+  // A Leq-to-true or lt-to-true fact is a side condition when the
+  // procedure closes it. When it does not, keep the existing Eq path below
+  // and report the procedure's diagnostic if that path also fails.
+  TacticFail? sideConditionFailure;
+  if (_matchLeqTrue(goalTerm) != null || _matchLtTrue(goalTerm) != null) {
+    final side = natArith(s);
+    if (side is TacticOk) return side;
+    sideConditionFailure = side as TacticFail;
+  }
 
   // If the goal is Eq Nat a b, normalise and compare a, b.
   if (goalType is VData && goalType.name == 'Eq' && goalType.args.length == 3) {
@@ -1342,11 +1366,479 @@ TacticResult omega(TacticState s) {
 
   for (final name in lemmaCandidates) {
     if (!topBindings.containsKey(name)) continue;
+    // `apply` accepts a lemma whose explicit arguments are still open.
+    // Only a candidate whose every argument goal is solved is a proof;
+    // otherwise restore and try the next name.
+    final snapshot = s.metas.snapshot();
     final result = tacticApply(TTop(name))(s);
+    if (result is TacticOk &&
+        result.subGoals.every((g) => result.metas.isSolved(g.metaId))) {
+      return result;
+    }
+    s.metas.restore(snapshot);
+  }
+
+  return sideConditionFailure ??
+      const TacticFail('omega: could not solve the arithmetic goal');
+}
+
+/// The Nat side-condition procedure used by [omega].
+///
+/// Supported goals:
+///
+///  * `Lt a b`, closed from a hypothesis of exactly that type, or from
+///    `ltSucc` (`b` is `succ a`), `ltZeroSucc` (`a` is `zero`, `b` is
+///    `succ e`), `ltTrueLt` (a hypothesis `lt a b = true_`), `ltOfLeq`
+///    (`b` is `succ n` and a hypothesis `a <= n`), `ltSuccMono` (both
+///    sides are successors and the hypothesis is the predecessor
+///    relation), `ltTrans` (two hypotheses chain), or a concrete instance
+///    that normalises `lt a b` to `true_`.
+///  * `Eq Bool (a <= b) true_`, closed from a hypothesis of exactly that
+///    type, or from `leqRefl` (`a` and `b` are convertible), `leqSub`
+///    (`a` is `sub m n` and `b` is `m`), `subLtSucc` (`a` is
+///    `succ (sub (succ m) w)` and `b` is `succ m`), `ltFalseLeq` (a
+///    hypothesis `lt b a = false_`), `leqSuccRight` (`b` is `succ b'` and
+///    a hypothesis `a <= b'`), `leqTrans` (two hypotheses chain), or a
+///    concrete instance that normalises `a <= b` to `true_`.
+///
+/// The procedure is a fixed lemma search, not a decision procedure: it
+/// reads the goal's arguments, matches the shapes above, and builds the
+/// corresponding lemma application. A goal outside those shapes returns a
+/// named failure; it is never closed by a silent fallback.
+TacticResult natArith(TacticState s) {
+  final level = s.ctx.level;
+  final goalTerm = quote(level, s.goalType);
+
+  // A local hypothesis of exactly the goal type is the shortest proof.
+  final triv = trivial(s);
+  if (triv is TacticOk) return triv;
+
+  final lt = _matchLt(goalTerm);
+  if (lt != null) {
+    final result = _solveLtSideCondition(s, lt.$1, lt.$2);
+    if (result != null) return result;
+    return const TacticFail('omega: unsupported Nat Lt side-condition');
+  }
+
+  final leq = _matchLeqTrue(goalTerm);
+  if (leq != null) {
+    final result = _solveLeqSideCondition(s, leq.$1, leq.$2);
+    if (result != null) return result;
+    return const TacticFail('omega: unsupported Nat Leq side-condition');
+  }
+
+  final ltTrue = _matchLtTrue(goalTerm);
+  if (ltTrue != null) {
+    if (_normalisesToTrue(s, _ltTerm(ltTrue.$1, ltTrue.$2))) {
+      return refl(s);
+    }
+    return const TacticFail('omega: unsupported Nat lt=true side-condition');
+  }
+
+  return const TacticFail(
+    'omega: the Nat side-condition procedure handles only Lt and '
+    'Leq-to-true goals',
+  );
+}
+
+/// Match `Lt a b`, returning the two endpoints.
+(Term, Term)? _matchLt(Term type) {
+  if (type is TData && type.name == 'Lt' && type.args.length == 2) {
+    return (type.args[0], type.args[1]);
+  }
+  return null;
+}
+
+/// Match `Eq Bool (leq a b) true_`, returning the two endpoints.
+(Term, Term)? _matchLeqTrue(Term type) {
+  final eq = _matchBoolEq(type);
+  if (eq == null) return null;
+  final endpoints = _matchBinary(eq.$1, 'leq');
+  return endpoints;
+}
+
+/// Match `Eq Bool (lt a b) true_`, returning the two endpoints.
+(Term, Term)? _matchLtTrue(Term type) {
+  final eq = _matchBoolEq(type);
+  if (eq == null) return null;
+  return _matchBinary(eq.$1, 'lt');
+}
+
+/// Match `Eq Bool lhs true_`, returning the left side.
+(Term, Term)? _matchBoolEq(Term type) {
+  if (type is! TData || type.name != 'Eq' || type.args.length != 3) {
+    return null;
+  }
+  final carrier = type.args[0];
+  final rhs = type.args[2];
+  if (carrier is TData &&
+      carrier.name == 'Bool' &&
+      rhs is TConstr &&
+      rhs.dataName == 'Bool' &&
+      rhs.ctorName == 'true_') {
+    return (type.args[1], rhs);
+  }
+  return null;
+}
+
+/// Match a fully applied binary name, `name a b`.
+(Term, Term)? _matchBinary(Term term, String name) {
+  if (term is TApp && term.fn is TApp) {
+    final outer = term.fn as TApp;
+    if (outer.fn is TTop && (outer.fn as TTop).name == name) {
+      return (outer.arg, term.arg);
+    }
+  }
+  return null;
+}
+
+/// Solve `Lt a b` from the library's order facts. Returns `null` when no
+/// supported shape matches.
+TacticResult? _solveLtSideCondition(TacticState s, Term a, Term b) {
+  // ltSucc a : Lt a (succ a).
+  if (_convTerms(s, b, _natSucc(a))) {
+    return exact(TConstr('Lt', 'ltSucc', [a]))(s);
+  }
+
+  // ltZeroSucc e : Lt zero (succ e).
+  final succB = _natSuccArg(b);
+  if (_natZero(a) != null && succB != null) {
+    return exact(TApp(const TTop('ltZeroSucc'), succB))(s);
+  }
+
+  final hypotheses = _localHypotheses(s);
+
+  // ltTrueLt a b h : Lt a b, from h : Eq Bool (lt a b) true_. The
+  // hypothesis's `lt` can be a stuck match, so compare its left side with
+  // the constructed `lt a b` by conversion.
+  final expectedLtTrue = _tryEval(s, _ltTerm(a, b));
+  if (expectedLtTrue != null) {
+    for (final hypothesis in hypotheses) {
+      final lhs = _boolEqLhsValue(hypothesis.typeValue, 'true_');
+      if (lhs != null &&
+          conv(s.ctx.level, lhs, expectedLtTrue, s: s) is ConvOk) {
+        return exact(
+          TApp(TApp(TApp(const TTop('ltTrueLt'), a), b), hypothesis.proof),
+        )(s);
+      }
+    }
+  }
+
+  // ltOfLeq a n h : Lt a (succ n), from h : Eq Bool (leq a n) true_.
+  if (succB != null) {
+    final expectedLeqTrue = _tryEval(s, _leqTerm(a, succB));
+    if (expectedLeqTrue != null) {
+      for (final hypothesis in hypotheses) {
+        final lhs = _boolEqLhsValue(hypothesis.typeValue, 'true_');
+        if (lhs != null &&
+            conv(s.ctx.level, lhs, expectedLeqTrue, s: s) is ConvOk) {
+          return exact(
+            TApp(TApp(TApp(const TTop('ltOfLeq'), a), succB), hypothesis.proof),
+          )(s);
+        }
+      }
+    }
+  }
+
+  // ltSuccMono a' b' h : Lt (succ a') (succ b').
+  final succA = _natSuccArg(a);
+  if (succA != null && succB != null) {
+    for (final hypothesis in hypotheses) {
+      final endpoints = _matchLt(hypothesis.type);
+      if (endpoints != null &&
+          _convTerms(s, endpoints.$1, succA) &&
+          _convTerms(s, endpoints.$2, succB)) {
+        return exact(
+          TApp(
+            TApp(TApp(const TTop('ltSuccMono'), succA), succB),
+            hypothesis.proof,
+          ),
+        )(s);
+      }
+    }
+  }
+
+  // ltTrans a m b h1 h2, from h1 : Lt a m and h2 : Lt m b.
+  final ltHypotheses = <({Term from, Term to, Term proof})>[];
+  for (final hypothesis in hypotheses) {
+    final endpoints = _matchLt(hypothesis.type);
+    if (endpoints != null) {
+      ltHypotheses.add((
+        from: endpoints.$1,
+        to: endpoints.$2,
+        proof: hypothesis.proof,
+      ));
+    }
+  }
+  for (final first in ltHypotheses) {
+    if (!_convTerms(s, first.from, a)) continue;
+    for (final second in ltHypotheses) {
+      if (!_convTerms(s, second.from, first.to)) continue;
+      if (!_convTerms(s, second.to, b)) continue;
+      return exact(
+        TConstr('Lt', 'ltTrans', [
+          first.from,
+          first.to,
+          second.to,
+          first.proof,
+          second.proof,
+        ]),
+      )(s);
+    }
+  }
+
+  // A concrete instance: lt a b normalises to true_.
+  if (_normalisesToTrue(s, _ltTerm(a, b))) {
+    return exact(TApp(TApp(TApp(const TTop('ltTrueLt'), a), b), _reflTrue))(s);
+  }
+  return null;
+}
+
+/// Solve `Eq Bool (a <= b) true_` from the library's order facts. Returns
+/// `null` when no supported shape matches.
+///
+/// The goal endpoints are not always available: evaluation can reduce a
+/// `leq` or `sub` to a stuck match, so the left side has no recoverable
+/// application spine. The rules that need a side's shape either read the
+/// endpoint when the goal is a plain application, or search the local
+/// hypotheses and `Nat` binders and let `exact`'s conversion check decide.
+TacticResult? _solveLeqSideCondition(TacticState s, Term a, Term b) {
+  final level = s.ctx.level;
+
+  // leqRefl a : Eq Bool (a <= a) true_.
+  if (_convTerms(s, a, b)) {
+    return exact(TApp(const TTop('leqRefl'), a))(s);
+  }
+
+  // leqSub m n : Eq Bool (sub m n <= m) true_.
+  final subEndpoints = _matchBinary(a, 'sub');
+  if (subEndpoints != null && _convTerms(s, b, subEndpoints.$1)) {
+    return exact(
+      TApp(TApp(const TTop('leqSub'), subEndpoints.$1), subEndpoints.$2),
+    )(s);
+  }
+
+  final hypotheses = _localHypotheses(s);
+  final natBindings = _natBindings(s);
+
+  // ltFalseLeq m n h : Eq Bool (n <= m) true_, from h : lt m n = false_.
+  // The hypothesis's `lt` can be a stuck match, so compare the hypothesis's
+  // left side with the constructed `lt b a` by conversion.
+  final expectedLt = _tryEval(s, _ltTerm(b, a));
+  if (expectedLt != null) {
+    for (final hypothesis in hypotheses) {
+      final lhs = _boolEqLhsValue(hypothesis.typeValue, 'false_');
+      if (lhs != null && conv(level, lhs, expectedLt, s: s) is ConvOk) {
+        return exact(
+          TApp(TApp(TApp(const TTop('ltFalseLeq'), b), a), hypothesis.proof),
+        )(s);
+      }
+    }
+  }
+
+  // subLtSucc m w h : Eq Bool (succ (sub (succ m) w) <= succ m) true_.
+  // `m` is not recoverable from a reduced goal, so try every `Nat` binder
+  // as the outer parameter against every `Lt zero w` hypothesis.
+  for (final hypothesis in hypotheses) {
+    final hypothesisEndpoints = _matchLt(hypothesis.type);
+    if (hypothesisEndpoints == null ||
+        _natZero(hypothesisEndpoints.$1) == null) {
+      continue;
+    }
+    for (final binding in natBindings) {
+      final result = exact(
+        TApp(
+          TApp(
+            TApp(const TTop('subLtSucc'), binding.term),
+            hypothesisEndpoints.$2,
+          ),
+          hypothesis.proof,
+        ),
+      )(s);
+      if (result is TacticOk) return result;
+    }
+  }
+
+  // leqSuccRight a b' h : Eq Bool (a <= succ b') true_.
+  for (final hypothesis in hypotheses) {
+    final endpoints = _matchLeqTrue(hypothesis.type);
+    if (endpoints == null) continue;
+    final result = exact(
+      TApp(
+        TApp(TApp(const TTop('leqSuccRight'), endpoints.$1), endpoints.$2),
+        hypothesis.proof,
+      ),
+    )(s);
     if (result is TacticOk) return result;
   }
 
-  return const TacticFail('omega: could not solve the arithmetic goal');
+  // leqTrans a m b h1 h2, from h1 : a <= m and h2 : m <= b.
+  final leqHypotheses = <({Term from, Term to, Term proof})>[];
+  for (final hypothesis in hypotheses) {
+    final endpoints = _matchLeqTrue(hypothesis.type);
+    if (endpoints != null) {
+      leqHypotheses.add((
+        from: endpoints.$1,
+        to: endpoints.$2,
+        proof: hypothesis.proof,
+      ));
+    }
+  }
+  for (final first in leqHypotheses) {
+    if (!_convTerms(s, first.from, a)) continue;
+    for (final second in leqHypotheses) {
+      if (!_convTerms(s, second.from, first.to)) continue;
+      if (!_convTerms(s, second.to, b)) continue;
+      return exact(
+        TApp(
+          TApp(
+            TApp(
+              TApp(TApp(const TTop('leqTrans'), first.from), first.to),
+              second.to,
+            ),
+            first.proof,
+          ),
+          second.proof,
+        ),
+      )(s);
+    }
+  }
+
+  // leqSub when the goal is too reduced to read: try every pair of Nat
+  // binders; conversion rejects the pairs that do not fit.
+  for (final m in natBindings) {
+    for (final n in natBindings) {
+      final result = exact(TApp(TApp(const TTop('leqSub'), m.term), n.term))(s);
+      if (result is TacticOk) return result;
+    }
+  }
+
+  // A concrete instance: a <= b normalises to true_.
+  if (_normalisesToTrue(s, _leqTerm(a, b))) {
+    return refl(s);
+  }
+  return null;
+}
+
+/// The left side of an `Eq Bool _ ctor` type whose right side is the named
+/// `Bool` constructor, or `null`.
+Value? _boolEqLhsValue(Value type, String ctorName) {
+  if (type is! VData || type.name != 'Eq' || type.args.length != 3) {
+    return null;
+  }
+  final carrier = type.args[0];
+  final rhs = type.args[2];
+  if (carrier is VData &&
+      carrier.name == 'Bool' &&
+      rhs is VConstr &&
+      rhs.dataName == 'Bool' &&
+      rhs.ctorName == ctorName) {
+    return type.args[1];
+  }
+  return null;
+}
+
+/// The local hypotheses, innermost first, with their types as terms and
+/// values.
+List<({Term type, Value typeValue, Term proof})> _localHypotheses(
+  TacticState s,
+) {
+  final level = s.ctx.level;
+  final out = <({Term type, Value typeValue, Term proof})>[];
+  var ctx = s.ctx;
+  var index = 0;
+  while (ctx is CCons) {
+    out.add((
+      type: quote(level, ctx.type),
+      typeValue: ctx.type,
+      proof: TBound(index),
+    ));
+    ctx = ctx.rest;
+    index++;
+  }
+  return out;
+}
+
+/// The local binders whose type is `Nat`, innermost first.
+List<({Term term, Value type})> _natBindings(TacticState s) {
+  final out = <({Term term, Value type})>[];
+  var ctx = s.ctx;
+  var index = 0;
+  while (ctx is CCons) {
+    if (ctx.type is VData && (ctx.type as VData).name == 'Nat') {
+      out.add((term: TBound(index), type: ctx.type));
+    }
+    ctx = ctx.rest;
+    index++;
+  }
+  return out;
+}
+
+/// `zero` when [term] is the `Nat.zero` constructor.
+Term? _natZero(Term term) {
+  if (term is TConstr && term.dataName == 'Nat' && term.ctorName == 'zero') {
+    return term;
+  }
+  return null;
+}
+
+/// `succ x`, when [term] is the `Nat.succ` constructor.
+Term? _natSuccArg(Term term) {
+  if (term is TConstr &&
+      term.dataName == 'Nat' &&
+      term.ctorName == 'succ' &&
+      term.args.length == 1) {
+    return term.args[0];
+  }
+  return null;
+}
+
+/// `succ x` as a term.
+Term _natSucc(Term x) => TConstr('Nat', 'succ', [x]);
+
+/// `lt a b` as a term.
+Term _ltTerm(Term a, Term b) => TApp(TApp(const TTop('lt'), a), b);
+
+/// `leq a b` as a term.
+Term _leqTerm(Term a, Term b) => TApp(TApp(const TTop('leq'), a), b);
+
+/// `refl true_`, the evidence a concrete `lt`-to-`true_` fact needs.
+const Term _reflTrue = TConstr('Eq', 'refl', [
+  TData('Bool', []),
+  TConstr('Bool', 'true_', []),
+]);
+
+/// Evaluate [term] in the tactic's context, or return `null` when the
+/// term mentions a name this module has not declared (for example `lt` in a
+/// test that only declares `Lt`).
+Value? _tryEval(TacticState s, Term term) {
+  try {
+    return eval(term, s.ctx.env);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Whether two terms are convertible in the tactic's context.
+bool _convTerms(TacticState s, Term a, Term b) {
+  try {
+    return conv(s.ctx.level, eval(a, s.ctx.env), eval(b, s.ctx.env), s: s)
+        is ConvOk;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Whether [term] normalises to the constructor `true_`.
+bool _normalisesToTrue(TacticState s, Term term) {
+  try {
+    final value = eval(term, s.ctx.env);
+    return value is VConstr &&
+        value.dataName == 'Bool' &&
+        value.ctorName == 'true_';
+  } catch (_) {
+    return false;
+  }
 }
 
 /// `simpl`: normalise the goal, then run `simp` with no extra lemmas.

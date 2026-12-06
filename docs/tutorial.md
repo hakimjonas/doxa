@@ -511,9 +511,25 @@ still does not guarantee a proof.
 
 `omega` normalises both sides of an equality and tries the arithmetic
 lemmas in scope (`plusZero`, `plusSucc`, `plusComm`, and related
-lemmas). It is a convenience for goals those lemmas close, not a decision
-procedure; when none applies it reports
-`omega: could not solve the arithmetic goal`.
+lemmas). It also runs a Nat side-condition procedure for `Lt a b` and
+`Eq Bool (a <= b) true_` goals: the procedure closes the goal from a local
+hypothesis or one of the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrans`,
+`leqRefl`, `leqSub`, `subLtSucc`, and related facts). It is a convenience for
+goals those lemmas close, not a decision procedure; when none applies it
+reports `omega: could not solve the arithmetic goal`, or the named
+`omega: unsupported Nat Lt side-condition` and
+`omega: unsupported Nat Leq side-condition` diagnostics for those shapes.
+Name the side condition with a `have` so the reader sees it:
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val side_le : (m: Nat) -> Eq Bool (m <= m) true_ :=
+  (m: Nat) => by {
+    have hLeqM : Eq Bool (m <= m) true_ := by { omega };
+    exact hLeqM
+  }
+```
 
 For an indexed family the arm's goal comes from the recursor's motive:
 each method goal is the motive applied to the constructor's own result

@@ -34,6 +34,20 @@ project is ready.
   name is in scope with the transitivity type, and otherwise to an inlined
   `Eq.rec`. The library path keeps the kernel from re-inferring a transparent
   proof's recursor motive at the composition site.
+- `omega` runs a Nat side-condition procedure for `Lt a b` and
+  `Eq Bool (a <= b) true_` goals. It closes the goal from a local hypothesis or
+  the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrueLt`, `ltOfLeq`,
+  `ltSuccMono`, `ltTrans`, `leqRefl`, `leqSub`, `subLtSucc`, `ltFalseLeq`,
+  `leqSuccRight`, `leqTrans`), and reports
+  `omega: unsupported Nat Lt side-condition` or
+  `omega: unsupported Nat Leq side-condition` for a shape it cannot solve. The
+  procedure is a fixed lemma search, not a decision procedure.
+- The `divAddMod` helpers and `ltTSuccK` name each arithmetic side condition
+  with a `have` step and discharge it with `omega` or the explicit order lemma.
+  The declarations and statements are unchanged; the fragment's proof terms
+  and export hashes change. The new export file hash is
+  `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` and the
+  core hash is `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`.
 - Added `doxa_stdlib/lib/stdlib/listLemmas.doxa`, outside the rational
   fragment, with `reverseAppend` and `reverseReverse`. The module uses the
   implicit `sym` and `cong` composition lemmas and the `calc` form.

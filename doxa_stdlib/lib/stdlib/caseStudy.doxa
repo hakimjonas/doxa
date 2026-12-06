@@ -501,20 +501,30 @@ val ltSuccTMultiplyTwoT: (t: Nat) -> Lt (succ t) (two * succ t) :=
 fun ltTSuccK(t: Nat, k: Nat, h: Eq Nat (succ k) (two * t)): Lt t (succ k) :=
   Nat.ind
     ((t: Nat) => (k: Nat) -> Eq Nat (succ k) (two * t) -> Lt t (succ k))
-    ((k: Nat) => (hZero: Eq Nat (succ k) (two * zero)) => False.rec
-      ((_: False) => Lt zero (succ k))
-      (succNeZero k (transE Nat (succ k) (two * zero) zero hZero (multiplyZero two))))
+    ((k: Nat) => (hZero: Eq Nat (succ k) (two * zero)) => by {
+      have hSuccZero: Eq Nat (succ k) zero := transE
+        Nat
+        (succ k)
+        (two * zero)
+        zero
+        hZero
+        (multiplyZero two); have hContra: False := succNeZero k hSuccZero; exact False.rec
+        ((_: False) => Lt zero (succ k))
+        hContra
+      })
     ((u: Nat) => (ih: (k: Nat) -> Eq Nat (succ k) (two * u) -> Lt u (succ k)) => (k: Nat) => (hSuccU: Eq
       Nat
       (succ k)
-      (two * succ u)) => Eq.rec
-      Nat
-      ((a: Nat) => (b: Nat) => (p: Eq Nat a b) => Lt (succ u) a -> Lt (succ u) b)
-      (two * succ u)
-      (succ k)
-      ((z: Nat) => (hL: Lt (succ u) z) => hL)
-      (symE Nat (succ k) (two * succ u) hSuccU)
-      (ltSuccTMultiplyTwoT u))
+      (two * succ u)) => by {
+      have hLtSuccT: Lt (succ u) (two * succ u) := ltSuccTMultiplyTwoT u; exact Eq.rec
+        Nat
+        ((a: Nat) => (b: Nat) => (p: Eq Nat a b) => Lt (succ u) a -> Lt (succ u) b)
+        (two * succ u)
+        (succ k)
+        ((z: Nat) => (hL: Lt (succ u) z) => hL)
+        (symE Nat (succ k) (two * succ u) hSuccU)
+        hLtSuccT
+      })
     t
     k
     h

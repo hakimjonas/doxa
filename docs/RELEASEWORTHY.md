@@ -83,12 +83,14 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-05)
+## Current position (2026-12-06)
 
-Verified on this date: kernel 898 tests, tooling 969 tests, and stdlib 2 tests.
+Verified on this date: kernel 902 tests, tooling 971 tests, and stdlib 2 tests.
 The fragment export is
-`dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9`
-(420 declarations), and the independent checker accepts 420 declarations.
+`b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
+(420 declarations; core hash
+`94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`), and the
+independent checker accepts 420 declarations.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
 ### Correct
@@ -109,9 +111,14 @@ the current first-order refinement, and the SPEC coverage limits in
 Fourteen tactic steps are available: `intro`, `exact`, `apply`, `refl`,
 `rewrite`, `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
 `constructor`, and `have`. `calc` chains compose equalities as named steps.
-A `calc` step may write `_` for an endpoint: a later left endpoint is inferred
-from the previous step, and the first left and last right endpoints from an
-equality goal. The non-fragment module
+`omega` runs a Nat side-condition procedure for `Lt a b` and
+`Eq Bool (a <= b) true_` goals: it closes the goal from a local hypothesis or
+the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrans`, `leqRefl`, `leqSub`,
+`subLtSucc`, and related facts), and reports a named diagnostic for a shape it
+cannot solve. The `divAddMod` and `sqrt2` helpers name each side condition with
+a `have`. A `calc` step may write `_` for an endpoint: a later left endpoint is
+inferred from the previous step, and the first left and last right endpoints
+from an equality goal. The non-fragment module
 `doxa_stdlib/lib/stdlib/listLemmas.doxa` supplies `reverseAppend` and
 `reverseReverse`.
 Six infix operators, `*`, `+`, `++`, `<=`, `==`, and `=`, spell `multiply`,
@@ -197,8 +204,8 @@ The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
 surface's `doxa review` command and the grammar lockstep's first slice are
 delivered; the LSP goal view, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-4 are delivered;
-ranks 5-6 remain open. Phase 30 follows. The list below records the open legs,
+tokenization harnesses remain. Authoring ergonomics ranks 1-5 are delivered;
+rank 6 remains open. Phase 30 follows. The list below records the open legs,
 not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
@@ -226,9 +233,9 @@ not their order.
 5. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Authoring ergonomics ranks 5-6.** The arithmetic side-condition procedure
-   (rank 5) and the number-theory lemma layer (rank 6) remain open:
-   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 5-6.
+6. **Authoring ergonomics rank 6.** The number-theory lemma layer remains open;
+   the arithmetic side-condition procedure (rank 5) is delivered:
+   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", rank 6.
 7. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
    other carriers such as `Bool`, `Vec`, and larger structures lack instances.
