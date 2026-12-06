@@ -137,12 +137,12 @@ void main() {
   });
 
   group('Declarations', () {
-    test('val x: Type 1 = Type produces a TopBinding', () {
+    test('val x: Type 1 := Type produces a TopBinding', () {
       // `Type : Type 1`, so the body's type matches the declared type.
       // (A `Type 0` annotation would be a genuine type error, now caught
       // during elaboration since val bodies are checked against their
       // declared type.)
-      final env = elabProgram(pp('val x: Type 1 = Type'));
+      final env = elabProgram(pp('val x: Type 1 := Type'));
       expect(env.bindings, hasLength(1));
       final b = env.bindings[0];
       expect(b.name, 'x');
@@ -152,7 +152,7 @@ void main() {
 
     test('val without type annotation infers Type', () {
       // val x = Type, the body has type Type 1 (Type 0 : Type 1).
-      final env = elabProgram(pp('val x = Type'));
+      final env = elabProgram(pp('val x := Type'));
       final b = env.bindings[0];
       expect(b.term, const TType(LLevel(0)));
       expect(b.type, const TType(LLevel(1)));
@@ -160,13 +160,13 @@ void main() {
 
     test('duplicate top-level declaration raises DuplicateDeclaration', () {
       expect(
-        () => elabProgram(pp('val x = Type val x = Type')),
+        () => elabProgram(pp('val x := Type val x := Type')),
         throwsA(isA<DuplicateDeclaration>()),
       );
     });
 
     test('later declaration references earlier one', () {
-      final env = elabProgram(pp('val x = Type val y = x'));
+      final env = elabProgram(pp('val x := Type val y := x'));
       expect(env.bindings, hasLength(2));
       // Top-level refs use TTop(name), not TBound: y's body is
       // `TTop("x")`, a name-indexed global reference resolved via
@@ -178,7 +178,7 @@ void main() {
     test('forward reference does NOT work (sequential, no recursion)', () {
       // y references x, but x is declared after y.
       expect(
-        () => elabProgram(pp('val y = x val x = Type')),
+        () => elabProgram(pp('val y := x val x := Type')),
         throwsA(isA<UnresolvedName>()),
       );
     });
@@ -186,18 +186,18 @@ void main() {
     test('self reference in val body does NOT work', () {
       // val x = x would be "x refers to itself", rejected.
       expect(
-        () => elabProgram(pp('val x = x')),
+        () => elabProgram(pp('val x := x')),
         throwsA(isA<UnresolvedName>()),
       );
     });
   });
 
   group('fun desugaring', () {
-    test('fun id[A: Type](x: A): A = x', () {
+    test('fun id[A: Type](x: A): A := x', () {
       // Desugars to:
       //   val id : (A: Type) -> (x: A) -> A
       //          = (A) => (x) => x
-      final env = elabProgram(pp('fun id[A: Type](x: A): A = x'));
+      final env = elabProgram(pp('fun id[A: Type](x: A): A := x'));
       final b = env.bindings[0];
       expect(b.name, 'id');
       // Type: (A: Type 0) -> (x: A) -> A
@@ -211,7 +211,7 @@ void main() {
       // its designated arg `x` (not a strict sub-term of itself), so it's
       // rejected as NonStructuralRecursion rather than UnresolvedName.
       expect(
-        () => elabProgram(pp('fun loop(x: Type): Type = loop x')),
+        () => elabProgram(pp('fun loop(x: Type): Type := loop x')),
         throwsA(
           isA<NonStructuralRecursion>().having(
             (e) => e.calleeName,
@@ -223,7 +223,7 @@ void main() {
     });
 
     test('fun with no type params', () {
-      final env = elabProgram(pp('fun k(x: Type): Type = x'));
+      final env = elabProgram(pp('fun k(x: Type): Type := x'));
       final b = env.bindings[0];
       expect(b.type, const TPi(TType(LLevel(0)), TType(LLevel(0))));
       expect(b.term, const TLam(TType(LLevel(0)), TBound(0)));
@@ -237,7 +237,7 @@ void main() {
       // Under the body (A, B, x, y bound outside-in):
       //   A = TBound(3), B = TBound(2), x = TBound(1), y = TBound(0)
       final env = elabProgram(
-        pp('fun const_[A: Type, B: Type](x: A, y: B): A = x'),
+        pp('fun const_[A: Type, B: Type](x: A, y: B): A := x'),
       );
       final b = env.bindings[0];
       expect(
@@ -291,7 +291,7 @@ void main() {
     });
 
     test('fun-desugared lambdas carry parameter names', () {
-      final env = elabProgram(pp('fun id[A: Type](x: A): A = x'));
+      final env = elabProgram(pp('fun id[A: Type](x: A): A := x'));
       final body = env.bindings[0].term as TLam;
       expect(body.name, 'A');
       final inner = body.body as TLam;
@@ -307,14 +307,14 @@ void main() {
   group('End-to-end: parse → elaborate → normalize', () {
     test('identity of identity: id(id)(Type) normalizes', () {
       // The id definition normalizes to itself (already in normal form).
-      final env = elabProgram(pp('fun id[A: Type](x: A): A = x'));
+      final env = elabProgram(pp('fun id[A: Type](x: A): A := x'));
       final b = env.bindings[0];
       final normalized = nf(b.term);
       expect(normalized, b.term);
     });
 
     test('val definition is reachable through top-level Env', () {
-      final env = elabProgram(pp('val zero = Type'));
+      final env = elabProgram(pp('val zero := Type'));
       final b = env.bindings[0];
       final v = eval(b.term, const ENil());
       expect(v, isA<VType>());
@@ -328,11 +328,11 @@ void main() {
         pp('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun lenExplicit[A: Type](xs: List A): Nat {struct xs} = match xs {
+fun lenExplicit[A: Type](xs: List A): Nat {struct xs} := match xs {
   case nil => zero
   case cons _ t => succ (lenExplicit A t)
 }
-val n: Nat = lenExplicit Nat (cons zero (cons zero nil))
+val n: Nat := lenExplicit Nat (cons zero (cons zero nil))
 '''),
       );
       final binding = env.bindings.firstWhere((b) => b.name == 'n');
@@ -351,7 +351,7 @@ val n: Nat = lenExplicit Nat (cons zero (cons zero nil))
           pp('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun lenExplicit[A: Type](xs: List A): Nat {struct xs} = match xs {
+fun lenExplicit[A: Type](xs: List A): Nat {struct xs} := match xs {
   case nil => zero
   case cons _ t => succ (lenExplicit A xs)
 }
@@ -366,7 +366,7 @@ fun lenExplicit[A: Type](xs: List A): Nat {struct xs} = match xs {
         pp('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun lenMixed[A: Type]{B: Type}(xs: List B): Nat {struct xs} = match xs {
+fun lenMixed[A: Type]{B: Type}(xs: List B): Nat {struct xs} := match xs {
   case nil => zero
   case cons _ t => succ (lenMixed A t)
 }
@@ -378,7 +378,7 @@ fun lenMixed[A: Type]{B: Type}(xs: List B): Nat {struct xs} = match xs {
       const source = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun f[A: Type](n: Nat, xs: List A): Nat {struct xs} = match xs {
+fun f[A: Type](n: Nat, xs: List A): Nat {struct xs} := match xs {
   case nil => n
   case cons _ t => f A n t
 }
@@ -395,11 +395,11 @@ fun f[A: Type](n: Nat, xs: List A): Nat {struct xs} = match xs {
       const positive = '''
 data Bool : Type { true_ : Bool; false_ : Bool; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun even[A: Type](xs: List A): Bool {struct xs} = match xs {
+fun even[A: Type](xs: List A): Bool {struct xs} := match xs {
   case nil => true_
   case cons _ t => odd A t
 }
-and odd[A: Type](xs: List A): Bool {struct xs} = match xs {
+and odd[A: Type](xs: List A): Bool {struct xs} := match xs {
   case nil => false_
   case cons _ t => even A t
 }
@@ -424,7 +424,7 @@ and odd[A: Type](xs: List A): Bool {struct xs} = match xs {
           pp('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
-fun f[A: Type](xs: List A): Nat {struct xs} = match xs {
+fun f[A: Type](xs: List A): Nat {struct xs} := match xs {
   case nil => zero
   case cons _ t => f A zero t
 }
@@ -440,7 +440,7 @@ fun f[A: Type](xs: List A): Nat {struct xs} = match xs {
       final env = checkProgram(
         pp('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun id2{A: Type}(x: A): A = x
+fun id2{A: Type}(x: A): A := x
 '''),
       );
       final term = elabExpr(env, pe('id2 zero'));

@@ -70,7 +70,7 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
@@ -85,7 +85,7 @@ void main() {
       // compared a stuck VFun with zero and rejected the declaration.
       final env = _elabAndCheck('''
 $_natAndPlus
-val plus_refl : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
+val plus_refl : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) :=
   (n: Nat) => match n returning Eq Nat (plus n zero) (plus n zero) {
     case zero => refl (plus zero zero)
     case succ k => refl (plus (succ k) zero)
@@ -101,7 +101,7 @@ val plus_refl : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
       // from that refined arm type.
       final env = _elabAndCheck('''
 $_natAndPlus
-val plus_refl_nomotive : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
+val plus_refl_nomotive : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) :=
   (n: Nat) => match n {
     case zero => refl
     case succ k => refl
@@ -114,7 +114,7 @@ val plus_refl_nomotive : (n: Nat) -> Eq Nat (plus n zero) (plus n zero) =
         'refines', () {
       final env = _elabAndCheck('''
 $_natAndPlus
-val id_refl : (n: Nat) -> Eq Nat n n =
+val id_refl : (n: Nat) -> Eq Nat n n :=
   (n: Nat) => match n returning Eq Nat n n {
     case zero => refl zero
     case succ k => refl (succ k)
@@ -130,7 +130,7 @@ val id_refl : (n: Nat) -> Eq Nat n n =
       final env = _elabAndCheck('''
 $_natAndPlus
 val plus_refl_stuck : (m: Nat) -> (n: Nat) ->
-    Eq Nat (plus m n) (plus m n) =
+    Eq Nat (plus m n) (plus m n) :=
   (m: Nat) => (n: Nat) =>
     match n returning Eq Nat (plus m n) (plus m n) {
       case zero => refl (plus m zero)

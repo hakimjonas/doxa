@@ -18,7 +18,7 @@
 //   (a: A) => (b: A) => (_: Eq A a b) => Eq A b a
 // and refl-case `(z: A) => refl z : Eq A z z` yields
 //   motive x y p = Eq A y x.
-fun sym{A: Type, x: A, y: A}(p: Eq A x y): Eq A y x =
+fun sym{A: Type, x: A, y: A}(p: Eq A x y): Eq A y x :=
   Eq.rec A ((a: A) => (b: A) => (_: Eq A a b) => Eq A b a) x y ((z: A) => refl z) p
 // Transitivity: Eq A x y -> Eq A y z -> Eq A x z.
 //
@@ -26,7 +26,7 @@ fun sym{A: Type, x: A, y: A}(p: Eq A x y): Eq A y x =
 // the goal `Eq A x z` reduces to `Eq A x z` (unchanged, using the
 // second proof directly).
 
-fun trans{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
+fun trans{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z :=
   Eq.rec
     A
     ((a: A) => (b: A) => (_: Eq A a b) => Eq A b z -> Eq A a z)
@@ -46,7 +46,7 @@ fun trans{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
 // mismatch diagnostic. Users write `cong ((n: Nat) => succ n) p`
 // unless auto-η for constructors in higher-order slots is added.
 
-fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y) =
+fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y) :=
   Eq.rec A ((a: A) => (b: A) => (_: Eq A a b) => Eq B (f a) (f b)) x y ((z: A) => refl (f z)) p
 // Binary congruence: if x1 = y1 and x2 = y2, then f x1 x2 = f y1 y2.
 //
@@ -60,7 +60,7 @@ fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y)
 fun cong2{A: Type, B: Type, C: Type, x1: A, y1: A, x2: B, y2: B}(f: A -> B -> C, p1: Eq A x1 y1, p2: Eq
   B
   x2
-  y2): Eq C (f x1 x2) (f y1 y2) = trans (cong ((a: A) => f a x2) p1) (cong ((b: B) => f y1 b) p2)
+  y2): Eq C (f x1 x2) (f y1 y2) := trans (cong ((a: A) => f a x2) p1) (cong ((b: B) => f y1 b) p2)
 // Substitution: if x = y, transport a P x to a P y.
 //
 // Uses `Eq.rect`, the large-elim variant of `Eq.rec` with motive
@@ -77,5 +77,5 @@ fun cong2{A: Type, B: Type, C: Type, x1: A, y1: A, x2: B, y2: B}(f: A -> B -> C,
 // motive metas could admit implicit `P` in restricted cases, but
 // explicit is the shape that works under the pattern fragment.
 
-fun subst{A: Type, x: A, y: A}(P: A -> Type, p: Eq A x y, px: P x): P y =
+fun subst{A: Type, x: A, y: A}(P: A -> Type, p: Eq A x y, px: P x): P y :=
   Eq.rect A ((a: A) => (b: A) => (_: Eq A a b) => P a -> P b) x y ((z: A) => (pz: P z) => pz) p px

@@ -274,7 +274,7 @@ String reportCheckError(
         '  `mk a` needs the quotient type it injects into, which only an',
       );
       sb.writeln('  expected type supplies. Annotate the binding:');
-      sb.writeln('    val q: Quot(A, R) = mk a');
+      sb.writeln('    val q: Quot(A, R) := mk a');
     case QuotLiftInInferMode():
       sb.writeln("${c.error('error')}: quotient elimination in infer mode");
       sb.write(source.formatContext(span, color: c));
@@ -282,7 +282,7 @@ String reportCheckError(
         '  `lift f h` has type `Quot(A, R) -> B`, which only an expected',
       );
       sb.writeln('  type supplies. Annotate the binding:');
-      sb.writeln('    val g: Quot(A, R) -> B = lift f h');
+      sb.writeln('    val g: Quot(A, R) -> B := lift f h');
     case QuotSoundInInferMode():
       sb.writeln("${c.error('error')}: quotient soundness proof in infer mode");
       sb.write(source.formatContext(span, color: c));
@@ -297,7 +297,7 @@ String reportCheckError(
         '  `Quot.ind h` has type `(q: Quot(A, R)) -> P q`, which only an',
       );
       sb.writeln('  expected type supplies. Annotate the binding:');
-      sb.writeln('    val p: (q: Quot(A, R)) -> P q = Quot.ind h');
+      sb.writeln('    val p: (q: Quot(A, R)) -> P q := Quot.ind h');
     case NotAQuotient(:final actual):
       sb.writeln("${c.error('error')}: not a quotient type");
       sb.write(source.formatContext(span, color: c));
@@ -516,7 +516,7 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  The body leaves an implicit argument undetermined, so the');
       sb.writeln('  declaration has no type. Annotate it:');
-      sb.writeln('    val $name: T = ...');
+      sb.writeln('    val $name: T := ...');
     case UnknownCtorInMatch(:final ctorName, :final span):
       sb.writeln("${c.error('error')}: unknown constructor in match arm");
       sb.write(source.formatContext(span, color: c));
@@ -833,15 +833,15 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         case 'mk':
           sb.writeln('  `mk a` injects into the quotient its expected type');
           sb.writeln('  names. Annotate the binding:');
-          sb.writeln('    val q: Quot(A, R) = mk a');
+          sb.writeln('    val q: Quot(A, R) := mk a');
         case 'lift':
           sb.writeln('  `lift f h` has type `Quot(A, R) -> B`, which its');
           sb.writeln('  expected type names. Annotate the binding:');
-          sb.writeln('    val g: Quot(A, R) -> B = lift f h');
+          sb.writeln('    val g: Quot(A, R) -> B := lift f h');
         case 'Quot.ind':
           sb.writeln('  `Quot.ind h` has type `(q: Quot(A, R)) -> P q`, which');
           sb.writeln('  its expected type names. Annotate the binding:');
-          sb.writeln('    val p: (q: Quot(A, R)) -> P q = Quot.ind h');
+          sb.writeln('    val p: (q: Quot(A, R)) -> P q := Quot.ind h');
         case _:
           sb.writeln('  `Quot.sound h` proves an equation between two');
           sb.writeln('  injections, and the expected equality names them.');

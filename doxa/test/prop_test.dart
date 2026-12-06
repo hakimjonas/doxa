@@ -141,7 +141,7 @@ void main() {
       // The let's Prop annotation matches the bound expression's type
       // (impredicative), and the body returns P : Prop.
       final env = elabProgram(
-        parseProgramOk('val q: Prop = { val P: Prop = (X: Prop) -> X; P }'),
+        parseProgramOk('val q: Prop := { val P: Prop := (X: Prop) -> X; P }'),
       );
       final b = env.bindings[0];
       final ctx = env.toCtx();
@@ -153,7 +153,7 @@ void main() {
       // references to Prop-typed neutrals inside the let body.
       final env = elabProgram(
         parseProgramOk(
-          'fun foo(A: Prop, B: Prop): Prop = { val P: Prop = A; B }',
+          'fun foo(A: Prop, B: Prop): Prop := { val P: Prop := A; B }',
         ),
       );
       final b = env.bindings[0];
@@ -163,14 +163,16 @@ void main() {
   });
 
   group('Declarations using Prop', () {
-    test('val P: Prop = (X: Prop) -> X', () {
-      final env = elabProgram(parseProgramOk('val P: Prop = (X: Prop) -> X'));
+    test('val P: Prop := (X: Prop) -> X', () {
+      final env = elabProgram(parseProgramOk('val P: Prop := (X: Prop) -> X'));
       expect(env.bindings, hasLength(1));
       // No exception means it type-checked.
     });
 
     test('Prop can be used as a domain for dependent Pi', () {
-      final env = elabProgram(parseProgramOk('fun trivial(P: Prop): Prop = P'));
+      final env = elabProgram(
+        parseProgramOk('fun trivial(P: Prop): Prop := P'),
+      );
       expect(env.bindings, hasLength(1));
     });
   });

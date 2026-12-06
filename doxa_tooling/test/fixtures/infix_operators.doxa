@@ -6,28 +6,28 @@
 import "../../../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../../../doxa_stdlib/lib/stdlib/eqbInstances.doxa"
 
-val two : Nat = succ (succ zero)
+val two : Nat := succ (succ zero)
 
-val productFirst : Nat = two + two * two
+val productFirst : Nat := two + two * two
 
-val sumFirst : Nat = (two + two) * two
+val sumFirst : Nat := (two + two) * two
 
-val leqSum : Bool = two <= two + two
+val leqSum : Bool := two <= two + two
 
-val eqNat : Bool = two == two
+val eqNat : Bool := two == two
 
-val eqBool : Bool = true_ == false_
+val eqBool : Bool := true_ == false_
 
-val eqList : Bool = cons two nil == cons two nil
+val eqList : Bool := cons two nil == cons two nil
 
-val rotate : (a: Nat) -> (b: Nat) -> Eq Nat (a + b + zero) (b + a) =
+val rotate : (a: Nat) -> (b: Nat) -> Eq Nat (a + b + zero) (b + a) :=
   (a: Nat) => (b: Nat) => calc(
     a + b + zero = a + (b + zero) := plusAssoc a b zero;
     a + (b + zero) = a + b := cong ((x: Nat) => a + x) (plusZero b);
     a + b = b + a := plusComm a b
   )
 
-theorem commute : (a: Nat) -> (b: Nat) -> Eq Nat (a + b) (b + a) = by {
+theorem commute : (a: Nat) -> (b: Nat) -> Eq Nat (a + b) (b + a) := by {
   intro a;
   intro b;
   exact plusComm a b

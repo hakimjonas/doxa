@@ -13,20 +13,20 @@ data Tree: Type {
   fcons: Tree -> Forest -> Forest;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (m_ + n)
 }
 
-fun treeSize(t: Tree): Nat = match t {
+fun treeSize(t: Tree): Nat := match t {
   case tnode fs => succ (forestSize fs)
-} and forestSize(fs: Forest): Nat = match fs {
+} and forestSize(fs: Forest): Nat := match fs {
   case fnil => zero
   case fcons t rest => treeSize t + forestSize rest
 }
 
-val leaf: Tree = tnode fnil
+val leaf: Tree := tnode fnil
 
-val two: Forest = fcons leaf (fcons leaf fnil)
+val two: Forest := fcons leaf (fcons leaf fnil)
 
-val n: Nat = forestSize two
+val n: Nat := forestSize two

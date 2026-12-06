@@ -8,7 +8,7 @@ void main() {
       final notifications = <Map<String, dynamic>>[];
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/proof.doxa';
-      const source = 'val f : (A: Type) -> A -> A = by { intro A }\n';
+      const source = 'val f : (A: Type) -> A -> A := by { intro A }\n';
       handler.handle(_didOpen(uri, source));
 
       final proofStates = _proofStates(notifications);
@@ -45,7 +45,7 @@ void main() {
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/proved.doxa';
       const source =
-          'val id : (A: Type) -> A -> A = by { intro A; intro x; exact x }\n';
+          'val id : (A: Type) -> A -> A := by { intro A; intro x; exact x }\n';
       handler.handle(_didOpen(uri, source));
 
       final proofStates = _proofStates(notifications);
@@ -63,7 +63,7 @@ void main() {
       final notifications = <Map<String, dynamic>>[];
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/plain.doxa';
-      const source = 'val one : Type = Type\n';
+      const source = 'val one : Type := Type\n';
       handler.handle(_didOpen(uri, source));
 
       final proofStates = _proofStates(notifications);
@@ -79,9 +79,9 @@ void main() {
       final notifications = <Map<String, dynamic>>[];
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/proof.doxa';
-      const opened = 'val f : (A: Type) -> A -> A = by { intro A }\n';
+      const opened = 'val f : (A: Type) -> A -> A := by { intro A }\n';
       const changed =
-          'val id : (A: Type) -> A -> A = by { intro A; intro x; exact x }\n';
+          'val id : (A: Type) -> A -> A := by { intro A; intro x; exact x }\n';
       handler.handle(_didOpen(uri, opened));
       handler.handle(_didChange(uri, changed, version: 2));
 
@@ -99,7 +99,7 @@ void main() {
       final notifications = <Map<String, dynamic>>[];
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/unicode-proof.doxa';
-      const source = '// 😀\nval f : (A: Type) -> A -> A = by { intro A }\n';
+      const source = '// 😀\nval f : (A: Type) -> A -> A := by { intro A }\n';
       handler.handle(_didOpen(uri, source));
 
       final proofStates = _proofStates(notifications);
@@ -124,7 +124,7 @@ void main() {
       final notifications = <Map<String, dynamic>>[];
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/failed.doxa';
-      const source = 'val g : (A: Type) -> A -> A = by { intro A; trivial }\n';
+      const source = 'val g : (A: Type) -> A -> A := by { intro A; trivial }\n';
       handler.handle(_didOpen(uri, source));
 
       final proofStates = _proofStates(notifications);

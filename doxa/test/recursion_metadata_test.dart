@@ -28,7 +28,7 @@ data List[A] : Type {
   cons : A -> List A -> List A;
 }
 
-fun sum[A: C](xs: List A): A = match xs {
+fun sum[A: C](xs: List A): A := match xs {
   case nil => e
   case cons x rest => op (sum A rest)
 }
@@ -55,7 +55,7 @@ data List[A] : Type {
   cons : A -> List A -> List A;
 }
 
-fun g[A: C](xs: List A, ys: List A): A {struct xs} = match xs {
+fun g[A: C](xs: List A, ys: List A): A {struct xs} := match xs {
   case nil => e
   case cons x rest => op (g A rest ys)
 }
@@ -74,7 +74,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }

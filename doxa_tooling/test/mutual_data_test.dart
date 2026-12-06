@@ -216,7 +216,7 @@ and data B : Type { shared : B; }
     test('block member name colliding with outer val rejected', () {
       expect(
         () => _elab('''
-val A : Type 1 = Type
+val A : Type 1 := Type
 
 data A : Type { x : A; }
 and data B : Type { y : B; }
@@ -228,7 +228,7 @@ and data B : Type { y : B; }
     test('block ctor name colliding with outer val rejected', () {
       expect(
         () => _elab('''
-val shared : Type 1 = Type
+val shared : Type 1 := Type
 
 data A : Type { shared : A; }
 and data B : Type { y : B; }
@@ -249,7 +249,7 @@ and data Odd : Type {
   osucc : Even -> Odd;
 }
 
-val two : Even = esucc (osucc ezero)
+val two : Even := esucc (osucc ezero)
 ''');
       // Find `two` and evaluate it in a prior-only ctx.
       final twoIdx = env.bindings.indexWhere((b) => b.name == 'two');

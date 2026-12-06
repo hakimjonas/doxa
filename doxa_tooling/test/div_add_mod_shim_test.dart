@@ -75,7 +75,7 @@ class _BufferedSink implements IOSink {
 /// The seven declarations from the `divAddMod` increment, inserted
 /// verbatim. Used only when `proofs.doxa` predates them.
 const _divAddModBlock = '''
-val leqSuccTrue: (m: Nat) -> (k: Nat) -> Eq Bool (leq m k) false_ -> Eq Bool (leq (succ k) m) true_ =
+val leqSuccTrue: (m: Nat) -> (k: Nat) -> Eq Bool (leq m k) false_ -> Eq Bool (leq (succ k) m) true_ :=
   (m: Nat) => Nat.ind
     ((j: Nat) => (k: Nat) -> Eq Bool (leq j k) false_ -> Eq Bool (leq (succ k) j) true_)
     ((k: Nat) => (h: Eq Bool (leq zero k) false_) =>
@@ -89,7 +89,7 @@ val leqSuccTrue: (m: Nat) -> (k: Nat) -> Eq Bool (leq m k) false_ -> Eq Bool (le
         k)
     m
 
-val ltFalseLeq: (m: Nat) -> (n: Nat) -> Eq Bool (lt m n) false_ -> Eq Bool (leq n m) true_ =
+val ltFalseLeq: (m: Nat) -> (n: Nat) -> Eq Bool (lt m n) false_ -> Eq Bool (leq n m) true_ :=
   (m: Nat) => (n: Nat) => (h: Eq Bool (lt m n) false_) => Nat.ind
     ((k: Nat) => Eq Bool (lt m k) false_ -> Eq Bool (leq k m) true_)
     ((h0: Eq Bool (lt m zero) false_) => refl)
@@ -97,7 +97,7 @@ val ltFalseLeq: (m: Nat) -> (n: Nat) -> Eq Bool (lt m n) false_ -> Eq Bool (leq 
       (h0: Eq Bool (leq m k) false_) => leqSuccTrue m k h0)
     n h
 
-val subAdd: (m: Nat) -> (n: Nat) -> Eq Bool (leq n m) true_ -> Eq Nat (plus (sub m n) n) m =
+val subAdd: (m: Nat) -> (n: Nat) -> Eq Bool (leq n m) true_ -> Eq Nat (plus (sub m n) n) m :=
   (m: Nat) => Nat.ind
     ((j: Nat) => (n: Nat) -> Eq Bool (leq n j) true_ -> Eq Nat (plus (sub j n) n) j)
     ((n: Nat) => Nat.ind
@@ -124,7 +124,7 @@ val subAdd: (m: Nat) -> (n: Nat) -> Eq Bool (leq n m) true_ -> Eq Nat (plus (sub
         n)
     m
 
-fun divStep(d: Nat, j: Nat, m: Nat, b: Bool): Nat = match b {
+fun divStep(d: Nat, j: Nat, m: Nat, b: Bool): Nat := match b {
   case true_ => zero
   case false_ => succ (divAcc j (sub m (succ d)) (succ d))
 }
@@ -134,7 +134,7 @@ val divAddModStep: (d: Nat) -> (j: Nat) -> (m: Nat) -> (b: Bool)
   -> Eq Nat (plus (multiply (divAcc j (sub m (succ d)) (succ d)) (succ d))
                  (modAcc j (sub m (succ d)) (succ d)))
             (sub m (succ d))
-  -> Eq Nat (plus (multiply (divStep d j m b) (succ d)) (modStep d j m b)) m =
+  -> Eq Nat (plus (multiply (divStep d j m b) (succ d)) (modStep d j m b)) m :=
   (d: Nat) => (j: Nat) => (m: Nat) => (b: Bool)
     => (eq: Eq Bool (lt m (succ d)) b)
     => (ih: Eq Nat (plus (multiply (divAcc j (sub m (succ d)) (succ d)) (succ d))
@@ -182,7 +182,7 @@ val divAddModStep: (d: Nat) -> (j: Nat) -> (m: Nat) -> (b: Bool)
         b eq ih
 
 val divAddModAcc: (d: Nat) -> (k: Nat) -> (m: Nat)
-  -> Eq Nat (plus (multiply (divAcc k m (succ d)) (succ d)) (modAcc k m (succ d))) m =
+  -> Eq Nat (plus (multiply (divAcc k m (succ d)) (succ d)) (modAcc k m (succ d))) m :=
   (d: Nat) => (k: Nat) => (m: Nat) => Nat.ind
     ((j: Nat) => (m2: Nat) -> Eq Nat (plus (multiply (divAcc j m2 (succ d)) (succ d)) (modAcc j m2 (succ d))) m2)
     ((m2: Nat) => refl)
@@ -191,7 +191,7 @@ val divAddModAcc: (d: Nat) -> (k: Nat) -> (m: Nat)
     k m
 
 val divAddMod: (m: Nat) -> (n: Nat) -> Lt zero n
-  -> Eq Nat (plus (multiply (div m n) n) (mod m n)) m =
+  -> Eq Nat (plus (multiply (div m n) n) (mod m n)) m :=
   (m: Nat) => (n: Nat) => Nat.ind
     ((k: Nat) => Lt zero k -> Eq Nat (plus (multiply (div m k) k) (mod m k)) m)
     ((h: Lt zero zero) => False.rec
@@ -229,8 +229,8 @@ void main() {
     test('divAddModAcc followed by a declaration checks', () {
       final r = runSource(
         _source('''
-val e = divAddModAcc zero (succ (succ zero)) (succ (succ zero))
-val z: Nat = zero
+val e := divAddModAcc zero (succ (succ zero)) (succ (succ zero))
+val z: Nat := zero
 '''),
       );
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -239,8 +239,8 @@ val z: Nat = zero
     test('the false branch of divAddMod followed by a declaration checks', () {
       final r = runSource(
         _source('''
-val e = divAddMod (succ (succ zero)) (succ (succ zero)) (ltZeroSucc (succ zero))
-val z: Nat = zero
+val e := divAddMod (succ (succ zero)) (succ (succ zero)) (ltZeroSucc (succ zero))
+val z: Nat := zero
 '''),
       );
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -249,8 +249,8 @@ val z: Nat = zero
     test('the true branch of divAddMod followed by a declaration checks', () {
       final r = runSource(
         _source('''
-val e = divAddMod zero (succ zero) (ltZeroSucc zero)
-val z: Nat = zero
+val e := divAddMod zero (succ zero) (ltZeroSucc zero)
+val z: Nat := zero
 '''),
       );
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -259,9 +259,9 @@ val z: Nat = zero
     test('modLt and subAdd followed by a declaration check', () {
       final r = runSource(
         _source('''
-val e1 = modLt (succ (succ zero)) (succ (succ zero)) (ltZeroSucc (succ zero))
-val e2 = subAdd (succ zero) (succ zero) (leqRefl (succ zero))
-val z: Nat = zero
+val e1 := modLt (succ (succ zero)) (succ (succ zero)) (ltZeroSucc (succ zero))
+val e2 := subAdd (succ zero) (succ zero) (leqRefl (succ zero))
+val z: Nat := zero
 '''),
       );
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');

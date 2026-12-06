@@ -70,7 +70,7 @@ data Box3[A: Type, R: A -> A -> Prop]: Type {
 val apply_box:
   (R: Nat -> Nat -> Prop) ->
   (f: (y: Nat) -> R y zero -> Box3 Nat R) ->
-  Box3 Nat R =
+  Box3 Nat R :=
   (R: Nat -> Nat -> Prop) =>
   (f: (y: Nat) -> R y zero -> Box3 Nat R) =>
   box3 zero f
@@ -93,8 +93,8 @@ data Box[A: Type, x: A]: Type {
 data Box2[A: Type, R: A -> A -> Prop]: Type {
   box2: Box2 A R;
 }
-val b1: Box Nat zero = box
-val b2: Box2 Nat ((a: Nat) => (b: Nat) => Triv) = box2
+val b1: Box Nat zero := box
+val b2: Box2 Nat ((a: Nat) => (b: Nat) => Triv) := box2
 ''');
       expect(_binding(env, 'b1').name, 'b1');
       expect(_binding(env, 'b2').name, 'b2');
@@ -116,7 +116,7 @@ data Bool: Type {
 data Box3[A: Type, R: A -> A -> Prop]: Type {
   box3: (x: A) -> ((y: A) -> R y x -> Box3 A R) -> Box3 A R;
 }
-val bad: Box3 Nat ((a: Nat) => (b: Nat) => Triv) = box3 zero true_
+val bad: Box3 Nat ((a: Nat) => (b: Nat) => Triv) := box3 zero true_
 ''';
       TypeMismatch? caught;
       try {

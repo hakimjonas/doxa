@@ -7,9 +7,9 @@
 ///
 /// ```
 /// program    ::= decl*
-/// decl       ::= 'val' ident (':' type)? '=' expr
+/// decl       ::= 'val' ident (':' type)? ':=' expr
 ///              | 'type' ident '=' type
-///              | 'fun' ident typeparams? '(' params ')' ':' type '=' expr
+///              | 'fun' ident typeparams? '(' params ')' ':' type ':=' expr
 /// expr       ::= binder | appOrArrow
 /// binder     ::= '(' ident ':' expr ')' ('=>' | '->') expr
 /// appOrArrow ::= cmp ( '->' expr )?
@@ -308,7 +308,19 @@ final Parser<ParseError, SExpr> _expr = defer(
       .thenSkip(_noChainedComparison),
 );
 
-/// A single `val` binding inside a block: `'val' ident (':' type)? '=' expr`.
+/// A type-annotation colon: `:` that is not the first character of `:=`.
+///
+/// The definition separator is `:=`; without the guard, the optional
+/// annotation would consume the colon of `val x := body` and then fail on
+/// the `=`.
+final Parser<ParseError, String> _typeColon = _lex(
+  string(':').thenSkip(char('=').notFollowedBy),
+);
+
+/// A definition separator. Definitions use `:=`; `=` is equality.
+Parser<ParseError, String> _defSep() => _sym(':=');
+
+/// A single `val` binding inside a block: `'val' ident (':' type)? ':=' expr`.
 ///
 /// Carries its own start position so the desugared [SLetKind] can be
 /// spanned from the `val` keyword through the block's result.
@@ -356,7 +368,7 @@ final Parser<ParseError, _ValBinding> _valBinding = position<ParseError>()
                   (params) => _sym(':')
                       .skipThen(_expr)
                       .flatMap(
-                        (retType) => _sym('=')
+                        (retType) => _defSep()
                             .skipThen(_expr)
                             .map(
                               (body) => (
@@ -372,12 +384,12 @@ final Parser<ParseError, _ValBinding> _valBinding = position<ParseError>()
                       ),
                 );
               } else {
-                // val f(: T)? = expr
-                return _sym(':')
+                // val f(: T)? := expr
+                return _typeColon
                     .skipThen(_expr)
                     .optional
                     .flatMap(
-                      (domain) => _sym('=')
+                      (domain) => _defSep()
                           .skipThen(_expr)
                           .map(
                             (bound) => (
@@ -398,7 +410,7 @@ final Parser<ParseError, _ValBinding> _valBinding = position<ParseError>()
 
 /// Block expression: `'{' (val-binding ';')* result-expr '}'`, local
 /// bindings in ML-family value-block style. Zero or more
-/// `val name (: type)? = expr` bindings, each terminated by `;`,
+/// `val name (: type)? := expr` bindings, each terminated by `;`,
 /// followed by a single result expression that is the block's value
 /// (implicit, there is no `in` or `return` keyword; the trailing
 /// expression IS the value, and a block MUST have one).
@@ -791,10 +803,66 @@ final Parser<ParseError, void> _noChainedComparison = _cmpOp.lookAhead.optional
               ).as<void>(null),
     );
 
-/// `cmp ('->' expr)?`, an expression, optionally followed by a
+/// The equality operator `=`, as a token.
+///
+/// It must not match the `=` in `==`, `=>`, `<=`, `>=`, `!=`, or `:=`.
+/// `_cmpOp` consumes `<=` and `==` before this level runs, and a definition
+/// separator or a calc step consumes `:=`, so the two character guards here
+/// are enough.
+final Parser<ParseError, _OpToken> _eqToken = position<ParseError>()
+    .zip(
+      string(
+        '=',
+      ).thenSkip(char('=').notFollowedBy).thenSkip(char('>').notFollowedBy),
+    )
+    .zip(position<ParseError>())
+    .thenSkip(_ws)
+    .map((pair) => (symbol: '=', span: DoxaSpan(pair.$1.$1, pair.$2)));
+
+/// Equality level: at most one `lhs = rhs`.
+///
+/// Equality binds looser than the comparisons and arithmetic and tighter than
+/// `->`. It does not associate; a second `=` is reported by
+/// [_noChainedEquality]. The result is an [SEqKind]; the elaborator fills the
+/// carrier.
+final Parser<ParseError, SExpr> _eqLevel = defer(
+  () => _cmp.flatMap(
+    (lhs) => _eqToken
+        .flatMap(
+          (_) => _cmp.flatMap(
+            (rhs) => _noChainedEquality.map(
+              (_) => SExpr(
+                SEqKind(lhs, rhs),
+                DoxaSpan(lhs.span.start, rhs.span.end),
+              ),
+            ),
+          ),
+        )
+        .or(succeed<ParseError, SExpr>(lhs)),
+  ),
+);
+
+/// Reject a second equality operator after one equality.
+///
+/// `a = b = c` is an error, not an association. The diagnostic names `=` and
+/// points at the second operator. The lookahead is optional so "no second
+/// equality" succeeds without consuming.
+final Parser<ParseError, void> _noChainedEquality = _eqToken.lookAhead.optional
+    .flatMap(
+      (op) =>
+          op == null
+              ? succeed<ParseError, void>(null)
+              : satisfy(
+                (_) => false,
+                'the equality to end here; "=" does not associate, so '
+                'parenthesize the left equality',
+              ).as<void>(null),
+    );
+
+/// `eq ('->' expr)?`, an expression, optionally followed by a
 /// non-dependent arrow.
 final Parser<ParseError, SExpr> _appOrArrow = position<ParseError>().flatMap(
-  (start) => _cmp.flatMap(
+  (start) => _eqLevel.flatMap(
     (head) => _sym('->')
         .skipThen(_expr.zip(position<ParseError>()))
         .map(
@@ -804,6 +872,31 @@ final Parser<ParseError, SExpr> _appOrArrow = position<ParseError>().flatMap(
         .or(succeed<ParseError, SExpr>(head)),
   ),
 );
+
+/// An expression whose top level is not an equality.
+///
+/// A `calc` endpoint must stop before the step's relation `=`, so its endpoint
+/// parser uses this form. Parenthesized expressions still take the full
+/// expression grammar and may contain `=`.
+final Parser<ParseError, SExpr> _exprNoEq = defer(
+  () => (_matchExpr | _binder | _implicitBinder | _appOrArrowNoEq)
+      .expect('expected an expression')
+      .thenSkip(_noChainedComparison),
+);
+
+/// `cmp ('->' expr)?`, the arrow head of [_exprNoEq].
+final Parser<ParseError, SExpr> _appOrArrowNoEq = position<ParseError>()
+    .flatMap(
+      (start) => _cmp.flatMap(
+        (head) => _sym('->')
+            .skipThen(_expr.zip(position<ParseError>()))
+            .map(
+              (pair) =>
+                  SExpr(SPiKind(null, head, pair.$1), DoxaSpan(start, pair.$2)),
+            )
+            .or(succeed<ParseError, SExpr>(head)),
+      ),
+    );
 
 /// Application `app := app atom | atom`, via the Pratt combinator.
 ///
@@ -988,7 +1081,7 @@ final Parser<ParseError, SExpr> _calcEndpoint = () {
         .thenSkip(_ws)
         .map((pair) => SExpr(const SCalcHoleKind(), DoxaSpan(start, pair.$2))),
   );
-  return hole | defer(() => _expr);
+  return hole | _exprNoEq;
 }();
 
 /// One step of a `calc` chain: `expr '=' expr (':=' | '=') expr`.
@@ -1119,13 +1212,13 @@ final Parser<ParseError, SExpr> _atomImpl = () {
 // Declarations.
 // ===========================================================================
 
-/// A `val` declaration: `opaque? val name (':' type)? '=' expr`.
+/// A `val` declaration: `opaque? val name (':' type)? ':=' expr`.
 final Parser<ParseError, SDecl> _valDecl = position<ParseError>().flatMap(
   (start) => _opaqueMod.flatMap(
     (isOpaque) => _keyword('val')
         .skipThen(_ident)
         .flatMap(
-          (name) => _sym(':').optional
+          (name) => _typeColon.optional
               .flatMap((colon) {
                 if (colon == null) {
                   return succeed<ParseError, SExpr?>(null);
@@ -1133,7 +1226,7 @@ final Parser<ParseError, SDecl> _valDecl = position<ParseError>().flatMap(
                 return _expr;
               })
               .flatMap(
-                (type) => _sym('=')
+                (type) => _defSep()
                     .skipThen(_expr.zip(position<ParseError>()))
                     .map(
                       (pair) => SDecl(
@@ -1317,7 +1410,7 @@ final Parser<ParseError, SExpr?> _decreasingBy = position<ParseError>().flatMap(
 /// Build a `fun` body parser with the given [isOpaque] flag.
 ///
 /// The parser chain is: name typeParams? valueParams ':' expr structAnn?
-/// decreases? '=' (expr | blockExpr).
+/// decreases? ':=' (expr | blockExpr).
 Parser<ParseError, SFunKind> _mkFunBody(bool isOpaque) => _ident.flatMap(
   (name) => _funTypeParams.flatMap(
     (tps) => _valueParams.optional.flatMap(
@@ -1327,7 +1420,7 @@ Parser<ParseError, SFunKind> _mkFunBody(bool isOpaque) => _ident.flatMap(
             (ret) => _structAnn.flatMap(
               (structAnn) => _decreases.flatMap(
                 (tby) => _decreasingBy.flatMap(
-                  (dby) => (_sym('=').skipThen(_expr) | _blockExpr).map((body) {
+                  (dby) => (_defSep().skipThen(_expr) | _blockExpr).map((body) {
                     final params = ps ?? const <(String, SExpr, DoxaSpan)>[];
                     return SFunKind(
                       name,
@@ -1587,7 +1680,7 @@ final Parser<ParseError, STacticStep> _tacticStep =
           (name) => _sym(':')
               .skipThen(defer(() => _expr))
               .flatMap(
-                (type) => (_sym(':').skipThen(_sym('=')) | _sym('='))
+                (type) => _defSep()
                     .skipThen(defer(() => _expr))
                     .optional
                     .map<STacticStep>(
@@ -1624,7 +1717,7 @@ final Parser<ParseError, List<List<STacticStep>>> _tacticBlock = _keyword('by')
 /// A `theorem` declaration: `theorem name : type := expr`.
 ///
 /// Desugars to a [SValKind] with the same structure as `val`.
-/// Accepts both `:=` and `=` as the body marker.
+/// The only body marker is `:=`, the same separator as a definition.
 final Parser<ParseError, SDecl> _theoremDecl = position<ParseError>().flatMap(
   (start) => _keyword('theorem')
       .skipThen(_ident)
@@ -1632,7 +1725,7 @@ final Parser<ParseError, SDecl> _theoremDecl = position<ParseError>().flatMap(
         (name) => _sym(':')
             .skipThen(_expr)
             .flatMap(
-              (type) => (_sym(':').skipThen(_sym('=')) | _sym('='))
+              (type) => _defSep()
                   .skipThen(_expr.zip(position<ParseError>()))
                   .map(
                     (pair) => SDecl(
@@ -1644,7 +1737,7 @@ final Parser<ParseError, SDecl> _theoremDecl = position<ParseError>().flatMap(
       ),
 );
 
-/// A method inside a `typeclass`: `fun name params ':' retType ('=' expr)?`.
+/// A method inside a `typeclass`: `fun name params ':' retType (':=' expr)?`.
 final Parser<ParseError, SClassMethod> _classMethod = position<ParseError>()
     .flatMap(
       (start) => _keyword('fun')
@@ -1654,7 +1747,7 @@ final Parser<ParseError, SClassMethod> _classMethod = position<ParseError>()
               (params) => _sym(':')
                   .skipThen(_expr)
                   .flatMap(
-                    (retType) => (_sym('=').skipThen(_expr)).optional.flatMap(
+                    (retType) => (_defSep().skipThen(_expr)).optional.flatMap(
                       (defaultBody) => _buildMethodBody(
                         name,
                         params ?? const [],

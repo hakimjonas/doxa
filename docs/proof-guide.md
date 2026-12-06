@@ -36,7 +36,7 @@ The even function computes parity by structural recursion:
 
 <!-- doxa: fragment -->
 ```doxa
-fun even(n: Nat): Bool = match n {
+fun even(n: Nat): Bool := match n {
   case zero => true_
   case succ n_ => match even n_ {
     case true_ => false_
@@ -49,7 +49,7 @@ A helper parityFlipB expresses the recurrence:
 
 <!-- doxa: fragment -->
 ```doxa
-fun parityFlipB(b: Bool): Bool = match b {
+fun parityFlipB(b: Bool): Bool := match b {
   case true_ => false_
   case false_ => true_
 }
@@ -95,7 +95,7 @@ If n^2 = 2*m^2 then n is even:
 <!-- doxa: fragment -->
 ```doxa
 val sqrt2Parity : (n: Nat) -> (m: Nat) ->
-  Eq Nat (square n) (multiply two (square m)) -> Eq Bool (even n) true_
+  square n = multiply two (square m) -> even n = true_
 ```
 
 The proof rewrites `multiply two (square m)` to `plus (square m) (square m)`,

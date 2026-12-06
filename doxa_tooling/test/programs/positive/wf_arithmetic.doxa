@@ -10,15 +10,15 @@ import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
 
 import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
 
-fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) := match m {
   case zero => n
   case succ m_ => succ (sumAdd m_ n)
 }
 
-val two: Nat = succ (succ zero)
+val two: Nat := succ (succ zero)
 
-val three: Nat = succ two
+val three: Nat := succ two
 
-val five: Nat = succ (succ three)
+val five: Nat := succ (succ three)
 
-val sumAdd_two_three: Eq Nat (sumAdd two three) five = refl five
+val sumAdd_two_three: Eq Nat (sumAdd two three) five := refl five

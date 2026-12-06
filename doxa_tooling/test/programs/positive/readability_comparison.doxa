@@ -17,7 +17,7 @@ import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
 import "../../../../doxa_stdlib/lib/stdlib/listLemmas.doxa"
 // plusComm with the calc form and the implicit composition lemmas.
 
-val plusCommCalc: (m: Nat) -> (n: Nat) -> Eq Nat (m + n) (n + m) =
+val plusCommCalc: (m: Nat) -> (n: Nat) -> Eq Nat (m + n) (n + m) :=
   (m: Nat) => Nat.ind
     ((k: Nat) => (n: Nat) -> Eq Nat (k + n) (n + k))
     ((n: Nat) => sym (plusZero n))
@@ -28,7 +28,7 @@ val plusCommCalc: (m: Nat) -> (n: Nat) -> Eq Nat (m + n) (n + m) =
     m
 // multiplyComm with the calc form and the implicit composition lemmas.
 
-val multiplyCommCalc: (m: Nat) -> (n: Nat) -> Eq Nat (m * n) (n * m) =
+val multiplyCommCalc: (m: Nat) -> (n: Nat) -> Eq Nat (m * n) (n * m) :=
   (m: Nat) => Nat.ind
     ((k: Nat) => (n: Nat) -> Eq Nat (k * n) (n * k))
     ((n: Nat) => sym (multiplyZero n))

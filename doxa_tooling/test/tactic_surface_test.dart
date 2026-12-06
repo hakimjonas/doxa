@@ -25,7 +25,7 @@ void main() {
   group('tactic surface', () {
     test('parses and formats cases, constructor, auto, and omega', () {
       const source =
-          'val f : Type = by { cases x; constructor; auto; auto 10; omega }';
+          'val f : Type := by { cases x; constructor; auto; auto 10; omega }';
       final formatted = formatSource(source);
       expect(isFormatted(formatted), isTrue);
       expect(formatted, contains('cases x'));
@@ -70,13 +70,13 @@ data Nat : Type {
 data Wrap : Type {
   wrap : (n: Nat) -> Wrap;
 }
-val t : (x: B2) -> Eq B2 x x = by {
+val t : (x: B2) -> Eq B2 x x := by {
   intro x;
   cases x;
   refl;
   refl
 }
-val w : Wrap = by {
+val w : Wrap := by {
   constructor;
   exact zero
 }
@@ -104,8 +104,8 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun two_nats(a: Nat, b: Nat): Nat = a
-val bad : Nat = by {
+fun two_nats(a: Nat, b: Nat): Nat := a
+val bad : Nat := by {
   apply two_nats;
   exact zero
 }

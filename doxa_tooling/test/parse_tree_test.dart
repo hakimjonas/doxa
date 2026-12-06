@@ -7,14 +7,14 @@ import 'package:test/test.dart';
 void main() {
   group('parseProgramTree', () {
     test('produces AST and green tree', () {
-      final r = parseProgramTree('val x: Type = Type');
+      final r = parseProgramTree('val x: Type := Type');
       final pt = r.valueOrNull;
       expect(pt, isNotNull);
       expect(pt!.ast.decls, hasLength(1));
     });
 
     test('green tree text length matches source', () {
-      const src = 'val x: Type = Type';
+      const src = 'val x: Type := Type';
       final r = parseProgramTree(src);
       final pt = r.valueOrNull;
       expect(pt, isNotNull);
@@ -22,7 +22,7 @@ void main() {
     });
 
     test('multiple declarations', () {
-      const src = 'val a = b\nval c = d';
+      const src = 'val a := b\nval c := d';
       final r = parseProgramTree(src);
       final pt = r.valueOrNull;
       expect(pt, isNotNull);
@@ -32,7 +32,7 @@ void main() {
 
   group('parseProgramCst', () {
     test('produces RedTree that reconstructs source', () {
-      const src = 'val x = y';
+      const src = 'val x := y';
       final r = parseProgramCst(src);
       final red = r.valueOrNull;
       expect(red, isNotNull);
@@ -40,7 +40,7 @@ void main() {
     });
 
     test('nodeAt returns deepest node at offset', () {
-      const src = 'val x = y';
+      const src = 'val x := y';
       final r = parseProgramCst(src);
       final red = r.valueOrNull!;
       final n = nodeAt(red, 4); // 'x'
@@ -51,7 +51,7 @@ void main() {
 
   group('incremental reparse', () {
     test('retokenizes identifier edits before using the token path', () {
-      const source = 'fun identity[A: Type](value: A) : A = value\n';
+      const source = 'fun identity[A: Type](value: A) : A := value\n';
       final tree = parseProgramTree(source).valueOrNull!.tree;
       final replacement = source.replaceFirst('value\n', 'fun\n');
       final edit = TextEdit(
@@ -67,9 +67,9 @@ void main() {
     });
 
     test('falls back when a declaration edit splits the declaration', () {
-      const source = 'val a : Type = Type\nval b : Type = Type\n';
+      const source = 'val a : Type := Type\nval b : Type := Type\n';
       final tree = parseProgramTree(source).valueOrNull!.tree;
-      const inserted = 'val c : Type = Type\n';
+      const inserted = 'val c : Type := Type\n';
       final edit = TextEdit(
         source.indexOf('\n'),
         source.indexOf('\n') + 1,
@@ -81,7 +81,7 @@ void main() {
       expect(result.strategy, IncrementalStrategy.fullReparse);
       expect(
         result.tree.toSource(),
-        'val a : Type = Type\n$inserted${source.substring(source.indexOf('val b'))}',
+        'val a : Type := Type\n$inserted${source.substring(source.indexOf('val b'))}',
       );
     });
   });

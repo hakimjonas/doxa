@@ -26,7 +26,7 @@ import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
 
 import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
 
-fun swapDep(m: Nat, n: Nat): Nat =
+fun swapDep(m: Nat, n: Nat): Nat :=
   Acc.rect
     Nat
     ltRel
@@ -60,7 +60,7 @@ fun swapDep(m: Nat, n: Nat): Nat =
 // `(y) -> Lt y x -> Nat`, so the recursive call at `x_` has no parameter to
 // change. It keeps the outer `n` and drops the increment.
 
-fun swapNaive(m: Nat, n: Nat): Nat =
+fun swapNaive(m: Nat, n: Nat): Nat :=
   Acc.rect
     Nat
     ltRel
@@ -77,7 +77,7 @@ fun swapNaive(m: Nat, n: Nat): Nat =
 // Its inner recursion on `n` calls `ihM` for the outer call of
 // `ack m_ (ack m n_)`, and its own `ihN` for the inner call `ack m n_`.
 
-fun ackInner(m: Nat, ihM: (y: Nat) -> Lt y m -> Nat -> Nat, n: Nat): Nat =
+fun ackInner(m: Nat, ihM: (y: Nat) -> Lt y m -> Nat -> Nat, n: Nat): Nat :=
   Acc.rect
     Nat
     ltRel
@@ -95,7 +95,7 @@ fun ackInner(m: Nat, ihM: (y: Nat) -> Lt y m -> Nat -> Nat, n: Nat): Nat =
 // The outer recursion: the motive returns a function of `n` so the nested
 // inner call can be built before the outer call consumes it.
 
-fun ack(m: Nat, n: Nat): Nat =
+fun ack(m: Nat, n: Nat): Nat :=
   Acc.rect
     Nat
     ltRel
@@ -106,21 +106,21 @@ fun ack(m: Nat, n: Nat): Nat =
     (natWf m)
     n
 
-val one: Nat = succ zero
+val one: Nat := succ zero
 
-val two: Nat = succ one
+val two: Nat := succ one
 
-val three: Nat = succ two
+val three: Nat := succ two
 
-val five: Nat = succ (succ three)
+val five: Nat := succ (succ three)
 // The sound encoding computes the source function: swap two one is three.
 
-val swapDep_two_one: Eq Nat (swapDep two one) three = refl three
+val swapDep_two_one: Eq Nat (swapDep two one) three := refl three
 // The documented negative: the naive encoding computes one, not three.
 
-val swapNaive_two_one: Eq Nat (swapNaive two one) one = refl one
+val swapNaive_two_one: Eq Nat (swapNaive two one) one := refl one
 // The nested shape reduces to the expected values.
 
-val ack_one_one: Eq Nat (ack one one) three = refl three
+val ack_one_one: Eq Nat (ack one one) three := refl three
 
-val ack_two_one: Eq Nat (ack two one) five = refl five
+val ack_two_one: Eq Nat (ack two one) five := refl five

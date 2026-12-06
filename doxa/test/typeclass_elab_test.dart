@@ -90,12 +90,12 @@ void main() {
         pp(
           _program('''
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = match x {
+  fun equals(x: Nat, y: Nat): Bool := match x {
     case zero => true_
     case succ n => false_
   };
 }
-val r: Bool = equals zero zero
+val r: Bool := equals zero zero
 '''),
         ),
       );
@@ -117,20 +117,20 @@ val r: Bool = equals zero zero
         pp(
           _program('''
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = match x {
+  fun equals(x: Nat, y: Nat): Bool := match x {
     case zero => true_
     case succ n => false_
   };
 }
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = match x {
+  fun equals(x: Bool, y: Bool): Bool := match x {
     case true_ => y
     case false_ => false_
   };
 }
-fun same[A: Eqb](x: A, y: A): Bool = equals x y
-val natSame: Bool = same Nat zero zero
-val boolSame: Bool = same Bool true_ true_
+fun same[A: Eqb](x: A, y: A): Bool := equals x y
+val natSame: Bool := same Nat zero zero
+val boolSame: Bool := same Bool true_ true_
 '''),
         ),
       );
@@ -158,10 +158,10 @@ val boolSame: Bool = same Bool true_ true_
       // Type. Pin both spans so the diagnostic is part of the contract.
       final sameSource = _program('''
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = true_;
+  fun equals(x: Nat, y: Nat): Bool := true_;
 }
-fun same[A: Eqb](x: A, y: A): Bool = equals x y
-val natSame: Bool = same zero zero
+fun same[A: Eqb](x: A, y: A): Bool := equals x y
+val natSame: Bool := same zero zero
 ''');
       final sameZero = sameSource.indexOf(
         'zero',
@@ -180,8 +180,8 @@ val natSame: Bool = same zero zero
 
       const idSource = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun id[A: Type](x: A): A = x
-val c : Nat = id zero
+fun id[A: Type](x: A): A := x
+val c : Nat := id zero
 ''';
       final idZero = idSource.indexOf('zero', idSource.indexOf('id zero'));
       expect(
@@ -199,10 +199,10 @@ val c : Nat = id zero
     test('a second instance for the same class and head is rejected', () {
       final source = _program('''
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = true_;
+  fun equals(x: Nat, y: Nat): Bool := true_;
 }
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = false_;
+  fun equals(x: Nat, y: Nat): Bool := false_;
 }
 ''');
       final second = source.lastIndexOf('impl Eqb[Nat]');
@@ -225,7 +225,7 @@ impl Eqb[Nat] {
           pp(
             _program('''
 data Color : Type { red : Color; blue : Color; }
-val bad: Bool = equals red red
+val bad: Bool := equals red red
 '''),
           ),
         ),
@@ -240,7 +240,7 @@ val bad: Bool = equals red red
     test('a missing instance points the span at the use site', () {
       final source = _program('''
 data Color : Type { red : Color; blue : Color; }
-val bad: Bool = equals red red
+val bad: Bool := equals red red
 ''');
       final use = source.indexOf('equals red red');
       expect(
@@ -260,9 +260,9 @@ val bad: Bool = equals red red
 
     test('a missing instance in a block tail points the span at the call', () {
       final source = _program('''
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
-fun f(x: Nat, y: Nat): Bool = {
-  val k : Bool = true_;
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
+fun f(x: Nat, y: Nat): Bool := {
+  val k : Bool := true_;
   useEqb Nat x y
 }
 ''');
@@ -288,7 +288,7 @@ fun f(x: Nat, y: Nat): Bool = {
           pp(
             _program('''
 data Color : Type { red : Color; blue : Color; }
-fun idBool(b: Bool): Bool = b
+fun idBool(b: Bool): Bool := b
 theorem bad : Bool := by { exact idBool (equals red red) }
 '''),
           ),
@@ -316,7 +316,7 @@ $_prelude
 $_eqbClass
 $listData
 impl Eqb[List Nat] {
-  fun equals(x: List Nat, y: List Nat): Bool = true_;
+  fun equals(x: List Nat, y: List Nat): Bool := true_;
 }
 '''),
         ),
@@ -336,8 +336,8 @@ impl Eqb[List Nat] {
 $_prelude
 $_eqbClass
 $listData
-val xs: List Bool = nil
-val bad: Bool = equals xs xs
+val xs: List Bool := nil
+val bad: Bool := equals xs xs
 '''),
         ),
         throwsA(
@@ -437,7 +437,7 @@ typeclass Ord[A: Type]: Eqb[A] {
           pp(
             _program('''
 impl Eqb[Nat] {
-  fun nope(x: Nat, y: Nat): Bool = true_;
+  fun nope(x: Nat, y: Nat): Bool := true_;
 }
 '''),
           ),
@@ -456,7 +456,7 @@ impl Eqb[Nat] {
           pp(
             _program('''
 impl Nope[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = true_;
+  fun equals(x: Nat, y: Nat): Bool := true_;
 }
 '''),
           ),
@@ -477,7 +477,7 @@ impl Nope[Nat] {
           pp(
             _program('''
 impl Eqb {
-  fun equals(x: Nat, y: Nat): Bool = true_;
+  fun equals(x: Nat, y: Nat): Bool := true_;
 }
 '''),
           ),
@@ -502,11 +502,11 @@ typeclass Both[A: Type] {
   fun g(x: A): A;
 }
 impl Both[Nat] {
-  fun f(x: Nat): Nat = succ x;
-  fun g(x: Nat): Nat = x;
+  fun f(x: Nat): Nat := succ x;
+  fun g(x: Nat): Nat := x;
 }
-val fz: Nat = f zero
-val gz: Nat = g zero
+val fz: Nat := f zero
+val gz: Nat := g zero
 '''),
         ),
       );
@@ -528,10 +528,10 @@ typeclass Nested[A: Type] {
   fun g(x: A): A -> A;
 }
 impl Nested[Nat] {
-  fun f(x: Nat): Nat = x;
-  fun g(x: Nat): Nat -> Nat = (y: Nat) => y;
+  fun f(x: Nat): Nat := x;
+  fun g(x: Nat): Nat -> Nat := (y: Nat) => y;
 }
-val gz: Nat = g zero (succ zero)
+val gz: Nat := g zero (succ zero)
 '''),
         ),
       );
@@ -596,9 +596,9 @@ $_prelude
 $eqData
 $classes
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = zero;
+  fun add(x: Nat, y: Nat): Nat := zero;
 }
-val d : CommRing Nat =
+val d : CommRing Nat :=
   mkCommRing
     (mkRing
       (mkAddGroup (mkAddMonoid ((y: Nat) => (z: Nat) => zero)) ((y: Nat) => y))
@@ -627,13 +627,13 @@ val d : CommRing Nat =
 $_prelude
 typeclass Tag[A: Type] {
   fun tag(x: A): Nat;
-  fun describe(x: A): Nat = tag x;
+  fun describe(x: A): Nat := tag x;
 }
 impl Tag[Bool] {
-  fun tag(x: Bool): Nat = succ zero;
+  fun tag(x: Bool): Nat := succ zero;
 }
-val defaulted : Nat = describe true_
-val expected : Nat = succ zero
+val defaulted : Nat := describe true_
+val expected : Nat := succ zero
 '''),
       );
 
@@ -651,14 +651,14 @@ val expected : Nat = succ zero
 $_prelude
 typeclass Tag[A: Type] {
   fun tag(x: A): Nat;
-  fun describe(x: A): Nat = tag x;
+  fun describe(x: A): Nat := tag x;
 }
 impl Tag[Bool] {
-  fun tag(x: Bool): Nat = succ zero;
-  fun describe(x: Bool): Nat = succ (succ zero);
+  fun tag(x: Bool): Nat := succ zero;
+  fun describe(x: Bool): Nat := succ (succ zero);
 }
-val overridden : Nat = describe true_
-val expected : Nat = succ (succ zero)
+val overridden : Nat := describe true_
+val expected : Nat := succ (succ zero)
 '''),
       );
 
@@ -671,14 +671,14 @@ val expected : Nat = succ (succ zero)
 $_prelude
 typeclass Chain[A: Type] {
   fun base(x: A): Nat;
-  fun mid(x: A): Nat = base x;
-  fun top(x: A): Nat = mid x;
+  fun mid(x: A): Nat := base x;
+  fun top(x: A): Nat := mid x;
 }
 impl Chain[Bool] {
-  fun base(x: Bool): Nat = succ zero;
+  fun base(x: Bool): Nat := succ zero;
 }
-val chained : Nat = top true_
-val expected : Nat = succ zero
+val chained : Nat := top true_
+val expected : Nat := succ zero
 '''),
       );
 
@@ -691,13 +691,13 @@ val expected : Nat = succ zero
 $_prelude
 typeclass Tag[A: Type] {
   fun tag(x: A): Nat;
-  fun describe(x: A): Nat = tag x;
+  fun describe(x: A): Nat := tag x;
 }
 impl Tag[Bool] {
-  fun tag(x: Bool): Nat = succ zero;
+  fun tag(x: Bool): Nat := succ zero;
 }
-val defaulted : Nat = describe true_
-val expected : Nat = succ zero
+val defaulted : Nat := describe true_
+val expected : Nat := succ zero
 '''),
       );
 
@@ -727,21 +727,21 @@ typeclass Eqb[X: Type] {
 }
 typeclass Ord[A: Type]: Eqb[A] {
   fun compare(x: A, y: A): Bool;
-  fun notEquals(x: A, y: A): Bool = equals x y;
+  fun notEquals(x: A, y: A): Bool := equals x y;
 }
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = match x {
+  fun equals(x: Bool, y: Bool): Bool := match x {
     case true_ => y
     case false_ => true_
   };
 }
 impl Ord[Bool] {
-  fun compare(x: Bool, y: Bool): Bool = true_;
+  fun compare(x: Bool, y: Bool): Bool := true_;
 }
-val notTrue : Bool = notEquals true_ false_
-val notFalse : Bool = notEquals false_ true_
-val expectedNotTrue : Bool = false_
-val expectedNotFalse : Bool = true_
+val notTrue : Bool := notEquals true_ false_
+val notFalse : Bool := notEquals false_ true_
+val expectedNotTrue : Bool := false_
+val expectedNotFalse : Bool := true_
 '''),
       );
 
@@ -760,16 +760,16 @@ typeclass Rel[X: Type, Y: Type] {
   fun rel(x: X, y: Y): Bool;
 }
 typeclass Swapped[A: Type, B: Type]: Rel[B, A] {
-  fun other(x: A, y: B): Bool = rel y x;
+  fun other(x: A, y: B): Bool := rel y x;
 }
 impl Rel[Bool, Nat] {
-  fun rel(x: Bool, y: Nat): Bool = x;
+  fun rel(x: Bool, y: Nat): Bool := x;
 }
 impl Swapped[Nat, Bool] {
-  fun other(x: Nat, y: Bool): Bool = true_;
+  fun other(x: Nat, y: Bool): Bool := true_;
 }
-val viaParent : Bool = other zero true_
-val expected : Bool = true_
+val viaParent : Bool := other zero true_
+val expected : Bool := true_
 '''),
       );
 
@@ -793,17 +793,17 @@ typeclass Eqb[A: Type] {
 }
 typeclass Ord[A: Type]: Eqb[A] {
   fun compare(x: A, y: A): Bool;
-  fun notEquals(x: A, y: A): Bool = equals x y;
+  fun notEquals(x: A, y: A): Bool := equals x y;
 }
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = true_;
-  fun eqRefl(x: Bool): Eq Bool (equals x x) true_ = refl true_;
+  fun equals(x: Bool, y: Bool): Bool := true_;
+  fun eqRefl(x: Bool): Eq Bool (equals x x) true_ := refl true_;
 }
 impl Ord[Bool] {
-  fun compare(x: Bool, y: Bool): Bool = true_;
+  fun compare(x: Bool, y: Bool): Bool := true_;
 }
-val result : Bool = notEquals true_ false_
-val expected : Bool = true_
+val result : Bool := notEquals true_ false_
+val expected : Bool := true_
 '''),
       );
 
@@ -833,7 +833,7 @@ impl Required[Bool] { }
           pp('''
 $_prelude
 typeclass Forward[A: Type] {
-  fun first(x: A): Nat = second x;
+  fun first(x: A): Nat := second x;
   fun second(x: A): Nat;
 }
 '''),
@@ -854,7 +854,7 @@ typeclass Forward[A: Type] {
           pp('''
 $_prelude
 typeclass Forward[A: Type] {
-  fun first(x: A): Nat = by { exact second x };
+  fun first(x: A): Nat := by { exact second x };
   fun second(x: A): Nat;
 }
 '''),
@@ -874,17 +874,17 @@ typeclass Forward[A: Type] {
         pp('''
 $_prelude
 typeclass Forward[A: Type] {
-  fun first(x: A): Nat = by {
-    have second : Nat = zero;
+  fun first(x: A): Nat := by {
+    have second : Nat := zero;
     exact second
   };
   fun second(x: A): Nat;
 }
 impl Forward[Nat] {
-  fun second(x: Nat): Nat = zero;
+  fun second(x: Nat): Nat := zero;
 }
-val result : Nat = first zero
-val expected : Nat = zero
+val result : Nat := first zero
+val expected : Nat := zero
 '''),
       );
 
@@ -897,7 +897,7 @@ val expected : Nat = zero
           pp('''
 $_prelude
 typeclass Self[A: Type] {
-  fun loop(x: A): Nat = loop x;
+  fun loop(x: A): Nat := loop x;
 }
 '''),
         ),
@@ -916,14 +916,14 @@ typeclass Self[A: Type] {
         pp('''
 $_prelude
 typeclass Identity[A: Type] {
-  fun id(x: A): A = x;
+  fun id(x: A): A := x;
   fun need(x: A): A;
 }
 impl Identity[Bool] {
-  fun need(x: Bool): Bool = x;
+  fun need(x: Bool): Bool := x;
 }
-val result : Bool = id true_
-val expected : Bool = true_
+val result : Bool := id true_
+val expected : Bool := true_
 '''),
       );
 
@@ -935,14 +935,14 @@ val expected : Bool = true_
         pp('''
 $_prelude
 typeclass Shadow[second: Type] {
-  fun first(x: second): second = { val y: second = x; y };
+  fun first(x: second): second := { val y: second := x; y };
   fun second(x: second): second;
 }
 impl Shadow[Bool] {
-  fun second(x: Bool): Bool = x;
+  fun second(x: Bool): Bool := x;
 }
-val selected : Bool = first true_
-val expected : Bool = true_
+val selected : Bool := first true_
+val expected : Bool := true_
 '''),
       );
 

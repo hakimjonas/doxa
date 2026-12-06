@@ -13,6 +13,6 @@ data Box: Prop {
 // Scrutinee lives in Prop, result type `Nat` lives in Type; the
 // ctor's `Nat` arg is Type-sorted so singleton-elim does NOT apply.
 
-fun leak(x: Box): Nat = match x {
+fun leak(x: Box): Nat := match x {
   case box n => n
 }

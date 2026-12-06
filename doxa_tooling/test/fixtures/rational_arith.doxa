@@ -4,52 +4,52 @@
 // placed last so the proof fields are evaluated once.
 import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
-val oneHalf: Rat =
+val oneHalf: Rat :=
   Rat.mk (pos (succ zero)) (succ (succ zero)) (ltZeroSucc (succ zero)) (refl (succ zero))
 
-val one: Rat = ratOfInt (pos (succ zero))
+val one: Rat := ratOfInt (pos (succ zero))
 
-val threeHalves: Rat =
+val threeHalves: Rat :=
   Rat.mk
     (pos (succ (succ (succ zero))))
     (succ (succ zero))
     (ltZeroSucc (succ zero))
     (refl (succ zero))
 
-val quarter: Rat =
+val quarter: Rat :=
   Rat.mk
     (pos (succ zero))
     (succ (succ (succ (succ zero))))
     (ltZeroSucc (succ (succ (succ zero))))
     (refl (succ zero))
 
-val negHalfCanonical: Rat =
+val negHalfCanonical: Rat :=
   Rat.mk (neg zero) (succ (succ zero)) (ltZeroSucc (succ zero)) (refl (succ zero))
 
-val eqb: Eq Bool (ratEqb oneHalf oneHalf) true_ = refl true_
+val eqb: Eq Bool (ratEqb oneHalf oneHalf) true_ := refl true_
 
-val leqHalf: Eq Bool (ratLeq oneHalf one) true_ = refl true_
+val leqHalf: Eq Bool (ratLeq oneHalf one) true_ := refl true_
 
-fun same[A: Eqb](x: A, y: A): Bool = x == y
+fun same[A: Eqb](x: A, y: A): Bool := x == y
 
-val sameHalf: Eq Bool (same Rat oneHalf oneHalf) true_ = refl true_
+val sameHalf: Eq Bool (same Rat oneHalf oneHalf) true_ := refl true_
 
-val minusThree: Int = neg (succ (succ zero))
+val minusThree: Int := neg (succ (succ zero))
 
-val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+val six: Nat := succ (succ (succ (succ (succ (succ zero)))))
 
-val sumResult: Rat = ratAdd oneHalf one
+val sumResult: Rat := ratAdd oneHalf one
 
-val sumLaw: Eq Rat sumResult threeHalves = refl sumResult
+val sumLaw: Eq Rat sumResult threeHalves := refl sumResult
 
-val productResult: Rat = ratMultiply oneHalf oneHalf
+val productResult: Rat := ratMultiply oneHalf oneHalf
 
-val product: Eq Rat productResult quarter = refl productResult
+val product: Eq Rat productResult quarter := refl productResult
 
-val negHalfResult: Rat = ratNegate oneHalf
+val negHalfResult: Rat := ratNegate oneHalf
 
-val negHalf: Eq Rat negHalfResult negHalfCanonical = refl negHalfResult
+val negHalf: Eq Rat negHalfResult negHalfCanonical := refl negHalfResult
 
-val negThreeSixthsResult: Rat = ratNorm minusThree six
+val negThreeSixthsResult: Rat := ratNorm minusThree six
 
-val negThreeSixths: Eq Rat negThreeSixthsResult negHalfCanonical = refl negThreeSixthsResult
+val negThreeSixths: Eq Rat negThreeSixthsResult negHalfCanonical := refl negThreeSixthsResult

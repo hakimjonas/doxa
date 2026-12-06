@@ -6,4 +6,4 @@ data N : Type {
   s : N -> N;
 }
 
-val bad: N = { val a: N = z; }
+val bad: N := { val a: N := z; }

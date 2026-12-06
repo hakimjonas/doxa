@@ -73,7 +73,7 @@ void main() {
 
   group('Check error reports', () {
     test('TypeMismatch format', () {
-      final src = _src('val x: Type 0 = Type\n');
+      final src = _src('val x: Type 0 := Type\n');
       // Build manually: got = VType(LLevel(1)), expected = VType(LLevel(0)).
       const err = TypeMismatch(
         VType(LLevel(1)),
@@ -109,7 +109,7 @@ void main() {
     });
 
     test('InvalidMetaSolution names the meta and its expected type', () {
-      final src = _src('val bad : Nat = ?0\n');
+      final src = _src('val bad : Nat := ?0\n');
       const err = InvalidMetaSolution(
         0,
         VData('Nat', <Value>[]),
@@ -123,7 +123,7 @@ void main() {
     });
 
     test('NotAFunction format', () {
-      final src = _src('val x = Type Type\n');
+      final src = _src('val x := Type Type\n');
       const err = NotAFunction(VType(LLevel(1)));
       final out = reportCheckError(src, err, const DoxaSpan(8, 17));
       expect(out, contains('error: not a function'));
@@ -139,14 +139,14 @@ void main() {
     });
 
     test('the infer-mode quotient diagnostics name the form', () {
-      final src = _src('val q = mk zero');
+      final src = _src('val q := mk zero');
       final out = reportCheckError(
         src,
         const QuotMkInInferMode(),
         const DoxaSpan(0, 9),
       );
       expect(out, contains('error: quotient injection in infer mode'));
-      expect(out, contains('val q: Quot(A, R) = mk a'));
+      expect(out, contains('val q: Quot(A, R) := mk a'));
 
       final liftOut = reportCheckError(
         src,
@@ -154,7 +154,7 @@ void main() {
         const DoxaSpan(0, 9),
       );
       expect(liftOut, contains('error: quotient elimination in infer mode'));
-      expect(liftOut, contains('val g: Quot(A, R) -> B = lift f h'));
+      expect(liftOut, contains('val g: Quot(A, R) -> B := lift f h'));
 
       final indOut = reportCheckError(
         src,
@@ -162,11 +162,11 @@ void main() {
         const DoxaSpan(0, 9),
       );
       expect(indOut, contains('error: quotient eliminator in infer mode'));
-      expect(indOut, contains('val p: (q: Quot(A, R)) -> P q = Quot.ind h'));
+      expect(indOut, contains('val p: (q: Quot(A, R)) -> P q := Quot.ind h'));
     });
 
     test('a Type-sorted quotient-eliminator motive reports the sort', () {
-      final src = _src('val p = Quot.ind h');
+      final src = _src('val p := Quot.ind h');
       final out = reportCheckError(
         src,
         const QuotIndNeedsPropResult(VProp(), VType(LLevel(1))),
@@ -181,7 +181,7 @@ void main() {
     });
 
     test('a compatibility failure reports the expected proof type', () {
-      final src = _src('val g = lift f h');
+      final src = _src('val g := lift f h');
       final out = reportCheckError(
         src,
         const QuotFnNotRespectingRelation(VProp(), VProp()),
@@ -234,18 +234,18 @@ void main() {
       const text =
           'data Bool : Type { true : Bool; false : Bool; }\n'
           'data Nat : Type { zero : Nat; succ : Nat -> Nat; }\n'
-          'val oops : Bool = zero';
+          'val oops : Bool := zero';
       final m = mismatchOf(
         'data Bool : Type { true : Bool; false : Bool; }\n'
             'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
-        'val oops : Bool = zero',
+        'val oops : Bool := zero',
       );
       expect(m.span, isNotNull);
       // The span must point at `zero`, not at the `val` declaration head.
       final sf = SourceFile(filename: 'x.doxa', text: text);
       final out = reportCheckError(sf, m, m.span!);
-      // Caret on `zero` (col 19), not the `val` declaration head (col 1).
-      expect(out, contains('x.doxa:3:19'));
+      // Caret on `zero` (col 20), not the `val` declaration head (col 1).
+      expect(out, contains('x.doxa:3:20'));
       expect(out, isNot(contains('at x.doxa:3:1\n')));
     });
 
@@ -253,16 +253,16 @@ void main() {
       final m = mismatchOf(
         'data Bool : Type { true : Bool; false : Bool; }\n'
             'data Nat : Type { zero : Nat; succ : Nat -> Nat; }',
-        'val n : Nat = succ false',
+        'val n : Nat := succ false',
       );
       expect(m.span, isNotNull);
       const text =
           'data Bool : Type { true : Bool; false : Bool; }\n'
           'data Nat : Type { zero : Nat; succ : Nat -> Nat; }\n'
-          'val n : Nat = succ false';
+          'val n : Nat := succ false';
       final sf = SourceFile(filename: 'x.doxa', text: text);
       final out = reportCheckError(sf, m, m.span!);
-      expect(out, contains('x.doxa:3:20')); // column of `false`
+      expect(out, contains('x.doxa:3:21')); // column of `false`
     });
 
     test('withSpan keeps the innermost (first) attachment', () {
@@ -277,7 +277,7 @@ void main() {
 
   group('Elab error reports', () {
     test('UnresolvedName format', () {
-      final src = _src('val x = foo\n');
+      final src = _src('val x := foo\n');
       const err = UnresolvedName('foo', DoxaSpan(8, 11));
       final out = reportElabError(src, err);
       expect(out, contains('error: unresolved name'));
@@ -286,7 +286,7 @@ void main() {
     });
 
     test('DuplicateDeclaration format includes previous span', () {
-      final src = _src('val x = Type val x = Type\n');
+      final src = _src('val x := Type val x := Type\n');
       const err = DuplicateDeclaration('x', DoxaSpan(0, 12), DoxaSpan(13, 25));
       final out = reportElabError(src, err);
       expect(out, contains('error: duplicate declaration'));
@@ -298,7 +298,7 @@ void main() {
 
   group('Parse error reports', () {
     test('reportParseFailure formats a Rumil Failure', () {
-      final src = _src('val x = )\n');
+      final src = _src('val x := )\n');
       final r = parseProgram(src.text);
       expect(r, isA<Failure<ParseError, Object?>>());
       final out = reportParseFailure(src, r as Failure<ParseError, Object?>);
@@ -311,7 +311,7 @@ void main() {
     test('path through named Pi records its binder name', () {
       // (A: Type) -> A   vs   (A: Type) -> Type, codomain differs.
       // Walker descends one Pi, so binderNames should be ['A'].
-      final program = parseProgram('val _: Type 1 = Type\n');
+      final program = parseProgram('val _: Type 1 := Type\n');
       // ^ just to get the parser going. We construct the values directly.
       expect(program, isA<Success<ParseError, SProgram>>());
       final a = eval(
@@ -335,7 +335,7 @@ void main() {
       // declared type is the dependent id type (A: Type) -> A -> A.
       // These don't convert.
       final program = parseProgram(
-        'val x: (A: Type) -> A -> A = (y: Type) => y\n',
+        'val x: (A: Type) -> A -> A := (y: Type) => y\n',
       );
       final p = switch (program) {
         Success<ParseError, SProgram>(:final value) => value,
@@ -352,7 +352,7 @@ void main() {
         final r = conv(0, bodyType, expectedType);
         if (r is ConvMismatch) {
           final err = TypeMismatch(bodyType, expectedType, r);
-          final src = _src('val x: (A: Type) -> A -> A = (y: Type) => y\n');
+          final src = _src('val x: (A: Type) -> A -> A := (y: Type) => y\n');
           final out = reportCheckError(src, err, b.span);
           // The user's name "A" should appear in the expected rendering.
           expect(out, contains('A'));
@@ -361,7 +361,7 @@ void main() {
         }
       } on DoxaCheckError catch (e) {
         // If the elaborator/checker raises directly, format that.
-        final src = _src('val x: (A: Type) -> A -> A = (y: Type) => y\n');
+        final src = _src('val x: (A: Type) -> A -> A := (y: Type) => y\n');
         final out = reportCheckError(src, e, const DoxaSpan(0, 44));
         expect(out, contains('error:'));
       }
@@ -383,7 +383,7 @@ void main() {
       // the diagnostic content is the same.
       final src = _src(
         'data Nat : Type { zero : Nat; succ : Nat -> Nat; }\n'
-        'fun bad[A: Type](a: A): A = zero\n',
+        'fun bad[A: Type](a: A): A := zero\n',
       );
       final program = parseProgram(src.text);
       final p = switch (program) {
@@ -410,7 +410,7 @@ void main() {
       //   `A -> A`. Pre-fix rendered `(_a: ?-1) -> _a`; post-fix
       //   renders `?a -> ?a` (honest placeholder for the outer
       //   binder).
-      final src = _src('val x: (A: Type) -> A -> A = (y: Type) => y\n');
+      final src = _src('val x: (A: Type) -> A -> A := (y: Type) => y\n');
       final program = parseProgram(src.text);
       final p = switch (program) {
         Success<ParseError, SProgram>(:final value) => value,

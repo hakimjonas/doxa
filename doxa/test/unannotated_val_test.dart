@@ -26,7 +26,7 @@ data List[A: Type] : Type {
   nil : List A;
   cons : A -> List A -> List A;
 }
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -36,7 +36,7 @@ fun equalsNat(x: Nat, y: Nat): Bool = match x {
     case succ m => equalsNat n m
   }
 }
-fun equalsBool(x: Bool, y: Bool): Bool = match x {
+fun equalsBool(x: Bool, y: Bool): Bool := match x {
   case true_ => match y {
     case true_ => true_
     case false_ => false_
@@ -48,13 +48,13 @@ fun equalsBool(x: Bool, y: Bool): Bool = match x {
 }
 typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = equalsBool x y;
+  fun equals(x: Bool, y: Bool): Bool := equalsBool x y;
 }
 impl[A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = match x {
+  fun equals(x: List A, y: List A): Bool := match x {
     case nil => match y {
       case nil => true_
       case cons _ _ => false_
@@ -65,8 +65,8 @@ impl[A: Eqb] Eqb[List A] {
     }
   };
 }
-fun same[A: Eqb](x: A, y: A): Bool = equals x y
-fun const{A: Type}{B: Type}(x: A, y: B): A = x
+fun same[A: Eqb](x: A, y: A): Bool := equals x y
+fun const{A: Type}{B: Type}(x: A, y: B): A := x
 ''';
 
 /// Parse and check the prologue plus [body].
@@ -87,14 +87,14 @@ TopBinding _binding(TopEnv env, String name) =>
 void main() {
   group('inferred types with inserted implicits', () {
     test('a typeclass method application infers its result type', () {
-      final env = _checked('val q = equals zero zero');
+      final env = _checked('val q := equals zero zero');
       final q = _binding(env, 'q');
       expect(q.type, const TData('Bool', <Term>[]));
       expect(termContainsMeta(q.type), isFalse);
     });
 
     test('the inserted dictionary is part of the stored term', () {
-      final env = _checked('val q = equals zero zero');
+      final env = _checked('val q := equals zero zero');
       expect(
         prettyTerm(_binding(env, 'q').term),
         'Eqb.equals Nat zero zero _impl_Eqb_Nat',
@@ -102,12 +102,12 @@ void main() {
     });
 
     test('the declaration is usable where its result type is expected', () {
-      final env = _checked('val q = equals zero zero\nval r: Bool = q');
+      final env = _checked('val q := equals zero zero\nval r: Bool := q');
       expect(_binding(env, 'r').type, const TData('Bool', <Term>[]));
     });
 
     test('the same holds at Bool', () {
-      final env = _checked('val q = equals true_ false_');
+      final env = _checked('val q := equals true_ false_');
       final q = _binding(env, 'q');
       expect(q.type, const TData('Bool', <Term>[]));
       expect(termContainsMeta(q.type), isFalse);
@@ -115,28 +115,28 @@ void main() {
     });
 
     test('the same holds at List Nat through the parameterised instance', () {
-      final env = _checked('val q = equals (cons zero nil) (cons zero nil)');
+      final env = _checked('val q := equals (cons zero nil) (cons zero nil)');
       final q = _binding(env, 'q');
       expect(q.type, const TData('Bool', <Term>[]));
       expect(termContainsMeta(q.type), isFalse);
     });
 
     test('a constrained function application infers its result type', () {
-      final env = _checked('val q = same Nat zero zero');
+      final env = _checked('val q := same Nat zero zero');
       final q = _binding(env, 'q');
       expect(q.type, const TData('Bool', <Term>[]));
       expect(termContainsMeta(q.type), isFalse);
     });
 
     test('a bare identifier keeps its full signature', () {
-      final env = _checked('val q = equals');
+      final env = _checked('val q := equals');
       final q = _binding(env, 'q');
       expect(q.type, isA<TPi>());
       expect(termContainsMeta(q.type), isFalse);
     });
 
     test('a partial application keeps the explicit Pi that remains', () {
-      final env = _checked('val q = equals zero');
+      final env = _checked('val q := equals zero');
       final q = _binding(env, 'q');
       final first = q.type as TPi;
       expect(first.name, 'y');
@@ -147,8 +147,8 @@ void main() {
     });
 
     test('the result of the annotation is unchanged', () {
-      final annotated = _checked('val q: Bool = equals zero zero');
-      final unannotated = _checked('val q = equals zero zero');
+      final annotated = _checked('val q: Bool := equals zero zero');
+      final unannotated = _checked('val q := equals zero zero');
       expect(_binding(annotated, 'q').type, _binding(unannotated, 'q').type);
       expect(_binding(annotated, 'q').term, _binding(unannotated, 'q').term);
     });
@@ -158,7 +158,7 @@ void main() {
     test('reports the declaration instead of storing a metavariable', () {
       Object? error;
       try {
-        _checked('val q = const zero');
+        _checked('val q := const zero');
       } on Object catch (e) {
         error = e;
       }
@@ -169,7 +169,7 @@ void main() {
     });
 
     test('the application span is the reported position', () {
-      const body = 'val q = const zero';
+      const body = 'val q := const zero';
       const source = '$_prologue\n$body\n';
       Object? error;
       try {
@@ -183,14 +183,14 @@ void main() {
     });
 
     test('annotating the declaration resolves it', () {
-      final env = _checked('val q: Nat = const zero zero');
+      final env = _checked('val q: Nat := const zero zero');
       expect(_binding(env, 'q').type, const TData('Nat', <Term>[]));
     });
 
     test('a later declaration can still be checked', () {
       // The failed declaration is not registered; an independent declaration
       // after it is unaffected.
-      final env = _checked('val r: Nat = succ zero');
+      final env = _checked('val r: Nat := succ zero');
       expect(_binding(env, 'r').type, const TData('Nat', <Term>[]));
     });
   });
@@ -213,11 +213,11 @@ void main() {
       // `fun` requires `: T`, so the unannotated-inference path exists only
       // for `val` and `type`.
       expect(
-        parseProgram('fun f(x: Nat) = x\n'),
+        parseProgram('fun f(x: Nat) := x\n'),
         isA<Failure<ParseError, SProgram>>(),
       );
       expect(
-        parseProgram('fun f(x: Nat): Nat = x\n'),
+        parseProgram('fun f(x: Nat): Nat := x\n'),
         isA<Success<ParseError, SProgram>>(),
       );
     });

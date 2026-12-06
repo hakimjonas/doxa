@@ -3383,6 +3383,25 @@ TacticResult _runInduction(String name, TacticState tstate, _ElabState est) {
         ),
       );
 
+    case SEqKind(:final lhs, :final rhs):
+      // `lhs = rhs` is sugar for `Eq A lhs rhs`. Infer the left endpoint to
+      // obtain the carrier, check the right endpoint against it, and build
+      // the `Eq` value directly. The explicit `Eq A lhs rhs` form is an
+      // ordinary application and reaches the same value.
+      final (lhsT, lhsTypeV) = _inferExpr(state, lhs);
+      final carrierT = quote(state.ctx.level, lhsTypeV);
+      if (lhsTypeV is! VUnknown) {
+        // Eq's carrier parameter is at Type 0. A proposition carrier (Prop)
+        // and a higher-universe carrier are both rejected here, matching the
+        // explicit `Eq A lhs rhs` application.
+        final sortV = infer(state.ctx, carrierT);
+        if (sortV is! VType || sortV.level != const LLevel(0)) {
+          throw NotAType(sortV);
+        }
+      }
+      final rhsT = _checkExpr(state, rhs, lhsTypeV);
+      return (TData('Eq', [carrierT, lhsT, rhsT]), const VProp());
+
     case SAppKind():
       // Fully iterative SApp processing — O(1) stack regardless of
       // nesting depth. Collects all application levels (handling both
@@ -3962,6 +3981,21 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       final parts = quotIndParts(state.ctx, quotV, expectedV.codomain);
       final proofT = _checkExpr(state, proof, parts.proofType);
       return TQuotInd(parts.motive, proofT);
+    case SEqKind(:final lhs, :final rhs):
+      // When the goal is already `Eq A l r`, use its carrier and check both
+      // endpoints against it. Otherwise fall through to the infer path, which
+      // reads the carrier from the left endpoint's inferred type.
+      final expectedV = forceHeadMeta(state.ctx, expected);
+      if (expectedV is VData &&
+          expectedV.name == 'Eq' &&
+          expectedV.args.length == 3) {
+        final carrierV = expectedV.args[0];
+        final carrierT = quote(state.ctx.level, carrierV);
+        final lhsT = _checkExpr(state, lhs, carrierV);
+        final rhsT = _checkExpr(state, rhs, carrierV);
+        return TData('Eq', [carrierT, lhsT, rhsT]);
+      }
+      break;
     case _:
       break;
   }
@@ -5433,6 +5467,7 @@ Term _elabExpr(
     case SPropKind():
     case SSPropKind():
     case SAppKind():
+    case SEqKind():
     case SPiKind():
     case SLetKind():
     case SLamKind():
@@ -6971,6 +7006,9 @@ void _forEachSurfaceIdent(
     case SAppKind(:final fn, :final arg):
       _forEachSurfaceIdent(fn, visit, bound: bound);
       _forEachSurfaceIdent(arg, visit, bound: bound);
+    case SEqKind(:final lhs, :final rhs):
+      _forEachSurfaceIdent(lhs, visit, bound: bound);
+      _forEachSurfaceIdent(rhs, visit, bound: bound);
     case SLamKind(:final param, :final domain, :final body):
       if (domain != null) {
         _forEachSurfaceIdent(domain, visit, bound: bound);
@@ -8808,6 +8846,9 @@ Set<String> _surfaceNames(SExpr expr) {
       case SAppKind(:final fn, :final arg):
         walk(fn);
         walk(arg);
+      case SEqKind(:final lhs, :final rhs):
+        walk(lhs);
+        walk(rhs);
       case SLamKind(:final param, :final domain, :final body):
         names.add(param);
         if (domain != null) walk(domain);
@@ -8975,6 +9016,8 @@ final class _MeasureEncodingRewriter {
       case SAppKind():
         final (head, args) = _flattenApp(expr);
         return _walkApp(head, args, state);
+      case SEqKind(:final lhs, :final rhs):
+        return SExpr(SEqKind(_walk(lhs, state), _walk(rhs, state)), expr.span);
       case SLamKind(
         :final param,
         :final domain,
@@ -10333,6 +10376,9 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
         for (final arg in args) {
           walk(arg, subTerms, shadowed, masked);
         }
+      case SEqKind(:final lhs, :final rhs):
+        walk(lhs, subTerms, shadowed, masked);
+        walk(rhs, subTerms, shadowed, masked);
       case SLamKind(:final param, :final domain, :final body):
         if (domain != null) walk(domain, subTerms, shadowed, masked);
         final next = bind(param, subTerms, shadowed, masked);
@@ -10534,6 +10580,23 @@ void _walkForRecursion({
         callerName: callerName,
         unguardedCrossCalls: unguardedCrossCalls,
       );
+    case SEqKind(:final lhs, :final rhs):
+      for (final side in [lhs, rhs]) {
+        _walkForRecursion(
+          expr: side,
+          blockIsRecursive: blockIsRecursive,
+          blockMembers: blockMembers,
+          designated: designated,
+          designatedIdx: designatedIdx,
+          subTerms: subTerms,
+          shadowed: shadowed,
+          memberDeclIdxs: memberDeclIdxs,
+          memberTypeParamCounts: memberTypeParamCounts,
+          memberValueParamCounts: memberValueParamCounts,
+          callerName: callerName,
+          unguardedCrossCalls: unguardedCrossCalls,
+        );
+      }
     case SAppKind():
       // Application chain. Flatten left-to-right so we can inspect
       // the head and the positional arg list. If the head is a
@@ -11159,6 +11222,9 @@ bool _hasRecursiveReferenceAt(
     case SAppKind(:final fn, :final arg):
       return _hasRecursiveReferenceAt(fn, blockMembers, shadowed) ||
           _hasRecursiveReferenceAt(arg, blockMembers, shadowed);
+    case SEqKind(:final lhs, :final rhs):
+      return _hasRecursiveReferenceAt(lhs, blockMembers, shadowed) ||
+          _hasRecursiveReferenceAt(rhs, blockMembers, shadowed);
     case SLamKind(:final param, :final domain, :final body):
       return (domain != null &&
               _hasRecursiveReferenceAt(domain, blockMembers, shadowed)) ||
@@ -11907,6 +11973,9 @@ void _collectRefs(
     case SAppKind(:final fn, :final arg):
       _collectRefs(fn, blockMembers, shadowed, acc);
       _collectRefs(arg, blockMembers, shadowed, acc);
+    case SEqKind(:final lhs, :final rhs):
+      _collectRefs(lhs, blockMembers, shadowed, acc);
+      _collectRefs(rhs, blockMembers, shadowed, acc);
     case SLamKind(:final param, :final domain, :final body):
       if (domain != null) {
         _collectRefs(domain, blockMembers, shadowed, acc);

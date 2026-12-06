@@ -25,6 +25,8 @@ unary, so there is no largest value and no overflow.
 
 `leq`, `lt`, `coprime`, `divides`, and `prime` return `Bool`. The relation
 `Lt` and the equality type `Eq` are `Prop`-valued and are used in theorems.
+`x = y` is the sugar for `Eq A x y` and is the spelling used in the statements
+below.
 
 ### Zero-divisor conventions
 
@@ -37,8 +39,8 @@ Both are proved in `doxa_stdlib/lib/stdlib/proofs.doxa`:
 
 <!-- doxa: fragment -->
 ```doxa
-divZero : (m: Nat) -> Eq Nat (div m zero) zero
-modZero : (m: Nat) -> Eq Nat (mod m zero) m
+divZero : (m: Nat) -> div m zero = zero
+modZero : (m: Nat) -> mod m zero = m
 ```
 
 ### Positive divisors
@@ -48,9 +50,9 @@ remainder:
 
 - `mod m n < n`, proved as `modLt`:
   `(m: Nat) -> (n: Nat) -> Lt zero n -> Lt (mod m n) n`.
-- `plus (multiply (div m n) n) (mod m n) = m`, up to commutativity of `multiply`,
+- `div m n * n + mod m n = m`, up to commutativity of `multiply`,
   proved as `divAddMod`:
-  `(m: Nat) -> (n: Nat) -> Lt zero n -> Eq Nat (plus (multiply (div m n) n) (mod m n)) m`.
+  `(m: Nat) -> (n: Nat) -> Lt zero n -> div m n * n + mod m n = m`.
   Lean 4 states the same identity as `Nat.div_add_mod`.
 
 Concrete checks:

@@ -69,10 +69,10 @@ class _BufferedSink implements IOSink {
 /// `succ` chain.
 const _preamble = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-val one: Nat = succ zero
-val two: Nat = succ (succ zero)
-val four: Nat = succ (succ (succ (succ zero)))
-val five: Nat = succ (succ (succ (succ (succ zero))))
+val one: Nat := succ zero
+val two: Nat := succ (succ zero)
+val four: Nat := succ (succ (succ (succ zero)))
+val five: Nat := succ (succ (succ (succ (succ zero))))
 ''';
 
 void main() {
@@ -80,37 +80,37 @@ void main() {
     test('positive divisor: div and mod compute by refl', () {
       final r = runSource('''
 $_preamble
-val div_5_2: Eq Nat (div five two) two = refl two
-val mod_5_2: Eq Nat (mod five two) one = refl one
-val div_4_2: Eq Nat (div four two) two = refl two
-val mod_4_2: Eq Nat (mod four two) zero = refl zero
+val div_5_2: Eq Nat (div five two) two := refl two
+val mod_5_2: Eq Nat (mod five two) one := refl one
+val div_4_2: Eq Nat (div four two) two := refl two
+val mod_4_2: Eq Nat (mod four two) zero := refl zero
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('zero divisor: div m zero = zero and mod m zero = m', () {
+    test('zero divisor: div m zero = zero and mod m zero := m', () {
       final r = runSource('''
 $_preamble
-val div_5_0: Eq Nat (div five zero) zero = refl zero
-val mod_5_0: Eq Nat (mod five zero) five = refl five
+val div_5_0: Eq Nat (div five zero) zero := refl zero
+val mod_5_0: Eq Nat (mod five zero) five := refl five
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('zero dividend: div 0 n = 0 and mod 0 n = 0', () {
+    test('zero dividend: div 0 n = 0 and mod 0 n := 0', () {
       final r = runSource('''
 $_preamble
-val div_0_2: Eq Nat (div zero two) zero = refl zero
-val mod_0_2: Eq Nat (mod zero two) zero = refl zero
+val div_0_2: Eq Nat (div zero two) zero := refl zero
+val mod_0_2: Eq Nat (mod zero two) zero := refl zero
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('dividend smaller than divisor: div 1 2 = 0 and mod 1 2 = 1', () {
+    test('dividend smaller than divisor: div 1 2 = 0 and mod 1 2 := 1', () {
       final r = runSource('''
 $_preamble
-val div_1_2: Eq Nat (div one two) zero = refl zero
-val mod_1_2: Eq Nat (mod one two) one = refl one
+val div_1_2: Eq Nat (div one two) zero := refl zero
+val mod_1_2: Eq Nat (mod one two) one := refl one
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });

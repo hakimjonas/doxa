@@ -3,4 +3,4 @@ data Status: Type {
   blocked: Status;
 }
 
-fun keep(status: Status): Status = status
+fun keep(status: Status): Status := status

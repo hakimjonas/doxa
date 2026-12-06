@@ -15,7 +15,7 @@ data Eq[A: Type] : A -> A -> Prop {
 void main() {
   final r = parseProgram('''
 $prelude
-val id : (A: Type) -> (a: A) -> Eq A a a = (A: Type) => (a: A) => refl a
+val id : (A: Type) -> (a: A) -> Eq A a a := (A: Type) => (a: A) => refl a
 ''');
   final prog = switch (r) {
     Success<ParseError, SProgram>(:final value) => value,

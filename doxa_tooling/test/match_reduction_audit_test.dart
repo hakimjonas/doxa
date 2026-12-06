@@ -298,7 +298,7 @@ void main() {
       _run('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun constId(n: Nat): Nat -> Nat = match n returning Nat -> Nat {
+fun constId(n: Nat): Nat -> Nat := match n returning Nat -> Nat {
   case zero => (x: Nat) => x
   case succ _ => (x: Nat) => x
 }
@@ -430,12 +430,12 @@ fun constId(n: Nat): Nat -> Nat = match n returning Nat -> Nat {
       _run('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun pred(n: Nat): Nat = match n {
+fun pred(n: Nat): Nat := match n {
   case zero => zero
   case succ m => m
 }
 
-val result : Nat = pred zero
+val result : Nat := pred zero
 ''');
     });
 
@@ -443,13 +443,13 @@ val result : Nat = pred zero
       const prog = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-fun pred(n: Nat): Nat = match n {
+fun pred(n: Nat): Nat := match n {
   case zero => zero
   case succ m => m
 }
 
-val two : Nat = succ (succ zero)
-val result : Nat = pred two
+val two : Nat := succ (succ zero)
+val result : Nat := pred two
 ''';
       final env = elabProgram(_parseProg(prog));
       final acc = <TopBinding>[];

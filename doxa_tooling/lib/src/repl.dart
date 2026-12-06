@@ -869,7 +869,7 @@ final class ReplSession {
     };
   }
 
-  /// Handle `:step have name : T = proof` and `:step have name : T`.
+  /// Handle `:step have name : T := proof` and `:step have name : T`.
   ///
   /// The declared type and the proof elaborate in the proof context. The
   /// fact joins the context; without a proof it becomes the current goal,
@@ -878,7 +878,7 @@ final class ReplSession {
     if (arg.isEmpty) {
       return (
         const ReplError(
-          ':step have requires "name : type" or "name : type = proof".',
+          ':step have requires "name : type" or "name : type := proof".',
         ),
         this,
       );
@@ -897,7 +897,7 @@ final class ReplSession {
     }
     if (step is! STacticHave) {
       return (
-        const ReplError(':step have requires "name : type = proof".'),
+        const ReplError(':step have requires "name : type := proof".'),
         this,
       );
     }

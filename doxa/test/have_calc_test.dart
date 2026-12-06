@@ -69,9 +69,9 @@ void main() {
     test('a fact is available to exact', () {
       final env = _elabAndCheck('''
 $_natBool
-theorem t : (n: Nat) -> Eq Nat n n = by {
+theorem t : (n: Nat) -> Eq Nat n n := by {
   intro n;
-  have h: Eq Nat n n = refl n;
+  have h: Eq Nat n n := refl n;
   exact h
 }
 ''');
@@ -81,7 +81,7 @@ theorem t : (n: Nat) -> Eq Nat n n = by {
     test('a fact without a proof is a subgoal closed first', () {
       final env = _elabAndCheck('''
 $_natBool
-theorem t : (n: Nat) -> Eq Nat n n = by {
+theorem t : (n: Nat) -> Eq Nat n n := by {
   intro n;
   have h: Eq Nat n n;
   refl;
@@ -97,7 +97,7 @@ theorem t : (n: Nat) -> Eq Nat n n = by {
       expect(
         () => _elabAndCheck('''
 $_natBool
-theorem t : (n: Nat) -> Eq Nat n n = by {
+theorem t : (n: Nat) -> Eq Nat n n := by {
   intro n;
   have h: Eq Nat n n;
   refl
@@ -116,10 +116,10 @@ theorem t : (n: Nat) -> Eq Nat n n = by {
     test('two facts chain through the earlier one', () {
       final env = _elabAndCheck('''
 $_natBool
-theorem t : (n: Nat) -> Eq Nat n n = by {
+theorem t : (n: Nat) -> Eq Nat n n := by {
   intro n;
-  have h1: Eq Nat n n = refl n;
-  have h2: Eq Nat n n = h1;
+  have h1: Eq Nat n n := refl n;
+  have h2: Eq Nat n n := h1;
   exact h2
 }
 ''');
@@ -129,12 +129,12 @@ theorem t : (n: Nat) -> Eq Nat n n = by {
     test('a fact is available to rewrite', () {
       final env = _elabAndCheck('''
 $_natBool
-theorem t : (A: Type) -> (x: A) -> (y: A) -> Eq A x y -> Eq A y x = by {
+theorem t : (A: Type) -> (x: A) -> (y: A) -> Eq A x y -> Eq A y x := by {
   intro A;
   intro x;
   intro y;
   intro h;
-  have h2: Eq A x y = h;
+  have h2: Eq A x y := h;
   rewrite h2;
   refl
 }
@@ -146,8 +146,8 @@ theorem t : (A: Type) -> (x: A) -> (y: A) -> Eq A x y -> Eq A y x = by {
       expect(
         () => _elabAndCheck('''
 $_natBool
-theorem t : Eq Nat zero zero = by {
-  have h: Eq Nat zero (succ zero) = refl zero;
+theorem t : Eq Nat zero zero := by {
+  have h: Eq Nat zero (succ zero) := refl zero;
   exact h
 }
 '''),
@@ -159,8 +159,8 @@ theorem t : Eq Nat zero zero = by {
       expect(
         () => _elabAndCheck('''
 $_natBool
-theorem t : Eq Nat zero zero = by {
-  have h: zero = refl zero;
+theorem t : Eq Nat zero zero := by {
+  have h: zero := refl zero;
   exact h
 }
 '''),
@@ -174,12 +174,12 @@ theorem t : Eq Nat zero zero = by {
       // closed-goal path needs nothing new.
       final env = _elabAndCheck('''
 $_natBool
-fun const(A: Type, x: A, y: A): A = x
-theorem t : (A: Type) -> A -> A = by {
+fun const(A: Type, x: A, y: A): A := x
+theorem t : (A: Type) -> A -> A := by {
   intro A;
   intro a;
   apply const;
-  have h: A = a;
+  have h: A := a;
   exact h;
   exact a
 }
@@ -193,9 +193,9 @@ theorem t : (A: Type) -> A -> A = by {
       // won, `exact n` would be a Nat and the block would fail.
       final env = _elabAndCheck('''
 $_natBool
-theorem t : (n: Nat) -> Eq Nat n n = by {
+theorem t : (n: Nat) -> Eq Nat n n := by {
   intro n;
-  have n: Eq Nat n n = refl n;
+  have n: Eq Nat n n := refl n;
   exact n
 }
 ''');
@@ -207,7 +207,7 @@ theorem t : (n: Nat) -> Eq Nat n n = by {
     test('a two-step chain composes the two proofs', () {
       final env = _elabAndCheck('''
 $_natBool
-fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
+fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z :=
   calc(x = y := p; y = z := q)
 ''');
       expect(env.bindings.where((b) => b.name == 'chain'), hasLength(1));
@@ -216,7 +216,7 @@ fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
     test('a one-step chain is its proof', () {
       final env = _elabAndCheck('''
 $_natBool
-fun one{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y = calc(x = y := p)
+fun one{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y := calc(x = y := p)
 ''');
       expect(env.bindings.where((b) => b.name == 'one'), hasLength(1));
     });
@@ -225,7 +225,7 @@ fun one{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y = calc(x = y := p)
       final env = _elabAndCheck('''
 $_natBool
 theorem t : (A: Type) -> (x: A) -> (y: A) -> (z: A) ->
-    Eq A x y -> Eq A y z -> Eq A x z = by {
+    Eq A x y -> Eq A y z -> Eq A x z := by {
   intro A;
   intro x;
   intro y;
@@ -241,8 +241,8 @@ theorem t : (A: Type) -> (x: A) -> (y: A) -> (z: A) ->
     test('a chain works as an application argument', () {
       final env = _elabAndCheck('''
 $_natBool
-fun idEq{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y = p
-fun arg{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+fun idEq{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y := p
+fun arg{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y :=
   idEq calc(x = y := p)
 ''');
       expect(env.bindings.where((b) => b.name == 'arg'), hasLength(1));
@@ -252,7 +252,7 @@ fun arg{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
       expect(
         () => _elabAndCheck('''
 $_natBool
-val bad : Nat = calc(zero = true_ := refl zero)
+val bad : Nat := calc(zero = true_ := refl zero)
 '''),
         throwsA(
           isA<TypeMismatch>().having(
@@ -268,7 +268,7 @@ val bad : Nat = calc(zero = true_ := refl zero)
       expect(
         () => _elabAndCheck('''
 $_natBool
-val bad : Eq Nat zero zero = calc(zero = zero := refl (succ zero))
+val bad : Eq Nat zero zero := calc(zero = zero := refl (succ zero))
 '''),
         throwsA(isA<TypeMismatch>()),
       );
@@ -278,7 +278,7 @@ val bad : Eq Nat zero zero = calc(zero = zero := refl (succ zero))
       expect(
         () => _elabAndCheck('''
 $_natBool
-val bad : Eq Nat zero zero = calc(refl zero = refl zero := refl (refl zero))
+val bad : Eq Nat zero zero := calc(refl zero = refl zero := refl (refl zero))
 '''),
         throwsA(isA<NotAType>()),
       );
@@ -288,7 +288,7 @@ val bad : Eq Nat zero zero = calc(refl zero = refl zero := refl (refl zero))
       expect(
         () => _elabAndCheck('''
 $_natBool
-fun broken{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A z z): Eq A x y =
+fun broken{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A z z): Eq A x y :=
   calc(x = y := p; z = z := q)
 '''),
         throwsA(isA<TypeMismatch>()),
@@ -300,7 +300,7 @@ fun broken{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A z z): Eq A x y =
     test('a later left endpoint is the previous right endpoint', () {
       final env = _elabAndCheck('''
 $_natBool
-fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
+fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z :=
   calc(x = y := p; _ = z := q)
 ''');
       expect(env.bindings.where((b) => b.name == 'chain'), hasLength(1));
@@ -309,7 +309,7 @@ fun chain{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
     test('a first left endpoint comes from an equality goal', () {
       final env = _elabAndCheck('''
 $_natBool
-fun first{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+fun first{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y :=
   calc(_ = y := p)
 ''');
       expect(env.bindings.where((b) => b.name == 'first'), hasLength(1));
@@ -318,7 +318,7 @@ fun first{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
     test('a last right endpoint comes from an equality goal', () {
       final env = _elabAndCheck('''
 $_natBool
-fun last{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+fun last{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y :=
   calc(x = _ := p)
 ''');
       expect(env.bindings.where((b) => b.name == 'last'), hasLength(1));
@@ -327,7 +327,7 @@ fun last{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
     test('both goal endpoints can be inferred', () {
       final env = _elabAndCheck('''
 $_natBool
-fun both{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
+fun both{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y :=
   calc(_ = _ := p)
 ''');
       expect(env.bindings.where((b) => b.name == 'both'), hasLength(1));
@@ -337,7 +337,7 @@ fun both{A: Type, x: A, y: A}(p: Eq A x y): Eq A x y =
       expect(
         () => _elabAndCheck('''
 $_natBool
-fun bad{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
+fun bad{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z :=
   calc(x = _ := p; _ = z := q)
 '''),
         throwsA(
@@ -354,7 +354,7 @@ fun bad{A: Type, x: A, y: A, z: A}(p: Eq A x y, q: Eq A y z): Eq A x z =
       expect(
         () => _elabAndCheck('''
 $_natBool
-val bad: Nat = calc(_ = zero := refl zero)
+val bad: Nat := calc(_ = zero := refl zero)
 '''),
         throwsA(
           isA<CalcEndpointUnresolved>().having(
@@ -369,7 +369,7 @@ val bad: Nat = calc(_ = zero := refl zero)
     test('the inferred chain computes to refl', () {
       final env = _elabAndCheck('''
 $_natBool
-val t: Eq Nat zero zero =
+val t: Eq Nat zero zero :=
   calc(zero = zero := refl zero; _ = zero := refl zero)
 ''');
       final binding = env.bindings.firstWhere((b) => b.name == 't');
@@ -383,9 +383,9 @@ val t: Eq Nat zero zero =
     test('the explicit and inferred chains compute to the same value', () {
       final env = _elabAndCheck('''
 $_natBool
-val explicit: Eq Nat zero zero =
+val explicit: Eq Nat zero zero :=
   calc(zero = zero := refl zero; zero = zero := refl zero)
-val inferred: Eq Nat zero zero =
+val inferred: Eq Nat zero zero :=
   calc(zero = zero := refl zero; _ = zero := refl zero)
 ''');
       VConstr ctor(String name) {

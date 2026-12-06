@@ -43,8 +43,8 @@ dev_dependencies:
       final file = File('${project.path}/main.doxa')..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-val two : Nat = succ (succ zero)
-val four : Nat = plus two two
+val two : Nat := succ (succ zero)
+val four : Nat := plus two two
 ''');
       final result = _runFile(file);
       expect(result.code, 0, reason: result.stderr);
@@ -55,7 +55,7 @@ val four : Nat = plus two two
       final file = File('${project.path}/domain.doxa')..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/Nat/package.doxa"
 
-val two : Nat = succ (succ zero)
+val two : Nat := succ (succ zero)
 ''');
       final result = _runFile(file);
       expect(result.code, 0, reason: result.stderr);
@@ -66,8 +66,8 @@ val two : Nat = succ (succ zero)
       final file = File('${project.path}/eqb_use.doxa')..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/Eqb/package.doxa"
 
-val natSame : Bool = equals zero zero
-val listSame : Bool = equals (cons zero nil) (cons zero nil)
+val natSame : Bool := equals zero zero
+val listSame : Bool := equals (cons zero nil) (cons zero nil)
 ''');
       final result = _runFile(file);
       expect(result.code, 0, reason: result.stderr);
@@ -81,10 +81,10 @@ val listSame : Bool = equals (cons zero nil) (cons zero nil)
           ..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
 
-val two : Nat = sum Nat (cons (succ zero) (cons (succ zero) nil))
-val two_eq : Eq Nat two (succ (succ zero)) = refl two
-val viaComm : Nat = sumViaComm Nat (cons (succ zero) (cons (succ zero) nil))
-val viaComm_eq : Eq Nat viaComm (succ (succ zero)) = refl viaComm
+val two : Nat := sum Nat (cons (succ zero) (cons (succ zero) nil))
+val two_eq : Eq Nat two (succ (succ zero)) := refl two
+val viaComm : Nat := sumViaComm Nat (cons (succ zero) (cons (succ zero) nil))
+val viaComm_eq : Eq Nat viaComm (succ (succ zero)) := refl viaComm
 ''');
         final result = _runFile(file);
         expect(result.code, 0, reason: result.stderr);
@@ -96,7 +96,7 @@ val viaComm_eq : Eq Nat viaComm (succ (succ zero)) = refl viaComm
       final file = File('${project.path}/cli.doxa')..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-val four : Nat = plus (succ zero) (succ (succ zero))
+val four : Nat := plus (succ zero) (succ (succ zero))
 ''');
       final result = await Process.run(Platform.resolvedExecutable, [
         'run',
@@ -112,7 +112,7 @@ val four : Nat = plus (succ zero) (succ (succ zero))
       final file = File('${project.path}/lsp.doxa')..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-val two : Nat = succ (succ zero)
+val two : Nat := succ (succ zero)
 ''');
       final uri = file.uri.toString();
       final handler = LspHandler();
@@ -156,7 +156,7 @@ val two : Nat = succ (succ zero)
       final file = File('${project.path}/missing.doxa')..writeAsStringSync('''
 import "package:absent/stdlib/nat.doxa"
 
-val x = zero
+val x := zero
 ''');
       final result = _runFile(file);
       expect(result.code, 1);
@@ -169,7 +169,7 @@ val x = zero
       final file = File('${project.path}/malformed.doxa')..writeAsStringSync('''
 import "package:no_path"
 
-val x = zero
+val x := zero
 ''');
       final result = _runFile(file);
       expect(result.code, 1);
@@ -188,7 +188,7 @@ val x = zero
         ..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-val x = zero
+val x := zero
 ''');
       final result = _runFile(file);
       expect(result.code, 1);

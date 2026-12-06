@@ -19,7 +19,7 @@ class DoxaCompletionContributor : CompletionContributor() {
 class DoxaCompletionProvider : CompletionProvider<CompletionParameters>() {
     private val keywords = listOf(
         "val", "fun", "data", "type", "match", "case", "returning",
-        "import", "opaque", "rec", "struct", "where", "theorem", "with", "ind",
+        "import", "opaque", "rec", "struct", "where", "theorem", "with", "ind", "calc",
     )
 
     override fun addCompletions(

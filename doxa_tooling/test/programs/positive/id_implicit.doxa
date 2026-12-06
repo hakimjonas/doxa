@@ -5,6 +5,6 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-fun id{A: Type}(x: A): A = x
+fun id{A: Type}(x: A): A := x
 
-val n: Nat = id zero
+val n: Nat := id zero

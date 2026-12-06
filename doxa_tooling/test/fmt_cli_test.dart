@@ -21,7 +21,7 @@ void main() {
       'reports parse errors consistently in check and stdout modes',
       () async {
         final file = File('${tempDir.path}/invalid.doxa')
-          ..writeAsStringSync('val x = )');
+          ..writeAsStringSync('val x := )');
 
         for (final flag in ['--check', '--stdout']) {
           final result = await Process.run(Platform.resolvedExecutable, [
@@ -41,7 +41,7 @@ void main() {
 
     test('rejects unexpected formatter arguments', () async {
       final file = File('${tempDir.path}/valid.doxa')
-        ..writeAsStringSync('val x = zero');
+        ..writeAsStringSync('val x := zero');
       final result = await Process.run(Platform.resolvedExecutable, [
         'run',
         'bin/doxa.dart',

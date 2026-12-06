@@ -27,27 +27,27 @@ data List[A: Type] : Type {
   nil : List A;
   cons : A -> List A -> List A;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
-fun multiply(m: Nat, n: Nat): Nat = match m {
+fun multiply(m: Nat, n: Nat): Nat := match m {
   case zero => zero
   case succ m_ => plus n (multiply m_ n)
 }
-fun leq(m: Nat, n: Nat): Bool = match m {
+fun leq(m: Nat, n: Nat): Bool := match m {
   case zero => true_
   case succ m_ => match n {
     case zero => false_
     case succ n_ => leq m_ n_
   }
 }
-fun and_(a: Bool, b: Bool): Bool = match a {
+fun and_(a: Bool, b: Bool): Bool := match a {
   case true_ => b
   case false_ => false_
 }
 typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -57,7 +57,7 @@ fun equalsNat(x: Nat, y: Nat): Bool = match x {
     case succ m => equalsNat n m
   }
 }
-fun equalsBool(x: Bool, y: Bool): Bool = match x {
+fun equalsBool(x: Bool, y: Bool): Bool := match x {
   case true_ => match y {
     case true_ => true_
     case false_ => false_
@@ -67,7 +67,7 @@ fun equalsBool(x: Bool, y: Bool): Bool = match x {
     case false_ => true_
   }
 }
-fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
+fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} := match xs {
   case nil => match ys {
     case nil => true_
     case cons _ _ => false_
@@ -78,13 +78,13 @@ fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} = match xs {
   }
 }
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 impl Eqb[Bool] {
-  fun equals(x: Bool, y: Bool): Bool = equalsBool x y;
+  fun equals(x: Bool, y: Bool): Bool := equalsBool x y;
 }
 impl[A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = equalsList A x y;
+  fun equals(x: List A, y: List A): Bool := equalsList A x y;
 }
 ''';
 
@@ -169,7 +169,7 @@ void expectSameTerm(SExpr a, SExpr b) => expect(_shape(a), equals(_shape(b)));
 
 /// The parse errors of a failing input.
 List<String> _parseErrorMessages(String input) {
-  final r = parseProgram('val _x = $input\n');
+  final r = parseProgram('val _x := $input\n');
   expect(r, isA<Failure<ParseError, SProgram>>(), reason: 'expected a failure');
   return [for (final e in (r as Failure<ParseError, SProgram>).errors) '$e'];
 }
@@ -283,7 +283,7 @@ void main() {
     });
 
     test('the diagnostic is located at the second operator', () {
-      const source = 'val _x = a <= b <= c\n';
+      const source = 'val _x := a <= b <= c\n';
       final r = parseProgram(source);
       expect(r, isA<Failure<ParseError, SProgram>>());
       final failure = r as Failure<ParseError, SProgram>;
@@ -301,27 +301,27 @@ void main() {
 
   group('typing', () {
     test('+ produces Nat', () {
-      final env = _checked('val p = zero + succ zero');
+      final env = _checked('val p := zero + succ zero');
       expect(_typeOf(env, 'p'), const TData('Nat', <Term>[]));
     });
 
     test('* produces Nat', () {
-      final env = _checked('val p = succ zero * succ zero');
+      final env = _checked('val p := succ zero * succ zero');
       expect(_typeOf(env, 'p'), const TData('Nat', <Term>[]));
     });
 
     test('+ computes', () {
-      final env = _checked('val p = zero + succ zero');
+      final env = _checked('val p := zero + succ zero');
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'succ');
     });
 
     test('<= produces Bool', () {
-      final env = _checked('val p = zero <= succ zero');
+      final env = _checked('val p := zero <= succ zero');
       expect(_typeOf(env, 'p'), const TData('Bool', <Term>[]));
     });
 
     test('<= computes', () {
-      final env = _checked('val p = zero <= succ zero');
+      final env = _checked('val p := zero <= succ zero');
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'true_');
     });
 
@@ -329,42 +329,42 @@ void main() {
     // an unannotated one trips a pre-existing kernel invariant
     // ("infer reached TMeta with no MetaContext"); see the report.
     test('== produces Bool at Nat', () {
-      final env = _checked('val p: Bool = succ zero == succ zero');
+      final env = _checked('val p: Bool := succ zero == succ zero');
       expect(_typeOf(env, 'p'), const TData('Bool', <Term>[]));
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'true_');
     });
 
     test('== is rejected where Nat is expected', () {
       expect(
-        () => _checked('val p: Nat = succ zero == succ zero'),
+        () => _checked('val p: Nat := succ zero == succ zero'),
         throwsA(isA<TypeMismatch>()),
       );
     });
 
     test('== resolves the Bool instance', () {
-      final env = _checked('val p: Bool = true_ == false_');
+      final env = _checked('val p: Bool := true_ == false_');
       expect(_typeOf(env, 'p'), const TData('Bool', <Term>[]));
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'false_');
     });
 
     test('== resolves the List Nat instance', () {
-      final env = _checked('val p: Bool = cons zero nil == cons zero nil');
+      final env = _checked('val p: Bool := cons zero nil == cons zero nil');
       expect(_typeOf(env, 'p'), const TData('Bool', <Term>[]));
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'true_');
     });
 
     test('== resolves the List element instance, not just the outer one', () {
       final env = _checked(
-        'val p: Bool = cons zero nil == cons (succ zero) nil',
+        'val p: Bool := cons zero nil == cons (succ zero) nil',
       );
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'false_');
     });
 
     test('a prefix application and the infix form denote the same term', () {
       final env = _checked(
-        'val p = zero + zero\n'
-        'val q = plus zero zero\n'
-        'val same: Eq Nat p q = refl (plus zero zero)',
+        'val p := zero + zero\n'
+        'val q := plus zero zero\n'
+        'val same: Eq Nat p q := refl (plus zero zero)',
       );
       expect((_typeOf(env, 'same') as TData).name, 'Eq');
     });
@@ -372,7 +372,7 @@ void main() {
 
   group('name resolution', () {
     test('a missing plus is reported at the operator, not the expression', () {
-      const source = 'val _x = zero + zero\n';
+      const source = 'val _x := zero + zero\n';
       Object? error;
       try {
         elabProgram(_pp(source));
@@ -388,14 +388,14 @@ void main() {
 
     test('a block-local plus shadows the top-level one for a + b', () {
       final env = _checked('''
-val p = { val plus = (x: Nat) => (y: Nat) => x; succ zero + zero }
+val p := { val plus := (x: Nat) => (y: Nat) => x; succ zero + zero }
 ''');
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'succ');
     });
 
     test('the local shadow applies to the prefix form too', () {
       final env = _checked('''
-val p = { val plus = (x: Nat) => (y: Nat) => x; plus (succ zero) zero }
+val p := { val plus := (x: Nat) => (y: Nat) => x; plus (succ zero) zero }
 ''');
       expect((_valueOf(env, 'p') as VConstr).ctorName, 'succ');
     });
@@ -404,7 +404,7 @@ val p = { val plus = (x: Nat) => (y: Nat) => x; plus (succ zero) zero }
   group('calc chains', () {
     test('a one-step chain over + checks', () {
       final env = _checked('''
-val chain: Eq Nat (zero + zero) (plus zero zero) =
+val chain: Eq Nat (zero + zero) (plus zero zero) :=
   calc(zero + zero = plus zero zero := refl (plus zero zero))
 ''');
       expect((_typeOf(env, 'chain') as TData).name, 'Eq');
@@ -412,7 +412,7 @@ val chain: Eq Nat (zero + zero) (plus zero zero) =
 
     test('a two-step chain over + checks', () {
       final env = _checked('''
-val chain: Eq Nat (zero + zero) zero =
+val chain: Eq Nat (zero + zero) zero :=
   calc(
     zero + zero = plus zero zero := refl (plus zero zero);
     plus zero zero = zero := refl zero

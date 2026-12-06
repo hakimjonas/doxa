@@ -400,7 +400,7 @@ TacticFn Function(int, String) _revertAt =
       );
     };
 
-/// `have name : T = proof` and `have name : T`: adds a local fact.
+/// `have name : T := proof` and `have name : T`: adds a local fact.
 ///
 /// [type] is the fact's declared type, already elaborated in the current
 /// context; [proof] is its proof, or null to leave the fact as a subgoal.

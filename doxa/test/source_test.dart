@@ -56,13 +56,13 @@ void main() {
 
   group('formatStart', () {
     test('normal span', () {
-      final s = SourceFile(filename: 'input.doxa', text: 'val x = y');
+      final s = SourceFile(filename: 'input.doxa', text: 'val x := y');
       const span = DoxaSpan(8, 9);
       expect(s.formatStart(span), 'input.doxa:1:9');
     });
 
     test('synthetic span', () {
-      final s = SourceFile(filename: 'input.doxa', text: 'val x = y');
+      final s = SourceFile(filename: 'input.doxa', text: 'val x := y');
       expect(s.formatStart(DoxaSpan.synthetic), 'input.doxa:<synthesized>');
     });
   });

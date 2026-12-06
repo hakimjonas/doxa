@@ -5,12 +5,12 @@ data List[A: Type]: Type {
   cons: A -> List A -> List A;
 }
 
-fun map{A: Type, B: Type}(xs: List A, f: A -> B): List B = match xs {
+fun map{A: Type, B: Type}(xs: List A, f: A -> B): List B := match xs {
   case nil => nil
   case cons h t => cons (f h) (map t f)
 }
 
-val congE: (A: Type) -> (B: Type) -> (f: A -> B) -> (x: A) -> (y: A) -> Eq A x y -> Eq B (f x) (f y) =
+val congE: (A: Type) -> (B: Type) -> (f: A -> B) -> (x: A) -> (y: A) -> Eq A x y -> Eq B (f x) (f y) :=
   (A: Type) => (B: Type) => (f: A -> B) => (x: A) => (y: A) => (p: Eq A x y) => Eq.rec
     A
     ((a: A) => (b: A) => (_: Eq A a b) => Eq B (f a) (f b))
@@ -23,7 +23,7 @@ val mapCompose: (A: Type)
 -> (B: Type)
   -> (C: Type)
     -> (f: A -> B)
-      -> (g: B -> C) -> (xs: List A) -> Eq (List C) (map (map xs f) g) (map xs ((a: A) => g (f a))) =
+      -> (g: B -> C) -> (xs: List A) -> Eq (List C) (map (map xs f) g) (map xs ((a: A) => g (f a))) :=
   (A: Type) => (B: Type) => (C: Type) => (f: A -> B) => (g: B -> C) => List.ind
     A
     ((xs: List A) => Eq (List C) (map (map xs f) g) (map xs ((a: A) => g (f a))))

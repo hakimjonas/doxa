@@ -24,13 +24,13 @@ ReplSession _seededSession() {
 void main() {
   group('simp surface', () {
     test('parses and formats simp and simp [a, b]', () {
-      const bare = 'val f : Type = by { simp }';
+      const bare = 'val f : Type := by { simp }';
       final bareFormatted = formatSource(bare);
       expect(isFormatted(bareFormatted), isTrue);
       expect(bareFormatted, contains('simp'));
       expect(formatSource(bareFormatted), equals(bareFormatted));
 
-      const listed = 'val f : Type = by { simp [h, plusZero] }';
+      const listed = 'val f : Type := by { simp [h, plusZero] }';
       final listedFormatted = formatSource(listed);
       expect(isFormatted(listedFormatted), isTrue);
       expect(listedFormatted, contains('simp [h, plusZero]'));
@@ -97,7 +97,7 @@ void main() {
       final file = File('${directory.path}/simp.doxa')..writeAsStringSync('''
 import "$proofs"
 
-val t : (n: Nat) -> Eq Nat (plus n zero) n = by {
+val t : (n: Nat) -> Eq Nat (plus n zero) n := by {
   intro n;
   simp [plusZero]
 }
@@ -114,5 +114,5 @@ val t : (n: Nat) -> Eq Nat (plus n zero) n = by {
   });
 }
 
-const _bare = 'val f : Type = by { simp }';
-const _listed = 'val f : Type = by { simp [h, plusZero] }';
+const _bare = 'val f : Type := by { simp }';
+const _listed = 'val f : Type := by { simp [h, plusZero] }';

@@ -36,7 +36,7 @@ SProgram parseProgramOk(String src) {
 void main() {
   group('Block parsing', () {
     test('block with one annotated binding parses to SLetKind', () {
-      final r = parseExpr('{ val x: Type = Type; x }');
+      final r = parseExpr('{ val x: Type := Type; x }');
       expect(r, isA<Success<ParseError, SExpr>>());
       final v = (r as Success<ParseError, SExpr>).value.kind;
       expect(v, isA<SLetKind>());
@@ -46,7 +46,7 @@ void main() {
     });
 
     test('block with unannotated binding parses (rejected at elab)', () {
-      final r = parseExpr('{ val x = Type; x }');
+      final r = parseExpr('{ val x := Type; x }');
       expect(r, isA<Success<ParseError, SExpr>>());
       final v = (r as Success<ParseError, SExpr>).value.kind;
       expect(v, isA<SLetKind>());
@@ -62,7 +62,7 @@ void main() {
 
     test('a block must end in a result expression', () {
       expect(
-        parseExpr('{ val x: Type = Type }'),
+        parseExpr('{ val x: Type := Type }'),
         isA<Failure<ParseError, SExpr>>(),
       );
     });
@@ -82,7 +82,7 @@ void main() {
 
   group('Block elaboration (de Bruijn)', () {
     test('body references bound name via TBound(0)', () {
-      final t = ee('{ val x: Type 1 = Type; x }');
+      final t = ee('{ val x: Type 1 := Type; x }');
       expect(
         t,
         const TLet(TType(LLevel(1)), TType(LLevel(0)), TBound(0), name: 'x'),
@@ -90,7 +90,7 @@ void main() {
     });
 
     test('two bindings: result refers to outer via TBound(1)', () {
-      final t = ee('{ val x: Type 1 = Type; val y: Type 1 = Type; x }');
+      final t = ee('{ val x: Type 1 := Type; val y: Type 1 := Type; x }');
       // Under inner's binder, x = TBound(1), y = TBound(0).
       expect(
         t,
@@ -104,7 +104,7 @@ void main() {
     });
 
     test('elab infers an unannotated binding from the bound expr', () {
-      final t = ee('{ val x = Type; x }');
+      final t = ee('{ val x := Type; x }');
       expect(
         t,
         const TLet(TType(LLevel(1)), TType(LLevel(0)), TBound(0), name: 'x'),
@@ -114,14 +114,14 @@ void main() {
 
   group('Block evaluation', () {
     test('bound value is inlined into env; no block value remains', () {
-      final t = ee('{ val x: Type 6 = Type 5; x }');
+      final t = ee('{ val x: Type 6 := Type 5; x }');
       final v = eval(t, const ENil());
       expect(v, isA<VType>());
       expect((v as VType).level, const LLevel(5));
     });
 
     test('shared value across body uses', () {
-      final t = ee('{ val x: Type 4 = Type 3; x -> x }');
+      final t = ee('{ val x: Type 4 := Type 3; x -> x }');
       final nf_ = nf(t);
       // Normalizes to TPi(Type 3, Type 3): binding gone, both x resolved.
       expect(nf_, isA<TPi>());
@@ -133,17 +133,17 @@ void main() {
 
   group('Block type inference', () {
     test('infer type of block body under extended ctx', () {
-      final t = ee('{ val x: Type 1 = Type; x }');
+      final t = ee('{ val x: Type 1 := Type; x }');
       expect(t, isA<TLet>());
       final env = elabProgram(
-        parseProgramOk('val x: Type 2 = { val x: Type 1 = Type; x }'),
+        parseProgramOk('val x: Type 2 := { val x: Type 1 := Type; x }'),
       );
       expect(env.bindings, hasLength(1));
     });
 
     test('block checked against expected type (success)', () {
       final program = parseProgramOk(
-        'val y: Type 2 = { val x: Type 1 = Type; x }',
+        'val y: Type 2 := { val x: Type 1 := Type; x }',
       );
       final env = elabProgram(program);
       expect(env.bindings, hasLength(1));
@@ -153,14 +153,14 @@ void main() {
       // `Type : Type 1` is NOT <= `Type 0` (the annotation); the bound
       // is now checked against the domain at elab time via check mode.
       final program = parseProgramOk(
-        'val y: Type 1 = { val x: Type = Type; x }',
+        'val y: Type 1 := { val x: Type := Type; x }',
       );
       expect(() => elabProgram(program), throwsA(isA<TypeMismatch>()));
     });
 
     test('block with matching types succeeds (Type 1 annotation)', () {
       final program = parseProgramOk(
-        'val y: Type 2 = { val x: Type 1 = Type; x }',
+        'val y: Type 2 := { val x: Type 1 := Type; x }',
       );
       final env = elabProgram(program);
       final b = env.bindings[0];
@@ -173,8 +173,8 @@ void main() {
       final env = checkProgram(
         parseProgramOk('''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-fun f(b: Bool): Bool = {
-  val k : Bool = true_;
+fun f(b: Bool): Bool := {
+  val k : Bool := true_;
   match b {
     case true_ => true_
     case false_ => false_
@@ -264,7 +264,7 @@ data Nat : Type { zero : Nat; }
   group('Block + cumulativity', () {
     test('block body type uses cumulativity upward', () {
       final env = elabProgram(
-        parseProgramOk('val y: Type 2 = { val x: Type 1 = Type; Type }'),
+        parseProgramOk('val y: Type 2 := { val x: Type 1 := Type; Type }'),
       );
       final b = env.bindings[0];
       final ctx = env.toCtx();
@@ -276,7 +276,7 @@ data Nat : Type { zero : Nat; }
       // so the mismatch is raised at elab time.
       expect(
         () => elabProgram(
-          parseProgramOk('val y: Type 0 = { val x: Type 1 = Type; Type }'),
+          parseProgramOk('val y: Type 0 := { val x: Type 1 := Type; Type }'),
         ),
         throwsA(isA<TypeMismatch>()),
       );
@@ -285,14 +285,14 @@ data Nat : Type { zero : Nat; }
 
   group('Block pretty-printing', () {
     test('simple binding round-trips as a block', () {
-      final t = ee('{ val x: Type 1 = Type; x }');
-      expect(prettyTerm(t), '{ val x: Type 1 = Type; x }');
+      final t = ee('{ val x: Type 1 := Type; x }');
+      expect(prettyTerm(t), '{ val x: Type 1 := Type; x }');
     });
   });
 
   group('Local val rec', () {
     test('val rec parses to SLetKind with isRec', () {
-      final r = parseExpr('{ val rec f(x: Nat): Nat = x; f }');
+      final r = parseExpr('{ val rec f(x: Nat): Nat := x; f }');
       expect(r, isA<Success<ParseError, SExpr>>());
       final v = (r as Success<ParseError, SExpr>).value.kind;
       expect(v, isA<SLetKind>());
@@ -302,7 +302,7 @@ data Nat : Type { zero : Nat; }
     test('val rec elaborates to TLet with isRec', () {
       final prog = parseProgramOk('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-val t = { val rec f(x: Nat): Nat = x; f(zero) }
+val t := { val rec f(x: Nat): Nat := x; f(zero) }
 ''');
       final env = elabProgram(prog);
       expect(env.bindings, hasLength(3)); // Nat.rec + Nat.rect + t
@@ -317,11 +317,11 @@ val t = { val rec f(x: Nat): Nat = x; f(zero) }
       final env = elabProgram(
         parseProgramOk('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
-val r : Nat = { val rec f(x: Nat): Nat = x; f(zero) }
+val r : Nat := { val rec f(x: Nat): Nat := x; f(zero) }
 '''),
       );
       final b = env.bindings.lastWhere((b) => b.name == 'r');
@@ -333,12 +333,12 @@ val r : Nat = { val rec f(x: Nat): Nat = x; f(zero) }
       final env = elabProgram(
         parseProgramOk('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
-val r : Nat = {
-  val rec f(x: Nat): Nat = x;
+val r : Nat := {
+  val rec f(x: Nat): Nat := x;
   f(succ zero)
 }
 '''),
@@ -352,12 +352,12 @@ val r : Nat = {
       final env = elabProgram(
         parseProgramOk('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
-val r : Nat = {
-  val rec f(a: Nat, b: Nat): Nat = a;
+val r : Nat := {
+  val rec f(a: Nat, b: Nat): Nat := a;
   f zero zero
 }
 '''),
@@ -374,7 +374,7 @@ data Eq[A: Type]: A -> A -> Prop {
   refl: (x: A) -> Eq A x x;
 }
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun idI{A: Type}(x: A): A = x
+fun idI{A: Type}(x: A): A := x
 ''';
 
     test('a block val before an implicit call checks', () {
@@ -383,8 +383,8 @@ fun idI{A: Type}(x: A): A = x
       final env = checkProgram(
         parseProgramOk('''
 $prelude
-fun g(x: Nat): Nat = { val d : Nat = zero; idI x }
-val r : Eq Nat (g (succ zero)) (succ zero) = refl (succ zero)
+fun g(x: Nat): Nat := { val d : Nat := zero; idI x }
+val r : Eq Nat (g (succ zero)) (succ zero) := refl (succ zero)
 '''),
       );
       expect(env.bindings.where((b) => b.name == 'r'), hasLength(1));
@@ -394,8 +394,8 @@ val r : Eq Nat (g (succ zero)) (succ zero) = refl (succ zero)
       final env = checkProgram(
         parseProgramOk('''
 $prelude
-fun g(x: Nat, y: Nat): Nat = { val d : Nat = y; idI x }
-val r : Eq Nat (g (succ zero) (succ (succ zero))) (succ zero) =
+fun g(x: Nat, y: Nat): Nat := { val d : Nat := y; idI x }
+val r : Eq Nat (g (succ zero) (succ (succ zero))) (succ zero) :=
   refl (succ zero)
 '''),
       );
@@ -406,8 +406,8 @@ val r : Eq Nat (g (succ zero) (succ (succ zero))) (succ zero) =
       final env = checkProgram(
         parseProgramOk('''
 $prelude
-fun g(x: Nat): Nat = { val d : Nat = zero; d }
-val r : Eq Nat (g (succ zero)) zero = refl zero
+fun g(x: Nat): Nat := { val d : Nat := zero; d }
+val r : Eq Nat (g (succ zero)) zero := refl zero
 '''),
       );
       expect(env.bindings.where((b) => b.name == 'r'), hasLength(1));
@@ -417,8 +417,8 @@ val r : Eq Nat (g (succ zero)) zero = refl zero
       final env = checkProgram(
         parseProgramOk('''
 $prelude
-fun g(y: Nat): Nat = { val d : Nat = y; d }
-val r : Eq Nat (g (succ zero)) (succ zero) = refl (succ zero)
+fun g(y: Nat): Nat := { val d : Nat := y; d }
+val r : Eq Nat (g (succ zero)) (succ zero) := refl (succ zero)
 '''),
       );
       expect(env.bindings.where((b) => b.name == 'r'), hasLength(1));
@@ -428,8 +428,8 @@ val r : Eq Nat (g (succ zero)) (succ zero) = refl (succ zero)
       final env = checkProgram(
         parseProgramOk('''
 $prelude
-fun g(x: Nat): Nat = { val d : Nat = zero; idI d }
-val r : Eq Nat (g (succ zero)) zero = refl zero
+fun g(x: Nat): Nat := { val d : Nat := zero; idI d }
+val r : Eq Nat (g (succ zero)) zero := refl zero
 '''),
       );
       expect(env.bindings.where((b) => b.name == 'r'), hasLength(1));

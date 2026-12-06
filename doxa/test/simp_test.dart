@@ -54,21 +54,21 @@ data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ k => succ (plus k n)
 }
 ''';
 
 const _proofs = '''
-val plusZero : (n: Nat) -> Eq Nat (plus n zero) n = by {
+val plusZero : (n: Nat) -> Eq Nat (plus n zero) n := by {
   intro n;
   induction n;
   refl;
   rewrite ih;
   refl
 }
-val plusSucc : (m: Nat) -> (n: Nat) -> Eq Nat (plus m (succ n)) (succ (plus m n)) = by {
+val plusSucc : (m: Nat) -> (n: Nat) -> Eq Nat (plus m (succ n)) (succ (plus m n)) := by {
   intro m;
   intro n;
   induction m;
@@ -83,7 +83,7 @@ void main() {
     test('closes a definitional equality by normalisation and refl', () {
       final env = _elabAndCheck('''
 $_nat
-val t1 : (n: Nat) -> Eq Nat (plus zero n) n = by { intro n; simp }
+val t1 : (n: Nat) -> Eq Nat (plus zero n) n := by { intro n; simp }
 ''');
       expect(_binding(env, 't1').name, 't1');
     });
@@ -91,7 +91,7 @@ val t1 : (n: Nat) -> Eq Nat (plus zero n) n = by { intro n; simp }
     test('rewrites a context hypothesis under a constructor', () {
       final env = _elabAndCheck('''
 $_nat
-val t2 : (a: Nat) -> (b: Nat) -> Eq Nat a b -> Eq Nat (succ a) (succ b) = by {
+val t2 : (a: Nat) -> (b: Nat) -> Eq Nat a b -> Eq Nat (succ a) (succ b) := by {
   intro a;
   intro b;
   intro h;
@@ -108,7 +108,7 @@ val t2 : (a: Nat) -> (b: Nat) -> Eq Nat a b -> Eq Nat (succ a) (succ b) = by {
       final env = _elabAndCheck('''
 $_nat
 $_proofs
-val t3 : (n: Nat) -> Eq Nat (plus (plus n zero) zero) n = by {
+val t3 : (n: Nat) -> Eq Nat (plus (plus n zero) zero) n := by {
   intro n;
   simp [plusZero]
 }
@@ -122,7 +122,7 @@ val t3 : (n: Nat) -> Eq Nat (plus (plus n zero) zero) n = by {
 $_nat
 $_proofs
 val t4 : (m: Nat) -> (n: Nat) ->
-    Eq Nat (plus (plus m (succ n)) zero) (succ (plus m n)) = by {
+    Eq Nat (plus (plus m (succ n)) zero) (succ (plus m n)) := by {
   intro m;
   intro n;
   simp [plusZero, plusSucc]
@@ -135,7 +135,7 @@ val t4 : (m: Nat) -> (n: Nat) ->
       expect(
         () => _elabAndCheck('''
 $_nat
-val t5 : (n: Nat) -> Eq Nat n (succ n) = by { intro n; simp }
+val t5 : (n: Nat) -> Eq Nat n (succ n) := by { intro n; simp }
 '''),
         throwsA(
           isA<TacticFailed>().having(
@@ -152,7 +152,7 @@ val t5 : (n: Nat) -> Eq Nat n (succ n) = by { intro n; simp }
       expect(
         () => _elabAndCheck('''
 $_nat
-val t6 : (a: Nat) -> (b: Nat) -> (c: Nat) -> Eq Nat a b -> Eq Nat b a -> Eq Nat a c = by {
+val t6 : (a: Nat) -> (b: Nat) -> (c: Nat) -> Eq Nat a b -> Eq Nat b a -> Eq Nat a c := by {
   intro a;
   intro b;
   intro c;
@@ -179,7 +179,7 @@ val t6 : (a: Nat) -> (b: Nat) -> (c: Nat) -> Eq Nat a b -> Eq Nat b a -> Eq Nat 
 $_nat
 $_proofs
 val t7 : (m: Nat) -> (n: Nat) ->
-    Eq Nat (plus (plus m (succ n)) zero) (succ (plus m n)) = by {
+    Eq Nat (plus (plus m (succ n)) zero) (succ (plus m n)) := by {
   intro m;
   intro n;
   simp [plusZero];

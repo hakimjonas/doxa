@@ -70,7 +70,7 @@ void main() {
     test('a bare constructor as a higher-order argument is rejected', () {
       final r = runSource('''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-val h: Eq Nat (succ zero) (succ zero) =
+val h: Eq Nat (succ zero) (succ zero) :=
   congE Nat Nat succ zero zero (refl zero)
 ''');
       expect(r.code, isNot(0));
@@ -83,7 +83,7 @@ val h: Eq Nat (succ zero) (succ zero) =
     test('the rejection holds in inference mode', () {
       final r = runSource('''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-val h = congE Nat Nat succ zero zero (refl zero)
+val h := congE Nat Nat succ zero zero (refl zero)
 ''');
       expect(r.code, isNot(0));
       expect(r.stderr, contains('inductive-type arity mismatch'));
@@ -93,7 +93,7 @@ val h = congE Nat Nat succ zero zero (refl zero)
     test('a partial constructor against a function type is rejected', () {
       final r = runSource('''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-val f: (n: Nat) -> Lt n (succ n) = ltSucc
+val f: (n: Nat) -> Lt n (succ n) := ltSucc
 ''');
       expect(r.code, isNot(0));
       expect(r.stderr, contains('inductive-type arity mismatch'));
@@ -111,7 +111,7 @@ data Nat : Type {
 data Pair : Type {
   pair : Nat -> Nat -> Pair;
 }
-val cong2: (f: Nat -> Pair) -> (x: Nat) -> (y: Nat) -> Eq Nat x y -> Eq Pair (f x) (f y) =
+val cong2: (f: Nat -> Pair) -> (x: Nat) -> (y: Nat) -> Eq Nat x y -> Eq Pair (f x) (f y) :=
   (f: Nat -> Pair) => (x: Nat) => (y: Nat) => (p: Eq Nat x y) => Eq.rec
     Nat
     ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => Eq Pair (f a) (f b))
@@ -119,7 +119,7 @@ val cong2: (f: Nat -> Pair) -> (x: Nat) -> (y: Nat) -> Eq Nat x y -> Eq Pair (f 
     y
     ((z: Nat) => refl (f z))
     p
-val bad: Eq Pair (pair zero zero) (pair zero zero) =
+val bad: Eq Pair (pair zero zero) (pair zero zero) :=
   cong2 (pair zero) zero zero (refl zero)
 ''');
         expect(r.code, isNot(0));
@@ -132,7 +132,7 @@ val bad: Eq Pair (pair zero zero) (pair zero zero) =
     test('a partial function application still checks', () {
       final r = runSource('''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-val p: Nat -> Nat = plus zero
+val p: Nat -> Nat := plus zero
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
@@ -140,7 +140,7 @@ val p: Nat -> Nat = plus zero
     test('an eta-expanded constructor still checks', () {
       final r = runSource('''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-val h: Eq Nat (succ zero) (succ zero) =
+val h: Eq Nat (succ zero) (succ zero) :=
   congE Nat Nat ((n: Nat) => succ n) zero zero (refl zero)
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -149,8 +149,8 @@ val h: Eq Nat (succ zero) (succ zero) =
     test('an applied constructor still checks', () {
       final r = runSource('''
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
-val h: Eq Nat (succ zero) (succ zero) = refl (succ zero)
-val r: Eq Nat zero zero = refl zero
+val h: Eq Nat (succ zero) (succ zero) := refl (succ zero)
+val r: Eq Nat zero zero := refl zero
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });

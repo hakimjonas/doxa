@@ -350,7 +350,7 @@ class _Printer {
     // body as the block's value (implicit, no `in` keyword). A let-chain
     // nests blocks, which is faithful if verbose. A block is brace-
     // delimited and self-bracketing, so it never needs wrapping parens.
-    return '{ val $name: $domStr = $boundStr; $bodyStr }';
+    return '{ val $name: $domStr := $boundStr; $bodyStr }';
   }
 
   String _data(String name, List<Term> args, int prec, {required int depth}) {

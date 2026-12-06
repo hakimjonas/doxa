@@ -6,17 +6,17 @@ data Bool: Type {
   false_: Bool;
 }
 
-fun and_(a: Bool, b: Bool): Bool = match a {
+fun and_(a: Bool, b: Bool): Bool := match a {
   case true_ => b
   case false_ => false_
 }
 
-fun or_(a: Bool, b: Bool): Bool = match a {
+fun or_(a: Bool, b: Bool): Bool := match a {
   case true_ => true_
   case false_ => b
 }
 
-fun not_(a: Bool): Bool = match a {
+fun not_(a: Bool): Bool := match a {
   case true_ => false_
   case false_ => true_
 }
@@ -26,7 +26,7 @@ fun not_(a: Bool): Bool = match a {
 // laziness. For control-flow-as-laziness, wrap branches in
 // `(_: Unit) => ...` and apply to unit.
 
-fun if_{A: Type}(b: Bool, t: A, f: A): A = match b {
+fun if_{A: Type}(b: Bool, t: A, f: A): A := match b {
   case true_ => t
   case false_ => f
 }

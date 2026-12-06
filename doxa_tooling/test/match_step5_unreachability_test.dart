@@ -48,7 +48,7 @@ void main() {
       // `succ _` vs `zero` is a ctor-head clash → vnil unreachable.
       _elabAndCheck('''
 $_vecPrelude
-fun vhead[A: Type](n: Nat, v: Vec[A] (succ n)): A = match v {
+fun vhead[A: Type](n: Nat, v: Vec[A] (succ n)): A := match v {
   case vcons m x xs => x
 }
 ''');
@@ -57,7 +57,7 @@ fun vhead[A: Type](n: Nat, v: Vec[A] (succ n)): A = match v {
     test('vhead on Vec[A] (succ zero): vnil omittable, vcons required', () {
       _elabAndCheck('''
 $_vecPrelude
-fun vhead1[A: Type](v: Vec[A] (succ zero)): A = match v {
+fun vhead1[A: Type](v: Vec[A] (succ zero)): A := match v {
   case vcons m x xs => x
 }
 ''');
@@ -71,7 +71,7 @@ fun vhead1[A: Type](v: Vec[A] (succ zero)): A = match v {
       // type argument is needed.
       _elabAndCheck('''
 $_vecPrelude
-fun vEmptyId[A: Type](v: Vec[A] zero): Vec[A] zero = match v {
+fun vEmptyId[A: Type](v: Vec[A] zero): Vec[A] zero := match v {
   case vnil => vnil
 }
 ''');
@@ -80,7 +80,7 @@ fun vEmptyId[A: Type](v: Vec[A] zero): Vec[A] zero = match v {
     test('match with both arms always accepted (no unreachability needed)', () {
       _elabAndCheck('''
 $_vecPrelude
-fun vhead[A: Type](def: A, n: Nat, v: Vec[A] n): A = match v {
+fun vhead[A: Type](def: A, n: Nat, v: Vec[A] n): A := match v {
   case vnil => def
   case vcons m x xs => x
 }
@@ -90,7 +90,7 @@ fun vhead[A: Type](def: A, n: Nat, v: Vec[A] n): A = match v {
     test('wildcard covers all uncovered ctors regardless of reachability', () {
       _elabAndCheck('''
 $_vecPrelude
-fun anything[A: Type](def: A, n: Nat, v: Vec[A] n): A = match v {
+fun anything[A: Type](def: A, n: Nat, v: Vec[A] n): A := match v {
   case vnil => def
   case _ => def
 }
@@ -107,7 +107,7 @@ fun anything[A: Type](def: A, n: Nat, v: Vec[A] n): A = match v {
       // exercises the elab-time first-order index refinement.
       _elabAndCheck('''
 $_vecPrelude
-fun vid[A: Type](n: Nat, v: Vec[A] n): Vec[A] n = match v {
+fun vid[A: Type](n: Nat, v: Vec[A] n): Vec[A] n := match v {
   case vnil => vnil
   case vcons k x xs => vcons k x xs
 }
@@ -123,7 +123,7 @@ fun vid[A: Type](n: Nat, v: Vec[A] n): Vec[A] n = match v {
       expect(
         () => _elabAndCheck('''
 $_vecPrelude
-fun bad[A: Type](def: A, n: Nat, v: Vec[A] n): A = match v {
+fun bad[A: Type](def: A, n: Nat, v: Vec[A] n): A := match v {
   case vnil => def
 }
 '''),
@@ -141,7 +141,7 @@ fun bad[A: Type](def: A, n: Nat, v: Vec[A] n): A = match v {
       expect(
         () => _elabAndCheck('''
 $_vecPrelude
-fun bad[A: Type](n: Nat, v: Vec[A] n): A = match v {
+fun bad[A: Type](n: Nat, v: Vec[A] n): A := match v {
   case vcons m x xs => x
 }
 '''),
@@ -165,7 +165,7 @@ fun bad[A: Type](n: Nat, v: Vec[A] n): A = match v {
       expect(
         () => _elabAndCheck('''
 $_vecPrelude
-fun bad[A: Type](def: A, n: Nat, v: Vec[A] n): A =
+fun bad[A: Type](def: A, n: Nat, v: Vec[A] n): A :=
   match v returning A { }
 '''),
         throwsA(
@@ -187,7 +187,7 @@ fun bad[A: Type](def: A, n: Nat, v: Vec[A] n): A =
         expect(
           () => _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
 }
 '''),
@@ -199,7 +199,7 @@ fun bad(n: Nat): Nat = match n {
     test('Bool both arms required (unchanged behaviour)', () {
       _elabAndCheck('''
 data Bool : Type { true_ : Bool; false_ : Bool; }
-fun not_(b: Bool): Bool = match b {
+fun not_(b: Bool): Bool := match b {
   case true_  => false_
   case false_ => true_
 }
@@ -215,7 +215,7 @@ fun not_(b: Bool): Bool = match b {
       // the body's inferred type.
       _elabAndCheck('''
 $_vecPrelude
-fun vtail[A: Type](n: Nat, v: Vec[A] (succ n)): Vec[A] n =
+fun vtail[A: Type](n: Nat, v: Vec[A] (succ n)): Vec[A] n :=
   match v returning Vec[A] n {
     case vcons m x xs => xs
   }

@@ -155,7 +155,7 @@ void main() {
     test('the equation-carrying family lowers to Nat.rec', () {
       final env = _elabAndCheck('''
 $_prelude
-val fam : (n: Nat) -> Eq Nat n n -> Nat =
+val fam : (n: Nat) -> Eq Nat n n -> Nat :=
   (n: Nat) => match n returning (k: Nat) => Eq Nat n k -> Nat {
     case zero => (h: Eq Nat n zero) => zero
     case succ k => (h: Eq Nat n (succ k)) => k
@@ -169,13 +169,13 @@ val fam : (n: Nat) -> Eq Nat n n -> Nat =
     test('the family computes on each constructor', () {
       final env = _elabAndCheck('''
 $_prelude
-val fam : (n: Nat) -> Eq Nat n n -> Nat =
+val fam : (n: Nat) -> Eq Nat n n -> Nat :=
   (n: Nat) => match n returning (k: Nat) => Eq Nat n k -> Nat {
     case zero => (h: Eq Nat n zero) => zero
     case succ k => (h: Eq Nat n (succ k)) => k
   }
-val atZero : Nat = fam zero (refl zero)
-val atSucc : Nat = fam (succ zero) (refl (succ zero))
+val atZero : Nat := fam zero (refl zero)
+val atSucc : Nat := fam (succ zero) (refl (succ zero))
 ''');
       final ctx = env.toCtx();
       final zeroValue = eval(_binding(env, 'atZero').term, ctx.env);
@@ -187,7 +187,7 @@ val atSucc : Nat = fam (succ zero) (refl (succ zero))
     test('the same value written with Nat.rec checks', () {
       final env = _elabAndCheck('''
 $_prelude
-val famRec : (n: Nat) -> Eq Nat n n -> Nat =
+val famRec : (n: Nat) -> Eq Nat n n -> Nat :=
   (n: Nat) => Nat.rec
     ((k: Nat) => Eq Nat n k -> Nat)
     ((h: Eq Nat n zero) => zero)
@@ -200,7 +200,7 @@ val famRec : (n: Nat) -> Eq Nat n n -> Nat =
     test('a Prop family lowers to Nat.ind', () {
       final env = _elabAndCheck('''
 $_prelude
-val reflId : (n: Nat) -> Eq Nat n n =
+val reflId : (n: Nat) -> Eq Nat n n :=
   (n: Nat) => match n returning (k: Nat) => Eq Nat k k {
     case zero => refl zero
     case succ k => refl (succ k)
@@ -214,12 +214,12 @@ val reflId : (n: Nat) -> Eq Nat n n =
     test('a Prop family computes on each constructor', () {
       final env = _elabAndCheck('''
 $_prelude
-val reflId : (n: Nat) -> Eq Nat n n =
+val reflId : (n: Nat) -> Eq Nat n n :=
   (n: Nat) => match n returning (k: Nat) => Eq Nat k k {
     case zero => refl zero
     case succ k => refl (succ k)
   }
-val zeroEq : Eq Nat zero zero = reflId zero
+val zeroEq : Eq Nat zero zero := reflId zero
 ''');
       final ctx = env.toCtx();
       final value = eval(_binding(env, 'zeroEq').term, ctx.env);
@@ -230,7 +230,7 @@ val zeroEq : Eq Nat zero zero = reflId zero
       expect(
         () => _elabAndCheck('''
 $_prelude
-val bad : (n: Nat) -> Bool =
+val bad : (n: Nat) -> Bool :=
   (n: Nat) => match n returning (b: Bool) => Bool {
     case zero => true_
     case succ k => false_
@@ -244,7 +244,7 @@ val bad : (n: Nat) -> Bool =
       expect(
         () => _elabAndCheck('''
 $_prelude
-val bad : (n: Nat) -> Nat =
+val bad : (n: Nat) -> Nat :=
   (n: Nat) => match n returning (k: Nat) => Eq Nat n k -> Nat {
     case zero => (h: Eq Nat n zero) => zero
     case succ k => (h: Eq Nat n (succ k)) => k
@@ -258,7 +258,7 @@ val bad : (n: Nat) -> Nat =
       expect(
         () => _elabAndCheck('''
 $_prelude
-val bad : (n: Nat) -> Nat =
+val bad : (n: Nat) -> Nat :=
   (n: Nat) => match n returning (k: Nat) => Nat {
     case _ => zero
   }
@@ -275,7 +275,7 @@ data Vec[A: Type]: Nat -> Type {
   vnil: Vec A zero;
   vcons: (n: Nat) -> A -> Vec A n -> Vec A (succ n);
 }
-val bad : (v: Vec Nat zero) -> Nat =
+val bad : (v: Vec Nat zero) -> Nat :=
   (v: Vec Nat zero) => match v returning (vs: Vec Nat zero) => Nat {
     case vnil => zero
     case vcons n a rest => zero
@@ -292,7 +292,7 @@ val bad : (v: Vec Nat zero) -> Nat =
         () => _elabAndCheck('''
 $_prelude
 data W: Type { w: (f: Nat -> W) -> W; }
-val wF : (x: W) -> Nat =
+val wF : (x: W) -> Nat :=
   (x: W) => match x returning (k: W) => Nat { case w f => zero }
 '''),
         throwsA(
@@ -311,7 +311,7 @@ data List[A: Type]: Type {
   nil: List A;
   cons: A -> List A -> List A;
 }
-fun length{A: Type}(xs: List A): Nat =
+fun length{A: Type}(xs: List A): Nat :=
   match xs returning (ys: List A) => Nat {
     case nil => zero
     case cons x rest => succ (length rest)

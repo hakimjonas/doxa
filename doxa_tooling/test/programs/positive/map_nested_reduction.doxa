@@ -6,7 +6,7 @@ data List[A: Type]: Type {
   cons: A -> List A -> List A;
 }
 
-fun map{A: Type, B: Type}(xs: List A, f: A -> B): List B = match xs {
+fun map{A: Type, B: Type}(xs: List A, f: A -> B): List B := match xs {
   case nil => nil
   case cons h t => cons (f h) (map t f)
 }
@@ -22,7 +22,7 @@ val rhs_reduces: (A: Type)
             -> Eq
                 (List C)
                 (map (cons h t) ((a: A) => g (f a)))
-                (cons (g (f h)) (map t ((a: A) => g (f a)))) =
+                (cons (g (f h)) (map t ((a: A) => g (f a)))) :=
   (A: Type) => (B: Type) => (C: Type) => (f: A -> B) => (g: B -> C) => (h: A) => (t: List A) => refl
     (cons (g (f h)) (map t ((a: A) => g (f a))))
 // LHS of mapCompose's cons step reduces to the expected head/tail.
@@ -34,6 +34,6 @@ val lhs_reduces: (A: Type)
       -> (g: B -> C)
         -> (h: A)
           -> (t: List A)
-            -> Eq (List C) (map (map (cons h t) f) g) (cons (g (f h)) (map (map t f) g)) =
+            -> Eq (List C) (map (map (cons h t) f) g) (cons (g (f h)) (map (map t f) g)) :=
   (A: Type) => (B: Type) => (C: Type) => (f: A -> B) => (g: B -> C) => (h: A) => (t: List A) => refl
     (cons (g (f h)) (map (map t f) g))

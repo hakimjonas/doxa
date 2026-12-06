@@ -1,34 +1,34 @@
 import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
-val one: Nat = succ zero
+val one: Nat := succ zero
 
-val two: Nat = succ one
+val two: Nat := succ one
 
-val three: Nat = succ two
+val three: Nat := succ two
 
-val four: Nat = succ three
+val four: Nat := succ three
 
-val six: Nat = succ (succ (succ (succ (succ (succ zero)))))
+val six: Nat := succ (succ (succ (succ (succ (succ zero)))))
 
-val rThreeTwo: Rat = Rat.mk (pos three) two (ltZeroSucc one) (refl (succ zero))
+val rThreeTwo: Rat := Rat.mk (pos three) two (ltZeroSucc one) (refl (succ zero))
 
-val canInstance: Eq Rat rThreeTwo rThreeTwo = ratCanonicalEq rThreeTwo rThreeTwo (refl (pos six))
+val canInstance: Eq Rat rThreeTwo rThreeTwo := ratCanonicalEq rThreeTwo rThreeTwo (refl (pos six))
 
-val eqbSoundInstance: Eq Rat rThreeTwo rThreeTwo =
+val eqbSoundInstance: Eq Rat rThreeTwo rThreeTwo :=
   ratEqbSound rThreeTwo rThreeTwo (ratEqbRefl rThreeTwo)
 
-val rNegOne: Rat = ratNorm (neg one) two
+val rNegOne: Rat := ratNorm (neg one) two
 
 val presInstance: Eq
   Int
   (intMultiply (ratNum rNegOne) (pos two))
-  (intMultiply (neg one) (pos (ratDen rNegOne))) = ratNormPreserves (neg one) two (ltZeroSucc one)
+  (intMultiply (neg one) (pos (ratDen rNegOne))) := ratNormPreserves (neg one) two (ltZeroSucc one)
 
-val rOneTwo: Rat = ratNorm (pos one) two
+val rOneTwo: Rat := ratNorm (pos one) two
 
-val rTwoFour: Rat = ratNorm (pos two) four
+val rTwoFour: Rat := ratNorm (pos two) four
 
-val invInstance: Eq Rat rOneTwo rTwoFour =
+val invInstance: Eq Rat rOneTwo rTwoFour :=
   ratNormInvariant
     (pos one)
     two

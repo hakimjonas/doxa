@@ -24,25 +24,25 @@ import "../doxa_stdlib/lib/stdlib/vec.doxa"
 // Congruence: equal inputs give equal `f`-images. The body matches on
 // the proof and rebuilds a bare `refl`.
 
-fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y) = match p {
+fun cong{A: Type, B: Type, x: A, y: A}(f: A -> B, p: Eq A x y): Eq B (f x) (f y) := match p {
   case refl a => refl (f a)
 }
 // --- Values (inferred constructor type arguments) --------------------------
 
-val one: Nat = succ zero
+val one: Nat := succ zero
 
-val two: Nat = succ one
+val two: Nat := succ one
 
-val sample: List Nat = cons one (cons two nil)
+val sample: List Nat := cons one (cons two nil)
 // --- Proofs ----------------------------------------------------------------
 // `plus zero n` reduces to `n` definitionally (plus recurses on its
 // first argument), so the proof is a bare reflexivity.
 
-val plus_zero_left: (n: Nat) -> Eq Nat (zero + n) n = (n: Nat) => refl n
+val plus_zero_left: (n: Nat) -> Eq Nat (zero + n) n := (n: Nat) => refl n
 // `plus n zero = n` needs induction: `n` is the recursion variable, so
 // it does not reduce. Proven with the dependent eliminator `Nat.ind`.
 
-val plus_zero_right: (n: Nat) -> Eq Nat (n + zero) n =
+val plus_zero_right: (n: Nat) -> Eq Nat (n + zero) n :=
   Nat.ind
     ((k: Nat) => Eq Nat (k + zero) k)
     (refl zero)
@@ -52,7 +52,7 @@ val plus_zero_right: (n: Nat) -> Eq Nat (n + zero) n =
 // by induction on the first list.
 
 val lengthAppend: (A: Type)
--> (xs: List A) -> (ys: List A) -> Eq Nat (length (append xs ys)) (length xs + length ys) =
+-> (xs: List A) -> (ys: List A) -> Eq Nat (length (append xs ys)) (length xs + length ys) :=
   (A: Type) => List.ind
     A
     ((zs: List A) => (ys: List A) -> Eq Nat (length (append zs ys)) (length zs + length ys))
@@ -71,12 +71,12 @@ data False: Prop {
 // A predicate provable at zero, absurd at succ. Transporting the zero
 // case across `succ n = zero` (with Eq.rec) lands in False.
 
-fun isZero(n: Nat): Prop = match n {
+fun isZero(n: Nat): Prop := match n {
   case zero => Eq Nat zero zero
   case succ k => False
 }
 
-val succNeZero: (n: Nat) -> Eq Nat (succ n) zero -> False =
+val succNeZero: (n: Nat) -> Eq Nat (succ n) zero -> False :=
   (n: Nat) => (p: Eq Nat (succ n) zero) => Eq.rec
     Nat
     ((a: Nat) => (b: Nat) => (_: Eq Nat a b) => isZero b -> isZero a)
@@ -91,7 +91,7 @@ val succNeZero: (n: Nat) -> Eq Nat (succ n) zero -> False =
 // carries. The proof uses `Vec.ind`, the dependent eliminator whose
 // motive ranges over both the index and the vector.
 
-val vlengthIndex: (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n =
+val vlengthIndex: (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
   (A: Type) => (n: Nat) => (v: Vec A n) => Vec.ind
     A
     ((m: Nat) => (w: Vec A m) => Eq Nat (vlength w) m)
@@ -107,7 +107,7 @@ val vlengthIndex: (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n 
 // that equation. The elaborator lowers the match to `Nat.rec`; the arms
 // receive the family's refinement as an argument.
 
-val familyMotive: (n: Nat) -> Eq Nat n n -> Nat =
+val familyMotive: (n: Nat) -> Eq Nat n n -> Nat :=
   (n: Nat) => match n returning (k: Nat) => Eq Nat n k -> Nat {
     case zero => (h: Eq Nat n zero) => zero
     case succ k => (h: Eq Nat n (succ k)) => k

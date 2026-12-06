@@ -45,9 +45,9 @@ void main() {
   test('Point with two fields constructs and projects both', () {
     final env = _check('''
 data Point : Type { x : Nat; y : Nat; }
-val p : Point = Point.mk zero (succ zero)
-val first : Nat = p.x
-val second : Nat = p.y
+val p : Point := Point.mk zero (succ zero)
+val first : Nat := p.x
+val second : Nat := p.y
 ''');
 
     expect(_ctorName(_evalBinding(env, 'first')), 'zero');
@@ -57,9 +57,9 @@ val second : Nat = p.y
   test('a parameterised record projects both fields at Pair Nat', () {
     final env = _check('''
 data Pair[A : Type] : Type { fst : A; snd : A; }
-val p : Pair Nat = Pair.mk zero (succ zero)
-val first : Nat = p.fst
-val second : Nat = p.snd
+val p : Pair Nat := Pair.mk zero (succ zero)
+val first : Nat := p.fst
+val second : Nat := p.snd
 ''');
 
     expect(_ctorName(_evalBinding(env, 'first')), 'zero');
@@ -69,8 +69,8 @@ val second : Nat = p.snd
   test('a third field projects', () {
     final env = _check('''
 data Triple : Type { a : Nat; b : Nat; c : Nat; }
-val t : Triple = Triple.mk zero (succ zero) (succ (succ zero))
-val third : Nat = t.c
+val t : Triple := Triple.mk zero (succ zero) (succ (succ zero))
+val third : Nat := t.c
 ''');
 
     final third = _evalBinding(env, 'third');
@@ -83,7 +83,7 @@ val third : Nat = t.c
   test('a dependent field type mentions the first projection', () {
     final env = _check('''
 data Dep : Type { a : Nat; b : Eq Nat a a; }
-fun getB(d : Dep) : Eq Nat d.a d.a = d.b
+fun getB(d : Dep) : Eq Nat d.a d.a := d.b
 ''');
 
     // The declaration checks only if `b`'s type is `Eq Nat d.a d.a` with
@@ -97,9 +97,9 @@ data Point : Type { x : Nat; y : Nat; }
 data Segment : Type {
   seg : (start : Point) -> (end : Point) -> Segment;
 }
-val s : Segment =
+val s : Segment :=
   Segment.seg (Point.mk zero zero) (Point.mk zero (succ zero))
-val ey : Nat = s.end.y
+val ey : Nat := s.end.y
 ''');
 
     expect(_ctorName(_evalBinding(env, 'ey')), 'succ');

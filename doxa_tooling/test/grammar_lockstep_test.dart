@@ -8,9 +8,9 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-const grammarRev = 'fa30568ba1af6ece7c8ef4e43b99c524485a4272';
+const grammarRev = '229b4ac6de5e4b244339eae26c4c83623d3fce3e';
 const grammarIrSha256 =
-    'f541da99ab29aacdab4897f48a1d5c654692265f65d913e36cf3bb2046406128';
+    'ce52cc653f750a0d07af4074236d880e32176b391f877f1747c480f6e4d8443c';
 
 void main() {
   test('the Zed pin and the IR hash are the grammar-lockstep constants', () {
@@ -72,5 +72,23 @@ void main() {
     ]) {
       expect(match, contains(keyword), reason: 'missing TextMate keyword');
     }
+  });
+
+  test('the TextMate operator list covers := and =', () {
+    final grammar =
+        jsonDecode(
+              File(
+                '../editors/vscode/syntaxes/doxa.tmLanguage.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    final repository = grammar['repository']! as Map<String, Object?>;
+    final operators = repository['operators']! as Map<String, Object?>;
+    final patterns = operators['patterns']! as List<Object?>;
+    final matches = [
+      for (final pattern in patterns)
+        (pattern as Map<String, Object?>)['match']! as String,
+    ];
+    expect(matches.any((match) => match.contains(':=|=')), isTrue);
   });
 }

@@ -78,7 +78,7 @@ void main() {
   group('revert', () {
     test('id_revert round-trips through the tactic and checks', () {
       final env = _elabAndCheck('''
-val id_revert : (A: Type) -> (x: A) -> Eq A x x = by {
+val id_revert : (A: Type) -> (x: A) -> Eq A x x := by {
   intro A;
   intro x;
   revert x;

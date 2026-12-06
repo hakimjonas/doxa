@@ -11,18 +11,18 @@ data Bool: Type {
   false_: Bool;
 }
 
-fun isEven(n: Nat): Bool = match n {
+fun isEven(n: Nat): Bool := match n {
   case zero => true_
   case succ m => isOdd m
-} and isOdd(n: Nat): Bool = match n {
+} and isOdd(n: Nat): Bool := match n {
   case zero => false_
   case succ m => isEven m
 }
 
-val two: Nat = succ (succ zero)
+val two: Nat := succ (succ zero)
 
-val three: Nat = succ two
+val three: Nat := succ two
 
-val t: Bool = isEven two
+val t: Bool := isEven two
 
-val f: Bool = isEven three
+val f: Bool := isEven three

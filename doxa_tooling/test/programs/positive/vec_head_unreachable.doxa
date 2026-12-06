@@ -13,10 +13,10 @@ data Vec[A: Type]: Nat -> Type {
 // Match only the vcons case; vnil is forced unreachable by the (succ n)
 // index, so the coverage check doesn't demand a vnil arm.
 
-fun firstNat(n: Nat, v: Vec Nat (succ n)): Nat = match v {
+fun firstNat(n: Nat, v: Vec Nat (succ n)): Nat := match v {
   case vcons m_ x xs => x
 }
 
-val sample: Vec Nat (succ zero) = vcons zero zero vnil
+val sample: Vec Nat (succ zero) := vcons zero zero vnil
 
-val head: Nat = firstNat zero sample
+val head: Nat := firstNat zero sample

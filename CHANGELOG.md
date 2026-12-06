@@ -8,6 +8,15 @@ project is ready.
 
 **Authoring ergonomics**
 
+- Definitions use `:=`: top-level and local `val`, `fun`, `theorem`, the
+  `impl` and class method bodies, and `have` steps. The old `=` separator is
+  removed; `val x: T = body` is a parse error. A `type` alias keeps `=`.
+- `=` is the equality infix: `a = b` elaborates to `Eq A a b`. The carrier
+  comes from the type of `a`, or from an expected equality. `=` binds looser
+  than `*`, `+`, `<=`, and `==`, and tighter than `->`. It does not chain. The
+  explicit `Eq A a b` form and the `==` boolean test are unchanged. A calc
+  step's endpoint grammar stops below `=`, so `calc(a = b := h)` keeps its
+  relation and separator.
 - A `calc` step endpoint may be written `_`. A later step's left endpoint is
   the previous step's right endpoint; the first left endpoint and the last
   right endpoint come from an equality goal. The formatter prints the

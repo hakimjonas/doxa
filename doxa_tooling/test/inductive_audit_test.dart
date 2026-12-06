@@ -82,7 +82,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val one : Nat = succ zero
+val one : Nat := succ zero
 ''');
       final bindings = <TopBinding>[];
       for (final b in env.bindings) {
@@ -103,7 +103,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val bad : Nat = succ Type
+val bad : Nat := succ Type
 ''');
         final bindings = <TopBinding>[];
         for (final b in env.bindings) {
@@ -126,7 +126,7 @@ data List[A: Type] : Type {
   cons : A -> List[A] -> List[A];
 }
 
-val bad : List[Bool] = cons Bool zero (nil Bool)
+val bad : List[Bool] := cons Bool zero (nil Bool)
 ''');
         final bindings = <TopBinding>[];
         for (final b in env.bindings) {
@@ -187,7 +187,7 @@ data B : Type { shared : B; }
     test('data name collision with prior val binding rejected', () {
       expect(
         () => _elab('''
-val Nat : Type 1 = Type
+val Nat : Type 1 := Type
 data Nat : Type { zero : Nat; }
 '''),
         throwsA(isA<DuplicateDeclaration>()),
@@ -197,7 +197,7 @@ data Nat : Type { zero : Nat; }
     test('ctor name collision with prior val binding rejected', () {
       expect(
         () => _elab('''
-val zero : Type 1 = Type
+val zero : Type 1 := Type
 data Nat : Type { zero : Nat; }
 '''),
         throwsA(isA<DuplicateDeclaration>()),

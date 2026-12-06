@@ -41,24 +41,25 @@ Newlines are whitespace. Line comments start with `//`; block comments use `/*` 
 
 Application is juxtaposition and associates to the left: `f x y` parses as `(f x) y`. Brackets are a postfix form on an identifier and contain one or more comma-separated expressions; `List[A]` applies `List` to `A`, and a term after a bracket form is ordinary application, so `Vec[A] n` applies the result to `n`.
 
-Four infix operators stand for the standard-library operations. Each one is desugared at parse time into an application of the name it expands to, so it denotes an ordinary term: `a + b` and `plus a b` are the same term.
+Four infix operators stand for the standard-library operations. Each one is desugared at parse time into an application of the name it expands to, so it denotes an ordinary term: `a + b` and `plus a b` are the same term. A fifth infix, `=`, is the equality proposition: `a = b` elaborates to `Eq A a b`, with the carrier `A` taken from the type of `a` (or from an expected equality). The explicit `Eq A a b` form is an ordinary application and denotes the same value.
 
-| Operator | Expands to | Associativity |
+| Operator | Denotes | Associativity |
 |---|---|---|
 | `*` | `multiply` | left |
 | `+` | `plus` | left |
 | `<=` | `leq` | none |
 | `==` | `equals` | none |
+| `=` | `Eq A lhs rhs` | none |
 
-`*` binds tighter than `+`, and both bind tighter than the comparisons, which share one level. Application binds tighter than every operator, and `->` binds looser than every operator. `a + b * c` parses as `plus a (multiply b c)`, and `a * b + c` parses as `plus (multiply a b) c`. A left-associative operator groups to the left, so `a + b + c` is `plus (plus a b) c`.
+`*` binds tighter than `+`, both bind tighter than the comparisons, and the comparisons bind tighter than `=`. Application binds tighter than every operator, and `=` binds tighter than `->`; `->` binds looser than every operator. `a + b * c` parses as `plus a (multiply b c)`, `a * b + c` parses as `plus (multiply a b) c`, and `a + b = b + a` parses as `Eq Nat (plus a b) (plus b a)`. A left-associative operator groups to the left, so `a + b + c` is `plus (plus a b) c`.
 
-The comparisons do not associate. Writing `a <= b <= c`, `a == b == c`, or `a <= b == c` is a parse error at the second operator, and the diagnostic names that operator. A parenthesized comparison is an ordinary expression, so `(a <= b) == c` parses.
+The comparisons and `=` do not associate. Writing `a <= b <= c`, `a == b == c`, or `a = b = c` is a parse error at the second operator, and the diagnostic names that operator. A parenthesized comparison or equality is an ordinary expression, so `(a <= b) == c` and `(a = b) = c` parse.
 
-Each operator expands to one name; there is no type-directed overloading. `+` expands to `plus` and to nothing else, so the algebra classes' `add` is not reachable through `+`. `*` expands to `multiply`, which is also the multiplication method on `Monoid` and `Ring`: at a use site with a `Monoid` or `Ring` dictionary in scope, `x * y` selects that class's `multiply`; otherwise it selects the top-level `Nat` operation when that name is in scope. `==` expands to `equals`, whose implicit `Eqb` dictionary argument is inserted by elaboration when `equals` resolves to the `Eqb` projection, so instance search selects the instance: `x == y` type-checks wherever an `Eqb` instance exists, including `Nat`, `Bool`, and `List Nat`.
+Each operator expands to one name; there is no type-directed overloading. `+` expands to `plus` and to nothing else, so the algebra classes' `add` is not reachable through `+`. `*` expands to `multiply`, which is also the multiplication method on `Monoid` and `Ring`: at a use site with a `Monoid` or `Ring` dictionary in scope, `x * y` selects that class's `multiply`; otherwise it selects the top-level `Nat` operation when that name is in scope. `==` expands to `equals`, whose implicit `Eqb` dictionary argument is inserted by elaboration when `equals` resolves to the `Eqb` projection, so instance search selects the instance: `x == y` type-checks wherever an `Eqb` instance exists, including `Nat`, `Bool`, and `List Nat`. `=` is not an application of `equals`: it is the propositional equality `Eq A lhs rhs`, and `==` remains the boolean test.
 
 The expansion is a plain identifier use resolved in the scope of the use site. A local binding of `plus` shadows the standard library's `plus` for `a + b` exactly as it does for `plus a b`. An operator whose expanded name is not in scope reports an unresolved name whose span is the operator itself.
 
-`calc` endpoints and step proofs use the same expression grammar, so a chain can spell its arithmetic either way: `calc(a + b = b + a := plusComm a b)` parses and checks like `calc(plus a b = plus b a := plusComm a b)`. The `=` between a step's endpoints and the `:=` before its proof are relations, not the `==` operator.
+`calc` endpoints and step proofs use the same expression grammar, so a chain can spell its arithmetic either way: `calc(a + b = b + a := plusComm a b)` parses and checks like `calc(plus a b = plus b a := plusComm a b)`. A step endpoint is parsed below the `=` level, so the `=` between the endpoints is the step's relation and the `:=` before the proof is its separator; neither is the `==` operator, and an equality written inside an endpoint must be parenthesized.
 
 Lambdas use `(x: A) => body` or `{x: A} => body`, and curly binders are implicit. The unannotated `(x) => body` requires an expected Pi type. Pi types use `(x: A) -> B`, `{x: A} -> B`, or `A -> B`; `A -> B -> C` associates to the right, and the non-dependent arrow has an unnamed explicit binder.
 
@@ -94,7 +95,7 @@ the hole.
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
-val add_swap : (a: Nat) -> (b: Nat) -> Eq Nat (plus a b) (plus b a) =
+val add_swap : (a: Nat) -> (b: Nat) -> a + b = b + a :=
   (a: Nat) => (b: Nat) => calc(
     plus a b = plus a b := refl (plus a b);
     _ = plus b a := plusComm a b
@@ -113,7 +114,7 @@ to an inlined `Eq.rec`; both lowerings produce the same proof.
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
 val rotate : (a: Nat) -> (b: Nat) ->
-    Eq Nat (plus (plus a b) zero) (plus b a) =
+    Eq Nat (plus (plus a b) zero) (plus b a) :=
   (a: Nat) => (b: Nat) => calc(
     plus (plus a b) zero = plus a (plus b zero) := plusAssoc a b zero;
     plus a (plus b zero) = plus a b := cong ((x: Nat) => plus a x) (plusZero b);
@@ -127,7 +128,7 @@ to terms; conversion compares values. Transparent top-level definitions can
 unfold during conversion. An opaque declaration remains opaque to conversion:
 
 ```doxa
-opaque fun id[A: Type](x: A): A = x
+opaque fun id[A: Type](x: A): A := x
 ```
 
 `Type`, `Prop`, and `SProp` are sorts. `Type` accepts an optional decimal universe level, such as `Type 0`. That decimal token is a universe level, not a general term literal. `Prop` and `SProp` do not take a level argument. `Prop` is impredicative: a dependent function type whose codomain is in `Prop` is itself in `Prop`.
@@ -143,20 +144,25 @@ Type-sorted results.
 
 Top-level declarations include `val`, `type`, `fun`, `data`, `theorem`,
 `typeclass`, `impl`, and `import`. `theorem name : T := proof` elaborates as a
-typed value declaration. The theorem marker may also be `=`.
+typed value declaration. The theorem and the value declarations share the
+`:=` definition marker.
 
 <!-- doxa: fragment -->
 ```doxa
-val x: T = expr
-val x = expr
-opaque val x: T = expr
+val x: T := expr
+val x := expr
+opaque val x: T := expr
 type Name = T
 theorem name: T := proof
-theorem name: T = proof
+theorem name: T := proof
 ```
 
 A type alias, value declaration, and theorem are top-level declarations. The
 type on a non-recursive `val` may be omitted, and `opaque` also precedes `fun`.
+A value declaration and a theorem use the `:=` definition marker. A `type`
+alias uses `=`, the same token as the equality form; the declaration grammar
+consumes the alias separator before the aliased type expression, so the two
+readings do not collide.
 
 ```doxa
 theorem identity : (A: Type) -> (x: A) -> Eq A x x := by {
@@ -168,7 +174,7 @@ The tactic steps implemented by `by` blocks are `intro`, `exact`, `apply`,
 `refl`, `rewrite`, `induction`, `cases`, `revert`, `trivial`, `simp`,
 `auto`, `omega`, `constructor`, and `have`. A block is written
 `by { step; ... }`, and `intro` takes an optional binder name. `revert x`
-moves a local binder back into the goal. `have name: T = proof` elaborates
+moves a local binder back into the goal. `have name: T := proof` elaborates
 `T` and the proof in the current context, adds a binder `name: T` to the
 context, and continues on the main goal in the extended context. Without the
 proof, `have name: T` makes the fact a subgoal; the fact's goal is closed
@@ -188,8 +194,8 @@ lemmas in scope; it is not a decision procedure. Semicolons sequence steps;
 Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments.
 
 ```doxa
-fun id[A: Type](x: A): A = x
-fun idImplicit{A: Type}(x: A): A = x
+fun id[A: Type](x: A): A := x
+fun idImplicit{A: Type}(x: A): A := x
 ```
 
 The parser also accepts mixed and implicit-first groups, `{struct name}`, and
@@ -199,11 +205,11 @@ declaration fragments because `T`, `U`, `V`, and `body` require definitions:
 
 <!-- doxa: fragment -->
 ```doxa
-fun f[A]{B: Type}(x: A): B = body
-fun f[A: Eqb](x: A): A = body
-opaque fun f(x: T): U = body
-fun f(x: T): U {struct x} = body
-fun f(x: T, y: U): V decreases (x, y) = body
+fun f[A]{B: Type}(x: A): B := body
+fun f[A: Eqb](x: A): A := body
+opaque fun f(x: T): U := body
+fun f(x: T): U {struct x} := body
+fun f(x: T, y: U): V decreases (x, y) := body
 ```
 
 Mutual declarations join members with `and fun` or `and data`. The members of a mutual block are in scope in the block's bodies.
@@ -252,7 +258,7 @@ argument:
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
 
-fun ack(m: Nat, n: Nat): Nat decreases (m, n) = match m {
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case zero => succ n
   case succ m_ => match n {
     case zero => ack m_ (succ zero)
@@ -317,7 +323,7 @@ import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
 
 fun subMeasure(m: Nat): Nat
   decreases (sub m (succ zero))
-  decreasing_by { exact subStepLt m__ } = match m {
+  decreasing_by { exact subStepLt m__ } := match m {
   case zero => zero
   case succ m_ => match m_ {
     case zero => zero
@@ -340,7 +346,7 @@ import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
 
 fun subOne(m: Nat): Nat
   decreases (m)
-  decreasing_by { exact subStepLt m_ } = match m {
+  decreasing_by { exact subStepLt m_ } := match m {
   case zero => zero
   case succ m_ => succ (subOne (sub (succ m_) (succ zero)))
 }
@@ -359,7 +365,7 @@ the sound `Acc.rect` encoding without a block:
 import "package:doxa_stdlib/stdlib/nat.doxa"
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
-fun swap(m: Nat, n: Nat): Nat decreases (m) = match m {
+fun swap(m: Nat, n: Nat): Nat decreases (m) := match m {
   case zero => n
   case succ m_ => swap m_ (succ n)
 }
@@ -374,7 +380,7 @@ import "package:doxa_stdlib/stdlib/nat.doxa"
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
 
-fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) = match m {
+fun sumAdd(m: Nat, n: Nat): Nat decreases (m + n) := match m {
   case zero => n
   case succ m_ => succ (sumAdd m_ n)
 }
@@ -447,9 +453,9 @@ data Point: Type {
   y: Nat;
 }
 
-val p: Point = Point.mk zero (succ zero)
-val first: Nat = p.x
-val second: Nat = p.y
+val p: Point := Point.mk zero (succ zero)
+val first: Nat := p.x
+val second: Nat := p.y
 ```
 
 There is no `record` keyword.
@@ -461,7 +467,7 @@ A module declares at most one product-form record: every product-form declaratio
 ```doxa
 data Nat: Type { zero: Nat; succ: Nat -> Nat; }
 
-fun plus(m: Nat, n: Nat): Nat = match m {
+fun plus(m: Nat, n: Nat): Nat := match m {
   case zero => n
   case succ m_ => succ (plus m_ n)
 }
@@ -477,13 +483,13 @@ additional motive and reachability checks for indexed-family matches.
 A block expression has zero or more local `val` bindings, each followed by
 `;`, and a final result expression. A local binding can use `val rec`. The type
 on a non-recursive local `val` may be omitted. A block used as an application
-argument must be parenthesized, as in `f ({ val x = y; x })`. When a block
+argument must be parenthesized, as in `f ({ val x := y; x })`. When a block
 appears where its type is known, the result expression is checked against that
 type, so a check-mode form such as `mk` or a match without `returning` can be
 the result.
 
 ```doxa
-val block: Type 2 = { val x: Type 1 = Type; x }
+val block: Type 2 := { val x: Type 1 := Type; x }
 ```
 
 Quotient expressions have five surface forms: `Quot(A, R)` for the type
@@ -553,21 +559,21 @@ data Pair: Type {
   pair: (a: Nat) -> (b: Nat) -> Pair;
 }
 
-fun sum(p: Pair): Nat = plus p.a p.b
+fun sum(p: Pair): Nat := plus p.a p.b
 
-fun sameSum(x: Pair, y: Pair): Prop = Eq Nat (sum x) (sum y)
+fun sameSum(x: Pair, y: Pair): Prop := Eq Nat (sum x) (sum y)
 
 val soundAt : (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq (Quot(Pair, sameSum)) (mk x) (mk y) =
+    Eq (Quot(Pair, sameSum)) (mk x) (mk y) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) => Quot.sound h
 
-val sumQ : Quot(Pair, sameSum) -> Nat =
+val sumQ : Quot(Pair, sameSum) -> Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 
-val computes : (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) =
+val computes : (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) :=
   (p: Pair) => refl (sum p)
 
-val totalEq : (q: Quot(Pair, sameSum)) -> Eq Nat (sumQ q) (sumQ q) =
+val totalEq : (q: Quot(Pair, sameSum)) -> Eq Nat (sumQ q) (sumQ q) :=
   Quot.ind ((p: Pair) => refl (sumQ (mk p)))
 ```
 
@@ -633,20 +639,20 @@ A bare method name resolves when it selects one projection:
 ```doxa
 import "package:doxa_stdlib/stdlib/algebra.doxa"
 
-val product : Nat = Monoid.multiply (succ zero) (succ zero)
-val product_eq : Eq Nat product (succ zero) = refl product
-val integerProduct : Int = Ring.multiply (pos (succ zero)) (pos (succ zero))
-val integerProduct_eq : Eq Int integerProduct (pos (succ zero)) =
+val product : Nat := Monoid.multiply (succ zero) (succ zero)
+val product_eq : Eq Nat product (succ zero) := refl product
+val integerProduct : Int := Ring.multiply (pos (succ zero)) (pos (succ zero))
+val integerProduct_eq : Eq Int integerProduct (pos (succ zero)) :=
   refl integerProduct
 
-fun add(x: Nat, y: Nat): Nat = plus x y
+fun add(x: Nat, y: Nat): Nat := plus x y
 
-val topLevel : Nat = add (succ zero) (succ zero)
-val qualified : Nat = Monoid.multiply (succ zero) (succ zero)
+val topLevel : Nat := add (succ zero) (succ zero)
+val qualified : Nat := Monoid.multiply (succ zero) (succ zero)
 
-fun twice[A: AddMonoid](x: A): A = add x x
-fun selfMultiply[A: Ring](x: A): A = multiply x x
-fun starMultiply[A: Ring](x: A): A = x * x
+fun twice[A: AddMonoid](x: A): A := add x x
+fun selfMultiply[A: Ring](x: A): A := multiply x x
+fun starMultiply[A: Ring](x: A): A := x * x
 ```
 
 ### Superclasses
@@ -717,14 +723,14 @@ a bare variable target remains rejected.
 <!-- doxa: fragment -->
 ```doxa
 impl[G: Type, X: Type] Pair[G, X] {
-  fun fst(x: G, y: X): G = x;
+  fun fst(x: G, y: X): G := x;
 }
 ```
 
 <!-- doxa: fragment -->
 ```doxa
 impl Convert[Nat, Bool] {
-  fun conv(x: Nat, y: Bool): Bool = y;
+  fun conv(x: Nat, y: Bool): Bool := y;
 }
 ```
 
@@ -750,7 +756,7 @@ instance body and reports `MissingInstanceMethod`.
 ```doxa
 typeclass Tagging[A: Type] {
   fun tag(x: A): Nat;
-  fun describe(x: A): Nat = tag x;
+  fun describe(x: A): Nat := tag x;
 }
 ```
 
@@ -787,10 +793,10 @@ selects that class's projection for a bare method name.
 
 <!-- doxa: fragment -->
 ```doxa
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
 
-fun localEq(x: Nat, y: Nat): Bool = {
-  val d : Eqb Nat = mkEqb equalsNat;
+fun localEq(x: Nat, y: Nat): Bool := {
+  val d : Eqb Nat := mkEqb equalsNat;
   useEqb Nat x y
 }
 ```
@@ -804,7 +810,7 @@ class's instance table.
 <!-- doxa: fragment -->
 ```doxa
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = ...;
+  fun equals(x: Nat, y: Nat): Bool := ...;
 }
 ```
 
@@ -819,7 +825,7 @@ explicit value parameters, so the class parameter is solved from them first.
 ```doxa
 import "package:doxa_stdlib/stdlib/eqb.doxa"
 
-fun same[A: Eqb](x: A, y: A): Bool = equals x y
+fun same[A: Eqb](x: A, y: A): Bool := equals x y
 ```
 
 A call supplies the type argument explicitly, as with any `[...]` parameter,
@@ -845,7 +851,7 @@ parameters.
 <!-- doxa: fragment -->
 ```doxa
 impl [A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool = ...;
+  fun equals(x: List A, y: List A): Bool := ...;
 }
 ```
 

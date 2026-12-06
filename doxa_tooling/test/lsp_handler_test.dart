@@ -10,7 +10,7 @@ void main() {
       const uri = 'file:///workspace/option.doxa';
       const source =
           'data Option[A: Type] : Type { none : Option A; }\n'
-          'fun map{A: Type}(value: Option A) : Option A = value\n';
+          'fun map{A: Type}(value: Option A) : Option A := value\n';
       handler.handle(_didOpen(uri, source));
 
       final optionOffset = source.indexOf('Option');
@@ -29,7 +29,7 @@ void main() {
     test('provides hover documentation for language built-ins', () {
       final handler = LspHandler();
       const uri = 'file:///workspace/builtins.doxa';
-      const source = 'fun identity[A: Type](value: A) : A = value\n';
+      const source = 'fun identity[A: Type](value: A) : A := value\n';
       handler.handle(_didOpen(uri, source));
 
       final typeHover = handler.handle(
@@ -46,7 +46,7 @@ void main() {
     test('provides hover documentation for tactic keywords', () {
       final handler = LspHandler();
       const uri = 'file:///workspace/tactics.doxa';
-      const source = 'val proof : Eq Nat zero zero = by { exact refl zero }\n';
+      const source = 'val proof : Eq Nat zero zero := by { exact refl zero }\n';
       handler.handle(_didOpen(uri, source));
 
       Map<String, dynamic>? hoverAt(String word) {
@@ -74,10 +74,10 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/local-definition.doxa';
       const source =
-          'fun parameter[A: Type](value: A) : A = value\n'
-          'fun lambda[A: Type] : A -> A = (value: A) => value\n'
-          'fun nested[A: Type](value: A) : A = { val value: A = value; value }\n'
-          'fun pi[A: Type]{P: A -> Type}(x: A, value: (inner: A) -> P inner) : P x = value x\n';
+          'fun parameter[A: Type](value: A) : A := value\n'
+          'fun lambda[A: Type] : A -> A := (value: A) => value\n'
+          'fun nested[A: Type](value: A) : A := { val value: A := value; value }\n'
+          'fun pi[A: Type]{P: A -> Type}(x: A, value: (inner: A) -> P inner) : P x := value x\n';
       handler.handle(_didOpen(uri, source));
       final lines = source.split('\n');
 
@@ -162,12 +162,12 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/incremental.doxa';
       handler.handle(
-        _didOpen(uri, 'fun identity[A: Type](value: A) : A = value\n'),
+        _didOpen(uri, 'fun identity[A: Type](value: A) : A := value\n'),
       );
       handler.handle(
         _didChange(
           uri,
-          'fun identity[A: Type](value: A) : A = values\n',
+          'fun identity[A: Type](value: A) : A := values\n',
           version: 2,
         ),
       );
@@ -181,17 +181,17 @@ void main() {
       handler.handle(
         _didOpen(
           uri,
-          'fun identity[A: Type](value: A) : A = value\n'
-          'fun repeat[A: Type](value: A) : A = value\n'
-          'fun keep[A: Type](value: A) : A = value\n',
+          'fun identity[A: Type](value: A) : A := value\n'
+          'fun repeat[A: Type](value: A) : A := value\n'
+          'fun keep[A: Type](value: A) : A := value\n',
         ),
       );
       handler.handle(
         _didChange(
           uri,
-          'fun identity[A: Type](value: A) : A = { value }\n'
-          'fun repeat[A: Type](value: A) : A = value\n'
-          'fun keep[A: Type](value: A) : A = value\n',
+          'fun identity[A: Type](value: A) : A := { value }\n'
+          'fun repeat[A: Type](value: A) : A := value\n'
+          'fun keep[A: Type](value: A) : A := value\n',
           version: 2,
         ),
       );
@@ -204,12 +204,12 @@ void main() {
       const uri = 'file:///workspace/check-boundary.doxa';
       const source =
           'data Bool : Type { true_ : Bool; false_ : Bool; }\n'
-          'val first : Bool = true_\n'
-          'val second : Bool = first\n';
+          'val first : Bool := true_\n'
+          'val second : Bool := first\n';
       const changed =
           'data Bool : Type { true_ : Bool; false_ : Bool; }\n'
-          'val first : Bool = true_\n'
-          'val second : Bool = false_\n';
+          'val first : Bool := true_\n'
+          'val second : Bool := false_\n';
       handler.handle(_didOpen(uri, source));
       handler.handle(_didChange(uri, changed, version: 2));
 
@@ -251,7 +251,7 @@ void main() {
     test('returns document symbol selections inside their full ranges', () {
       final handler = LspHandler();
       const uri = 'file:///workspace/symbols.doxa';
-      const source = 'fun identity[A: Type](value: A) : A = value';
+      const source = 'fun identity[A: Type](value: A) : A := value';
       handler.handle(_didOpen(uri, source));
 
       final result = handler.handle(
@@ -284,7 +284,7 @@ void main() {
             '  blocked : Status;\n'
             '}\n'
             '\n'
-            'fun keep(status: Status) : Status = status\n';
+            'fun keep(status: Status) : Status := status\n';
         handler.handle(_didOpen(uri, source));
 
         final result = handler.handle(
@@ -308,11 +308,11 @@ void main() {
           '  blocked : Status;\n'
           '}\n'
           '\n'
-          'fun keep(status: Status) : Status = status\n'
-          'fun preserve(status: Status) : Status = keep status\n';
+          'fun keep(status: Status) : Status := status\n'
+          'fun preserve(status: Status) : Status := keep status\n';
       handler.handle(_didOpen(uri, source));
 
-      const callPrefix = 'fun preserve(status: Status) : Status = keep ';
+      const callPrefix = 'fun preserve(status: Status) : Status := keep ';
       for (final character in [
         callPrefix.length - 1,
         callPrefix.length,
@@ -345,7 +345,7 @@ void main() {
           '  zero : Nat;\n'
           '  succ : Nat -> Nat;\n'
           '}\n'
-          'val proof : Eq Nat zero zero = by { exact refl zero }\n';
+          'val proof : Eq Nat zero zero := by { exact refl zero }\n';
       handler.handle(_didOpen(uri, source));
 
       final byPosition = _sourcePosition(source, 'by {');
@@ -365,7 +365,7 @@ void main() {
     test('clamps an out-of-range position instead of throwing', () {
       final handler = LspHandler();
       const uri = 'file:///workspace/out-of-range.doxa';
-      const source = 'val value : Type = Type\n';
+      const source = 'val value : Type := Type\n';
       handler.handle(_didOpen(uri, source));
 
       final result = handler.handle(
@@ -411,8 +411,8 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/references.doxa';
       const source =
-          'val identity: Type 1 = Prop\n'
-          'val value: Type 1 = identity\n';
+          'val identity: Type 1 := Prop\n'
+          'val value: Type 1 := identity\n';
       handler.handle(_didOpen(uri, source));
 
       final result = handler.handle(
@@ -421,7 +421,7 @@ void main() {
           'textDocument/references',
           uri,
           1,
-          'val value: Type 1 = '.length,
+          'val value: Type 1 := '.length,
         ),
       );
 
@@ -436,9 +436,9 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/shadowing.doxa';
       const source =
-          'val x: Type 1 = Prop\n'
-          'val value: Type 1 = x\n'
-          'fun local(x: Type 1): Type 1 = x\n';
+          'val x: Type 1 := Prop\n'
+          'val value: Type 1 := x\n'
+          'fun local(x: Type 1): Type 1 := x\n';
       handler.handle(_didOpen(uri, source));
 
       final topReferences = handler.handle(
@@ -485,7 +485,7 @@ void main() {
           'textDocument/prepareRename',
           uri,
           2,
-          'fun local(x: Type 1): Type 1 = '.length,
+          'fun local(x: Type 1): Type 1 := '.length,
         ),
       );
       expect(localUse!['result'], isNull);
@@ -495,7 +495,7 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/local-references.doxa';
       const source =
-          'fun nested[A: Type](status: A) : A = { val status: A = status; status }\n';
+          'fun nested[A: Type](status: A) : A := { val status: A := status; status }\n';
       handler.handle(_didOpen(uri, source));
       final parameter = source.indexOf('status');
       final local = source.indexOf('status', parameter + 1);
@@ -546,8 +546,8 @@ void main() {
       final handler = LspHandler();
       const uri = 'file:///workspace/references.doxa';
       const source =
-          'fun identity{A: Type}(value: A): A = value\n'
-          'fun applyIdentity{B: Type}(value: B): B = identity value\n';
+          'fun identity{A: Type}(value: A): A := value\n'
+          'fun applyIdentity{B: Type}(value: B): B := identity value\n';
       handler.handle(_didOpen(uri, source));
 
       final result = handler.handle(
@@ -566,8 +566,8 @@ void main() {
     test('renames top-level declarations from either occurrence', () {
       const uri = 'file:///workspace/rename.doxa';
       const source =
-          'fun identity{A: Type}(value: A): A = value\n'
-          'fun applyIdentity{B: Type}(value: B): B = identity value\n';
+          'fun identity{A: Type}(value: A): A := value\n'
+          'fun applyIdentity{B: Type}(value: B): B := identity value\n';
       final declarationOffset = source.indexOf('identity');
       final referenceOffset = source.lastIndexOf('identity');
       final referenceCharacter = referenceOffset - source.indexOf('\n') - 1;
@@ -639,17 +639,17 @@ void main() {
       final directory = Directory.systemTemp.createTempSync('doxa-lsp-');
       addTearDown(() => directory.deleteSync(recursive: true));
       final base = File('${directory.path}/base.doxa');
-      const baseSource = 'val identity: Type 1 = Prop\n';
+      const baseSource = 'val identity: Type 1 := Prop\n';
       base.writeAsStringSync(baseSource);
       final library = File('${directory.path}/library.doxa');
       const librarySource =
           'import "base.doxa"\n'
-          'val libraryValue: Type 1 = identity\n';
+          'val libraryValue: Type 1 := identity\n';
       library.writeAsStringSync(librarySource);
       final app = File('${directory.path}/app.doxa');
       const appSource =
           'import "library.doxa"\n'
-          'val value: Type 1 = identity\n';
+          'val value: Type 1 := identity\n';
       app.writeAsStringSync(appSource);
       final baseUri = base.uri.toString();
       final libraryUri = library.uri.toString();
@@ -663,7 +663,7 @@ void main() {
           'textDocument/references',
           appUri,
           1,
-          'val value: Type 1 = '.length,
+          'val value: Type 1 := '.length,
         ),
       );
       final locations = references!['result'] as List<dynamic>;
@@ -679,7 +679,7 @@ void main() {
         'method': 'textDocument/rename',
         'params': {
           'textDocument': {'uri': appUri},
-          'position': {'line': 1, 'character': 'val value: Type 1 = '.length},
+          'position': {'line': 1, 'character': 'val value: Type 1 := '.length},
           'newName': 'same',
         },
       });
@@ -727,9 +727,9 @@ void main() {
       final directory = Directory.systemTemp.createTempSync('doxa-lsp-');
       addTearDown(() => directory.deleteSync(recursive: true));
       final dependency = File('${directory.path}/dependency.doxa')
-        ..writeAsStringSync('fun identity{A: Type}(value: A) : A = value\n');
+        ..writeAsStringSync('fun identity{A: Type}(value: A) : A := value\n');
       const source =
-          'import "dependency.doxa"\nfun use{A: Type}(value: A) : A = identity value\n';
+          'import "dependency.doxa"\nfun use{A: Type}(value: A) : A := identity value\n';
       final root = File('${directory.path}/root.doxa');
       final uri = root.uri.toString();
       final handler = LspHandler();
@@ -741,7 +741,7 @@ void main() {
           'textDocument/definition',
           uri,
           1,
-          'fun use{A: Type}(value: A) : A = '.length,
+          'fun use{A: Type}(value: A) : A := '.length,
         ),
       );
 
@@ -1139,7 +1139,7 @@ void main() {
           'data Wrap: Type {\n'
           '  w: Bool2;\n'
           '}\n'
-          'fun yes(): Bool2 = true2\n';
+          'fun yes(): Bool2 := true2\n';
       handler.handle(_didOpen(uri, source));
       final lines = source.split('\n');
 
@@ -1227,7 +1227,7 @@ void main() {
           'data Bool2: Type {\n'
           '  true2: Bool2;\n'
           '}\n'
-          'fun yes(): Bool2 = true2\n';
+          'fun yes(): Bool2 := true2\n';
       final lines = source.split('\n');
       final bool2Name = lines[0].indexOf('Bool2');
       final bool2TypeUse = lines[1].indexOf('Bool2');
@@ -1333,7 +1333,7 @@ void main() {
         ..writeAsStringSync('data Dependency : Type {}\n');
       final root = File('${directory.path}/root.doxa');
       const source =
-          'import "dependency.doxa"\nval broken : Missing = missing\n';
+          'import "dependency.doxa"\nval broken : Missing := missing\n';
       final handler = LspHandler();
       handler.handle(_didOpen(root.uri.toString(), source));
 
@@ -1358,7 +1358,7 @@ void main() {
       final dependency = File('${directory.path}/dependency.doxa')
         ..writeAsStringSync('data Dependency : Type {}\n');
       final root = File('${directory.path}/root.doxa');
-      const source = 'import "dependency.doxa"\nval broken : Dependency =\n';
+      const source = 'import "dependency.doxa"\nval broken : Dependency :=\n';
       final handler = LspHandler();
       handler.handle(_didOpen(root.uri.toString(), source));
 
@@ -1390,7 +1390,7 @@ void main() {
       const source =
           'import "bool.doxa"\n'
           'import "nat.doxa"\n'
-          'fun choose(n: Nat) : Bool = match n {\n'
+          'fun choose(n: Nat) : Bool := match n {\n'
           '  case zero => false_\n'
           '  case succ _ => true_\n'
           '}\n';
@@ -1434,10 +1434,10 @@ void main() {
       handler.handle(
         _didOpen(
           firstUri,
-          'import "a.doxa"\nimport "b.doxa"\nval first : Type = Type\n',
+          'import "a.doxa"\nimport "b.doxa"\nval first : Type := Type\n',
         ),
       );
-      handler.handle(_didOpen(secondUri, 'val second : Type = Type\n'));
+      handler.handle(_didOpen(secondUri, 'val second : Type := Type\n'));
 
       final firstFolds = handler.handle(
         _request(1, 'textDocument/foldingRange', firstUri),
@@ -1459,7 +1459,7 @@ void main() {
         _didOpen(uri, 'import "a.doxa"\nimport "b.doxa"\n', version: 1),
       );
       handler.handle(
-        _didChange(uri, 'val current : Type = Type\n', version: 2),
+        _didChange(uri, 'val current : Type := Type\n', version: 2),
       );
       handler.handle(
         _didChange(uri, 'import "a.doxa"\nimport "b.doxa"\n', version: 1),
@@ -1476,8 +1476,8 @@ void main() {
       const firstUri = 'file:///workspace/first.doxa';
       const secondUri = 'file:///workspace/second.doxa';
 
-      handler.handle(_didOpen(firstUri, 'val first : Type = Type\n'));
-      handler.handle(_didOpen(secondUri, 'val second : Type = Type\n'));
+      handler.handle(_didOpen(firstUri, 'val first : Type := Type\n'));
+      handler.handle(_didOpen(secondUri, 'val second : Type := Type\n'));
       handler.handle({
         'jsonrpc': '2.0',
         'method': 'textDocument/didClose',
@@ -1508,11 +1508,14 @@ void main() {
       const independentUri = 'file:///workspace/independent.doxa';
       final handler = LspHandler();
       handler.handle(
-        _didOpen(dependentUri, 'import "dependency.doxa"\nval x : One = one\n'),
+        _didOpen(
+          dependentUri,
+          'import "dependency.doxa"\nval x : One := one\n',
+        ),
       );
-      handler.handle(_didOpen(independentUri, 'val x : Type = Type\n'));
+      handler.handle(_didOpen(independentUri, 'val x : Type := Type\n'));
       handler.handle(
-        _didChange(independentUri, 'val x : Type = Type\n', version: 2),
+        _didChange(independentUri, 'val x : Type := Type\n', version: 2),
       );
 
       dependency.writeAsStringSync('data Two : Type { two : Two; }');
@@ -1537,18 +1540,18 @@ void main() {
       final directory = Directory.systemTemp.createTempSync('doxa-lsp-');
       addTearDown(() => directory.deleteSync(recursive: true));
       final base = File('${directory.path}/base.doxa')
-        ..writeAsStringSync('val identity: Type 1 = Prop\n');
+        ..writeAsStringSync('val identity: Type 1 := Prop\n');
       final library = File('${directory.path}/library.doxa')..writeAsStringSync(
         'import "base.doxa"\n'
-        'val libraryValue: Type 1 = identity\n',
+        'val libraryValue: Type 1 := identity\n',
       );
       final app = File('${directory.path}/app.doxa');
       const appSource =
           'import "library.doxa"\n'
-          'val value: Type 1 = identity\n';
+          'val value: Type 1 := identity\n';
       const renamedAppSource =
           'import "library.doxa"\n'
-          'val value: Type 1 = same\n';
+          'val value: Type 1 := same\n';
       final appUri = app.uri.toString();
       final handler = LspHandler();
       handler.handle(_didOpen(appUri, appSource));
@@ -1556,11 +1559,11 @@ void main() {
       // A workspace edit can expose an intermediate import graph in which the
       // definition has changed before uses in dependent files are updated.
       handler.handle(_didChange(appUri, renamedAppSource, version: 2));
-      base.writeAsStringSync('val same: Type 1 = Prop\n');
+      base.writeAsStringSync('val same: Type 1 := Prop\n');
       handler.handle(_watchedFileChange(base.uri.toString()));
       library.writeAsStringSync(
         'import "base.doxa"\n'
-        'val libraryValue: Type 1 = same\n',
+        'val libraryValue: Type 1 := same\n',
       );
       handler.handle(_watchedFileChange(library.uri.toString()));
 
@@ -1570,7 +1573,7 @@ void main() {
           'textDocument/definition',
           appUri,
           1,
-          'val value: Type 1 = '.length,
+          'val value: Type 1 := '.length,
         ),
       );
       expect(definition!['result'], isNotNull, reason: definition.toString());
@@ -1590,7 +1593,10 @@ void main() {
       final dependencyUri = dependency.uri.toString();
       final handler = LspHandler();
       handler.handle(
-        _didOpen(dependentUri, 'import "dependency.doxa"\nval x : One = one\n'),
+        _didOpen(
+          dependentUri,
+          'import "dependency.doxa"\nval x : One := one\n',
+        ),
       );
 
       handler.handle(_didOpen(dependencyUri, 'data Two : Type { two : Two; }'));
@@ -1625,8 +1631,8 @@ data Status : Type {
   blocked : Status;
 }
 
-val good : Status = ready
-val bad : Status = missing
+val good : Status := ready
+val bad : Status := missing
 ''';
 
     test('semantic features use the checked prefix of a failing document', () {
@@ -1689,14 +1695,14 @@ val bad : Status = missing
         isNotEmpty,
       );
 
-      final assignment = _sourcePosition(source, 'val good : Status = ');
+      final assignment = _sourcePosition(source, 'val good : Status := ');
       final completion = handler.handle(
         _linePositionRequest(
           5,
           'textDocument/completion',
           uri,
           assignment.line,
-          assignment.character + 'val good : Status = '.length,
+          assignment.character + 'val good : Status := '.length,
         ),
       );
       final items =
@@ -1739,7 +1745,7 @@ val bad : Status = missing
       final notifications = <Map<String, dynamic>>[];
       handler.onNotification = notifications.add;
       const uri = 'file:///workspace/parse-error.doxa';
-      const broken = 'val broken : Type =\n';
+      const broken = 'val broken : Type :=\n';
       handler.handle(_didOpen(uri, broken));
 
       final diagnostics = _lastDiagnostics(notifications);
@@ -1782,8 +1788,8 @@ val bad : Status = missing
       final repairedDiagnostics = _lastDiagnostics(notifications);
       expect(repairedDiagnostics, isEmpty);
 
-      final use = _sourcePosition(repaired, 'val bad : Status = ');
-      final character = use.character + 'val bad : Status = '.length;
+      final use = _sourcePosition(repaired, 'val bad : Status := ');
+      final character = use.character + 'val bad : Status := '.length;
       final hover = handler.handle(
         _linePositionRequest(3, 'textDocument/hover', uri, use.line, character),
       );
@@ -1809,8 +1815,8 @@ val bad : Status = missing
       final root = File('${directory.path}/root.doxa');
       const document =
           'import "dependency.doxa"\n'
-          'val good : One = one\n'
-          'val broken : One = missing\n';
+          'val good : One := one\n'
+          'val broken : One := missing\n';
       final uri = root.uri.toString();
       final handler = LspHandler();
       final notifications = <Map<String, dynamic>>[];
@@ -1820,8 +1826,8 @@ val bad : Status = missing
       final diagnostics = _lastDiagnostics(notifications);
       expect(diagnostics, isNotEmpty);
 
-      final use = _sourcePosition(document, 'val good : One = ');
-      final useCharacter = use.character + 'val good : One = '.length;
+      final use = _sourcePosition(document, 'val good : One := ');
+      final useCharacter = use.character + 'val good : One := '.length;
       final hover = handler.handle(
         _linePositionRequest(
           1,
@@ -1882,7 +1888,7 @@ val bad : Status = missing
       const document =
           'import "dependency.doxa"\n'
           'import "missing.doxa"\n'
-          'val good : One = one\n';
+          'val good : One := one\n';
       final uri = root.uri.toString();
       final handler = LspHandler();
       final notifications = <Map<String, dynamic>>[];
@@ -1892,8 +1898,8 @@ val bad : Status = missing
       final diagnostics = _lastDiagnostics(notifications);
       expect(diagnostics, isNotEmpty);
 
-      final use = _sourcePosition(document, 'val good : One = ');
-      final character = use.character + 'val good : One = '.length;
+      final use = _sourcePosition(document, 'val good : One := ');
+      final character = use.character + 'val good : One := '.length;
       final hover = handler.handle(
         _linePositionRequest(1, 'textDocument/hover', uri, use.line, character),
       );
@@ -1919,8 +1925,8 @@ val bad : Status = missing
       final root = File('${directory.path}/root.doxa');
       const document =
           'import "dependency.doxa"\n'
-          'val good : One = one\n'
-          'val broken : One = missing\n';
+          'val good : One := one\n'
+          'val broken : One := missing\n';
       final uri = root.uri.toString();
       final handler = LspHandler();
       final notifications = <Map<String, dynamic>>[];
@@ -1932,8 +1938,8 @@ val bad : Status = missing
 
       expect(_lastDiagnostics(notifications), isEmpty);
 
-      final use = _sourcePosition(repaired, 'val broken : One = ');
-      final character = use.character + 'val broken : One = '.length;
+      final use = _sourcePosition(repaired, 'val broken : One := ');
+      final character = use.character + 'val broken : One := '.length;
       final hover = handler.handle(
         _linePositionRequest(3, 'textDocument/hover', uri, use.line, character),
       );

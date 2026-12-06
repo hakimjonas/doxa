@@ -41,7 +41,7 @@ void main() {
       // implicit `A` is inserted and solved to `B`.
       final r = check('''
 val test : ({A: Type} -> A -> A) -> (B: Type) -> B -> B
-  = (f: {A: Type} -> A -> A) => (B: Type) => (b: B) => by { exact f b }
+  := (f: {A: Type} -> A -> A) => (B: Type) => (b: B) => by { exact f b }
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -50,9 +50,9 @@ val test : ({A: Type} -> A -> A) -> (B: Type) -> B -> B
     test('tactic application of a top-level implicit function to a local', () {
       // `id`'s implicit `A` is solved from the local `x : A`.
       final r = check('''
-fun id{A: Type}(a: A): A = a
+fun id{A: Type}(a: A): A := a
 val test : (A: Type) -> A -> A
-  = (A: Type) => (x: A) => by { exact id x }
+  := (A: Type) => (x: A) => by { exact id x }
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -60,9 +60,9 @@ val test : (A: Type) -> A -> A
 
     test('mutual-block member body with a tactic application', () {
       final r = check('''
-fun id{A: Type}(a: A): A = a
-fun test[A](x: A): A = by { exact id x }
-and other[A](x: A): A = x
+fun id{A: Type}(a: A): A := a
+fun test[A](x: A): A := by { exact id x }
+and other[A](x: A): A := x
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -70,9 +70,9 @@ and other[A](x: A): A = x
 
     test('control: the direct body elaborates with real binder types', () {
       final r = check('''
-fun id{A: Type}(a: A): A = a
+fun id{A: Type}(a: A): A := a
 val test : (A: Type) -> A -> A
-  = (A: Type) => (x: A) => id x
+  := (A: Type) => (x: A) => id x
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -83,7 +83,7 @@ val test : (A: Type) -> A -> A
       // implicit insertion; the tactic's real check accepts it.
       final r = check('''
 val test : ((A: Type) -> A -> A) -> (B: Type) -> B -> B
-  = (f: (A: Type) -> A -> A) => (B: Type) => (b: B) => by { exact f B b }
+  := (f: (A: Type) -> A -> A) => (B: Type) => (b: B) => by { exact f B b }
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -98,8 +98,8 @@ val test : ((A: Type) -> A -> A) -> (B: Type) -> B -> B
       // apart.
       final r = check('''
 type X = Type
-fun f[A](x: A): A = x
-and g[A](x: A): A = f[A] x
+fun f[A](x: A): A := x
+and g[A](x: A): A := f[A] x
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -119,8 +119,8 @@ data Bool: Type {
   false_: Bool;
 }
 type X = Type
-fun pick(u: Bool): X = Bool
-and pick2(u: Bool): X = pick u
+fun pick(u: Bool): X := Bool
+and pick2(u: Bool): X := pick u
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));
@@ -128,8 +128,8 @@ and pick2(u: Bool): X = pick u
 
     test('a mutual block with a dependent sibling reference elaborates', () {
       final r = check('''
-fun apply[A](f: A -> A, x: A): A = f x
-and twice[A](f: A -> A, x: A): A = apply[A] f (apply[A] f x)
+fun apply[A](f: A -> A, x: A): A := f x
+and twice[A](f: A -> A, x: A): A := apply[A] f (apply[A] f x)
 ''');
       expect(r.code, 0, reason: 'stderr:\n${r.stderr}');
       expect(r.stdout, startsWith('OK:'));

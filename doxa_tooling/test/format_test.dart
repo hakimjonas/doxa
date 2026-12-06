@@ -13,7 +13,7 @@ void main() {
   group('formatSource line width', () {
     test('rejects unusably narrow widths', () {
       expect(
-        () => formatSource('val x: Type = Type', lineWidth: 19),
+        () => formatSource('val x: Type := Type', lineWidth: 19),
         throwsArgumentError,
       );
     });
@@ -21,14 +21,14 @@ void main() {
 
   group('canonical formatting', () {
     test('val declaration with type', () {
-      const input = 'val x : Nat = zero';
-      const expected = 'val x: Nat = zero\n';
+      const input = 'val x : Nat := zero';
+      const expected = 'val x: Nat := zero\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('val declaration without type', () {
-      const input = 'val x = zero';
-      const expected = 'val x = zero\n';
+      const input = 'val x := zero';
+      const expected = 'val x := zero\n';
       expect(formatSource(input), equals(expected));
     });
 
@@ -55,68 +55,68 @@ void main() {
     test('fun declaration single-expression body', () {
       // `plus x x` and `x + x` are the same tree; the printer spells the
       // four standard-library operations infix.
-      const input = 'fun double(x: Nat) : Nat = plus x x';
-      const expected = 'fun double(x: Nat): Nat = x + x\n';
+      const input = 'fun double(x: Nat) : Nat := plus x x';
+      const expected = 'fun double(x: Nat): Nat := x + x\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration with implicit type params', () {
-      const input = 'fun id{A: Type}(x: A) : A = x';
-      const expected = 'fun id{A: Type}(x: A): A = x\n';
+      const input = 'fun id{A: Type}(x: A) : A := x';
+      const expected = 'fun id{A: Type}(x: A): A := x\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration with multiple explicit type params grouped', () {
-      const input = 'fun compose[A: Type, B: Type](f: B, g: A) : A = f';
-      const expected = 'fun compose[A: Type, B: Type](f: B, g: A): A = f\n';
+      const input = 'fun compose[A: Type, B: Type](f: B, g: A) : A := f';
+      const expected = 'fun compose[A: Type, B: Type](f: B, g: A): A := f\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration with decreases annotation', () {
-      const input = 'fun gcd(a: Nat, b: Nat) : Nat decreases (a, b) = a';
-      const expected = 'fun gcd(a: Nat, b: Nat): Nat decreases (a, b) = a\n';
+      const input = 'fun gcd(a: Nat, b: Nat) : Nat decreases (a, b) := a';
+      const expected = 'fun gcd(a: Nat, b: Nat): Nat decreases (a, b) := a\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration with decreasing_by block', () {
       const input =
-          'fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n } = n';
+          'fun f(n: Nat): Nat decreases (n) decreasing_by { exact ltSucc n } := n';
       const expected =
           'fun f(n: Nat): Nat decreases (n) decreasing_by {\n'
           '  exact ltSucc n\n'
-          '  } = n\n';
+          '  } := n\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration with struct annotation', () {
-      const input = 'fun f(a: Nat, b: Nat) : Nat {struct a} = plus a b';
-      const expected = 'fun f(a: Nat, b: Nat): Nat {struct a} = a + b\n';
+      const input = 'fun f(a: Nat, b: Nat) : Nat {struct a} := plus a b';
+      const expected = 'fun f(a: Nat, b: Nat): Nat {struct a} := a + b\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration with multiple params', () {
-      const input = 'fun add(x: Nat, y: Nat) : Nat = plus x y';
-      const expected = 'fun add(x: Nat, y: Nat): Nat = x + y\n';
+      const input = 'fun add(x: Nat, y: Nat) : Nat := plus x y';
+      const expected = 'fun add(x: Nat, y: Nat): Nat := x + y\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('fun declaration block body', () {
-      const input = 'fun f(x: Nat) : Nat { val y = x; y }';
-      const expected = 'fun f(x: Nat): Nat {\n  val y = x;\n  y\n}\n';
+      const input = 'fun f(x: Nat) : Nat { val y := x; y }';
+      const expected = 'fun f(x: Nat): Nat {\n  val y := x;\n  y\n}\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('match expression', () {
       const input =
-          'fun isZero(x: Nat) : Bool = match x { case zero => true case succ _ => false }';
+          'fun isZero(x: Nat) : Bool := match x { case zero => true case succ _ => false }';
       const expected =
-          'fun isZero(x: Nat): Bool = match x {\n  case zero => true\n  case succ _ => false\n}\n';
+          'fun isZero(x: Nat): Bool := match x {\n  case zero => true\n  case succ _ => false\n}\n';
       expect(formatSource(input), equals(expected));
     });
 
     test('non-dependent arrow type', () {
-      const input = 'fun f(x: A -> B) : A = x';
-      const expected = 'fun f(x: A -> B): A = x\n';
+      const input = 'fun f(x: A -> B) : A := x';
+      const expected = 'fun f(x: A -> B): A := x\n';
       expect(formatSource(input), equals(expected));
     });
 
@@ -130,8 +130,8 @@ void main() {
 
   group('imports', () {
     test('preserves import order', () {
-      const input = 'import "z.doxa"\nimport "a.doxa"\nval x = zero';
-      const expected = 'import "z.doxa"\n\nimport "a.doxa"\n\nval x = zero\n';
+      const input = 'import "z.doxa"\nimport "a.doxa"\nval x := zero';
+      const expected = 'import "z.doxa"\n\nimport "a.doxa"\n\nval x := zero\n';
       expect(formatSource(input), equals(expected));
     });
 
@@ -150,37 +150,37 @@ void main() {
     });
 
     test('semicolons in block expressions', () {
-      const input = 'fun f(x: Nat) : Nat { val y = x; y }';
-      const expected = 'fun f(x: Nat): Nat {\n  val y = x;\n  y\n}\n';
+      const input = 'fun f(x: Nat) : Nat { val y := x; y }';
+      const expected = 'fun f(x: Nat): Nat {\n  val y := x;\n  y\n}\n';
       expect(formatSource(input), equals(expected));
     });
   });
 
   group('idempotency', () {
     test('formatting already formatted output is a no-op', () {
-      const input = 'val x: Nat = zero\n';
+      const input = 'val x: Nat := zero\n';
       expect(formatSource(input), equals(input));
     });
 
     test('format twice is identity', () {
-      const source = 'val   x:  Nat  =  zero';
+      const source = 'val   x:  Nat  :=  zero';
       final once = formatSource(source);
       final twice = formatSource(once);
       expect(twice, equals(once));
     });
 
     test('preserves comment-looking text inside import paths', () {
-      const source = 'import "https://example.doxa"\nval x = zero';
+      const source = 'import "https://example.doxa"\nval x := zero';
       final formatted = formatSource(source);
       expect(
         formatted,
-        equals('import "https://example.doxa"\n\nval x = zero\n'),
+        equals('import "https://example.doxa"\n\nval x := zero\n'),
       );
       expect(formatSource(formatted), equals(formatted));
     });
 
     test('preserves nested block comments', () {
-      const source = '/* outer /* inner */ retained */\nval x = zero';
+      const source = '/* outer /* inner */ retained */\nval x := zero';
       final formatted = formatSource(source);
       expect(formatted, contains('/* outer /* inner */ retained */'));
       expect(formatSource(formatted), equals(formatted));
@@ -229,7 +229,7 @@ data B: Type {
 
     test('keeps comments local to match cases', () {
       const source = '''
-val choose = match b {
+val choose := match b {
   // chosen when true
   case true => left
   // chosen when false
@@ -237,7 +237,7 @@ val choose = match b {
 }
 ''';
       const expected = '''
-val choose = match b {
+val choose := match b {
   // chosen when true
   case true => left
   // chosen when false
@@ -251,18 +251,18 @@ val choose = match b {
       const source = '''
 fun f(x: Nat): Nat {
   // retained before the first binding
-  val y = x;
+  val y := x;
   // retained before the second binding
-  val z = y;
+  val z := y;
   z
 }
 ''';
       const expected = '''
 fun f(x: Nat): Nat {
   // retained before the first binding
-  val y = x;
+  val y := x;
   // retained before the second binding
-  val z = y;
+  val z := y;
   z
 }
 ''';
@@ -271,9 +271,9 @@ fun f(x: Nat): Nat {
 
     test('moves trailing comments to their own line', () {
       const source =
-          'fun f(x: Nat): Nat = match x { case zero => zero }// tail\n'
-          'val x = zero';
-      expect(formatSource(source), contains('}\n// tail\n\nval x = zero\n'));
+          'fun f(x: Nat): Nat := match x { case zero => zero }// tail\n'
+          'val x := zero';
+      expect(formatSource(source), contains('}\n// tail\n\nval x := zero\n'));
     });
   });
 
@@ -288,56 +288,59 @@ fun f(x: Nat): Nat {
     }
 
     test('infix source formats to itself', () {
-      formatsTo('val p: Nat = a + b * c', 'val p: Nat = a + b * c\n');
+      formatsTo('val p: Nat := a + b * c', 'val p: Nat := a + b * c\n');
     });
 
     test('a source needing parentheses keeps them', () {
-      formatsTo('val p: Nat = (a + b) * c', 'val p: Nat = (a + b) * c\n');
+      formatsTo('val p: Nat := (a + b) * c', 'val p: Nat := (a + b) * c\n');
     });
 
     test('a left-associated chain needs no parentheses', () {
-      formatsTo('val p: Nat = a + b + c', 'val p: Nat = a + b + c\n');
+      formatsTo('val p: Nat := a + b + c', 'val p: Nat := a + b + c\n');
     });
 
     test('a right operand at the same precedence is parenthesized', () {
-      formatsTo('val p: Nat = plus a (plus b c)', 'val p: Nat = a + (b + c)\n');
+      formatsTo(
+        'val p: Nat := plus a (plus b c)',
+        'val p: Nat := a + (b + c)\n',
+      );
     });
 
     test('prefix plus formats to infix', () {
-      formatsTo('val p = plus a b', 'val p = a + b\n');
+      formatsTo('val p := plus a b', 'val p := a + b\n');
     });
 
     test('prefix multiply inside plus keeps the tighter operand bare', () {
-      formatsTo('val p = multiply (plus a b) c', 'val p = (a + b) * c\n');
+      formatsTo('val p := multiply (plus a b) c', 'val p := (a + b) * c\n');
     });
 
     test('an operator applied to three arguments keeps the extra ones', () {
-      formatsTo('val p = plus a b c', 'val p = (a + b) c\n');
+      formatsTo('val p := plus a b c', 'val p := (a + b) c\n');
     });
 
     test('an infix application used as an argument is parenthesized', () {
-      formatsTo('val p = f (plus a b)', 'val p = f (a + b)\n');
+      formatsTo('val p := f (plus a b)', 'val p := f (a + b)\n');
     });
 
     test('comparisons print infix', () {
-      formatsTo('val p = leq a b', 'val p = a <= b\n');
-      formatsTo('val p = equals a b', 'val p = a == b\n');
+      formatsTo('val p := leq a b', 'val p := a <= b\n');
+      formatsTo('val p := equals a b', 'val p := a == b\n');
     });
 
     test('a nested comparison keeps the parentheses', () {
-      formatsTo('val p = leq (leq a b) c', 'val p = (a <= b) <= c\n');
-      formatsTo('val p = leq a (leq b c)', 'val p = a <= (b <= c)\n');
+      formatsTo('val p := leq (leq a b) c', 'val p := (a <= b) <= c\n');
+      formatsTo('val p := leq a (leq b c)', 'val p := a <= (b <= c)\n');
     });
 
     test('arithmetic binds tighter than a comparison', () {
-      formatsTo('val p = leq (plus a b) c', 'val p = a + b <= c\n');
-      formatsTo('val p = leq a (multiply b c)', 'val p = a <= b * c\n');
+      formatsTo('val p := leq (plus a b) c', 'val p := a + b <= c\n');
+      formatsTo('val p := leq a (multiply b c)', 'val p := a <= b * c\n');
     });
 
     test('a calc chain formats its endpoints and steps infix', () {
       formatsTo(
-        'val c = calc(a + b = plus a b := p; plus a b = b + a := q)',
-        'val c =\n'
+        'val c := calc(a + b = plus a b := p; plus a b = b + a := q)',
+        'val c :=\n'
             '  calc(\n'
             '    a + b = a + b := p;\n'
             '    a + b = b + a := q\n'
@@ -347,27 +350,69 @@ fun f(x: Nat): Nat {
 
     test('a match scrutinee may be an infix expression', () {
       formatsTo(
-        'val p = match a + b { case zero => zero }',
-        'val p = match a + b {\n  case zero => zero\n}\n',
+        'val p := match a + b { case zero => zero }',
+        'val p := match a + b {\n  case zero => zero\n}\n',
       );
     });
 
     test('a long chain stays on one line and rounds trip', () {
       const input =
-          'val p = aaaaaaaaaa + bbbbbbbbbb + cccccccccc + dddddddddd'
+          'val p := aaaaaaaaaa + bbbbbbbbbb + cccccccccc + dddddddddd'
           ' + eeeeeeeeee + ffffffffff';
       formatsTo(input, '$input\n');
+    });
+  });
+
+  group('equality notation', () {
+    test('prints = for the sugar', () {
+      expect(
+        formatSource('val p : (a: Nat) -> a = a := (a: Nat) => refl a'),
+        'val p: (a: Nat) -> a = a := (a: Nat) => refl a\n',
+      );
+    });
+
+    test('keeps the explicit Eq application', () {
+      expect(
+        formatSource('val p : (a: Nat) -> Eq Nat a a := (a: Nat) => refl a'),
+        'val p: (a: Nat) -> Eq Nat a a := (a: Nat) => refl a\n',
+      );
+    });
+
+    test('parenthesizes an equality used as an application argument', () {
+      expect(
+        formatSource('val p : Nat := f (a = b)'),
+        'val p: Nat := f (a = b)\n',
+      );
+    });
+
+    test('an arrow domain equality needs no parentheses', () {
+      expect(
+        formatSource('val p : (a = b) -> c := h'),
+        'val p: a = b -> c := h\n',
+      );
+    });
+
+    test('a nested equality is parenthesized on both sides', () {
+      expect(
+        formatSource('val p : ((a = b) = c) -> d := h'),
+        'val p: (a = b) = c -> d := h\n',
+      );
+    });
+
+    test('equality formatting is a fixed point', () {
+      const source = 'val p: (a: Nat) -> a = a := (a: Nat) => refl a\n';
+      expect(formatSource(source), source);
     });
   });
 
   group('round-trip', () {
     test('formatted output parses successfully', () {
       final inputs = [
-        'val x : Nat = zero',
+        'val x : Nat := zero',
         'type N = Nat',
         'data Bool : Type { true : Bool; false : Bool }',
-        'fun f(x: Nat) : Nat = x',
-        'fun f(x: Nat) : Nat { val y = x; y }',
+        'fun f(x: Nat) : Nat := x',
+        'fun f(x: Nat) : Nat { val y := x; y }',
       ];
       for (final input in inputs) {
         final formatted = formatSource(input);
@@ -381,42 +426,42 @@ fun f(x: Nat): Nat {
     });
 
     test('preserves syntax requiring application parentheses', () {
-      const input = 'val id = ((x: Nat) => x) zero';
-      const expected = 'val id = ((x: Nat) => x) zero\n';
+      const input = 'val id := ((x: Nat) => x) zero';
+      const expected = 'val id := ((x: Nat) => x) zero\n';
       final formatted = formatSource(input);
       expect(formatted, equals(expected));
       _expectParses(formatted);
     });
 
     test('preserves match arguments', () {
-      const input = 'val x = f (match n { case zero => a })';
+      const input = 'val x := f (match n { case zero => a })';
       final formatted = formatSource(input);
       expect(formatted, contains('(match n {'));
       _expectParses(formatted);
     });
 
     test('uses the accepted quotient syntax', () {
-      const input = 'val q = mk x\nval liftQ = lift(f, p)';
+      const input = 'val q := mk x\nval liftQ := lift(f, p)';
       final formatted = formatSource(input);
-      expect(formatted, contains('val q = mk x'));
-      expect(formatted, contains('val liftQ = lift(f, p)'));
+      expect(formatted, contains('val q := mk x'));
+      expect(formatted, contains('val liftQ := lift(f, p)'));
       _expectParses(formatted);
     });
 
     test('prints a have step', () {
-      const input = 'theorem t: Prop := by { have h: Prop = p; exact h }';
+      const input = 'theorem t: Prop := by { have h: Prop := p; exact h }';
       final formatted = formatSource(input);
-      expect(formatted, contains('have h: Prop = p'));
+      expect(formatted, contains('have h: Prop := p'));
       _expectParses(formatted);
     });
 
     test('prints a calc chain one step per line', () {
-      const input = 'val c = calc(a = b := p; b = c := q)';
+      const input = 'val c := calc(a = b := p; b = c := q)';
       final formatted = formatSource(input);
       expect(
         formatted,
         equals(
-          'val c =\n'
+          'val c :=\n'
           '  calc(\n'
           '    a = b := p;\n'
           '    b = c := q\n'
@@ -427,18 +472,18 @@ fun f(x: Nat): Nat {
     });
 
     test('formats a calc chain idempotently', () {
-      const input = 'val c = calc(a = b := p; b = c := q)';
+      const input = 'val c := calc(a = b := p; b = c := q)';
       final once = formatSource(input);
       expect(formatSource(once), equals(once));
     });
 
     test('prints a calc endpoint hole and the step proof', () {
-      const input = 'val c = calc(a = b := p; _ = c := q)';
+      const input = 'val c := calc(a = b := p; _ = c := q)';
       final formatted = formatSource(input);
       expect(
         formatted,
         equals(
-          'val c =\n'
+          'val c :=\n'
           '  calc(\n'
           '    a = b := p;\n'
           '    _ = c := q\n'
@@ -457,19 +502,19 @@ fun f(x: Nat): Nat {
     });
 
     test('prints decreases in its accepted application form', () {
-      const input = 'fun gcd(a: Nat, b: Nat): Nat decreases (a, b) = a';
+      const input = 'fun gcd(a: Nat, b: Nat): Nat decreases (a, b) := a';
       final formatted = formatSource(input);
       expect(
         formatted,
-        equals('fun gcd(a: Nat, b: Nat): Nat decreases (a, b) = a\n'),
+        equals('fun gcd(a: Nat, b: Nat): Nat decreases (a, b) := a\n'),
       );
       _expectParses(formatted);
     });
 
     test('prints opaque once for a mutual function block', () {
-      const input = 'opaque fun f(x: Nat): Nat = x and g(x: Nat): Nat = x';
+      const input = 'opaque fun f(x: Nat): Nat := x and g(x: Nat): Nat := x';
       final formatted = formatSource(input);
-      expect(formatted, contains('and g(x: Nat): Nat = x'));
+      expect(formatted, contains('and g(x: Nat): Nat := x'));
       expect(formatted, isNot(contains('and opaque g')));
       _expectParses(formatted);
     });
@@ -489,8 +534,8 @@ fun f(x: Nat): Nat {
     });
 
     test('keeps parentheses around low-precedence Pi domains', () {
-      const input = 'val f: ((x: A) => x) -> B = f';
-      const expected = 'val f: ((x: A) => x) -> B = f\n';
+      const input = 'val f: ((x: A) => x) -> B := f';
+      const expected = 'val f: ((x: A) => x) -> B := f\n';
       final formatted = formatSource(input);
       expect(formatted, equals(expected));
       final type = _singleVal(formatted).type!.kind as SPiKind;
@@ -499,8 +544,8 @@ fun f(x: Nat): Nat {
 
     test('keeps match and quotient Pi domains parenthesized', () {
       const input = '''
-val matchType: Type = (match x { case c => A }) -> B
-val quotientType: Type = (mk x) -> B
+val matchType: Type := (match x { case c => A }) -> B
+val quotientType: Type := (mk x) -> B
 ''';
       final formatted = formatSource(input);
       expect(formatted, contains('(match x {'));
@@ -525,9 +570,9 @@ data Pair[A: Type]: Type {
 
     test('soft-wraps long application right-hand sides', () {
       const input =
-          'val result: Type = functionName firstArgument secondArgument';
+          'val result: Type := functionName firstArgument secondArgument';
       const expected = '''
-val result: Type =
+val result: Type :=
   functionName
     firstArgument
     secondArgument
@@ -547,17 +592,17 @@ val result: Type =
 
   group('--check exit codes', () {
     test('formatted file returns true', () {
-      const source = 'val x: Nat = zero\n';
+      const source = 'val x: Nat := zero\n';
       expect(isFormatted(source), isTrue);
     });
 
     test('unformatted file returns false', () {
-      const source = 'val   x  :  Nat  =  zero';
+      const source = 'val   x  :  Nat  :=  zero';
       expect(isFormatted(source), isFalse);
     });
 
     test('parse errors are not considered formatted', () {
-      expect(() => isFormatted('val x = )'), throwsFormatException);
+      expect(() => isFormatted('val x := )'), throwsFormatException);
     });
   });
 

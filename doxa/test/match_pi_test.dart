@@ -34,7 +34,7 @@ data Eq[A: Type]: A -> A -> Prop {
   refl: (x: A) -> Eq A x x;
 }
 
-val k: (m: Nat) -> (n1: Nat) -> Bool -> Bool -> Eq Nat n1 n1 =
+val k: (m: Nat) -> (n1: Nat) -> Bool -> Bool -> Eq Nat n1 n1 :=
   (m: Nat) => match m returning ((n1: Nat) -> Bool -> Bool -> Eq Nat n1 n1) {
     case zero => (n1: Nat) => (hF: Bool) => (hG: Bool) => refl n1
     case succ m_ => (n1: Nat) => (hF: Bool) => (hG: Bool) => match n1 returning (Eq Nat n1 n1) {
@@ -55,7 +55,7 @@ data Eq[A: Type]: A -> A -> Prop {
   refl: (x: A) -> Eq A x x;
 }
 
-val k: Nat = (match zero returning (Nat -> Nat) {
+val k: Nat := (match zero returning (Nat -> Nat) {
   case zero => (x: Nat) => x
   case succ m_ => (x: Nat) => x
 }) zero
@@ -70,7 +70,7 @@ val k: Nat = (match zero returning (Nat -> Nat) {
       final r = parseProgram('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val k: Nat = match zero returning (Nat -> Nat) {
+val k: Nat := match zero returning (Nat -> Nat) {
   case zero => (x: Nat) => x
   case succ m_ => (x: Nat) => x
 } zero

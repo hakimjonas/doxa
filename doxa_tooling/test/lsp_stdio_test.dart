@@ -40,7 +40,7 @@ void main() {
             'uri': uri,
             'languageId': 'doxa',
             'version': 7,
-            'text': 'val broken : Missing = missing\n',
+            'text': 'val broken : Missing := missing\n',
           },
         },
       });
@@ -71,7 +71,7 @@ void main() {
       () async {
         final server = await _LspServer.start();
         addTearDown(server.dispose);
-        const source = 'val value : Type =\n';
+        const source = 'val value : Type :=\n';
 
         server.send({
           'jsonrpc': '2.0',
@@ -116,7 +116,7 @@ void main() {
             '  succ : Nat -> Nat;\n'
             '}\n'
             'val congE: (A: Type) -> (B: Type) -> (f: A -> B) -> (x: A) '
-            '-> (y: A) -> Eq A x y -> Eq B (f x) (f y) =\n'
+            '-> (y: A) -> Eq A x y -> Eq B (f x) (f y) :=\n'
             '  (A: Type) => (B: Type) => (f: A -> B) => (x: A) => (y: A) '
             '=> (p: Eq A x y) => Eq.rec\n'
             '    A\n'
@@ -125,7 +125,7 @@ void main() {
             '    y\n'
             '    ((z: A) => refl (f z))\n'
             '    p\n'
-            'val h: Eq Nat (succ zero) (succ zero) = '
+            'val h: Eq Nat (succ zero) (succ zero) := '
             'congE Nat Nat succ zero zero (refl zero)\n';
 
         server.send(_didOpen('file:///workspace/ctor_value.doxa', source));
@@ -157,13 +157,13 @@ void main() {
             '  blocked : Status;\n'
             '}\n'
             '\n'
-            'fun keep(status: Status) : Status = status\n',
+            'fun keep(status: Status) : Status := status\n',
           );
         final main = File('${directory.path}/main.doxa')..writeAsStringSync(
           'import "dependency.doxa"\n'
           '\n'
-          'val current : Status = ready\n'
-          'fun preserve(status: Status) : Status = keep status\n',
+          'val current : Status := ready\n'
+          'fun preserve(status: Status) : Status := keep status\n',
         );
         const unsavedDependency =
             'data State : Type {\n'
@@ -171,7 +171,7 @@ void main() {
             '  blocked : State;\n'
             '}\n'
             '\n'
-            'fun keep(status: State) : State = status\n';
+            'fun keep(status: State) : State := status\n';
         final server = await _LspServer.start();
         addTearDown(server.dispose);
 

@@ -1,0 +1,15 @@
+// `=` is the equality sugar for `Eq A lhs rhs`; `:=` is the definition
+// separator. The explicit `Eq` form checks to the same term.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+val reflEq: (a: Nat) -> a = a := (a: Nat) => refl a
+
+val explicitEq: (a: Nat) -> Eq Nat a a := (a: Nat) => refl a
+
+val calcEq: (a: Nat) -> (b: Nat) -> Eq Nat a b -> a = b :=
+  (a: Nat) => (b: Nat) => (h: Eq Nat a b) => calc(
+    a = b := h
+  )

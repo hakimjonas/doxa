@@ -83,7 +83,7 @@ data Nat : Type {
 val r : (P: Nat -> Type) -> P zero ->
           ((n: Nat) -> P n -> P (succ n)) ->
           (n: Nat) -> P n
-       = Nat.rec
+       := Nat.rec
 ''');
       // Top-level refs elaborate to TTop(name), so `r` becomes
       // TTop("Nat.rec").
@@ -98,7 +98,7 @@ val r : (P: Nat -> Type) -> P zero ->
       final prog = _parseProg('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
-val myRec = Nat.rec
+val myRec := Nat.rec
 ''');
       final env = elabProgram(prog);
       final myRec = env.bindings.firstWhere((b) => b.name == 'myRec');
@@ -107,7 +107,7 @@ val myRec = Nat.rec
     });
 
     test('unresolved dotted name fires UnresolvedName', () {
-      final prog = _parseProg('val x = Bogus.rec');
+      final prog = _parseProg('val x := Bogus.rec');
       expect(
         () => elabProgram(prog),
         throwsA(
@@ -120,7 +120,7 @@ val myRec = Nat.rec
       // We don't have any three-level binding to resolve to, so we
       // just verify the flatten-to-string error carries the whole
       // chain.
-      final prog = _parseProg('val x = A.B.C');
+      final prog = _parseProg('val x := A.B.C');
       expect(
         () => elabProgram(prog),
         throwsA(isA<UnresolvedName>().having((e) => e.name, 'name', 'A.B.C')),

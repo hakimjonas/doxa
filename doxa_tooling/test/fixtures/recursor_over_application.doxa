@@ -14,13 +14,13 @@ data Nat: Type {
   succ: Nat -> Nat;
 }
 
-val isZero: (k: Nat) -> Nat =
+val isZero: (k: Nat) -> Nat :=
   (k: Nat) => match k {
     case zero => zero
     case succ _ => zero
   }
 
-val f: (n: Nat) -> (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZero m) (isZero m) =
+val f: (n: Nat) -> (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZero m) (isZero m) :=
   (n: Nat) => Nat.ind
     ((k: Nat) => (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZero m) (isZero m))
     ((m: Nat) => (p: Eq Nat (isZero m) (isZero m)) => refl (isZero m))
@@ -30,7 +30,7 @@ val f: (n: Nat) -> (m: Nat) -> (p: Eq Nat (isZero m) (isZero m)) -> Eq Nat (isZe
       (isZero m)) => refl (isZero m))
     n
 
-val h: (x: Eq Nat (isZero (succ zero)) (isZero (succ zero))) -> Nat =
+val h: (x: Eq Nat (isZero (succ zero)) (isZero (succ zero))) -> Nat :=
   (x: Eq Nat (isZero (succ zero)) (isZero (succ zero))) => zero
 
-val g: (n: Nat) -> Nat = (n: Nat) => h (f n (succ zero) (refl (isZero (succ zero))))
+val g: (n: Nat) -> Nat := (n: Nat) => h (f n (succ zero) (refl (isZero (succ zero))))

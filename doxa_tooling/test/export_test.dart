@@ -494,7 +494,7 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-val q : Quot(Nat, (x: Nat) => (y: Nat) => Eq Nat x y) = mk zero
+val q : Quot(Nat, (x: Nat) => (y: Nat) => Eq Nat x y) := mk zero
 ''');
     expect(
       () => exportFragment(
@@ -520,9 +520,9 @@ data Nat : Type {
   succ : Nat -> Nat;
 }
 
-fun sameNat(x: Nat, y: Nat): Prop = Eq Nat zero zero
+fun sameNat(x: Nat, y: Nat): Prop := Eq Nat zero zero
 
-val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero =
+val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
   Quot.ind ((p: Nat) => refl zero)
 ''');
     expect(

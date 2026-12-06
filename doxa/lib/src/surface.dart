@@ -172,6 +172,33 @@ final class SSPropKind extends SExprKind {
   String toString() => 'SSPropKind';
 }
 
+/// An equality proposition: `lhs = rhs`.
+///
+/// The sugar for `Eq A lhs rhs`. The carrier `A` is not written: elaboration
+/// takes it from the inferred type of [lhs] in infer mode, or from an expected
+/// `Eq A lhs rhs` in check mode. The explicit `Eq A lhs rhs` form remains an
+/// ordinary application and elaborates to the same value.
+final class SEqKind extends SExprKind {
+  /// The left endpoint.
+  final SExpr lhs;
+
+  /// The right endpoint.
+  final SExpr rhs;
+
+  /// Creates an equality proposition.
+  const SEqKind(this.lhs, this.rhs);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SEqKind && other.lhs == lhs && other.rhs == rhs;
+
+  @override
+  int get hashCode => Object.hash('SEqKind', lhs, rhs);
+
+  @override
+  String toString() => 'SEqKind($lhs = $rhs)';
+}
+
 /// A function application: `f(x)`.
 ///
 /// Multi-argument applications `f(x, y)` desugar during parsing into
@@ -245,7 +272,7 @@ final class SLamKind extends SExprKind {
       'SLamKind($param, $domain, $body${icit == Icit.implicit ? ", implicit" : ""})';
 }
 
-/// A local let-binding: `let x: T = e1 in e2` or `let x = e1 in e2`
+/// A local let-binding: `val x: T := e1; e2` or `val x := e1; e2`
 /// (v2). The type annotation is optional, when absent, elaboration
 /// infers the type from the bound expression.
 ///
@@ -656,7 +683,7 @@ final class SImportKind extends SDeclKind {
   }
 }
 
-/// A value binding: `val x: T = e` or `val x = e`.
+/// A value binding: `val x: T := e` or `val x := e`.
 final class SValKind extends SDeclKind {
   @override
   final String name;
@@ -806,7 +833,7 @@ final class SFunBlockKind extends SDeclKind {
       'SFunBlockKind([${members.map((m) => m.fun.name).join(', ')}])';
 }
 
-/// A function declaration: `fun f[A: Type](x: A): A = x`.
+/// A function declaration: `fun f[A: Type](x: A): A := x`.
 ///
 /// Desugars during elaboration to an `SValKind` whose type is the
 /// implied Pi over type params and value params, and whose body is the
@@ -1330,7 +1357,7 @@ final class STacticOmega extends STacticStep {
   String toString() => 'STacticOmega';
 }
 
-/// `have name : T = proof` or `have name : T`: adds a local fact.
+/// `have name : T := proof` or `have name : T`: adds a local fact.
 ///
 /// The declared type and the optional proof are elaborated in the tactic's
 /// current context. Without a proof the fact becomes a subgoal, worked on

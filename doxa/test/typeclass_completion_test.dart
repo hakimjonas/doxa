@@ -31,7 +31,7 @@ typeclass Eqb[A: Type] {
 
 /// A true dictionary for Nat and a comparison helper.
 const _eqbNat = '''
-fun equalsNat(x: Nat, y: Nat): Bool = match x {
+fun equalsNat(x: Nat, y: Nat): Bool := match x {
   case zero => match y {
     case zero => true_
     case succ _ => false_
@@ -66,15 +66,15 @@ typeclass Ord[A: Type]: Eqb[A] {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl Ord[Nat] {
-  fun cmp(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun cmp(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
-fun eqViaOrd[A: Ord](x: A, y: A): Bool = equals x y
-val r : Bool = eqViaOrd Nat zero zero
+fun eqViaOrd[A: Ord](x: A, y: A): Bool := equals x y
+val r : Bool := eqViaOrd Nat zero zero
 '''),
         ),
       );
@@ -98,19 +98,19 @@ typeclass Ordered[A: Type]: Ord[A] {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl Ord[Nat] {
-  fun cmp(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun cmp(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl Ordered[Nat] {
-  fun le(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun le(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
-fun eqViaOrdered[A: Ordered](x: A, y: A): Bool = equals x y
-val r : Bool = eqViaOrdered Nat zero zero
+fun eqViaOrdered[A: Ordered](x: A, y: A): Bool := equals x y
+val r : Bool := eqViaOrdered Nat zero zero
 '''),
         ),
       );
@@ -127,7 +127,7 @@ typeclass Ord[A: Type]: Eqb[A] {
 }
 
 impl Ord[Nat] {
-  fun cmp(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun cmp(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 '''),
           ),
@@ -148,20 +148,20 @@ typeclass Ord[A: Type]: Eqb[A] {
   fun cmp(x: A, y: A): Bool;
 }
 
-fun eqbFalse(x: Nat, y: Nat): Bool = false_
-fun eqbTrue(x: Nat, y: Nat): Bool = true_
+fun eqbFalse(x: Nat, y: Nat): Bool := false_
+fun eqbTrue(x: Nat, y: Nat): Bool := true_
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = eqbFalse x y;
+  fun equals(x: Nat, y: Nat): Bool := eqbFalse x y;
 }
 
 impl Ord[Nat] {
-  fun cmp(x: Nat, y: Nat): Bool = eqbFalse x y;
+  fun cmp(x: Nat, y: Nat): Bool := eqbFalse x y;
 }
 
-fun viaBoth[A: Type](eqbD: Eqb A, ordD: Ord A, x: A): Bool = equals x x
+fun viaBoth[A: Type](eqbD: Eqb A, ordD: Ord A, x: A): Bool := equals x x
 
-val r : Bool = viaBoth Nat (mkEqb eqbTrue) _impl_Ord_Nat zero
+val r : Bool := viaBoth Nat (mkEqb eqbTrue) _impl_Ord_Nat zero
 '''),
         ),
       );
@@ -178,14 +178,14 @@ typeclass Ord[A: Type]: Eqb[A] {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl Ord[Nat] {
-  fun cmp(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun cmp(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
-val r : Bool = equals zero zero
+val r : Bool := equals zero zero
 '''),
         ),
       );
@@ -209,7 +209,7 @@ typeclass OrdB[A: Type]: Eqb[A] {
   fun cmpb(x: A, y: A): Bool;
 }
 
-fun f[A: OrdA & OrdB](x: A): Bool = equals x x
+fun f[A: OrdA & OrdB](x: A): Bool := equals x x
 '''),
             ),
           ),
@@ -243,20 +243,20 @@ typeclass C2[A: Type, B: Type]: Rel[A, B] {
   fun c2(x: A, y: B): Bool;
 }
 
-fun relTrue(x: Nat, y: Bool): Bool = true_
-fun c2Nat(x: Nat, y: Bool): Bool = true_
+fun relTrue(x: Nat, y: Bool): Bool := true_
+fun c2Nat(x: Nat, y: Bool): Bool := true_
 
 impl Rel[Nat, Bool] {
-  fun rel(x: Nat, y: Bool): Bool = relTrue x y;
+  fun rel(x: Nat, y: Bool): Bool := relTrue x y;
 }
 
 impl C2[Nat, Bool] {
-  fun c2(x: Nat, y: Bool): Bool = c2Nat x y;
+  fun c2(x: Nat, y: Bool): Bool := c2Nat x y;
 }
 
-fun relViaC2[A: Type, B: Type](d: C2[A, B], x: A, y: B): Bool = rel x y
+fun relViaC2[A: Type, B: Type](d: C2[A, B], x: A, y: B): Bool := rel x y
 
-val r : Bool = relViaC2 Nat Bool _impl_C2_Nat_Bool zero true_
+val r : Bool := relViaC2 Nat Bool _impl_C2_Nat_Bool zero true_
 '''),
         ),
       );
@@ -274,10 +274,10 @@ typeclass Convert[A: Type, B: Type] {
 }
 
 impl Convert[Nat, Bool] {
-  fun conv(x: Nat, y: Bool): Bool = y;
+  fun conv(x: Nat, y: Bool): Bool := y;
 }
 
-val r : Bool = conv zero true_
+val r : Bool := conv zero true_
 '''),
         ),
       );
@@ -296,10 +296,10 @@ typeclass Pair[A: Type, B: Type] {
 }
 
 impl[A: Type, B: Type] Pair[A, B] {
-  fun fst(x: A, y: B): A = x;
+  fun fst(x: A, y: B): A := x;
 }
 
-val r : Nat = fst zero true_
+val r : Nat := fst zero true_
 '''),
         ),
       );
@@ -318,14 +318,14 @@ typeclass Pair[A: Type, B: Type] {
 }
 
 impl Eqb[Nat] {
-  fun equals(x: Nat, y: Nat): Bool = equalsNat x y;
+  fun equals(x: Nat, y: Nat): Bool := equalsNat x y;
 }
 
 impl[A: Eqb, B: Type] Pair[A, B] {
-  fun bothEq(x: A, y: B): Bool = equals x x;
+  fun bothEq(x: A, y: B): Bool := equals x x;
 }
 
-val r : Bool = bothEq zero true_
+val r : Bool := bothEq zero true_
 '''),
         ),
       );
@@ -341,15 +341,15 @@ typeclass Tag[A: Type, B: Type] {
 }
 
 impl Tag[Nat, Bool] {
-  fun tag(x: Nat, y: Bool): Bool = y;
+  fun tag(x: Nat, y: Bool): Bool := y;
 }
 
 impl Tag[Nat, Nat] {
-  fun tag(x: Nat, y: Nat): Nat = y;
+  fun tag(x: Nat, y: Nat): Nat := y;
 }
 
-val toBool : Bool = tag zero true_
-val toNat : Nat = tag zero zero
+val toBool : Bool := tag zero true_
+val toNat : Nat := tag zero zero
 '''),
         ),
       );
@@ -367,10 +367,10 @@ typeclass Tag[A: Type, B: Type] {
 }
 
 impl Tag[Nat, Bool] {
-  fun tag(x: Nat, y: Bool): Bool = y;
+  fun tag(x: Nat, y: Bool): Bool := y;
 }
 
-val bad : Nat = tag zero zero
+val bad : Nat := tag zero zero
 '''),
           ),
         ),
@@ -398,10 +398,10 @@ typeclass Tag[A: Type, B: Type] {
 }
 
 impl Tag[Nat, Bool] {
-  fun tag(x: Nat, y: Bool): Bool = y;
+  fun tag(x: Nat, y: Bool): Bool := y;
 }
 
-val bad : Bool = tag zero (box zero)
+val bad : Bool := tag zero (box zero)
 '''),
             ),
           ),
@@ -428,11 +428,11 @@ typeclass Tag[A: Type, B: Type] {
 }
 
 impl Tag[Nat, Bool] {
-  fun tag(x: Nat, y: Bool): Bool = true_;
+  fun tag(x: Nat, y: Bool): Bool := true_;
 }
 
 impl Tag[Nat, Bool] {
-  fun tag(x: Nat, y: Bool): Bool = false_;
+  fun tag(x: Nat, y: Bool): Bool := false_;
 }
 '''),
           ),
@@ -454,11 +454,11 @@ typeclass C[A: Type, B: Type] {
 }
 
 impl[A: Type, B: Type] C[A, B] {
-  fun f(x: A, y: B): B = y;
+  fun f(x: A, y: B): B := y;
 }
 
 impl C[Nat, Bool] {
-  fun f(x: Nat, y: Bool): Bool = y;
+  fun f(x: Nat, y: Bool): Bool := y;
 }
 '''),
         ),
@@ -480,14 +480,14 @@ typeclass C[A: Type, B: Type] {
 }
 
 impl[A: Type, B: Type] C[A, B] {
-  fun f(x: A, y: B): B = y;
+  fun f(x: A, y: B): B := y;
 }
 
 impl C[Nat, Bool] {
-  fun f(x: Nat, y: Bool): Bool = y;
+  fun f(x: Nat, y: Bool): Bool := y;
 }
 
-val r : Bool = f zero true_
+val r : Bool := f zero true_
 ''');
       final use = source.indexOf('f zero true_');
       expect(
@@ -522,13 +522,13 @@ val r : Bool = f zero true_
         pp(
           _program('''
 typeclass Show[A: Type] {
-  fun show(x: A): Bool = true_;
+  fun show(x: A): Bool := true_;
   fun other(x: A): Bool;
 }
 impl Show[Nat] {
-  fun other(x: Nat): Bool = false_;
+  fun other(x: Nat): Bool := false_;
 }
-val result : Bool = show zero
+val result : Bool := show zero
 '''),
         ),
       );
@@ -574,7 +574,7 @@ typeclass Pair[A: Type, B: Type] {
 }
 
 impl[A: Type, B: Type] Pair[A, Nat] {
-  fun fst(x: A, y: Nat): A = x;
+  fun fst(x: A, y: Nat): A := x;
 }
 '''),
             ),
@@ -617,15 +617,15 @@ typeclass Ord[A: Type]: Eqb[Nat] {
       final env = checkProgram(
         pp(
           _program('''
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
 
-fun localEq(x: Nat, y: Nat): Bool = {
-  val d : Eqb Nat = mkEqb equalsNat;
-  val r : Bool = useEqb Nat x y;
+fun localEq(x: Nat, y: Nat): Bool := {
+  val d : Eqb Nat := mkEqb equalsNat;
+  val r : Bool := useEqb Nat x y;
   r
 }
 
-val r : Bool = localEq zero zero
+val r : Bool := localEq zero zero
 '''),
         ),
       );
@@ -640,16 +640,16 @@ typeclass Ord[A: Type]: Eqb[A] {
   fun cmp(x: A, y: A): Bool;
 }
 
-fun cmpNat(x: Nat, y: Nat): Bool = true_
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
+fun cmpNat(x: Nat, y: Nat): Bool := true_
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
 
-fun localOrd(x: Nat, y: Nat): Bool = {
-  val d : Ord Nat = mkOrd (mkEqb equalsNat) cmpNat;
-  val r : Bool = useEqb Nat x y;
+fun localOrd(x: Nat, y: Nat): Bool := {
+  val d : Ord Nat := mkOrd (mkEqb equalsNat) cmpNat;
+  val r : Bool := useEqb Nat x y;
   r
 }
 
-val r : Bool = localOrd zero zero
+val r : Bool := localOrd zero zero
 '''),
         ),
       );
@@ -660,14 +660,14 @@ val r : Bool = localOrd zero zero
       final env = checkProgram(
         pp(
           _program('''
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
 
-fun localEq(x: Nat, y: Nat): Bool = {
-  val d : Eqb Nat = mkEqb equalsNat;
+fun localEq(x: Nat, y: Nat): Bool := {
+  val d : Eqb Nat := mkEqb equalsNat;
   useEqb Nat x y
 }
 
-val r : Bool = localEq zero zero
+val r : Bool := localEq zero zero
 '''),
         ),
       );
@@ -682,15 +682,15 @@ typeclass Ord[A: Type]: Eqb[A] {
   fun cmp(x: A, y: A): Bool;
 }
 
-fun cmpNat(x: Nat, y: Nat): Bool = true_
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
+fun cmpNat(x: Nat, y: Nat): Bool := true_
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
 
-fun localOrd(x: Nat, y: Nat): Bool = {
-  val d : Ord Nat = mkOrd (mkEqb equalsNat) cmpNat;
+fun localOrd(x: Nat, y: Nat): Bool := {
+  val d : Ord Nat := mkOrd (mkEqb equalsNat) cmpNat;
   useEqb Nat x y
 }
 
-val r : Bool = localOrd zero zero
+val r : Bool := localOrd zero zero
 '''),
         ),
       );
@@ -702,15 +702,15 @@ val r : Bool = localOrd zero zero
         () => checkProgram(
           pp(
             _program('''
-fun useEqb[A: Eqb](x: A, y: A): Bool = equals x y
+fun useEqb[A: Eqb](x: A, y: A): Bool := equals x y
 
-fun localEq(x: Nat, y: Nat): Bool = {
-  val d : Eqb Nat = mkEqb equalsNat;
-  val r : Bool = useEqb Nat x y;
+fun localEq(x: Nat, y: Nat): Bool := {
+  val d : Eqb Nat := mkEqb equalsNat;
+  val r : Bool := useEqb Nat x y;
   r
 }
 
-fun leak(x: Nat, y: Nat): Bool = useEqb Nat x y
+fun leak(x: Nat, y: Nat): Bool := useEqb Nat x y
 '''),
           ),
         ),
@@ -760,13 +760,13 @@ $_prelude
 $eqData
 $classes
 impl AddMonoid[Nat] {
-  fun add(x: Nat, y: Nat): Nat = zero;
+  fun add(x: Nat, y: Nat): Nat := zero;
 }
-val group : AddCommGroup Nat =
+val group : AddCommGroup Nat :=
   mkAddCommGroup
     (mkAddGroup (mkAddMonoid ((y: Nat) => (z: Nat) => zero)) ((y: Nat) => y))
     ((y: Nat) => (z: Nat) => refl zero)
-val ring : CommRing Nat =
+val ring : CommRing Nat :=
   mkCommRing
     (mkRing
       (mkAddGroup (mkAddMonoid ((y: Nat) => (z: Nat) => zero)) ((y: Nat) => y))

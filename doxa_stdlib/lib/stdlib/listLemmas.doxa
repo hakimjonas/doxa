@@ -8,7 +8,7 @@ import "proofs.doxa"
 
 val reverseAppend: (A: Type)
 -> (xs: List A)
-  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) =
+  -> (ys: List A) -> Eq (List A) (reverse (append xs ys)) (append (reverse ys) (reverse xs)) :=
   (A: Type) => List.ind
     A
     ((xs: List A) => (ys: List A)
@@ -31,7 +31,7 @@ val reverseAppend: (A: Type)
     ))
 // reverse (reverse xs) = xs.
 
-val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs =
+val reverseReverse: (A: Type) -> (xs: List A) -> Eq (List A) (reverse (reverse xs)) xs :=
   (A: Type) => List.ind
     A
     ((xs: List A) => Eq (List A) (reverse (reverse xs)) xs)

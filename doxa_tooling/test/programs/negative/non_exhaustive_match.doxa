@@ -6,6 +6,6 @@ data Nat: Type {
 }
 // `succ` is missing, only `zero` is covered and no wildcard.
 
-fun bad(n: Nat): Nat = match n {
+fun bad(n: Nat): Nat := match n {
   case zero => zero
 }

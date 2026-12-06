@@ -75,9 +75,9 @@ data Pair: Type {
   pair: (a: Nat) -> (b: Nat) -> Pair;
 }
 
-fun sum(p: Pair): Nat = plus p.a p.b
+fun sum(p: Pair): Nat := plus p.a p.b
 
-fun sameSum(x: Pair, y: Pair): Prop = Eq Nat (sum x) (sum y)
+fun sameSum(x: Pair, y: Pair): Prop := Eq Nat (sum x) (sum y)
 ''';
 
 void main() {
@@ -98,7 +98,7 @@ void main() {
     test('Quot(A, R) still forms a type', () {
       final r = runSource('''
 $_pairPrelude
-val q: Type = Quot(Pair, sameSum)
+val q: Type := Quot(Pair, sameSum)
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
@@ -106,8 +106,8 @@ val q: Type = Quot(Pair, sameSum)
     test('mk checks against the expected quotient type', () {
       final r = runSource('''
 $_pairPrelude
-val q: Quot(Pair, sameSum) = mk (pair zero zero)
-val unq: (p: Pair) -> Quot(Pair, sameSum) = (p: Pair) => mk p
+val q: Quot(Pair, sameSum) := mk (pair zero zero)
+val unq: (p: Pair) -> Quot(Pair, sameSum) := (p: Pair) => mk p
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
@@ -115,10 +115,10 @@ val unq: (p: Pair) -> Quot(Pair, sameSum) = (p: Pair) => mk p
     test('lift checks and computes', () {
       final r = runSource('''
 $_pairPrelude
-val sumQ: Quot(Pair, sameSum) -> Nat =
+val sumQ: Quot(Pair, sameSum) -> Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 
-val computes: (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) =
+val computes: (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) :=
   (p: Pair) => refl (sum p)
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -128,18 +128,18 @@ val computes: (p: Pair) -> Eq Nat (sumQ (mk p)) (sum p) =
       final r = runSource('''
 $_pairPrelude
 val soundAt: (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq (Quot(Pair, sameSum)) (mk x) (mk y) =
+    Eq (Quot(Pair, sameSum)) (mk x) (mk y) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) => Quot.sound h
 
-val sumQ: Quot(Pair, sameSum) -> Nat =
+val sumQ: Quot(Pair, sameSum) -> Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 
 val respected: (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq Nat (sumQ (mk x)) (sumQ (mk y)) =
+    Eq Nat (sumQ (mk x)) (sumQ (mk y)) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) => h
 
 val transported: (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq (Quot(Pair, sameSum)) (mk x) (mk y) =
+    Eq (Quot(Pair, sameSum)) (mk x) (mk y) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) =>
     cong ((q: Quot(Pair, sameSum)) => q) (soundAt x y h)
 ''');
@@ -150,18 +150,18 @@ val transported: (x: Pair) -> (y: Pair) -> sameSum x y ->
       final r = runSource('''
 $_pairPrelude
 val soundAt: (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq (Quot(Pair, sameSum)) (mk x) (mk y) =
+    Eq (Quot(Pair, sameSum)) (mk x) (mk y) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) => Quot.sound h
 
-val sumQ: Quot(Pair, sameSum) -> Nat =
+val sumQ: Quot(Pair, sameSum) -> Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 
 val respected: (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq Nat (sumQ (mk x)) (sumQ (mk y)) =
+    Eq Nat (sumQ (mk x)) (sumQ (mk y)) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) => cong sumQ (soundAt x y h)
 
 val respectWrapped: (x: Pair) -> (y: Pair) -> sameSum x y ->
-    Eq Nat (sumQ (mk x)) (sumQ (mk y)) =
+    Eq Nat (sumQ (mk x)) (sumQ (mk y)) :=
   (x: Pair) => (y: Pair) => (h: sameSum x y) =>
     cong ((q: Quot(Pair, sameSum)) => sumQ q) (soundAt x y h)
 ''');
@@ -171,14 +171,14 @@ val respectWrapped: (x: Pair) -> (y: Pair) -> sameSum x y ->
     test('cong through a lift solves the indices from the proof argument', () {
       final r = runSource('''
 $_pairPrelude
-val sumQ: Quot(Pair, sameSum) -> Nat =
+val sumQ: Quot(Pair, sameSum) -> Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 
-val a: Pair = pair zero zero
-val e0: Eq (Quot(Pair, sameSum)) (mk a) (mk a) =
+val a: Pair := pair zero zero
+val e0: Eq (Quot(Pair, sameSum)) (mk a) (mk a) :=
   Quot.sound (refl (sum a))
 
-val congruent: Eq Nat (sumQ (mk a)) (sumQ (mk a)) = cong sumQ e0
+val congruent: Eq Nat (sumQ (mk a)) (sumQ (mk a)) := cong sumQ e0
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
@@ -186,7 +186,7 @@ val congruent: Eq Nat (sumQ (mk a)) (sumQ (mk a)) = cong sumQ e0
     test('a lift whose result type reads the quotient element is rejected', () {
       final r = runSource('''
 $_pairPrelude
-val dep: (q: Quot(Pair, sameSum)) -> Eq (Quot(Pair, sameSum)) q q =
+val dep: (q: Quot(Pair, sameSum)) -> Eq (Quot(Pair, sameSum)) q q :=
   lift((p: Pair) => mk p,
        (x: Pair) => (y: Pair) => (h: sameSum x y) => Quot.sound h)
 ''');
@@ -200,7 +200,7 @@ val dep: (q: Quot(Pair, sameSum)) -> Eq (Quot(Pair, sameSum)) q q =
     test('a relation that is not a relation is rejected on its span', () {
       final r = runSource('''
 $_pairPrelude
-val bad: Type = Quot(Pair, Type)
+val bad: Type := Quot(Pair, Type)
 ''');
       expect(r.code, 1);
       expect(r.stderr, contains('error: type mismatch'));
@@ -210,17 +210,17 @@ val bad: Type = Quot(Pair, Type)
     test('mk without an expected type names the form', () {
       final r = runSource('''
 $_pairPrelude
-val q = mk (pair zero zero)
+val q := mk (pair zero zero)
 ''');
       expect(r.code, 1);
       expect(r.stderr, contains('`mk` needs an expected type here'));
-      expect(r.stderr, contains('val q: Quot(A, R) = mk a'));
+      expect(r.stderr, contains('val q: Quot(A, R) := mk a'));
     });
 
     test('lift without an expected type names the form', () {
       final r = runSource('''
 $_pairPrelude
-val sumQ = lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
+val sumQ := lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 ''');
       expect(r.code, 1);
       expect(r.stderr, contains('`lift` needs an expected type here'));
@@ -229,7 +229,7 @@ val sumQ = lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
     test('lift(f, h) q is not available: the lift itself needs a type', () {
       final r = runSource('''
 $_pairPrelude
-val applied: Nat =
+val applied: Nat :=
   lift(sum, (x: Pair) => (y: Pair) => (h: sameSum x y) => h) (mk (pair zero zero))
 ''');
       expect(r.code, 1);
@@ -239,9 +239,9 @@ val applied: Nat =
     test('a lift that ignores the relation is rejected', () {
       final r = runSource('''
 $_pairPrelude
-fun zeroAll(p: Pair): Nat = zero
+fun zeroAll(p: Pair): Nat := zero
 
-val sumQ: Quot(Pair, sameSum) -> Nat =
+val sumQ: Quot(Pair, sameSum) -> Nat :=
   lift(zeroAll, (x: Pair) => (y: Pair) => (h: sameSum x y) => h)
 ''');
       expect(r.code, 1);
@@ -255,7 +255,7 @@ val sumQ: Quot(Pair, sameSum) -> Nat =
     test('Quot.sound against a type that is not an equality is rejected', () {
       final r = runSource('''
 $_pairPrelude
-val bad: (x: Pair) -> (y: Pair) -> Nat =
+val bad: (x: Pair) -> (y: Pair) -> Nat :=
   (x: Pair) => (y: Pair) => Quot.sound (refl zero)
 ''');
       expect(r.code, 1);
@@ -269,7 +269,7 @@ val bad: (x: Pair) -> (y: Pair) -> Nat =
       final r = runSource('''
 $_pairPrelude
 val bad: (x: Pair) -> (y: Pair) -> Eq Nat (sum x) (sum y) ->
-    Eq (Quot(Pair, sameSum)) (mk x) (mk y) =
+    Eq (Quot(Pair, sameSum)) (mk x) (mk y) :=
   (x: Pair) => (y: Pair) => (h: Eq Nat (sum x) (sum y)) =>
     Quot.sound (refl zero)
 ''');
