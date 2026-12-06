@@ -803,10 +803,66 @@ final Parser<ParseError, void> _noChainedComparison = _cmpOp.lookAhead.optional
               ).as<void>(null),
     );
 
-/// `cmp ('->' expr)?`, an expression, optionally followed by a
+/// The equality operator `=`, as a token.
+///
+/// It must not match the `=` in `==`, `=>`, `<=`, `>=`, `!=`, or `:=`.
+/// `_cmpOp` consumes `<=` and `==` before this level runs, and a definition
+/// separator or a calc step consumes `:=`, so the two character guards here
+/// are enough.
+final Parser<ParseError, _OpToken> _eqToken = position<ParseError>()
+    .zip(
+      string(
+        '=',
+      ).thenSkip(char('=').notFollowedBy).thenSkip(char('>').notFollowedBy),
+    )
+    .zip(position<ParseError>())
+    .thenSkip(_ws)
+    .map((pair) => (symbol: '=', span: DoxaSpan(pair.$1.$1, pair.$2)));
+
+/// Equality level: at most one `lhs = rhs`.
+///
+/// Equality binds looser than the comparisons and arithmetic and tighter than
+/// `->`. It does not associate; a second `=` is reported by
+/// [_noChainedEquality]. The result is an [SEqKind]; the elaborator fills the
+/// carrier.
+final Parser<ParseError, SExpr> _eqLevel = defer(
+  () => _cmp.flatMap(
+    (lhs) => _eqToken
+        .flatMap(
+          (_) => _cmp.flatMap(
+            (rhs) => _noChainedEquality.map(
+              (_) => SExpr(
+                SEqKind(lhs, rhs),
+                DoxaSpan(lhs.span.start, rhs.span.end),
+              ),
+            ),
+          ),
+        )
+        .or(succeed<ParseError, SExpr>(lhs)),
+  ),
+);
+
+/// Reject a second equality operator after one equality.
+///
+/// `a = b = c` is an error, not an association. The diagnostic names `=` and
+/// points at the second operator. The lookahead is optional so "no second
+/// equality" succeeds without consuming.
+final Parser<ParseError, void> _noChainedEquality = _eqToken.lookAhead.optional
+    .flatMap(
+      (op) =>
+          op == null
+              ? succeed<ParseError, void>(null)
+              : satisfy(
+                (_) => false,
+                'the equality to end here; "=" does not associate, so '
+                'parenthesize the left equality',
+              ).as<void>(null),
+    );
+
+/// `eq ('->' expr)?`, an expression, optionally followed by a
 /// non-dependent arrow.
 final Parser<ParseError, SExpr> _appOrArrow = position<ParseError>().flatMap(
-  (start) => _cmp.flatMap(
+  (start) => _eqLevel.flatMap(
     (head) => _sym('->')
         .skipThen(_expr.zip(position<ParseError>()))
         .map(
@@ -816,6 +872,31 @@ final Parser<ParseError, SExpr> _appOrArrow = position<ParseError>().flatMap(
         .or(succeed<ParseError, SExpr>(head)),
   ),
 );
+
+/// An expression whose top level is not an equality.
+///
+/// A `calc` endpoint must stop before the step's relation `=`, so its endpoint
+/// parser uses this form. Parenthesized expressions still take the full
+/// expression grammar and may contain `=`.
+final Parser<ParseError, SExpr> _exprNoEq = defer(
+  () => (_matchExpr | _binder | _implicitBinder | _appOrArrowNoEq)
+      .expect('expected an expression')
+      .thenSkip(_noChainedComparison),
+);
+
+/// `cmp ('->' expr)?`, the arrow head of [_exprNoEq].
+final Parser<ParseError, SExpr> _appOrArrowNoEq = position<ParseError>()
+    .flatMap(
+      (start) => _cmp.flatMap(
+        (head) => _sym('->')
+            .skipThen(_expr.zip(position<ParseError>()))
+            .map(
+              (pair) =>
+                  SExpr(SPiKind(null, head, pair.$1), DoxaSpan(start, pair.$2)),
+            )
+            .or(succeed<ParseError, SExpr>(head)),
+      ),
+    );
 
 /// Application `app := app atom | atom`, via the Pratt combinator.
 ///
@@ -1000,7 +1081,7 @@ final Parser<ParseError, SExpr> _calcEndpoint = () {
         .thenSkip(_ws)
         .map((pair) => SExpr(const SCalcHoleKind(), DoxaSpan(start, pair.$2))),
   );
-  return hole | defer(() => _expr);
+  return hole | _exprNoEq;
 }();
 
 /// One step of a `calc` chain: `expr '=' expr (':=' | '=') expr`.

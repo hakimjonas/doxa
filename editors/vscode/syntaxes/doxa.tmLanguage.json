@@ -51,7 +51,8 @@
       "patterns": [
         { "match": "->|=>", "name": "keyword.operator.arrow.doxa" },
         { "match": "<=|==", "name": "keyword.operator.comparison.doxa" },
-        { "match": "\\+|\\*", "name": "keyword.operator.arithmetic.doxa" }
+        { "match": "\\+|\\*", "name": "keyword.operator.arithmetic.doxa" },
+        { "match": ":=|=", "name": "keyword.operator.definition.doxa" }
       ]
     },
     "types": {

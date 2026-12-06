@@ -16,7 +16,7 @@ class DoxaHighlightVisitor : HighlightVisitor {
         private val KEYWORD_SET = setOf(
             "val", "fun", "data", "type", "match", "case", "returning",
             "import", "and", "by", "opaque", "rec", "struct", "where",
-            "as", "typeclass", "impl", "theorem", "with", "ind",
+            "as", "typeclass", "impl", "theorem", "with", "ind", "calc",
         )
 
         private fun highlightKeyword(text: String, startOffset: Int, endOffset: Int) =
@@ -70,6 +70,28 @@ class DoxaHighlightVisitor : HighlightVisitor {
                         )
                         offset = end + 2
                     } else offset++
+                }
+                remaining.startsWith(":=") ||
+                    remaining.startsWith("->") ||
+                    remaining.startsWith("=>") ||
+                    remaining.startsWith("<=") ||
+                    remaining.startsWith("==") -> {
+                    holder.add(
+                        HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
+                            .range(offset, offset + 2)
+                            .textAttributes(DefaultLanguageHighlighterColors.OPERATION_SIGN)
+                            .create()
+                    )
+                    offset += 2
+                }
+                remaining.first() in "+*=" -> {
+                    holder.add(
+                        HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
+                            .range(offset, offset + 1)
+                            .textAttributes(DefaultLanguageHighlighterColors.OPERATION_SIGN)
+                            .create()
+                    )
+                    offset++
                 }
                 remaining.first().isLetter() -> {
                     val wordEnd = findWordEnd(text, offset + 1)

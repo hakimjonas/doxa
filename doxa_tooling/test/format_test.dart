@@ -363,6 +363,48 @@ fun f(x: Nat): Nat {
     });
   });
 
+  group('equality notation', () {
+    test('prints = for the sugar', () {
+      expect(
+        formatSource('val p : (a: Nat) -> a = a := (a: Nat) => refl a'),
+        'val p: (a: Nat) -> a = a := (a: Nat) => refl a\n',
+      );
+    });
+
+    test('keeps the explicit Eq application', () {
+      expect(
+        formatSource('val p : (a: Nat) -> Eq Nat a a := (a: Nat) => refl a'),
+        'val p: (a: Nat) -> Eq Nat a a := (a: Nat) => refl a\n',
+      );
+    });
+
+    test('parenthesizes an equality used as an application argument', () {
+      expect(
+        formatSource('val p : Nat := f (a = b)'),
+        'val p: Nat := f (a = b)\n',
+      );
+    });
+
+    test('an arrow domain equality needs no parentheses', () {
+      expect(
+        formatSource('val p : (a = b) -> c := h'),
+        'val p: a = b -> c := h\n',
+      );
+    });
+
+    test('a nested equality is parenthesized on both sides', () {
+      expect(
+        formatSource('val p : ((a = b) = c) -> d := h'),
+        'val p: (a = b) = c -> d := h\n',
+      );
+    });
+
+    test('equality formatting is a fixed point', () {
+      const source = 'val p: (a: Nat) -> a = a := (a: Nat) => refl a\n';
+      expect(formatSource(source), source);
+    });
+  });
+
   group('round-trip', () {
     test('formatted output parses successfully', () {
       final inputs = [

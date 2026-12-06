@@ -41,24 +41,25 @@ Newlines are whitespace. Line comments start with `//`; block comments use `/*` 
 
 Application is juxtaposition and associates to the left: `f x y` parses as `(f x) y`. Brackets are a postfix form on an identifier and contain one or more comma-separated expressions; `List[A]` applies `List` to `A`, and a term after a bracket form is ordinary application, so `Vec[A] n` applies the result to `n`.
 
-Four infix operators stand for the standard-library operations. Each one is desugared at parse time into an application of the name it expands to, so it denotes an ordinary term: `a + b` and `plus a b` are the same term.
+Four infix operators stand for the standard-library operations. Each one is desugared at parse time into an application of the name it expands to, so it denotes an ordinary term: `a + b` and `plus a b` are the same term. A fifth infix, `=`, is the equality proposition: `a = b` elaborates to `Eq A a b`, with the carrier `A` taken from the type of `a` (or from an expected equality). The explicit `Eq A a b` form is an ordinary application and denotes the same value.
 
-| Operator | Expands to | Associativity |
+| Operator | Denotes | Associativity |
 |---|---|---|
 | `*` | `multiply` | left |
 | `+` | `plus` | left |
 | `<=` | `leq` | none |
 | `==` | `equals` | none |
+| `=` | `Eq A lhs rhs` | none |
 
-`*` binds tighter than `+`, and both bind tighter than the comparisons, which share one level. Application binds tighter than every operator, and `->` binds looser than every operator. `a + b * c` parses as `plus a (multiply b c)`, and `a * b + c` parses as `plus (multiply a b) c`. A left-associative operator groups to the left, so `a + b + c` is `plus (plus a b) c`.
+`*` binds tighter than `+`, both bind tighter than the comparisons, and the comparisons bind tighter than `=`. Application binds tighter than every operator, and `=` binds tighter than `->`; `->` binds looser than every operator. `a + b * c` parses as `plus a (multiply b c)`, `a * b + c` parses as `plus (multiply a b) c`, and `a + b = b + a` parses as `Eq Nat (plus a b) (plus b a)`. A left-associative operator groups to the left, so `a + b + c` is `plus (plus a b) c`.
 
-The comparisons do not associate. Writing `a <= b <= c`, `a == b == c`, or `a <= b == c` is a parse error at the second operator, and the diagnostic names that operator. A parenthesized comparison is an ordinary expression, so `(a <= b) == c` parses.
+The comparisons and `=` do not associate. Writing `a <= b <= c`, `a == b == c`, or `a = b = c` is a parse error at the second operator, and the diagnostic names that operator. A parenthesized comparison or equality is an ordinary expression, so `(a <= b) == c` and `(a = b) = c` parse.
 
-Each operator expands to one name; there is no type-directed overloading. `+` expands to `plus` and to nothing else, so the algebra classes' `add` is not reachable through `+`. `*` expands to `multiply`, which is also the multiplication method on `Monoid` and `Ring`: at a use site with a `Monoid` or `Ring` dictionary in scope, `x * y` selects that class's `multiply`; otherwise it selects the top-level `Nat` operation when that name is in scope. `==` expands to `equals`, whose implicit `Eqb` dictionary argument is inserted by elaboration when `equals` resolves to the `Eqb` projection, so instance search selects the instance: `x == y` type-checks wherever an `Eqb` instance exists, including `Nat`, `Bool`, and `List Nat`.
+Each operator expands to one name; there is no type-directed overloading. `+` expands to `plus` and to nothing else, so the algebra classes' `add` is not reachable through `+`. `*` expands to `multiply`, which is also the multiplication method on `Monoid` and `Ring`: at a use site with a `Monoid` or `Ring` dictionary in scope, `x * y` selects that class's `multiply`; otherwise it selects the top-level `Nat` operation when that name is in scope. `==` expands to `equals`, whose implicit `Eqb` dictionary argument is inserted by elaboration when `equals` resolves to the `Eqb` projection, so instance search selects the instance: `x == y` type-checks wherever an `Eqb` instance exists, including `Nat`, `Bool`, and `List Nat`. `=` is not an application of `equals`: it is the propositional equality `Eq A lhs rhs`, and `==` remains the boolean test.
 
 The expansion is a plain identifier use resolved in the scope of the use site. A local binding of `plus` shadows the standard library's `plus` for `a + b` exactly as it does for `plus a b`. An operator whose expanded name is not in scope reports an unresolved name whose span is the operator itself.
 
-`calc` endpoints and step proofs use the same expression grammar, so a chain can spell its arithmetic either way: `calc(a + b = b + a := plusComm a b)` parses and checks like `calc(plus a b = plus b a := plusComm a b)`. The `=` between a step's endpoints and the `:=` before its proof are relations, not the `==` operator.
+`calc` endpoints and step proofs use the same expression grammar, so a chain can spell its arithmetic either way: `calc(a + b = b + a := plusComm a b)` parses and checks like `calc(plus a b = plus b a := plusComm a b)`. A step endpoint is parsed below the `=` level, so the `=` between the endpoints is the step's relation and the `:=` before the proof is its separator; neither is the `==` operator, and an equality written inside an endpoint must be parenthesized.
 
 Lambdas use `(x: A) => body` or `{x: A} => body`, and curly binders are implicit. The unannotated `(x) => body` requires an expected Pi type. Pi types use `(x: A) -> B`, `{x: A} -> B`, or `A -> B`; `A -> B -> C` associates to the right, and the non-dependent arrow has an unnamed explicit binder.
 
@@ -94,7 +95,7 @@ the hole.
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
 
-val add_swap : (a: Nat) -> (b: Nat) -> Eq Nat (plus a b) (plus b a) :=
+val add_swap : (a: Nat) -> (b: Nat) -> a + b = b + a :=
   (a: Nat) => (b: Nat) => calc(
     plus a b = plus a b := refl (plus a b);
     _ = plus b a := plusComm a b
@@ -158,6 +159,10 @@ theorem name: T := proof
 
 A type alias, value declaration, and theorem are top-level declarations. The
 type on a non-recursive `val` may be omitted, and `opaque` also precedes `fun`.
+A value declaration and a theorem use the `:=` definition marker. A `type`
+alias uses `=`, the same token as the equality form; the declaration grammar
+consumes the alias separator before the aliased type expression, so the two
+readings do not collide.
 
 ```doxa
 theorem identity : (A: Type) -> (x: A) -> Eq A x x := by {

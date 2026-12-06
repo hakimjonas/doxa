@@ -75,7 +75,7 @@ fun plus(m: Nat, n: Nat): Nat := match m {
   case succ m_ => succ (plus m_ n)
 }
 
-val zeroPlus: (n: Nat) -> Eq[Nat] (plus zero n) n :=
+val zeroPlus: (n: Nat) -> plus zero n = n :=
   (n: Nat) => refl n
 ```
 

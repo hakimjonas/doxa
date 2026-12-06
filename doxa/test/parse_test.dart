@@ -24,6 +24,10 @@ SExprKind shape(SExpr e) {
       SExpr(shape(fn), DoxaSpan.synthetic),
       SExpr(shape(arg), DoxaSpan.synthetic),
     ),
+    SEqKind(:final lhs, :final rhs) => SEqKind(
+      SExpr(shape(lhs), DoxaSpan.synthetic),
+      SExpr(shape(rhs), DoxaSpan.synthetic),
+    ),
     SLamKind(:final param, :final domain, :final body) => SLamKind(
       param,
       domain == null ? null : SExpr(shape(domain), DoxaSpan.synthetic),
@@ -247,6 +251,66 @@ void main() {
     });
   });
 
+  group('equality notation', () {
+    test('a = b parses to an SEqKind', () {
+      final e = unwrap(parseExpr('a = b'));
+      final k = e.kind as SEqKind;
+      expect(k.lhs.kind, const SIdentKind('a'));
+      expect(k.rhs.kind, const SIdentKind('b'));
+    });
+
+    test('= binds looser than arithmetic and comparisons', () {
+      final e = unwrap(parseExpr('a + b = b + a'));
+      final k = e.kind as SEqKind;
+      expect(k.lhs.kind, isA<SAppKind>());
+      expect(k.rhs.kind, isA<SAppKind>());
+    });
+
+    test('= binds tighter than ->', () {
+      final e = unwrap(parseExpr('a = b -> c = d'));
+      final pi = e.kind as SPiKind;
+      expect(pi.param, isNull);
+      expect(pi.domain.kind, isA<SEqKind>());
+      expect(pi.codomain.kind, isA<SEqKind>());
+    });
+
+    test('dependent binders put the equality in the codomain', () {
+      final e = unwrap(parseExpr('(a: Nat) -> (b: Nat) -> a + b = b + a'));
+      var cur = e.kind as SPiKind;
+      expect(cur.domain.kind, const SIdentKind('Nat'));
+      cur = cur.codomain.kind as SPiKind;
+      expect(cur.domain.kind, const SIdentKind('Nat'));
+      expect(cur.codomain.kind, isA<SEqKind>());
+    });
+
+    test('a chained equality is rejected', () {
+      expectParseError(parseExpr('a = b = c'));
+    });
+
+    test('== is still the equals application', () {
+      final e = unwrap(parseExpr('a == b'));
+      final k = e.kind as SAppKind;
+      expect((k.fn.kind as SAppKind).fn.kind, const SIdentKind('equals'));
+    });
+
+    test('a calc chain keeps its relation = and proof :=', () {
+      final e = unwrap(parseExpr('calc(a = b := h; _ = c := k)'));
+      final calc = e.kind as SCalcKind;
+      expect(calc.steps, hasLength(2));
+      expect(calc.steps[0].lhs.kind, const SIdentKind('a'));
+      expect(calc.steps[0].rhs.kind, const SIdentKind('b'));
+      expect(calc.steps[1].lhs.kind, isA<SCalcHoleKind>());
+      expect(calc.steps[1].rhs.kind, const SIdentKind('c'));
+    });
+
+    test('an equality used as an argument needs parentheses', () {
+      final e = unwrap(parseExpr('f (a = b)'));
+      final app = e.kind as SAppKind;
+      expect(app.arg.kind, isA<SEqKind>());
+      expectParseError(parseExpr('f a = b = c'));
+    });
+  });
+
   group('declarations', () {
     test('val x := y', () {
       final r = unwrap(parseProgram('val x := y'));
@@ -271,16 +335,15 @@ void main() {
       expect(d.name, 'T');
     });
 
-    test('the legacy = definition separator is rejected', () {
+    test('the legacy val/fun/theorem definition separator is rejected', () {
       expectParseError(parseProgram('val x: Type = Type'));
       expectParseError(parseProgram('val x = Type'));
       expectParseError(parseProgram('fun id(x: A): A = x'));
       expectParseError(parseProgram('theorem t : Type = Type'));
       expectParseError(parseExpr('{ val x: Type = Type; x }'));
-      expect(
-        parseTacticStep('have h : P = p'),
-        isA<Failure<ParseError, Object?>>(),
-      );
+      // `have h : P = p` is not the old separator: with `=` as equality it
+      // is a `have` of type `P = p` with no proof. The migrated spelling is
+      // `have h : P := p`.
     });
 
     test('fun with params', () {

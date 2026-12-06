@@ -243,7 +243,7 @@
         },
         {
           "kind": "lit",
-          "value": "="
+          "value": ":="
         },
         {
           "kind": "field",
@@ -320,17 +320,8 @@
           }
         },
         {
-          "kind": "choice",
-          "members": [
-            {
-              "kind": "lit",
-              "value": ":="
-            },
-            {
-              "kind": "lit",
-              "value": "="
-            }
-          ]
+          "kind": "lit",
+          "value": ":="
         },
         {
           "kind": "field",
@@ -424,7 +415,7 @@
               "elements": [
                 {
                   "kind": "lit",
-                  "value": "="
+                  "value": ":="
                 },
                 {
                   "kind": "field",
@@ -960,7 +951,7 @@
             "elements": [
               {
                 "kind": "lit",
-                "value": "="
+                "value": ":="
               },
               {
                 "kind": "field",
@@ -1073,7 +1064,7 @@
         },
         {
           "kind": "lit",
-          "value": "="
+          "value": ":="
         },
         {
           "kind": "field",
@@ -1158,6 +1149,10 @@
         {
           "kind": "ref",
           "name": "comparison"
+        },
+        {
+          "kind": "ref",
+          "name": "equality"
         },
         {
           "kind": "ref",
@@ -1355,6 +1350,10 @@
                 {
                   "kind": "ref",
                   "name": "parenthesized_expression"
+                },
+                {
+                  "kind": "ref",
+                  "name": "equality"
                 }
               ]
             }
@@ -1720,17 +1719,8 @@
                 "kind": "seq",
                 "elements": [
                   {
-                    "kind": "choice",
-                    "members": [
-                      {
-                        "kind": "lit",
-                        "value": ":="
-                      },
-                      {
-                        "kind": "lit",
-                        "value": "="
-                      }
-                    ]
+                    "kind": "lit",
+                    "value": ":="
                   },
                   {
                     "kind": "field",
@@ -1835,7 +1825,7 @@
         },
         {
           "kind": "lit",
-          "value": "="
+          "value": ":="
         },
         {
           "kind": "field",
@@ -2311,7 +2301,7 @@
               "elements": [
                 {
                   "kind": "lit",
-                  "value": "="
+                  "value": ":="
                 },
                 {
                   "kind": "field",
@@ -2343,7 +2333,7 @@
           "name": "left",
           "content": {
             "kind": "ref",
-            "name": "_expr"
+            "name": "_expr_no_eq"
           }
         },
         {
@@ -2355,7 +2345,7 @@
           "name": "right",
           "content": {
             "kind": "ref",
-            "name": "_expr"
+            "name": "_expr_no_eq"
           }
         },
         {
@@ -2547,6 +2537,108 @@
           }
         ]
       }
+    },
+    "equality": {
+      "kind": "prec_left",
+      "value": 3,
+      "content": {
+        "kind": "seq",
+        "elements": [
+          {
+            "kind": "ref",
+            "name": "_expr"
+          },
+          {
+            "kind": "lit",
+            "value": "="
+          },
+          {
+            "kind": "ref",
+            "name": "_expr"
+          }
+        ]
+      }
+    },
+    "_expr_no_eq": {
+      "kind": "choice",
+      "members": [
+        {
+          "kind": "ref",
+          "name": "lambda_expr"
+        },
+        {
+          "kind": "ref",
+          "name": "pi_type"
+        },
+        {
+          "kind": "ref",
+          "name": "arrow_type"
+        },
+        {
+          "kind": "ref",
+          "name": "match_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "by_block"
+        },
+        {
+          "kind": "ref",
+          "name": "calc_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "quot_sound_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "quot_ind_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "block_expr"
+        },
+        {
+          "kind": "ref",
+          "name": "quot_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "mk_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "lift_expression"
+        },
+        {
+          "kind": "ref",
+          "name": "intersection_type"
+        },
+        {
+          "kind": "ref",
+          "name": "multiplication"
+        },
+        {
+          "kind": "ref",
+          "name": "addition"
+        },
+        {
+          "kind": "ref",
+          "name": "comparison"
+        },
+        {
+          "kind": "ref",
+          "name": "application"
+        },
+        {
+          "kind": "ref",
+          "name": "_chain"
+        },
+        {
+          "kind": "ref",
+          "name": "sort"
+        }
+      ]
     }
   },
   "extras": [
@@ -2582,6 +2674,10 @@
     [
       "type_binder",
       "constructor"
+    ],
+    [
+      "_expr",
+      "_expr_no_eq"
     ]
   ]
 }

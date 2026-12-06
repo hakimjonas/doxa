@@ -720,6 +720,7 @@ class _Formatter {
     SPropKind() => _Doc.txt('Prop'),
     SSPropKind() => _Doc.txt('SProp'),
     SAppKind() => _visitAppExpr(expr),
+    SEqKind(:final lhs, :final rhs) => _visitEq(lhs, rhs),
     SLamKind(:final param, :final domain, :final body, :final icit) =>
       _visitLam(param, domain, body, isImplicit: icit == Icit.implicit),
     SPiKind(:final param, :final domain, :final codomain, :final icit) =>
@@ -855,6 +856,16 @@ class _Formatter {
     return fn.kind is SAppKind ? _infixAtHead((fn.kind as SAppKind).fn) : null;
   }
 
+  /// Print `lhs = rhs` for an [SEqKind].
+  ///
+  /// Equality is non-associative, so an operand that is itself an equality is
+  /// parenthesized on either side.
+  _Doc _visitEq(SExpr lhs, SExpr rhs) => _visitInfix(
+    (symbol: '=', bindingPower: _eqPrecedence, associates: false),
+    lhs,
+    rhs,
+  );
+
   /// Print `lhs op rhs` at [op]'s precedence.
   _Doc _visitInfix(
     ({String symbol, int bindingPower, bool associates}) op,
@@ -896,6 +907,7 @@ class _Formatter {
   /// infix operand they need parentheses.
   int _topPrecedence(SExpr expr) => switch (expr.kind) {
     SAppKind() => _infixShape(expr)?.bindingPower ?? _appPrecedence,
+    SEqKind() => _eqPrecedence,
     SLamKind() ||
     SPiKind() ||
     SLetKind() ||
@@ -913,6 +925,10 @@ class _Formatter {
   /// Binding power of application, above every declared operator.
   static const int _appPrecedence = 100;
 
+  /// Binding power of equality. It sits below the comparisons (10) and above
+  /// the arrow, which has no operator precedence here.
+  static const int _eqPrecedence = 5;
+
   bool _needsAppFunctionParens(SExpr expr) => switch (expr.kind) {
     SLamKind() ||
     SPiKind() ||
@@ -923,7 +939,8 @@ class _Formatter {
     SQuotMkKind() ||
     SQuotLiftKind() ||
     SQuotSoundKind() ||
-    SCalcKind() => true,
+    SCalcKind() ||
+    SEqKind() => true,
     _ => false,
   };
 
@@ -938,7 +955,8 @@ class _Formatter {
     SQuotMkKind() ||
     SQuotLiftKind() ||
     SQuotSoundKind() ||
-    SCalcKind() => true,
+    SCalcKind() ||
+    SEqKind() => true,
     _ => false,
   };
 

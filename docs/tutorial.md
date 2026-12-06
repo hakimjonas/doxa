@@ -78,7 +78,10 @@ Four infix operators spell the standard-library operations: `*` for `multiply`,
 `+` for `plus`, `<=` for `leq`, and `==` for `equals`. Each one is shorthand for
 an ordinary application, so `a + b` and `plus a b` are the same term. `*`
 binds tighter than `+`, both bind tighter than the comparisons, and the
-comparisons do not associate.
+comparisons do not associate. The fifth infix, `=`, is propositional
+equality: `a = b` elaborates to `Eq Nat a b`, with the carrier taken from the
+type of `a`. It binds looser than the comparisons and tighter than `->`.
+`a = b` and `Eq Nat a b` denote the same type; `==` remains the boolean test.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"
@@ -98,7 +101,7 @@ val sameBool: Bool := true_ == false_
 
 val sameList: Bool := cons two nil == cons two nil
 
-val swap: (a: Nat) -> (b: Nat) -> Eq Nat (a + b + zero) (b + a) :=
+val swap: (a: Nat) -> (b: Nat) -> a + b + zero = b + a :=
   (a: Nat) => (b: Nat) => calc(
     a + b + zero = a + (b + zero) := plusAssoc a b zero;
     a + (b + zero) = a + b := cong ((x: Nat) => a + x) (plusZero b);
@@ -110,7 +113,8 @@ val swap: (a: Nat) -> (b: Nat) -> Eq Nat (a + b + zero) (b + a) :=
 the parentheses to change the grouping. `two <= two + two` puts the addition
 inside the comparison. The `==` operator takes its type from the arguments:
 it uses the `Eqb` instance for `Nat`, for `Bool`, or for `List Nat` by
-instance search.
+instance search. The `=` in `swap`'s type is the equality proposition; the
+explicit spelling `Eq Nat (a + b + zero) (b + a)` denotes the same type.
 
 The operators are not type-directed overloads. Each expands to one name: `+`
 is `plus` and nothing else, so the algebra classes' `add` is not reachable
@@ -118,10 +122,13 @@ through `+`. `*` is `multiply`, which is also the multiplication method on
 `Monoid` and `Ring`: with a `Monoid` or `Ring` dictionary in scope, `a * b`
 selects that class's `multiply`; otherwise it selects the top-level `Nat`
 operation when that name is in scope. A local binding named `plus` shadows the
-standard-library `plus` for `a + b` just as it does for `plus a b`.
+standard-library `plus` for `a + b` just as it does for `plus a b`. `=` is not
+an expansion: it is the `Eq` proposition, not the `equals` projection behind
+`==`.
 
-Comparison does not chain. `a <= b <= c` is a parse error that names the
-second `<=`; parenthesize the inner comparison, as in `(a <= b) == c`.
+Comparison and equality do not chain. `a <= b <= c` and `a = b = c` are parse
+errors that name the second operator; parenthesize the inner relation, as in
+`(a <= b) == c` or `(a = b) = c`.
 
 The `calc` chain above uses the same grammar for its endpoints and its step
 proofs, so `a + b + zero = a + (b + zero)` is one step of the chain. Named
@@ -262,17 +269,17 @@ sides are definitionally equal, the elaborator synthesises `refl`
 automatically. The standard lemmas follow from Eq's eliminator:
 
 ```doxa
-fun sym{A: Type}{x: A}{y: A}(p: Eq[A] x y): Eq[A] y x :=
+fun sym{A: Type}{x: A}{y: A}(p: x = y): y = x :=
   match p { case refl a => refl a }
 
-fun trans{A: Type}{x: A}{y: A}{z: A}(p: Eq[A] x y, q: Eq[A] y z): Eq[A] x z :=
+fun trans{A: Type}{x: A}{y: A}{z: A}(p: x = y, q: y = z): x = z :=
   Eq.rec A
     ((a: A) => (b: A) => (_: Eq[A] a b) => Eq[A] b z -> Eq[A] a z)
     x y
     ((c: A) => (h: Eq[A] c z) => h)
     p q
 
-fun cong{A: Type}{B: Type}{x: A}{y: A}(f: A -> B, p: Eq[A] x y): Eq[B] (f x) (f y) :=
+fun cong{A: Type}{B: Type}{x: A}{y: A}(f: A -> B, p: x = y): f x = f y :=
   match p { case refl a => refl (f a) }
 ```
 
