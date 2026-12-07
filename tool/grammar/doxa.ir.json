@@ -981,7 +981,7 @@
           "value": "impl"
         },
         {
-          "kind": "optional",
+          "kind": "repeat",
           "content": {
             "kind": "ref",
             "name": "_type_parameters"

@@ -3150,6 +3150,19 @@ Object _drive(
             // (depth-portable; never frozen as an expanded match).
             final newSpine = [...spine, arg];
             final decArgFilled = newSpine.length > decreasingArg;
+            // A proof-sorted constructor argument is stored as a [VLazy]
+            // (see the constructor builder). A guarded fun's decreasing
+            // slot can therefore hold a lazy value that hides a canonical
+            // constructor. Force it to weak head normal form before the
+            // canonical test. Only a saturated application reaches the
+            // test, so a partial application is untouched, and the force
+            // happens once per application. A non-canonical result (a
+            // neutral, a stuck fun, or a stuck match) still keeps the fun
+            // stuck, so the fix-reduction invariant is unchanged.
+            if (decArgFilled && newSpine.length >= arity) {
+              final dec = newSpine[decreasingArg];
+              if (dec is VLazy) newSpine[decreasingArg] = dec.force();
+            }
             final canUnfold =
                 newSpine.length >= arity &&
                 decArgFilled &&

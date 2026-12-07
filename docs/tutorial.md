@@ -352,6 +352,34 @@ the resolver does not fall back to a relative path. The standard library
 sources under `doxa_stdlib/lib/stdlib/` can still be imported by relative
 path.
 
+The library also ships a domain facade per area. The algebra facade re-exports
+`algebra.doxa` together with the extension modules `algebraBool.doxa`,
+`algebraVec.doxa`, and `algebraIntRat.doxa`, so one import supplies the classes,
+the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and the `product` fold:
+
+```doxa
+import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
+
+val boolRing : Bool := CommRing.multiply true_ true_
+val boolRing_eq : Eq Bool boolRing true_ := refl true_
+
+val vecAdd : Vec Nat (succ zero) :=
+  AddMonoid.add (vcons zero (succ zero) vnil) (vcons zero zero vnil)
+val vecAdd_eq : Eq (Vec Nat (succ zero)) vecAdd (vcons zero (succ zero) vnil) :=
+  refl (vcons zero (succ zero) vnil)
+
+val intProduct : Int := product Int (cons (pos (succ (succ zero))) nil)
+val intProduct_eq : Eq Int intProduct (pos (succ (succ zero))) :=
+  refl (pos (succ (succ zero)))
+```
+
+The extension modules are outside the rational fragment, and the facade covers
+the fragment transitively: `algebraVec.doxa` imports `algebraIntRat.doxa`,
+which imports `rational.doxa`. The fragment's own export is unchanged because
+`rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
+`Rational`) stay type surfaces; their algebra instances are reached through the
+algebra facade.
+
 ---
 
 ## 9. Tactics
@@ -511,9 +539,49 @@ still does not guarantee a proof.
 
 `omega` normalises both sides of an equality and tries the arithmetic
 lemmas in scope (`plusZero`, `plusSucc`, `plusComm`, and related
-lemmas). It is a convenience for goals those lemmas close, not a decision
-procedure; when none applies it reports
-`omega: could not solve the arithmetic goal`.
+lemmas). It also runs a Nat side-condition procedure for `Lt a b` and
+`Eq Bool (a <= b) true_` goals: the procedure closes the goal from a local
+hypothesis or one of the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrans`,
+`leqRefl`, `leqSub`, `subLtSucc`, and related facts). It is a convenience for
+goals those lemmas close, not a decision procedure; when none applies it
+reports `omega: could not solve the arithmetic goal`, or the named
+`omega: unsupported Nat Lt side-condition` and
+`omega: unsupported Nat Leq side-condition` diagnostics for those shapes.
+Name the side condition with a `have` so the reader sees it:
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val side_le : (m: Nat) -> Eq Bool (m <= m) true_ :=
+  (m: Nat) => by {
+    have hLeqM : Eq Bool (m <= m) true_ := by { omega };
+    exact hLeqM
+  }
+```
+
+`omega` also has a concrete literal stage. When every leaf of an
+`Eq Nat a b`, `Eq Bool lhs true_`/`false_`, or `Lt a b` goal is closed, it
+evaluates both sides and closes a true goal with the computed proof (`refl`,
+or `ltTrueLt` with a `refl` witness). A false literal goal fails with
+`omega: the literal Nat sides differ`, `omega: the literal Lt is false`, or
+`omega: the literal Bool side is not true_`/`is not false_`. A goal with a
+free variable is outside the stage; the symbolic stages above handle it. The
+literal stage never rewrites or guesses a symbolic goal.
+
+```doxa
+import "package:doxa_stdlib/stdlib/natTheory.doxa"
+import "package:doxa_stdlib/stdlib/eqbInstances.doxa"
+
+val literal_checks : Eq Nat (plus two two) four := by { omega }
+val literal_lt : Lt two four := by { omega }
+val literal_leq : Eq Bool (two <= four) true_ := by { omega }
+val literal_eq : Eq Bool (two == two) true_ := by { omega }
+```
+
+The number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside
+the rational fragment. It holds `even`, `square`, `half`, `IsSquare`, the
+quadratic-descent lemmas, and the small prime facts. `caseStudy.doxa` imports
+it and keeps only the `sqrt2` statement and proof.
 
 For an indexed family the arm's goal comes from the recursor's motive:
 each method goal is the motive applied to the constructor's own result
@@ -1309,6 +1377,83 @@ The three law values take their values from the instance fields; the two
 additive laws reduce at two and the multiply law at one. Default method bodies
 are not present.
 
+The Boolean carrier is a second small instance set outside the rational
+fragment. `algebraBool.doxa` declares `CommMonoid[Bool]` under `and`,
+`AddCommGroup[Bool]` under `xor`, and `CommRing[Bool]` with `add = xor`,
+`multiply = and`, `zero = false`, and `one = true`. The Boolean ring is a
+`Ring` and not a `CommMonoid`, because a class has one superclass, so the
+multiplicative and additive dictionaries are separate:
+
+```doxa
+import "package:doxa_stdlib/stdlib/algebraBool.doxa"
+
+val xorTrue: Eq Bool (xor true_ true_) false_ := refl false_
+val andSquare: Eq Bool (square Bool true_) true_ := refl true_
+val boolSum: Eq Bool (sum Bool (cons true_ (cons true_ nil))) false_ := refl false_
+```
+
+`xor` is the addition, so `sum` folds with it; `square` uses the ring
+multiplication. The module is non-fragment: `rational.doxa` does not import
+it.
+
+Vectors carry the same additive and multiplicative structure pointwise, at every
+length. `algebraVec.doxa` declares `AddMonoid`, `AddGroup`, and `AddCommGroup`
+for `Vec A n` when the element type has the corresponding additive instance, and
+`Monoid`, `CommMonoid`, `Ring`, and `CommRing` when it has the corresponding
+multiplicative or ring instance. The instance takes the length as a value
+parameter, so instance search solves it from the vector argument:
+
+```doxa
+import "package:doxa_stdlib/stdlib/algebraVec.doxa"
+
+val pair: Vec Nat (succ (succ zero)) :=
+  vcons (succ zero) (succ zero) (vcons zero zero vnil)
+val pairAdd: Eq (Vec Nat (succ (succ zero))) (AddMonoid.add pair pair)
+  (vcons (succ zero) (succ (succ zero)) (vcons zero zero vnil)) :=
+  refl (vcons (succ zero) (succ (succ zero)) (vcons zero zero vnil))
+val pairProduct: Eq (Vec Nat (succ (succ zero)))
+  (product (Vec Nat (succ (succ zero))) (cons pair (cons pair nil))) pair :=
+  refl pair
+val intPair: Vec Int (succ (succ zero)) :=
+  vcons (succ zero) (pos (succ zero)) (vcons zero (pos zero) vnil)
+val intPairSquare: Eq (Vec Int (succ (succ zero)))
+  (square (Vec Int (succ (succ zero))) intPair) intPair :=
+  refl intPair
+```
+
+`vzipWith` recurses on the length and reads both vectors with `vhead` and
+`vtail`, so the pointwise laws reduce at a constructor length. `vconsCong`
+carries the congruence step for `vcons`. The additive laws are stated over the
+additive classes; the multiplicative and ring laws take the carrier operation
+and its law as parameters, because `Ring` declares its own `multiply` and `one`
+and is not a `Monoid`. A `CommRing` is a `Ring` and not an `AddCommGroup`, so
+the Vec addition's commutativity comes from the carrier's `CommRing.addComm`
+through `vaddCommRing`. `product` folds a list under a monoid, and it lives in
+`algebraIntRat.doxa`; every ring carrier in the library also has a monoid
+instance, so one fold covers them. The module is non-fragment: `rational.doxa`
+does not import it.
+
+The integer and rational carriers take their multiplicative monoid dictionaries
+from their rings. `Monoid[Int]`, `CommMonoid[Int]`, `Monoid[Rat]`, and
+`CommMonoid[Rat]` are declared in `algebraIntRat.doxa` with `intMultiply` and
+`ratMultiply` and the unit laws each ring proves; the entries are separate from
+the ring dictionaries because `Monoid` and `Ring` are separate classes. The
+shared `product` fold then runs at both carriers:
+
+```doxa
+import "package:doxa_stdlib/stdlib/algebraIntRat.doxa"
+
+val two: Int := pos (succ (succ zero))
+val three: Int := pos (succ (succ (succ zero)))
+val twoTimesThree: Eq Int (Monoid.multiply two three)
+  (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
+  refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
+val intProduct: Eq Int (product Int (cons two (cons three nil)))
+  (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
+  refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
+val ratUnit: Eq Rat (product Rat nil) ratOne := refl ratOne
+```
+
 A class that is not passed as a constraint can still be used as an ordinary
 record type. A user-defined record is an explicit dictionary:
 
@@ -1419,6 +1564,120 @@ decreasing argument. The check runs at elaboration time. For mutual
 recursion, every member of a `fun ... and ...` block must decrease on the
 same argument across all mutual calls.
 
+### Measured recursion and side conditions
+
+A `decreases (e)` annotation supplies a Nat-valued measure instead of a
+syntactic sub-term. Without a block, the checker synthesizes the step proof
+for a value parameter or for a sum of two Nat parameters. A compound measure
+such as `sub m n` needs a `decreasing_by` block. The block proves
+`Lt M(call) M(current)` in the step's local context, which holds the
+parameters and the match binders, so a proof parameter is available:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+val subSuccLt: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt (sub (succ m) n) (succ m) :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) =>
+    ltOfLeq (sub (succ m) n) m (subLtSucc m n pos)
+
+fun divBySub(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divBySub (sub (succ m_) n) n pos)
+}
+```
+
+The same declarations are in `descent.doxa`. `descent.doxa` proves
+`subSuccLt` from `subLtSucc`: for a nonzero divisor `n`, `sub (succ m) n`
+is below `succ m`. Without `pos` the obligation fails at `n = zero`, so the
+checker rejects the function. The block proof is a named term; `omega`
+alone does not discharge this obligation. A match on a Type-sorted decision
+that binds the side condition in a branch is the guard form below.
+
+### Guard matches
+
+A proof parameter is one way to supply a side condition. The other is a match
+on a Type-sorted decision, which binds the branch proof. A Prop-sorted `Or`
+does not work: a match on `Or` whose body computes a `Nat` is rejected because
+`Prop` does not eliminate into `Type`. `guardDescent.doxa` defines
+
+<!-- doxa: fragment -->
+```doxa
+data LtDecision: Nat -> Nat -> Type {
+  ltYes: (m: Nat) -> (n: Nat) -> Lt m n -> LtDecision m n;
+  ltNo: (m: Nat) -> (n: Nat) -> Eq Bool (n <= m) true_ -> LtDecision m n;
+}
+```
+
+with `ltDec : (m) -> (n) -> LtDecision m n` built by `Bool.rec` and an
+equation motive. The decision on `ltDec zero n` binds `hpos : Lt zero n` in
+its `ltYes` branch, and `divGuard`'s block uses it:
+
+<!-- doxa: fragment -->
+```doxa
+fun divGuard(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n hpos } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => zero
+      case ltNo _ _ hle => succ (divGuard (sub (succ m_) n) n)
+    }
+    case ltNo _ _ _ => zero
+  }
+}
+```
+
+The measure match on `m` keeps the obligation
+`Lt (sub (succ m_) n) (succ m_)`, which `subSuccLt m_ n hpos` proves. A zero
+divisor returns zero; `modGuard` returns the dividend. Both are conventions.
+The checked computation below uses the module:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/guardDescent.doxa"
+
+val two: Nat := succ (succ zero)
+val five: Nat := succ (succ (succ two))
+val quotient: Eq Nat (divGuard five two) two := refl two
+val remainder: Eq Nat (modGuard five two) (succ zero) := refl (succ zero)
+```
+
+### Lexicographic measures
+
+A plain two-parameter tuple `decreases (m, n)` is encoded automatically into
+the nested `Acc.rect` scheme when `m` and `n` are the first two Nat value
+parameters in that order. The outer recursor is over `m`; an inner recursor
+over `n` handles a call that keeps `m` and decreases `n`:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => succ n
+  case succ m_ => match n {
+    case zero => ack m_ (succ zero)
+    case succ n_ => ack m_ (ack m n_)
+  }
+}
+
+val two: Nat := succ (succ zero)
+val seven: Nat := succ (succ (succ (succ (succ (succ (succ zero))))))
+val ack22: Eq Nat (ack two two) seven := refl seven
+```
+
+The generated term is a non-recursive `Acc.rect` application, so it unfolds
+normally. The source imports `proofs.doxa` for `Acc`, `natWf`, `ltRel`,
+`ltSucc`, and `ltTrans`. A tuple with a `decreasing_by` block, a compound
+measure, a measure that does not name the two parameters in order, a non-Nat
+parameter, a dependent return type, a `by` block in the body, and a call shape
+the builder cannot classify keep the guarded path.
+
 ---
 
 ## 15. Propositional-level reasoning
@@ -1458,8 +1717,9 @@ of identity proofs is not derivable, and it is not even statable since
 ## 16. Reviewing a development
 
 `doxa review` reads the export and the audit for a file and prints a review
-report. It is the first slice of the review surface; the per-step goal view is
-deferred to the LSP.
+report. The same data is available in the editor through the `doxa/review`
+request and the VS Code `Doxa: Show Review` panel; the JetBrains and Zed
+clients are follow-ups.
 
 ```sh
 doxa review doxa_stdlib/lib/stdlib/rational.doxa
@@ -1507,10 +1767,33 @@ so a review can see those trust flags. The normal `doxa export` keeps its
 existing fragment diagnostics. `Quot.ind` has no reserved export tag and
 remains outside the review export.
 
-The implementation is `doxa_tooling/lib/src/review.dart`, and the tests are
-`doxa_tooling/test/review_test.dart`. The per-step goal state and the editor
-view are the next increment. The LSP already has the semantic map and the
-checked prefix; that is the home for the goal view.
+### Review in the editor
+
+The language server answers `doxa/review` with `{uri, position?}`. With a
+position it resolves the declaration whose span contains it; without one it
+reviews the whole file. The response has four fields: `review` is the
+`doxa review --json` object unchanged, `selected` is the declaration at the
+position (or null), `saved` reports whether the open buffer matches the file,
+and `proofState` holds the `doxa/proofState` blocks that cover the position.
+The request is explicit; the server does not send it on edit.
+
+`reviewFile` reads the file on disk, so the client saves the document before
+sending the request. The VS Code `Doxa: Show Review` command does that: it
+saves the active `.doxa` file, sends `doxa/review` with the cursor position,
+and opens a panel with the statement and hash, the `val`/`calc`/`have`
+outline, the dependencies and SCC, the trust flags, and the goals. The diff
+stays optional in this slice. The panel warns when the open buffer differs
+from the saved file.
+
+The request is editor-agnostic. The JetBrains connector can call
+`sendRequestAsync('doxa/review', ...)` but has no review panel; the Zed
+extension has no custom panel. Both are follow-ups.
+
+The implementation is `doxa_tooling/lib/src/review.dart` and
+`doxa_tooling/lib/src/lsp/handler.dart`. The tests are
+`doxa_tooling/test/review_test.dart`,
+`doxa_tooling/test/lsp_review_test.dart`, and
+`editors/vscode/test/extension.test.js`.
 
 ---
 

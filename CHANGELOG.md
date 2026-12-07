@@ -6,6 +6,63 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Trust pipeline**
+
+- The export manifest emits a corecursive group only when every member is an
+  exported definition. A grouped function in a module outside the fragment no
+  longer leaves an orphan group: the `wf_lex.doxa` export has 204 declarations,
+  drops `wf_lex/group/holdB`, and the independent checker accepts it. The
+  rational fragment is unchanged (420 declarations, same file hash
+  `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` and core
+  hash `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`).
+- A synthetic `toy-v1` artifact with an `Acc` accessibility value and an
+  `Acc.rect` definition checks through the existing generic derived-recursor
+  path; no checker rule was added
+  (`doxa_checker/test/fixtures/acc_rect.export.json`). Onboarding a lex
+  function into the rational fragment would change the export and statement
+  lock and remains a separate owner decision.
+
+**Termination**
+
+- A plain two-parameter lexicographic measure `decreases (m, n)` is encoded
+  automatically into the nested `Acc.rect` scheme. The outer recursor is over
+  `m`; an inner `Acc.rect` over `n` computes a call that keeps `m` and
+  decreases `n`. The `ack` function is a non-recursive encoded term and
+  computes `2 2 = 7`, `2 1 = 5`, `1 1 = 3`, `0 1 = 2`. A hand-written
+  `ackRect` oracle checks the same values. A tuple with a `decreasing_by`
+  block, a compound or reordered measure, a non-Nat parameter, a dependent
+  return type, a `by` block in the body, or a call shape the builder does not
+  express keeps the guarded recursive path. The encoded term needs the
+  `proofs.doxa` bindings; a missing one keeps the existing diagnostic. The
+  fragment contains no lex function, so the export, the statement hashes, and
+  the checker are unchanged.
+- A `decreasing_by` block can discharge a general `sub m n` measure from a
+  proof parameter. `doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt`
+  (`Lt zero n -> Lt (sub (succ m) n) (succ m)`) from `subLtSucc` and defines
+  `divBySub`, whose block sees `pos : Lt zero n` and proves
+  `Lt (sub (succ m_) n) (succ m_)` with the lemma. Without the side condition
+  the obligation is false at `n = zero` and the declaration is rejected.
+  The module is outside the rational fragment, so the export, the statement
+  hashes, and the checker are unchanged.
+- A guard match binds the side condition in a branch.
+  `doxa_stdlib/lib/stdlib/guardDescent.doxa` defines `LtDecision`, a
+  Type-sorted decision, and `ltDec` built by `Bool.rec` with the equation
+  motive. The decision on `ltDec zero n` binds `hpos : Lt zero n` in its
+  `ltYes` branch, and the `decreasing_by` blocks of `divGuard` and `modGuard`
+  use `subSuccLt m_ n hpos`. The functions check and compute, including
+  `5/2 = 2` and `5 mod 2 = 1`; a zero divisor returns zero in `divGuard` and
+  the dividend in `modGuard`, as conventions. A Prop-sorted `Or` cannot drive
+  a `Nat`, so the guard form requires a Type-sorted decision. The module is
+  outside the rational fragment, so the export, the statement hashes, and the
+  checker are unchanged.
+- The guarded `fun` unfolding forces a `VLazy` in the decreasing-argument slot
+  to weak head normal form before the canonical constructor test. A decrease
+  proof whose head is `ltTrans` stores its premise proofs as lazy constructor
+  arguments, so the `divBySub` calls that previously stalled now compute:
+  `two two = one`, `three two = two`, `two three = one`, and
+  `four three = two`. A neutral or stuck decreasing argument still keeps the
+  function stuck; the canonical test is unchanged for every other value kind.
+
 **Authoring ergonomics**
 
 - Definitions use `:=`: top-level and local `val`, `fun`, `theorem`, the
@@ -34,12 +91,47 @@ project is ready.
   name is in scope with the transitivity type, and otherwise to an inlined
   `Eq.rec`. The library path keeps the kernel from re-inferring a transparent
   proof's recursor motive at the composition site.
+- `omega` runs a Nat side-condition procedure for `Lt a b` and
+  `Eq Bool (a <= b) true_` goals. It closes the goal from a local hypothesis or
+  the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrueLt`, `ltOfLeq`,
+  `ltSuccMono`, `ltTrans`, `leqRefl`, `leqSub`, `subLtSucc`, `ltFalseLeq`,
+  `leqSuccRight`, `leqTrans`), and reports
+  `omega: unsupported Nat Lt side-condition` or
+  `omega: unsupported Nat Leq side-condition` for a shape it cannot solve. The
+  procedure is a fixed lemma search, not a decision procedure.
+- The `divAddMod` helpers and `ltTSuccK` name each arithmetic side condition
+  with a `have` step and discharge it with `omega` or the explicit order lemma.
+  The declarations and statements are unchanged; the fragment's proof terms
+  and export hashes change. The new export file hash is
+  `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` and the
+  core hash is `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`.
 - Added `doxa_stdlib/lib/stdlib/listLemmas.doxa`, outside the rational
   fragment, with `reverseAppend` and `reverseReverse`. The module uses the
   implicit `sym` and `cong` composition lemmas and the `calc` form.
 - The readability comparison program now imports the list module and adds
   `plusCommCalc` and `multiplyCommCalc`, the calc-form rewrites of examples 1
   and 3.
+
+**Number theory**
+
+- Added `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside the rational
+  fragment. It carries `even`, `twice`, `square`, `half`, `two`, `four`, the
+  parity and quadratic-descent lemmas (`sqrt2Parity`, `evenImpliesDouble`,
+  `multiply2Inj`, `squareDouble`, `multiply4Eq`, `multiplyTwoSucc`,
+  `ltTSuccK`), the `IsSquare` predicate with `squareIsSquare`, `isSquareZero`,
+  `isSquareOne`, `isSquareFour`, `squareMul`, `isSquareMul`, and
+  `isSquareFourMul`, and the prime facts `primeTwo`, `notPrimeZero`,
+  `notPrimeOne`.
+- `caseStudy.doxa` imports `natTheory.doxa` and keeps the `sqrt2` statement
+  and proof. The statement is unchanged. The module is outside the fragment,
+  so the export and the independent checker are unchanged.
+- `omega` now runs a concrete literal stage before the symbolic stages. For a
+  closed `Eq Nat a b`, `Eq Bool lhs true_`/`false_`, or `Lt a b` goal it
+  computes both sides and closes a true goal with `refl` or `ltTrueLt`. A
+  false literal fails with `omega: the literal Nat sides differ`,
+  `omega: the literal Lt is false`, or
+  `omega: the literal Bool side is not true_`/`is not false_`. A goal with a
+  free variable is outside the stage; the symbolic stages handle it.
 
 **Review command**
 
@@ -55,6 +147,21 @@ project is ready.
   reserved quotient and SProp tags; the normal `doxa export` keeps its
   fragment diagnostics. `Quot.ind` has no reserved export tag and remains
   outside the review export.
+
+**Review in the editor**
+
+- Added the `doxa/review` LSP request. It takes `{uri, position?}`, resolves
+  the declaration whose span contains the position (or reviews the whole
+  file), runs `reviewFile` for the saved file, and returns the review JSON
+  plus the `doxa/proofState` blocks that cover the position. The response
+  also reports whether the open buffer matches the saved file. The request is
+  explicit and is not sent on edit.
+- Added the VS Code `Doxa: Show Review` command and panel. It saves the
+  document, sends `doxa/review`, and displays the statement and hash, the
+  source outline, the dependencies and SCC, the trust flags, and the goals.
+  The diff stays optional in this slice.
+- The JetBrains and Zed review clients are follow-ups: the request is
+  editor-agnostic, but neither client has a review panel yet.
 
 **Grammar lockstep**
 
@@ -74,6 +181,16 @@ project is ready.
   commit is local and must be pushed before the CI can clone it. The TextMate
   keyword list is updated. The JetBrains highlighter keyword set and a corpus
   tokenization harness remain follow-ups.
+- The `impl` declaration repeats `_type_parameters`, so it accepts the group
+  sequence the Doxa parser accepts: `impl [A: Monoid]{n: Nat} Monoid[Vec A n]`
+  and the reverse order, as well as the single explicit and single implicit
+  groups. The single-group parse is unchanged and the corpus keeps its 53
+  cases; two impl group-sequence cases are added. The Zed pin is
+  `76bd7b4925a556b591fce45e7fd17ea0c26befe9`, pushed to `tree-sitter-doxa`
+  main, and the IR hash is
+  `9496c3fcb9d66a06fb9209d04318b8b97024b4f4789c10fc07294c3770c89b9e`. The
+  full-parse acceptance passes over the standard library, both example
+  directories, and the positive parser fixtures.
 
 **Family lowering**
 
@@ -236,6 +353,72 @@ project is ready.
 
 **Standard library and package imports**
 
+- Added `doxa_stdlib/lib/stdlib/algebraBool.doxa`, the Boolean algebra
+  instances outside the rational fragment: `CommMonoid[Bool]` under `and`,
+  `AddCommGroup[Bool]` under `xor`, and `CommRing[Bool]` with `add = xor`,
+  `multiply = and`, `zero = false`, and `one = true`. The named law lemmas
+  (`andAssoc`, `andComm`, `andOneLeft`, `andOneRight`, `xorAssoc`, `xorComm`,
+  `xorZeroLeft`, `xorZeroRight`, `xorSelf`, `andDistribXorLeft`, and
+  `andDistribXorRight`) prove the instance fields, and concrete evaluations
+  exercise `and`, `xor`, `double`, `negTwice`, `square`, and `sum` at `Bool`.
+  The fragment is unchanged.
+- Added `doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive
+  instances for length-indexed vectors outside the rational fragment:
+  `AddMonoid[Vec A n]`, `AddGroup[Vec A n]`, and `AddCommGroup[Vec A n]` from
+  the corresponding carrier instance. The instance binds the length as a value
+  parameter (`impl [A: AddMonoid]{n: Nat} AddMonoid[Vec A n]`), so instance
+  search solves the length from the goal's vector. The helpers are `vmap`,
+  `vreplicate`, and `vzipWith`; `vzipWith` recurses on the length and reads both
+  vectors with `vhead` and `vtail`, so the laws reduce at a constructor length
+  when the other vectors are bound by a motive. `vadd` and `vnegate` are the
+  pointwise operations, and `vconsCong` is the congruence principle for
+  `vcons`. The law lemmas are `vzeroAdd`, `vaddZero`, `vaddAssoc`, `vaddComm`,
+  `vaddNegateLeft`, and `vaddNegateRight`. Concrete evaluations exercise `add`,
+  the zero through `sum`, `sum` over a list of vectors, `negate`, and `addComm`
+  at `Vec Nat (succ (succ zero))`, `Vec Int (succ (succ zero))`, and
+  `Vec Bool (succ (succ zero))`. The fragment is unchanged.
+- Added the pointwise multiplicative and ring instances for `Vec A n` to
+  `doxa_stdlib/lib/stdlib/algebraVec.doxa`: `Monoid` and `CommMonoid` when the
+  element type is one, and `Ring` and `CommRing` when it is a ring, all with the
+  length as a value parameter. The multiplicative and ring laws take the carrier
+  operation and its law as parameters (`voneMul`, `vmulOne`, `vmulAssoc`,
+  `vmulComm`, `vaddMul`, `vmulAdd`, `vmulZero`, `vzeroMul`), because `Ring`
+  declares its own `multiply` and `one` and is not a `Monoid`. `addCancelLeft`
+  supplies additive cancellation, and `multiplyZeroRight` and
+  `multiplyZeroLeft` derive the multiplicative zero laws from the distributive
+  fields. `vaddCommRing` proves the Vec addition commutative from
+  `CommRing.addComm`, because a `CommRing` is a `Ring` and not an
+  `AddCommGroup`. The concrete evaluations cover `add`, `negate`, and `addComm`
+  at `Vec Nat`, `Vec Int`, and `Vec Bool`; `multiply`, `sum`, and `product` at
+  `Vec Nat` and `Vec Bool`; `multiply`, `sum`, `product`, and `square` at
+  `Vec Int`; and `square` at `Vec Bool`, plus `CommRing.multiply` and
+  `CommRing.add`. The fragment is unchanged.
+- Added `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, the multiplicative
+  monoids of `Int` and `Rat` outside the rational fragment: `Monoid[Int]` and
+  `CommMonoid[Int]` from `intMultiply` and `pos (succ zero)`, and
+  `Monoid[Rat]` and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`, with the
+  multiplicative laws each ring already proves. The dictionaries are separate
+  from the ring dictionaries because `Monoid` and `Ring` are separate classes.
+  The module also holds `product`, the monoid list fold, so every ring carrier
+  in the library (which also has a monoid instance) folds with one function; the
+  Vec module's ring-specific `productRing` is removed and its evaluations use
+  `product`. Concrete evaluations exercise the unit through `product`,
+  `Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`, `square`, and
+  `Ring.multiply` at `Int` and `Rat`, with `transE` and `congE` where a rational
+  product normalizes through `ratNorm`. The fragment is unchanged.
+- Extended `doxa_stdlib/lib/stdlib/Algebra/package.doxa`, the algebra package
+  facade, to re-export `algebraBool.doxa`, `algebraVec.doxa`, and
+  `algebraIntRat.doxa` alongside `algebra.doxa`, so one
+  `package:doxa_stdlib/stdlib/Algebra/package.doxa` import supplies the algebra
+  classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`. The
+  facade is non-fragment and covers the rational fragment transitively
+  (`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports
+  `rational.doxa`); the fragment's own export and hashes are unchanged because
+  `rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
+  `Rational`) stay type surfaces. A package import test imports only the facade
+  and uses a Bool ring value, a `Vec Nat` additive value, and `Int`/`Rat`
+  monoid values; without the new re-exports it fails with `NoInstanceFound` for
+  `Ring` at `Bool` and unresolved `vcons`/`product` names.
 - Packaged the standard library as `doxa_stdlib` and resolved `package:`
   imports through the project configuration (#11).
 - Added `Eqb` instances for `Nat`, `Bool`, and `List` (#17).

@@ -70,6 +70,13 @@ val plusZero : (n: Nat) -> Eq Nat (plus n zero) n := by {
 }
 ''';
 
+const _order = '''
+data Lt: Nat -> Nat -> Prop {
+  ltSucc: (n: Nat) -> Lt n (succ n);
+  ltTrans: (n: Nat) -> (m: Nat) -> (k: Nat) -> Lt n m -> Lt m k -> Lt n k;
+}
+''';
+
 Matcher _failsWith(String text) => throwsA(
   isA<TacticFailed>().having((e) => e.message, 'message', contains(text)),
 );
@@ -275,6 +282,79 @@ $_nat
 val bad : (n: Nat) -> Eq Nat n (succ n) := by { intro n; omega }
 '''),
         _failsWith('omega: could not solve the arithmetic goal'),
+      );
+    });
+  });
+
+  group('omega Nat side conditions', () {
+    test('closes an Lt goal with the ltSucc constructor', () {
+      final env = _elabAndCheck('''
+$_nat
+$_order
+val lt_self : (n: Nat) -> Lt n (succ n) := by { intro n; omega }
+''');
+      expect(_binding(env, 'lt_self').name, 'lt_self');
+    });
+
+    test('closes an Lt goal from a hypothesis', () {
+      final env = _elabAndCheck('''
+$_nat
+$_order
+val lt_use : (a: Nat) -> (b: Nat) -> Lt a b -> Lt a b := by {
+  intro a;
+  intro b;
+  intro h;
+  omega
+}
+''');
+      expect(_binding(env, 'lt_use').name, 'lt_use');
+    });
+
+    test('composes two Lt hypotheses with ltTrans', () {
+      final env = _elabAndCheck('''
+$_nat
+$_order
+val lt_chain : (a: Nat) -> (b: Nat) -> (c: Nat) -> Lt a b -> Lt b c -> Lt a c := by {
+  intro a;
+  intro b;
+  intro c;
+  intro h1;
+  intro h2;
+  omega
+}
+''');
+      expect(_binding(env, 'lt_chain').name, 'lt_chain');
+    });
+
+    test('reports the unsupported Lt diagnostic', () {
+      expect(
+        () => _elabAndCheck('''
+$_nat
+$_order
+val bad : (n: Nat) -> Lt zero n := by { intro n; omega }
+'''),
+        _failsWith('omega: unsupported Nat Lt side-condition'),
+      );
+    });
+  });
+
+  group('omega literal Nat arithmetic', () {
+    test('closes a closed Eq Nat goal by computing both sides', () {
+      final env = _elabAndCheck('''
+$_nat
+val lit : Eq Nat (plus (succ (succ zero)) (succ (succ zero)))
+  (succ (succ (succ (succ zero)))) := by { omega }
+''');
+      expect(_binding(env, 'lit').name, 'lit');
+    });
+
+    test('reports the literal Nat diagnostic for an unequal closed goal', () {
+      expect(
+        () => _elabAndCheck('''
+$_nat
+val bad : Eq Nat (succ zero) (succ (succ zero)) := by { omega }
+'''),
+        _failsWith('omega: the literal Nat sides differ'),
       );
     });
   });

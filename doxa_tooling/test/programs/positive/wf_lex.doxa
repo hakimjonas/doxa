@@ -1,0 +1,86 @@
+// A plain two-parameter lexicographic measure uses the nested `Acc.rect`
+// encoding. `ackRect` is the hand-written design oracle; `ack` is the same
+// function written with `decreases (m, n)` and encoded automatically.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val ackRect: (m: Nat) -> (n: Nat) -> Nat :=
+  (m: Nat) => (n: Nat) => Acc.rect
+    Nat
+    ltRel
+    ((q: Nat) => (acc: Acc Nat ltRel q) => (n2: Nat) -> Nat)
+    m
+    ((x: Nat) => (acc: (y: Nat) -> Lt y x -> Acc Nat ltRel y) => (ih: (y: Nat)
+    -> Lt y x -> (n2: Nat) -> Nat) => (n2: Nat) => match x {
+      case zero => succ n2
+      case succ x_ => match n2 {
+        case zero => ih x_ (ltSucc x_) (succ zero)
+        case succ n_ => ih
+          x_
+          (ltSucc x_)
+          (Acc.rect
+            Nat
+            ltRel
+            ((q2: Nat) => (acc2: Acc Nat ltRel q2) => Nat)
+            n_
+            ((x2: Nat) => (acc2: (y: Nat) -> Lt y x2 -> Acc Nat ltRel y) => (ih2: (y: Nat)
+            -> Lt y x2 -> Nat) => match x2 {
+              case zero => ih x_ (ltSucc x_) (succ zero)
+              case succ x2_ => ih x_ (ltSucc x_) (ih2 x2_ (ltSucc x2_))
+            })
+            (natWf n_))
+      }
+    })
+    (natWf m)
+    n
+
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => succ n
+  case succ m_ => match n {
+    case zero => ack m_ (succ zero)
+    case succ n_ => ack m_ (ack m n_)
+  }
+}
+// The measure starts at the second parameter, a shape the encoder does not
+// express. The guarded recursive path stays.
+
+fun holdB(a: Nat, b: Nat): Nat decreases (b, a) := match a {
+  case zero => match b {
+    case zero => zero
+    case succ b_ => holdB a b_
+  }
+  case succ a_ => holdB a_ b
+}
+
+val zeroN: Nat := zero
+
+val one: Nat := succ zeroN
+
+val two: Nat := succ one
+
+val three: Nat := succ two
+
+val five: Nat := succ (succ three)
+
+val seven: Nat := succ (succ five)
+
+val rect00: Eq Nat (ackRect zeroN zeroN) one := refl one
+
+val rect01: Eq Nat (ackRect zeroN one) two := refl two
+
+val rect11: Eq Nat (ackRect one one) three := refl three
+
+val rect21: Eq Nat (ackRect two one) five := refl five
+
+val rect22: Eq Nat (ackRect two two) seven := refl seven
+
+val ack01: Eq Nat (ack zeroN one) two := refl two
+
+val ack11: Eq Nat (ack one one) three := refl three
+
+val ack21: Eq Nat (ack two one) five := refl five
+
+val ack22: Eq Nat (ack two two) seven := refl seven
+
+val holdB_one_one: Eq Nat (holdB one one) zeroN := refl zeroN

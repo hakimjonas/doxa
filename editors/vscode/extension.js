@@ -3,6 +3,8 @@ const { LanguageClient } = require('vscode-languageclient/node');
 
 let client = null;
 let panel = null;
+let reviewPanel = null;
+let lastReview = null;
 
 // Latest doxa/proofState payload per document uri. The server sends a
 // full replacement after every check, so a payload is never patched.
@@ -188,6 +190,261 @@ function showPanel() {
   renderPanel();
 }
 
+function outlineStepHtml(step) {
+  const kind = step.kind || 'step';
+  const name = escapeHtml(step.name || '');
+  const type = step.type ? `: <code>${escapeHtml(step.type)}</code>` : '';
+  const proof =
+    step.proof && step.proof !== 'term'
+      ? ` (${escapeHtml(step.proof)})`
+      : '';
+  return `<span class="step-kind">${escapeHtml(kind)}</span> ${name}${type}${proof}`;
+}
+
+function reviewBodyHtml(result) {
+  if (!result || !result.review) {
+    return '<p class="empty">No review data. Place the cursor in a declaration and run the command again.</p>';
+  }
+  const review = result.review;
+  const exportInfo = review.export || {};
+  const parts = [];
+  parts.push(`<div class="review-header">${escapeHtml(review.file || '')}</div>`);
+  parts.push(
+    `<div class="review-meta">fragment ${escapeHtml(review.fragment || '?')} \u00b7 ` +
+      `${exportInfo.declarations ?? '?'} declarations</div>`,
+  );
+  if (result.saved === false) {
+    parts.push(
+      '<p class="warning">The document has unsaved changes. This review is ' +
+        'for the saved file; save and run the command again to match the buffer.</p>',
+    );
+  }
+
+  const declarations = review.declarations || [];
+  for (const declaration of declarations) {
+    parts.push('<div class="declaration">');
+    parts.push(
+      `<div class="declaration-heading">${escapeHtml(
+        declaration.id || declaration.kind || 'declaration',
+      )}</div>`,
+    );
+    const statement = declaration.statement || {};
+    parts.push(
+      `<div class="field"><span class="label">statement</span> ` +
+        `<code>${escapeHtml(statement.type ?? 'unknown')}</code></div>`,
+    );
+    if (statement.hash) {
+      parts.push(
+        `<div class="field"><span class="label">hash</span> ` +
+          `<code class="hash">${escapeHtml(statement.hash)}</code></div>`,
+      );
+    }
+    const trust = declaration.trust || {};
+    parts.push(
+      '<div class="field"><span class="label">trust</span> ' +
+        ['opaque', 'quotient', 'sprop', 'tacticBlockHeadline']
+          .map(flag => `${escapeHtml(flag)} ${trust[flag] ? 'yes' : 'no'}`)
+          .join(' \u00b7 ') +
+        '</div>',
+    );
+    const dependencies = declaration.dependencies || [];
+    parts.push(
+      '<div class="field"><span class="label">dependencies</span> ' +
+        (dependencies.length
+          ? dependencies.map(escapeHtml).join(', ')
+          : 'none') +
+        '</div>',
+    );
+    const scc = declaration.scc;
+    if (Array.isArray(scc) && scc.length > 0) {
+      parts.push(
+        `<div class="field"><span class="label">scc</span> ` +
+          `${scc.map(escapeHtml).join(', ')}</div>`,
+      );
+    }
+    if (declaration.group) {
+      parts.push(
+        `<div class="field"><span class="label">group</span> ` +
+          `${escapeHtml(declaration.group)}</div>`,
+      );
+    }
+    const outline = declaration.outline || {};
+    const steps = outline.steps || [];
+    if (steps.length > 0) {
+      parts.push('<div class="field"><span class="label">outline</span></div>');
+      parts.push('<ul class="outline">');
+      for (const step of steps) {
+        parts.push(`<li>${outlineStepHtml(step)}</li>`);
+      }
+      parts.push('</ul>');
+    } else {
+      parts.push('<div class="field"><span class="label">outline</span> none</div>');
+    }
+    parts.push('</div>');
+  }
+
+  const blocks = result.proofState || [];
+  if (blocks.length === 0) {
+    parts.push('<p class="empty">No goals at the cursor.</p>');
+  } else {
+    parts.push('<div class="declaration-heading">Goals</div>');
+    for (const block of blocks) {
+      const goals = block.goals || [];
+      if (block.solved || goals.length === 0) {
+        parts.push('<p class="solved">No goals.</p>');
+      } else {
+        const heading =
+          goals.length === 1
+            ? '<div class="goal-heading">1 goal</div>'
+            : `<div class="goal-heading">${goals.length} goals</div>`;
+        parts.push(heading);
+        parts.push(
+          goals
+            .map(
+              (goal, index) =>
+                `<div class="goal">${goalHtml(goal, index + 1)}</div>`,
+            )
+            .join('\n'),
+        );
+      }
+    }
+  }
+
+  const diff = review.diff || {};
+  if (diff.status && diff.status !== 'skipped') {
+    parts.push(
+      `<div class="review-meta">diff: ${escapeHtml(diff.status)}</div>`,
+    );
+  }
+  return parts.join('\n');
+}
+
+function renderReviewPanel() {
+  if (!reviewPanel) {
+    return;
+  }
+  reviewPanel.webview.html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body {
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--vscode-editor-font-size, 13px);
+    color: var(--vscode-editor-foreground);
+    background: var(--vscode-editor-background);
+    padding: 8px 12px;
+  }
+  .empty, .review-meta { color: var(--vscode-descriptionForeground); }
+  .warning { color: var(--vscode-editorWarning-foreground, #cca700); }
+  .solved { color: var(--vscode-testing-iconPassed, #73c991); }
+  .review-header { font-weight: 600; margin-bottom: 2px; }
+  .declaration { margin: 12px 0 16px 0; }
+  .declaration-heading {
+    font-family: var(--vscode-font-family, sans-serif);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--vscode-descriptionForeground);
+    margin: 10px 0 4px 0;
+  }
+  .field { margin: 2px 0; }
+  .label {
+    display: inline-block;
+    min-width: 88px;
+    color: var(--vscode-descriptionForeground);
+    font-family: var(--vscode-font-family, sans-serif);
+    font-size: 11px;
+  }
+  .hash { word-break: break-all; }
+  .outline { margin: 2px 0 2px 16px; padding: 0; }
+  .outline li { margin: 1px 0; }
+  .step-kind { color: var(--vscode-descriptionForeground); }
+  code {
+    font-family: var(--vscode-editor-font-family, monospace);
+    color: var(--vscode-editor-foreground);
+  }
+  .goal-heading {
+    color: var(--vscode-descriptionForeground);
+    font-family: var(--vscode-font-family, sans-serif);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 8px 0 4px 0;
+  }
+  .goal { margin-bottom: 12px; }
+  .binder .name { color: var(--vscode-symbolIcon-variableForeground); }
+  .binder .type { color: var(--vscode-descriptionForeground); }
+  .separator {
+    color: var(--vscode-descriptionForeground);
+    margin: 2px 0;
+  }
+  .target { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+${reviewBodyHtml(lastReview)}
+</body>
+</html>`;
+}
+
+async function showReviewPanel() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'doxa') {
+    vscode.window.showInformationMessage(
+      'Open a .doxa file to review its declarations.',
+    );
+    return;
+  }
+  // The review reads the saved file, so save the buffer first.
+  if (editor.document.isDirty && typeof editor.document.save === 'function') {
+    const saved = await editor.document.save();
+    if (saved === false) {
+      vscode.window.showErrorMessage(
+        'Doxa review: the document could not be saved.',
+      );
+      return;
+    }
+  }
+  if (!client) {
+    vscode.window.showErrorMessage(
+      'Doxa review: the language server is not running.',
+    );
+    return;
+  }
+  const params = {
+    uri: editor.document.uri.toString(),
+    position: {
+      line: editor.selection.active.line,
+      character: editor.selection.active.character,
+    },
+  };
+  let result;
+  try {
+    result = await client.sendRequest('doxa/review', params);
+  } catch (error) {
+    const detail = error && error.message ? error.message : error;
+    vscode.window.showErrorMessage(`Doxa review failed: ${detail}`);
+    return;
+  }
+  lastReview = result;
+  if (!reviewPanel) {
+    reviewPanel = vscode.window.createWebviewPanel(
+      'doxaReview',
+      'Doxa Review',
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: false, localResourceRoots: [] },
+    );
+    reviewPanel.onDidDispose(() => {
+      reviewPanel = null;
+      lastReview = null;
+    });
+  } else {
+    reviewPanel.reveal(undefined, true);
+  }
+  renderReviewPanel();
+}
+
 function activate(context) {
   const serverCommand = getServerCommand();
 
@@ -224,6 +481,7 @@ function activate(context) {
   context.subscriptions.push(
     client,
     vscode.commands.registerCommand('doxa.proofState.show', showPanel),
+    vscode.commands.registerCommand('doxa.review.show', showReviewPanel),
     vscode.window.onDidChangeTextEditorSelection(event => {
       if (panel && event.textEditor.document.languageId === 'doxa') {
         renderPanel();
@@ -246,6 +504,7 @@ function activate(context) {
 
 function deactivate() {
   proofStateByUri.clear();
+  lastReview = null;
   if (client) {
     return client.stop();
   }

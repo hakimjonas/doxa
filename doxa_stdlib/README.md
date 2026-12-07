@@ -23,7 +23,8 @@ https://github.com/hakimjonas/doxa#status.
 | `Rational` | `rational.doxa` (`Rat` proof-carrying normalized pairs; `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`, `ratNegate`, `ratSub`, `ratMultiply`, `ratEqb`, `ratLeq`; `Eqb[Rat]`; `ratNum`, `ratDen`, `ratDenPos`, `ratCoprime`, `ratNormDenPositive`, `ratNormZero`, `ratNormCoprime`, `ratNormZeroDenom`, `ratEqbRefl`, `ratLeqRefl`; canonical-form uniqueness `ratNormPreserves`, `ratCanonicalEq`/`ratCanonicalEqAt`, `ratNormInvariant`, `ratEqbSound`/`ratEqbSoundAt`, `ratEqbComplete`; `ratMkEq`, `ratNormCanonical`; additive laws `ratAddZeroLeft`, `ratAddZeroRight`, `ratAddComm`, `ratAddNegateLeft`, `ratAddNegateRight`, `ratAddAssoc`; multiplicative support `ratMultiplyNormLeft`, `ratMultiplyNormRight`, `ratNormScale`, `ratAddNormSame`; multiplicative and distributive laws `ratMultiplyOneLeft`, `ratMultiplyOneRight`, `ratMultiplyComm`, `ratMultiplyAssoc`, `ratMultiplyAdd`, `ratAddMultiply`; `AddMonoid[Rat]`, `AddGroup[Rat]`, `AddCommGroup[Rat]`, `Ring[Rat]`, `CommRing[Rat]`) |
 | `Proofs` | `proofs.doxa` (arithmetic and equality lemmas; division, divisibility, and gcd facts; the gcd fuel bound and divisibility corollaries; gcd positivity, the greatest-divisor property, and the coprime characterization; the gcd-of-quotients lemma; order antisymmetry, positive-factor cancellation, product-one and divisibility antisymmetry, and gcd commutativity) |
 | `Prop` | `prop.doxa` (`And`, `Or`, `Exists`, `Not`) |
-| — | `caseStudy.doxa` (parity lemmas and `sqrt2`) |
+| Number theory | `natTheory.doxa` (`even`, `twice`, `square`, `half`, `IsSquare`, the parity and quadratic-descent lemmas, and the prime facts) |
+| — | `caseStudy.doxa` (`sqrt2`; imports `natTheory.doxa`) |
 
 The library conventions are in
 [`docs/DESIGN_PRINCIPLES.md`](../docs/DESIGN_PRINCIPLES.md).
@@ -121,8 +122,8 @@ class and its `Nat`, `Bool`, and `List` instances, so `equals` resolves at
 those types without a local class.
 
 `import "package:doxa_stdlib/stdlib/Algebra/package.doxa"` brings the algebra
-classes, the `Nat` and `List` monoid instances, the `Int` additive and ring
-instances, and the folds:
+classes; the `Nat`, `List`, `Bool`, `Vec A n`, `Int`, and `Rat` instances for
+them; and the `sum` and `product` folds:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/Algebra/package.doxa"

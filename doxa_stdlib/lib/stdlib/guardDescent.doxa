@@ -1,0 +1,64 @@
+// Guard-match descent: a Type-sorted comparison binds its proof in a branch.
+//
+// A `match` on the Prop-sorted `Or` cannot produce a `Nat`, and `Bool.ind`
+// only eliminates a `Bool` into `Prop`. `LtDecision` is Type-sorted, so its
+// `ltYes` branch binds an `Lt` proof that a `decreasing_by` block can use.
+//
+// This module is outside the rational fragment: `rational.doxa` does not
+// import it, so the export and the independent checker are unchanged.
+import "nat.doxa"
+
+import "proofs.doxa"
+
+import "descent.doxa"
+// A proof-carrying comparison of two Nats.
+
+data LtDecision: Nat -> Nat -> Type {
+  ltYes: (m: Nat) -> (n: Nat) -> Lt m n -> LtDecision m n;
+  ltNo: (m: Nat) -> (n: Nat) -> Eq Bool (n <= m) true_ -> LtDecision m n;
+}
+// Decide `lt m n`. The `Bool.rec` motive carries the equation
+// `Eq Bool (lt m n) b`, so each branch recovers its proof: `ltTrueLt` for
+// the true branch and `ltFalseLeq` for the false branch.
+
+val ltDec: (m: Nat) -> (n: Nat) -> LtDecision m n :=
+  (m: Nat) => (n: Nat) => Bool.rec
+    ((b: Bool) => Eq Bool (lt m n) b -> LtDecision m n)
+    ((h: Eq Bool (lt m n) true_) => ltYes m n (ltTrueLt m n h))
+    ((h: Eq Bool (lt m n) false_) => ltNo m n (ltFalseLeq m n h))
+    (lt m n)
+    (refl (lt m n))
+// Integer division with a remainder guard. The decision on `ltDec zero n`
+// binds `hpos : Lt zero n` in its `ltYes` branch, and the `decreasing_by`
+// block uses `hpos` to discharge the measure obligation with `subSuccLt`.
+//
+// A zero divisor returns zero. That is a convention, not a mathematical
+// claim: division by zero is undefined.
+
+fun divGuard(m: Nat, n: Nat): Nat decreases (m) decreasing_by {
+  exact subSuccLt m_ n hpos
+  } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => zero
+      case ltNo _ _ hle => succ (divGuard (sub (succ m_) n) n)
+    }
+    case ltNo _ _ _ => zero
+  }
+}
+// Remainder with the same guard. A zero divisor returns the dividend. That
+// is a convention, not a mathematical claim.
+
+fun modGuard(m: Nat, n: Nat): Nat decreases (m) decreasing_by {
+  exact subSuccLt m_ n hpos
+  } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => succ m_
+      case ltNo _ _ hle => modGuard (sub (succ m_) n) n
+    }
+    case ltNo _ _ _ => succ m_
+  }
+}

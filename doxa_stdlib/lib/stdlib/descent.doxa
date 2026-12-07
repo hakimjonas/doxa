@@ -1,0 +1,38 @@
+// Arithmetic descent measured on the dividend, with the nonzero-divisor
+// side condition supplied as a proof parameter.
+//
+// This module is outside the rational fragment: `rational.doxa` does not
+// import it, so the export and the independent checker are unchanged.
+import "nat.doxa"
+
+import "proofs.doxa"
+
+import "measureLemmas.doxa"
+// For a nonzero divisor `n`, `sub (succ m) n` is strictly below `succ m`.
+//
+// When `n` is `succ w`, `sub (succ m) (succ w)` is `sub m w`. `subLtSucc`
+// bounds `succ (sub (succ m) n)` by `succ m`, and `ltOfLeq` turns that `<=`
+// bound into `Lt (sub (succ m) n) (succ m)`. The `pos` parameter carries the
+// side condition: without `Lt zero n` the bound is false at `n = zero`.
+
+val subSuccLt: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt (sub (succ m) n) (succ m) :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) => ltOfLeq (sub (succ m) n) m (subLtSucc m n pos)
+// The repeated-subtraction descent of integer division, measured on the
+// dividend. The recursive call passes `sub (succ m_) n`, and the `pos`
+// parameter supplies the side condition that makes the descent strict. The
+// `decreasing_by` block proves the exact obligation
+// `Lt (sub (succ m_) n) (succ m_)` with `subSuccLt`; the proof is a visible
+// term, not a tactic search. The step runs after the match on `m`, so the
+// block sees the parameter `pos`, the divisor `n`, and the predecessor `m_`.
+//
+// This is the descent of the div loop, not yet floor division: the `lt m n`
+// remainder guard that stops the loop is the guard-match increment. Without
+// that guard the function counts one step per subtraction, so `divBySub m n`
+// is `ceil (m / n)` when `n` is positive.
+
+fun divBySub(m: Nat, n: Nat, pos: Lt zero n): Nat decreases (m) decreasing_by {
+  exact subSuccLt m_ n pos
+  } := match m {
+  case zero => zero
+  case succ m_ => succ (divBySub (sub (succ m_) n) n pos)
+}

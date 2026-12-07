@@ -12,6 +12,7 @@ function loadExtension({ serverPath, workspaceFolders }) {
   const notifications = [];
   const panels = [];
   const selectionHandlers = [];
+  const messages = [];
   const vscode = {
     commands: {
       registerCommand: (command, handler) => {
@@ -49,6 +50,14 @@ function loadExtension({ serverPath, workspaceFolders }) {
         return { handler };
       },
       onDidChangeActiveTextEditor: handler => ({ handler }),
+      showInformationMessage: message => {
+        messages.push({ kind: 'info', message });
+        return Promise.resolve();
+      },
+      showErrorMessage: message => {
+        messages.push({ kind: 'error', message });
+        return Promise.resolve();
+      },
     },
     workspace: {
       getConfiguration: section => {
@@ -76,12 +85,19 @@ function loadExtension({ serverPath, workspaceFolders }) {
     constructor(...args) {
       this.args = args;
       this.notificationHandlers = new Map();
+      this.requests = [];
+      this.reviewResult = null;
       clients.push(this);
     }
 
     onNotification(method, handler) {
       this.notificationHandlers.set(method, handler);
       notifications.push({ method, handler });
+    }
+
+    async sendRequest(method, params) {
+      this.requests.push({ method, params });
+      return this.reviewResult;
     }
 
     start() {
@@ -110,6 +126,7 @@ function loadExtension({ serverPath, workspaceFolders }) {
       notifications,
       panels,
       selectionHandlers,
+      messages,
       vscode,
     };
   } finally {
@@ -162,12 +179,16 @@ async function main() {
   assert.equal(watchers[0].pattern.folder, folders[0]);
   assert.equal(watchers[0].pattern.glob, '**/*.doxa');
   assert.equal(context.subscriptions[0], clients[0]);
-  assert.equal(context.subscriptions.length, 6);
+  assert.equal(context.subscriptions.length, 7);
 
-  // The proof-state panel command is registered and opens a panel.
-  assert.equal(commands.length, 1);
-  assert.equal(commands[0].command, 'doxa.proofState.show');
-  commands[0].handler();
+  // The proof-state and review commands are registered.
+  assert.equal(commands.length, 2);
+  const proofStateCommand = commands.find(c => c.command === 'doxa.proofState.show');
+  const reviewCommand = commands.find(c => c.command === 'doxa.review.show');
+  assert.ok(proofStateCommand);
+  assert.ok(reviewCommand);
+
+  proofStateCommand.handler();
   assert.equal(panels.length, 1);
   assert.equal(panels[0].viewType, 'doxaProofState');
   assert.equal(panels[0].title, 'Doxa Proof State');
@@ -197,7 +218,12 @@ async function main() {
     ],
   };
   const fakeEditor = {
-    document: { uri: { toString: () => params.uri }, languageId: 'doxa' },
+    document: {
+      uri: { toString: () => params.uri },
+      languageId: 'doxa',
+      isDirty: false,
+      save: async () => true,
+    },
     selection: { active: { line: 0, character: 35 } },
   };
   loaded.vscode.window.activeTextEditor = fakeEditor;
@@ -233,6 +259,86 @@ async function main() {
   });
   loaded.selectionHandlers[0]({ textEditor: fakeEditor });
   assert.match(panels[0].webview.html, /No goals\./);
+
+  // The review command asks the server for the declaration at the cursor
+  // and renders the review data plus the goals from the same response.
+  const reviewResult = {
+    saved: true,
+    selected: {
+      name: 'id',
+      kind: 'val',
+      span: {
+        start: { line: 0, character: 26 },
+        end: { line: 0, character: 60 },
+      },
+    },
+    review: {
+      formatVersion: 1,
+      file: params.uri,
+      fragment: 'review-v1',
+      export: { declarations: 4 },
+      audit: { source: 'skipped', findings: null, reason: 'registry not found' },
+      declarations: [
+        {
+          id: 'proof/id',
+          kind: 'val',
+          statement: {
+            type: '(A: Type) -> A -> A',
+            hash: 'a'.repeat(64),
+          },
+          dependencies: ['doxa_stdlib/stdlib/prelude/Eq'],
+          scc: null,
+          group: null,
+          trust: {
+            opaque: false,
+            quotient: false,
+            sprop: false,
+            tacticBlockHeadline: true,
+          },
+          outline: {
+            source: 'source',
+            steps: [
+              { kind: 'have', name: 'hRefl', type: 'Eq A x x', proof: 'term' },
+            ],
+          },
+        },
+      ],
+      diff: { status: 'skipped', reason: 'no previous export' },
+    },
+    proofState: [
+      {
+        span: {
+          start: { line: 0, character: 30 },
+          end: { line: 0, character: 44 },
+        },
+        solved: false,
+        goals: [
+          {
+            context: [{ name: 'A', type: 'Type' }],
+            target: 'A -> A',
+          },
+        ],
+      },
+    ],
+  };
+  clients[0].reviewResult = reviewResult;
+  await reviewCommand.handler();
+
+  const reviewPanel = panels.find(p => p.viewType === 'doxaReview');
+  assert.ok(reviewPanel);
+  assert.equal(reviewPanel.title, 'Doxa Review');
+  assert.equal(clients[0].requests.length, 1);
+  assert.equal(clients[0].requests[0].method, 'doxa/review');
+  assert.deepEqual(clients[0].requests[0].params, {
+    uri: params.uri,
+    position: { line: 0, character: 35 },
+  });
+  assert.match(reviewPanel.webview.html, /\(A: Type\) -&gt; A -&gt; A/);
+  assert.match(reviewPanel.webview.html, /hRefl/);
+  assert.match(reviewPanel.webview.html, /doxa_stdlib\/stdlib\/prelude\/Eq/);
+  assert.match(reviewPanel.webview.html, /tacticBlockHeadline yes/);
+  assert.match(reviewPanel.webview.html, /<span class="name">A<\/span>/);
+  assert.match(reviewPanel.webview.html, /A -&gt; A/);
 
   await extension.deactivate();
   assert.equal(clients[0].stopped, true);

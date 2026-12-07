@@ -5,11 +5,12 @@
 library;
 
 import '../output.dart';
-import 'dart:io' show File, Platform, stderr;
+import 'dart:io' show File, FileSystemException, Platform, stderr;
 import 'package:doxa/doxa.dart';
 import 'package:rumil/rumil.dart'
     show Failure, IncrementalStrategy, ParseError, Partial, Success, TextEdit;
 import '../cached_imports.dart';
+import '../review.dart' show ReviewError, ReviewResult, reviewFile;
 import '../web_check.dart';
 import '../parse_tree.dart' show parseProgramTree;
 import '../syntax.dart' show DoxaGreen;
@@ -32,6 +33,11 @@ final class _DocumentState {
   String text;
   int version;
   CheckSuccess? lastSuccess;
+
+  /// The proof-state snapshots from the latest check, whether it succeeded or
+  /// stopped at the first failing declaration. The `doxa/proofState`
+  /// notification and the `doxa/review` request both read this list.
+  List<ProofStateBlock> proofState = const [];
 
   /// Semantic metadata from the latest check. On success this mirrors
   /// [lastSuccess]; on a failure it carries the checked prefix before the
@@ -237,6 +243,9 @@ final class LspHandler {
 
       case 'textDocument/inlayHint':
         return _handleInlayHint(id, params!);
+
+      case 'doxa/review':
+        return _handleReview(id, params);
 
       case '\$/cancelRequest':
         final cancelId = params?['id'];
@@ -1117,6 +1126,183 @@ final class LspHandler {
     return {'jsonrpc': '2.0', 'id': id, 'result': hints};
   }
 
+  /// Handle `doxa/review`.
+  ///
+  /// Reviews the declaration at `position` (or the whole file when no
+  /// position is given) and returns the `doxa review` JSON together with
+  /// the proof-state blocks that cover the position. `reviewFile` reads
+  /// the file on disk, so the client saves the document before sending
+  /// the request; `saved` reports whether the open buffer matches the
+  /// file. The request is explicit and is not sent on edit.
+  Map<String, dynamic> _handleReview(Object? id, Map<String, dynamic>? params) {
+    final uri =
+        params?['uri'] as String? ??
+        (params?['textDocument'] as Map<String, dynamic>?)?['uri'] as String?;
+    if (uri == null) {
+      return _reviewError(id, -32602, 'doxa review: params must name a uri');
+    }
+    if (!uri.startsWith('file:')) {
+      return _reviewError(
+        id,
+        -32602,
+        'doxa review: only file: URIs are supported',
+      );
+    }
+    final path = Uri.parse(uri).toFilePath();
+    final document = _documentStateForUri(uri);
+    final rawPosition = params?['position'];
+    if (rawPosition != null && document == null) {
+      return _reviewError(id, -32602, 'Document is not open: $uri');
+    }
+    final offset =
+        rawPosition is Map<String, dynamic> && document != null
+            ? _offsetInText(document.text, rawPosition)
+            : null;
+    final declaration =
+        offset == null || document == null
+            ? null
+            : _declarationSpanning(document, offset);
+
+    final ReviewResult review;
+    try {
+      review = reviewFile(path: path, declaration: declaration?.name);
+    } on ReviewError catch (error) {
+      return _reviewError(
+        id,
+        -32001,
+        'doxa review: ${error.kind}: ${error.message}',
+      );
+    } on FileSystemException catch (error) {
+      return _reviewError(id, -32001, 'doxa review: ${error.message}');
+    }
+
+    final blocks = _reviewBlocks(document, offset, declaration);
+    final source = SourceFile(
+      filename: document?.uri ?? path,
+      text: document?.text ?? '',
+    );
+    return {
+      'jsonrpc': '2.0',
+      'id': id,
+      'result': {
+        'review': review.json,
+        'selected':
+            declaration == null
+                ? null
+                : {
+                  'name': declaration.name,
+                  'kind': declaration.kind,
+                  'span': {
+                    'start': _lspPosition(source, declaration.span.start),
+                    'end': _lspPosition(source, declaration.span.end),
+                  },
+                },
+        'saved': document == null || !_documentDiffersFromDisk(document, path),
+        'proofState': _proofStateJson(source, blocks),
+      },
+    };
+  }
+
+  /// The open document for [uri], matching a canonical `file:` URI when
+  /// the exact string differs.
+  _DocumentState? _documentStateForUri(String uri) {
+    final direct = _documents[uri];
+    if (direct != null) return direct;
+    final canonical = _canonicalDocumentUri(uri);
+    for (final document in _documents.values) {
+      if (_canonicalDocumentUri(document.uri) == canonical) return document;
+    }
+    return null;
+  }
+
+  /// Convert an LSP position to a byte offset in [text].
+  int _offsetInText(String text, Map<String, dynamic> position) {
+    final line = position['line'] as int? ?? 0;
+    final character = position['character'] as int? ?? 0;
+    var lineStart = 0;
+    for (var i = 0; i < line && lineStart < text.length; i++) {
+      lineStart = text.indexOf('\n', lineStart) + 1;
+      if (lineStart == 0) break;
+    }
+    return (lineStart + character).clamp(0, text.length);
+  }
+
+  /// The innermost declaration whose span contains [offset].
+  DeclInfo? _declarationSpanning(_DocumentState document, int offset) {
+    DeclInfo? best;
+    var bestSize = 1 << 62;
+    for (final declaration
+        in document.semantics?.declarations ?? const <DeclInfo>[]) {
+      final span = declaration.span;
+      if (span.isSynthetic || span.start < 0) continue;
+      if (offset < span.start || offset >= span.end) continue;
+      final size = span.end - span.start;
+      if (size < bestSize) {
+        best = declaration;
+        bestSize = size;
+      }
+    }
+    return best;
+  }
+
+  /// The proof-state blocks to return for the review.
+  ///
+  /// A position inside a `by` block returns the innermost block that
+  /// contains it. Otherwise a selected declaration returns its blocks,
+  /// and a whole-file review returns every block.
+  List<ProofStateBlock> _reviewBlocks(
+    _DocumentState? document,
+    int? offset,
+    DeclInfo? declaration,
+  ) {
+    if (document == null) return const <ProofStateBlock>[];
+    final blocks = document.proofState;
+    if (offset != null) {
+      ProofStateBlock? best;
+      var bestSize = 1 << 62;
+      for (final block in blocks) {
+        final span = block.span;
+        if (span.isSynthetic) continue;
+        if (offset < span.start || offset >= span.end) continue;
+        final size = span.end - span.start;
+        if (size < bestSize) {
+          best = block;
+          bestSize = size;
+        }
+      }
+      if (best != null) return [best];
+    }
+    if (declaration != null) {
+      final span = declaration.span;
+      return [
+        for (final block in blocks)
+          if (!block.span.isSynthetic &&
+              block.span.start >= span.start &&
+              block.span.end <= span.end)
+            block,
+      ];
+    }
+    return [
+      for (final block in blocks)
+        if (!block.span.isSynthetic) block,
+    ];
+  }
+
+  /// Whether the open buffer differs from the file on disk.
+  bool _documentDiffersFromDisk(_DocumentState document, String path) {
+    try {
+      return File(path).readAsStringSync() != document.text;
+    } on FileSystemException {
+      return true;
+    }
+  }
+
+  Map<String, dynamic> _reviewError(Object? id, int code, String message) => {
+    'jsonrpc': '2.0',
+    'id': id,
+    'error': {'code': code, 'message': message},
+  };
+
   /// Handle `textDocument/formatting`.
   ///
   /// Delegates to the formatter library and returns a single text edit
@@ -1714,11 +1900,14 @@ final class LspHandler {
         _publishDiagnostics(diagnostics);
     }
     // Publish the proof state for the document's `by` blocks after
-    // every check, success or failure.
-    _sendProofState(switch (output) {
+    // every check, success or failure. The same snapshots answer a
+    // `doxa/review` request, so keep them on the document.
+    final proofState = switch (output) {
       CheckSuccess(:final proofState) => proofState,
       CheckFailure(:final proofState) => proofState,
-    });
+    };
+    _activeDocument?.proofState = proofState;
+    _sendProofState(proofState);
     if (_traceTiming) {
       final session = _checkSession;
       stderr.writeln(
@@ -1841,33 +2030,42 @@ final class LspHandler {
     final document = _activeDocument;
     if (document == null) return;
     final source = SourceFile(filename: document.uri, text: document.text);
-    final params = {
+    _sendNotification('doxa/proofState', {
       'uri': document.uri,
       'version': document.version,
-      'blocks': [
-        for (final block in blocks)
-          if (!block.span.isSynthetic)
-            {
-              'span': {
-                'start': _lspPosition(source, block.span.start),
-                'end': _lspPosition(source, block.span.end),
-              },
-              'solved': block.solved,
-              'goals': [
-                for (final goal in block.goals)
-                  {
-                    'context': [
-                      for (final binder in goal.context)
-                        {'name': binder.name, 'type': binder.type},
-                    ],
-                    'target': goal.target,
-                  },
-              ],
-            },
-      ],
-    };
-    _sendNotification('doxa/proofState', params);
+      'blocks': _proofStateJson(source, blocks),
+    });
   }
+
+  /// Serialise proof-state blocks for an LSP payload.
+  ///
+  /// The `doxa/proofState` notification and the `doxa/review` result use
+  /// the same shape: one entry per `by` block, with the open goals'
+  /// binder context and expected type.
+  List<Map<String, dynamic>> _proofStateJson(
+    SourceFile source,
+    List<ProofStateBlock> blocks,
+  ) => [
+    for (final block in blocks)
+      if (!block.span.isSynthetic)
+        {
+          'span': {
+            'start': _lspPosition(source, block.span.start),
+            'end': _lspPosition(source, block.span.end),
+          },
+          'solved': block.solved,
+          'goals': [
+            for (final goal in block.goals)
+              {
+                'context': [
+                  for (final binder in goal.context)
+                    {'name': binder.name, 'type': binder.type},
+                ],
+                'target': goal.target,
+              },
+          ],
+        },
+  ];
 
   /// Convert a byte offset into a 0-based LSP position (UTF-16).
   Map<String, int> _lspPosition(SourceFile source, int offset) {
@@ -2552,17 +2750,7 @@ final class LspHandler {
   /// Extract the byte offset from LSP params (position object).
   int _offsetFromParams(Map<String, dynamic> params) {
     final position = params['position'] as Map<String, dynamic>;
-    final line = position['line'] as int;
-    final character = position['character'] as int;
-    // Convert 0-based LSP position to byte offset.
-    var lineStart = 0;
-    for (var i = 0; i < line && lineStart < _documentText.length; i++) {
-      lineStart = _documentText.indexOf('\n', lineStart) + 1;
-      if (lineStart == 0) break;
-    }
-    // A client can send a stale position after an edit. Clamp to the
-    // document instead of indexing past its end.
-    return (lineStart + character).clamp(0, _documentText.length);
+    return _offsetInText(_documentText, position);
   }
 
   /// Resolve a byte offset to a 1-based (line, column) pair.

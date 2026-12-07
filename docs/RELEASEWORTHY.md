@@ -83,12 +83,14 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-05)
+## Current position (2026-12-07)
 
-Verified on this date: kernel 898 tests, tooling 969 tests, and stdlib 2 tests.
+Verified on this date: kernel 912 tests, tooling 1002 tests, and stdlib 2 tests.
 The fragment export is
-`dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9`
-(420 declarations), and the independent checker accepts 420 declarations.
+`b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
+(420 declarations; core hash
+`94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`), and the
+independent checker accepts 420 declarations.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
 ### Correct
@@ -98,8 +100,12 @@ completeness. Solved metavariables are validated at the solve site, and the
 implemented rules are specified in [`SPEC.md`](../SPEC.md).
 Quotient construction, elimination (`Quot.ind`), and soundness are checked.
 The termination surface covers structural recursion, a parameter measure, a
-sum measure, a `decreasing_by` block, and the nested measured match lowered to
-`Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`). The
+sum measure, a `decreasing_by` block, a proof-parameter side condition for a
+general `sub m n` measure, a guard match on a Type-sorted decision, an
+automated plain two-parameter lexicographic tuple, and the nested measured
+match lowered to
+`Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
+`doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`). The
 completeness limits are general pattern unification, indexed recursors beyond
 the current first-order refinement, and the SPEC coverage limits in
 [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
@@ -109,9 +115,18 @@ the current first-order refinement, and the SPEC coverage limits in
 Fourteen tactic steps are available: `intro`, `exact`, `apply`, `refl`,
 `rewrite`, `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
 `constructor`, and `have`. `calc` chains compose equalities as named steps.
-A `calc` step may write `_` for an endpoint: a later left endpoint is inferred
-from the previous step, and the first left and last right endpoints from an
-equality goal. The non-fragment module
+`omega` runs a Nat side-condition procedure for `Lt a b` and
+`Eq Bool (a <= b) true_` goals: it closes the goal from a local hypothesis or
+the order lemmas (`ltSucc`, `ltZeroSucc`, `ltTrans`, `leqRefl`, `leqSub`,
+`subLtSucc`, and related facts), and reports a named diagnostic for a shape it
+cannot solve. The `divAddMod` and `sqrt2` helpers name each side condition with
+a `have`. `omega` also has a concrete literal stage: a closed `Eq Nat`, `Lt`,
+`Leq`, or `==` goal is evaluated and closed with `refl` or `ltTrueLt`, and a
+false literal fails with a named diagnostic (`omega: the literal Nat sides
+differ`, `omega: the literal Lt is false`). A goal with a free variable is
+outside the stage. A `calc` step may write `_` for an endpoint: a later left
+endpoint is inferred from the previous step, and the first left and last right
+endpoints from an equality goal. The non-fragment module
 `doxa_stdlib/lib/stdlib/listLemmas.doxa` supplies `reverseAppend` and
 `reverseReverse`.
 Six infix operators, `*`, `+`, `++`, `<=`, `==`, and `=`, spell `multiply`,
@@ -129,14 +144,28 @@ Quotients have
 `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
 property of an arbitrary quotient element is provable. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
-`decreasing_by` block, and a nested measured match lowered to `Nat.rec`. A
+`decreasing_by` block, a proof-parameter side condition for a general
+`sub m n` measure, a guard match on a Type-sorted decision, and a nested
+measured match lowered to `Nat.rec`. A
 general `sub m n` measure without a block is rejected with
-`DecreasesUnsupportedMeasure`, and a `decreasing_by` block on a lexicographic
-tuple is rejected because the block supports one measure component
-(`doxa_tooling/test/wf_recursion_test.dart`). The lexicographic tuple still uses
-the guarded recursive path. A family-motive match over a non-indexed data type
-binds one induction hypothesis per direct recursive constructor argument. A
-recursive argument whose type is a function is rejected with
+`DecreasesUnsupportedMeasure`; with a block and a `Lt zero n` proof
+parameter, `subSuccLt` from `descent.doxa` supplies the obligation. The
+guarded unfolding forces a lazy value in the decreasing slot to weak head
+normal form before the canonical test, so the `divBySub` decrease proof,
+whose head is `ltTrans`, computes. A neutral or stuck decreasing argument
+still keeps the function stuck. A
+`decreasing_by` block on a lexicographic tuple is rejected because the block
+supports one measure component
+(`doxa_tooling/test/wf_recursion_test.dart`). A plain two-parameter tuple
+`decreases (m, n)` over the first two Nat value parameters in order is encoded
+automatically into the nested `Acc.rect` scheme
+(`doxa/test/wf_lex_test.dart`); a tuple the builder does not express keeps the
+guarded recursive path. The guard form is `LtDecision`, a Type-sorted
+decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
+(`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
+a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
+data type binds one induction hypothesis per direct recursive constructor
+argument. A recursive argument whose type is a function is rejected with
 `MatchFamilyRecursiveArgUnsupported`; the Pi-chain induction hypothesis is a
 later increment (`doxa/test/match_family_test.dart`).
 
@@ -145,15 +174,69 @@ later increment (`doxa/test/match_family_test.dart`).
 The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 `Option`, `Sigma`, `Int`, equality, the `sqrt2` case study, the algebra
 monoids, additive groups, and rings with their commutative forms. The
-instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, and `Rat`;
-`AddCommMonoid` for `Nat` and `Int`; `Monoid` and `CommMonoid` for `Nat`; and
-`AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` for `Int` and `Rat`
+non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
+parity, square, and quadratic-descent lemmas, `IsSquare`, and the small prime
+facts. The
+instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, `Rat`, `Bool`,
+and `Vec A n`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat`, `Bool`,
+`Int`, `Rat`, and `Vec A n`; `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and
+`Vec A n`; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`;
+and `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`
 (`doxa_stdlib/lib/stdlib/algebra.doxa:99-176`,
-`doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`). `Ring`
+`doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`,
+`doxa_stdlib/lib/stdlib/algebraBool.doxa`). The non-fragment module
+`doxa_stdlib/lib/stdlib/algebraBool.doxa` declares the Boolean instances:
+`CommMonoid[Bool]` under `and`, `AddCommGroup[Bool]` under `xor`, and
+`CommRing[Bool]` with `add = xor` and `multiply = and`. Its law lemmas are
+`andAssoc`, `andComm`, `andOneLeft`, `andOneRight`, `xorAssoc`, `xorComm`,
+`xorZeroLeft`, `xorZeroRight`, `xorSelf`, `andDistribXorLeft`, and
+`andDistribXorRight`. `Ring`
 declares its own `multiply` and `one`; the class-qualified projections keep
 them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
 `AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
 separate from `AddCommGroup`, so `sumViaComm` takes the monoid form.
+`doxa_stdlib/lib/stdlib/algebraVec.doxa` declares the pointwise instances for
+the length-indexed vector: `AddMonoid`, `AddGroup`, and `AddCommGroup` when the
+element type has the corresponding additive structure, and `Monoid`,
+`CommMonoid`, `Ring`, and `CommRing` when it has the corresponding
+multiplicative or ring structure. The instance binds the length as a value
+parameter (`impl [A: AddMonoid]{n: Nat} AddMonoid[Vec A n]`), so instance search
+solves `n` from the goal's vector and discharges the carrier constraint at `A`.
+The helpers are `vmap`, `vreplicate`, and `vzipWith`; `vzipWith` recurses on the
+length and reads both vectors with `vhead` and `vtail`, so the pointwise laws
+reduce at a constructor length even when the other vectors are bound by a
+motive. `vadd` and `vnegate` are the additive operations. `vconsCong` is the
+congruence principle for `vcons`: equal heads and equal tails give equal
+successors. The additive law lemmas are `vzeroAdd`, `vaddZero`, `vaddAssoc`,
+`vaddComm`, `vaddNegateLeft`, and `vaddNegateRight`; the inverse laws are
+separate because `AddGroup` states negation on the left and on the right. The
+multiplicative and ring laws take the carrier operation and the carrier law as
+parameters (`voneMul`, `vmulOne`, `vmulAssoc`, `vmulComm`, `vaddMul`, `vmulAdd`,
+`vmulZero`, `vzeroMul`), because `Ring` declares its own `multiply` and `one` and
+is not a `Monoid`, so one generic statement serves the monoid and ring instances.
+`addCancelLeft` gives additive cancellation, and `multiplyZeroRight` and
+`multiplyZeroLeft` derive the multiplicative zero laws from the distributive
+fields, since `Ring` declares none. `vaddCommRing` proves the Vec addition
+commutative from `CommRing.addComm`, because a `CommRing` is a `Ring` and not an
+`AddCommGroup`. `product` is the monoid list product, the counterpart of `sum`,
+and it lives in `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`; every ring carrier
+in the library has a monoid instance, so one fold covers them. The concrete
+evaluations cover `add`, `negate`, and `addComm` at
+`Vec Nat (succ (succ zero))`, `Vec Int (succ (succ zero))`, and
+`Vec Bool (succ (succ zero))`; `multiply`, `sum`, and `product` at `Vec Nat`,
+`Vec Int`, and `Vec Bool`; and `square` at `Vec Int` and `Vec Bool`. `Nat` has
+no ring, so `Vec Nat` has no `square`; the integer carrier now has a monoid
+instance, so its Vec fold is the same `product`.
+`doxa_stdlib/lib/stdlib/algebraIntRat.doxa` declares `Monoid[Int]` and
+`CommMonoid[Int]` from `intMultiply` and `pos (succ zero)`, and `Monoid[Rat]`
+and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`, using the multiplicative
+laws each ring already proves. The entries are separate from the ring
+dictionaries because `Monoid` and `Ring` are separate classes: a `Ring` embeds
+an `AddGroup` and declares its own `multiply` and `one`, so a class has one
+superclass and no `Monoid` dictionary projects out of a `Ring` dictionary. The
+module also holds `product`, and its concrete evaluations exercise the unit
+through `product`, `Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`,
+`square`, and `Ring.multiply` at `Int` and `Rat`.
 `Rat` is a proof-carrying normalized pair: the constructor stores
 a positive denominator and a coprimality proof, so every `Rat` is canonical.
 The surface has `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`,
@@ -189,17 +272,18 @@ bodies and `Quot.ind` are in.
 
 The termination track is closed to the documented limits. Structural
 recursion, the parameter measure, the sum measure, the `decreasing_by` block,
-and the nested measured match lowered to `Nat.rec` are delivered. A general
-`sub m n` measure with a side condition and the automated lexicographic
-encoding are not.
+a proof-parameter side condition for a general `sub m n` measure, a guard
+match on a Type-sorted decision, an automated plain two-parameter
+lexicographic tuple, and the nested measured match lowered to `Nat.rec` are
+delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
-surface's `doxa review` command and the grammar lockstep's first slice are
-delivered; the LSP goal view, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-4 are delivered;
-ranks 5-6 remain open. Phase 30 follows. The list below records the open legs,
-not their order.
+surface's `doxa review` command, the `doxa/review` request, the VS Code
+review panel, and the grammar lockstep's first slice are delivered; the
+JetBrains and Zed review clients, the JetBrains keyword mirror, and the
+tokenization harnesses remain. Authoring ergonomics ranks 1-6 are delivered.
+Phase 30 follows. The list below records the open legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
@@ -211,38 +295,97 @@ not their order.
    - the remaining non-indexed dependent-motive forms: the explicit family
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general
-     (`doxa/test/match_family_test.dart`).
-2. **Guard/side-condition language** for a general `sub m n` measure. The
-   current path rejects the measure without a block, and the block path cannot
-   state the side condition: `doxa_tooling/test/wf_recursion_test.dart`,
-   "a subtraction measure names its obligation".
-3. **Automated lexicographic encoding.** The lexicographic tuple itself still
-   uses the guarded recursive path: `doxa_tooling/test/wf_recursion_test.dart`,
-   "Ackermann checks and computes under a lexicographic measure".
-4. **Checker `Acc.rect` support.** A future fragment containing a generated
-   `Acc.rect` application would need the independent checker to understand
-   that recursor: `doxa_checker/bin/doxa_checker.dart`. The current fragment is
-   unchanged.
-5. **Notation and the remaining gated surface.** Needs the owner's
+     (`doxa/test/match_family_test.dart`);
+   - an indexed match cannot refine a goal that mentions the scrutinee. The
+     constant form substitutes the scrutinee in the expected type only for
+     non-indexed data, and the `returning` family form rejects a scrutinee with
+     indices, so decomposing a vector at a compound index while the goal mentions
+     it needs a transport rather than a match. A match on a `Nat` whose arms are
+     vector constructors is read as a match on the vector, because the
+     scrutinee's data type is taken from the first constructor arm.
+     `doxa_stdlib/lib/stdlib/algebraVec.doxa` avoids both by recursing on the
+     length with `Nat.rec` and eliminating one vector with `Vec.ind`;
+   - a class projection whose only arguments are implicit cannot be applied
+     standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the
+     class parameter and the dictionary implicitly, and elaboration runs
+     instance search before the expected type can solve the parameter, so it
+     reports `No instance of typeclass "..." found for type "_"`. A value of
+     that shape is exercised through a call that pins the type, such as `sum` or
+     `product` over a concrete list.
+2. **Guard matches.** Delivered for a Type-sorted decision.
+   `LtDecision`'s `ltYes` branch binds `hpos : Lt zero n`, and the
+   `decreasing_by` block uses it
+   (`doxa_stdlib/lib/stdlib/guardDescent.doxa`,
+   `doxa_tooling/test/wf_recursion_test.dart`). A Prop-sorted `Or` cannot
+   drive a `Nat`, so the guard form requires a Type-sorted decision. The
+   proof-parameter side condition remains in `descent.doxa`, and the guarded
+   unfolding forces a lazy decreasing argument
+   (`doxa/test/vfun_lazy_dec_test.dart`).
+3. **Checker `Acc.rect` support and skipped groups.** The export manifest now
+   emits a corecursive group only when every member is an exported definition,
+   so a grouped function in a module outside the fragment no longer leaves an
+   orphan group. The `wf_lex.doxa` export has 204 declarations and no
+   `wf_lex/group/holdB`, and the independent checker accepts it
+   (`doxa_tooling/lib/src/export.dart`, `doxa_tooling/test/export_test.dart`).
+   A synthetic `toy-v1` artifact with an `Acc` accessibility value and an
+   `Acc.rect` definition checks through the existing generic derived-recursor
+   path (`doxa_checker/test/fixtures/acc_rect.export.json`,
+   `doxa_checker/test/checker_test.dart`); no checker rule was added. Onboarding
+   a lex function into the rational fragment would add an `Acc.rect`
+   application to the fragment and change the export and statement lock; that
+   is a separate owner decision, and the current fragment is unchanged.
+4. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-6. **Authoring ergonomics ranks 5-6.** The arithmetic side-condition procedure
-   (rank 5) and the number-theory lemma layer (rank 6) remain open:
-   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 5-6.
-7. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
-   `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
-   other carriers such as `Bool`, `Vec`, and larger structures lack instances.
-   The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
-   `doxa_stdlib/lib/stdlib/algebra.doxa`,
+5. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
+   `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`, the parity and
+   quadratic-descent lemmas, and the prime facts), and `omega` runs the literal
+   Nat arithmetic stage. `caseStudy.doxa` imports the layer and keeps the
+   `sqrt2` statement and proof. No authoring-ergonomics rank remains:
+   `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
+6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
+   `Int`, `Rat`, `Bool`, and `Vec A n` for the additive monoids; `Nat`, `Bool`,
+   `Int`, `Rat`, and `Vec A n` for `Monoid` and `CommMonoid`; `Int`, `Rat`,
+   `Bool`, and `Vec A n` for `AddGroup` and `AddCommGroup`; and `Int`, `Rat`,
+   `Bool`, and `Vec A n` for `Ring` and `CommRing`. `Bool` is the first small
+   non-fragment carrier and `Vec A n` is the first indexed carrier
+   (`doxa_stdlib/lib/stdlib/algebraVec.doxa`). The pointwise Vec additive and
+   multiplicative instances and the Vec ring are delivered, with the generic
+   pointwise laws. `doxa_stdlib/lib/stdlib/algebraIntRat.doxa` adds
+   `Monoid[Int]`, `CommMonoid[Int]`, `Monoid[Rat]`, and `CommMonoid[Rat]` from
+   the ring operations, so every ring carrier in the library also has a monoid
+   instance and the shared `product` fold covers them; the Vec-local
+   `productRing` is gone. The package surface is delivered: the algebra facade
+   `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa`,
+   `algebraBool.doxa`, `algebraVec.doxa`, and `algebraIntRat.doxa`, so one
+   package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat`
+   instances, and `product`. The facade is non-fragment and covers the fragment
+   transitively (`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports
+   `rational.doxa`); the fragment's own export is unchanged because
+   `rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
+   `Rational`) stay type surfaces. The remaining library question is onboarding
+   the non-fragment modules into the trusted fragment, which would change the
+   declaration export and the statement lock; that is the owner's decision, and
+   the fragment is unchanged. The `algebraVec.doxa` check takes about 50 s (the
+   pointwise laws apply `Vec.ind` to large motives), and the stdlib location
+   check runs nine fresh CLI processes against the packaged root; its budget is
+   eight minutes, because the CI runner needs more than four. Profiling the
+   elaborator's conversion cost on those terms is the next performance item; the
+   proof terms are unchanged. The standard library is a first slice:
+   `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraVec.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`,
+   `doxa_stdlib/lib/stdlib/Algebra/package.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
-8. **Release track, then the deferred GUI/book pass and further LSP/editor
-   polish.** The `doxa review` command and the grammar lockstep's first slice
-   are delivered; the LSP goal view, the authoring ranks 5-6, the JetBrains
-   keyword mirror, and the tokenization harnesses remain. Phase 30 is the
-   planned book; the LSP server and editor extensions are
-   `doxa_tooling/lib/src/lsp`, `editors/vscode`, and `editors/jetbrains`. The
-   manual editor pass and the LSP pass recorded at the top of this document
-   are done.
+7. **Release track, then the deferred GUI/book pass and further LSP/editor
+   polish.** The `doxa review` command, the `doxa/review` request, the VS Code
+   review panel, and the grammar lockstep's first slice are delivered; the
+   JetBrains and Zed review clients, the JetBrains keyword mirror, and the
+   tokenization harnesses remain. Phase 30 is the planned book; the LSP server
+   and editor extensions are `doxa_tooling/lib/src/lsp`, `editors/vscode`, and
+   `editors/jetbrains`. The manual editor pass and the LSP pass recorded at the
+   top of this document are done.
 
 ### Distribution
 

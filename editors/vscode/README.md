@@ -19,6 +19,9 @@ This extension adds Doxa language support to VS Code.
 - Semantic highlighting driven by the server's type information
 - The Doxa: Show Proof State panel, which lists the goals still open in
   the `by { ... }` block under the cursor
+- The Doxa: Show Review panel, which shows the declaration at the cursor:
+  its statement and hash, source outline, dependencies/SCC, trust flags,
+  and goals
 
 ## Installing the language server
 
@@ -48,3 +51,14 @@ Open a file containing a `by { ... }` block, place the cursor inside the
 block, and run `Doxa: Show Proof State` from the command palette. The
 panel lists the goals that are still open in that block, with the
 binders in scope and the expected type of each goal.
+
+## Review
+
+Place the cursor in a declaration and run `Doxa: Show Review` from the
+command palette. The command saves the file first, because the review reads
+the saved file and the export and audit it builds. It then sends the
+`doxa/review` request for the declaration at the cursor and opens a panel
+with the statement and its hash, the source-level `val`/`calc`/`have`
+outline, the dependencies and SCC, the trust flags, and the goals from the
+same proof-state check. The panel warns when the open buffer has unsaved
+changes. The request is on demand; the server does not send it on edit.

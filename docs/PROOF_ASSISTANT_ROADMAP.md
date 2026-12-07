@@ -25,30 +25,42 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-06)
+## Current position (2026-12-07)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 898 | `cd doxa && dart test` |
-| Tooling tests | 969 | `cd doxa_tooling && dart test` |
+| Kernel tests | 912 | `cd doxa && dart test` |
+| Tooling tests | 1002 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 59 checked, 21 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
-| Export | 420 declarations; file SHA-256 `dfcb7ad6b253f8529cdc318ec093a68809cb2ba941e75a4fbbb06a23624fcfa9` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
-| Export core hash | `b542a18f15e753b4ee7cc13885a5bac88759cac93660a1f09056f375a944e4f9` | `export.json`, `manifest.coreSha256` |
+| Doc blocks | 68 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
+| Export core hash | `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
 | Version | 0.8.4 | `VERSION` |
 
 ### Termination surface
 
 Structural recursion, the parameter measure, the sum measure, a `decreasing_by`
-block, and the nested pure `sub` measure lowered to the recursor are delivered.
-The guard/side-condition language for a general `sub m n` and the automated
-lexicographic tuple are open limits. Anchors:
+block, a proof-parameter side condition for a general `sub m n` measure, a
+guard match on a Type-sorted decision, and the nested pure `sub` measure
+lowered to the recursor are delivered. A plain two-parameter lexicographic
+tuple is encoded automatically into the nested `Acc.rect` scheme; a tuple the
+builder does not express keeps the guarded recursive path. The guarded
+unfolding forces a lazy value
+in the decreasing slot to weak head normal form before the canonical test, so
+the `divBySub` decrease proof, whose head is `ltTrans`, computes; a neutral or
+stuck argument still keeps the function stuck. The guard match uses
+`LtDecision`, a Type-sorted decision: its `ltYes` branch binds `hpos : Lt zero n`
+and the `decreasing_by` block uses it. A Prop-sorted `Or` cannot drive a `Nat`,
+so it is not a guard form. Anchors:
 `doxa_tooling/test/wf_recursion_test.dart`,
-`doxa/test/wf_decreasing_by_test.dart`, and
+`doxa/test/wf_decreasing_by_test.dart`, `doxa/test/vfun_lazy_dec_test.dart`,
+`doxa/test/wf_lex_test.dart`,
+`doxa_stdlib/lib/stdlib/descent.doxa`,
+`doxa_stdlib/lib/stdlib/guardDescent.doxa`, and
 `doxa_tooling/test/programs/positive/wf_nested_sub.doxa`.
 
 A non-indexed family `returning` expression lowers to the data type's recursor.
@@ -73,12 +85,12 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
-`rev = "70b7f7b20d04e221204e54a008a5ce3b8c6a5d07"`, and exercised in CI
+`rev = "76bd7b4925a556b591fce45e7fd17ea0c26befe9"`, and exercised in CI
 against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has
-`decreasing_by`, `returning`, equality-type, and append cases; the full-parse
-acceptance covers the standard library, both example directories, and the
-positive parser fixtures. The pin is a local external commit until the owner
-pushes it.
+`decreasing_by`, `returning`, equality-type, append, and impl
+type-parameter-group cases; the full-parse acceptance covers the standard
+library, both example directories, and the positive parser fixtures. The pin
+commit is pushed to `tree-sitter-doxa` main.
 
 ## Phase 25.5: stabilize
 
@@ -118,8 +130,11 @@ The external audit (`docs/KERNEL_AUDIT_2026-09-22.md`) prioritized three
 surface soundness gaps. Quotients are complete for the first slice: `mk`,
 `lift`, `Quot.sound`, and `Quot.ind` are checked, with the relation checked at
 formation. `decreases` checks structural recursion, a parameter measure, a sum
-measure, a `decreasing_by` block, and a nested measured match lowered to
-`Nat.rec`; the lexicographic tuple still uses the guarded recursive path.
+measure, a `decreasing_by` block, a proof-parameter side condition for a
+general `sub m n` measure, a guard match on a Type-sorted decision, and a
+nested measured match lowered to `Nat.rec`; a plain two-parameter
+lexicographic tuple is encoded automatically, and a tuple the builder does not
+express keeps the guarded recursive path.
 Typeclasses were implemented after the audit (#14, #15, #19); Phase 29.5 is
 complete.
 
@@ -148,7 +163,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Task | Effort | Status | Description |
 |------|--------|--------|-------------|
 | `auto` tactic | 2-3 sessions | **Done** | Depth-bounded search: tries `refl`, `trivial`, then `apply` on lemmas in scope. Depth 0 to 20; default 5. |
-| `omega`-style arithmetic | 2-3 sessions | **Done** | Normalises both sides and tries the arithmetic lemmas in scope. Lemma matching, not a decision procedure. |
+| `omega`-style arithmetic | 2-3 sessions | **Done** | Normalises both sides and tries the arithmetic lemmas in scope. The Nat side-condition procedure closes `Lt` and `Leq` goals from the order lemmas. The literal stage closes a closed `Eq Nat`/`Lt`/`Leq`/`==` goal and reports a named diagnostic for a false literal; a goal with a free variable is outside it. Lemma matching, not a decision procedure. |
 
 ---
 
@@ -172,11 +187,11 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 
 ## Release track (next, before the book)
 
-This track precedes Phase 30. The review surface's `doxa review` command and
-the grammar lockstep's first slice are delivered; the LSP goal view, the
-JetBrains keyword mirror, and the tokenization harnesses remain. Authoring
-ergonomics ranks 1-4 are delivered; ranks 5-6 remain. The export, audit, LSP,
-and CI grammar check are the starting points.
+This track precedes Phase 30. The review surface's `doxa review` command,
+the `doxa/review` LSP request, and the VS Code review panel are delivered;
+the JetBrains and Zed review clients, the JetBrains keyword mirror, and the
+tokenization harnesses remain. Authoring ergonomics ranks 1-6 are delivered.
+The export, audit, LSP, and CI grammar check are the starting points.
 
 ### Review surface
 
@@ -190,11 +205,21 @@ items in `docs/DESIGN_PRINCIPLES.md`; `doxa_tooling/lib/src/export.dart` and
 
 The `doxa review` command is delivered: it prints the locked statement, the
 source-level named-step outline, the dependencies, the trust flags, and an
-optional semantic diff. The LSP goal view remains.
+optional semantic diff. The editor view is delivered for VS Code. The
+`doxa/review` request takes `{uri, position?}`, reviews the saved file, and
+returns the review JSON plus the proof-state blocks that cover the position.
+The VS Code `Doxa: Show Review` command saves the document first and opens a
+panel with the statement, outline, dependencies/SCC, trust flags, and goals.
+The request is editor-agnostic. The JetBrains and Zed clients are follow-ups:
+the JetBrains connector can call `sendRequestAsync('doxa/review', ...)` but has
+no review panel, and the Zed extension has no custom panel. Anchors:
+`doxa_tooling/lib/src/lsp/handler.dart`, `editors/vscode/extension.js`,
+`doxa_tooling/test/lsp_review_test.dart`,
+`editors/vscode/test/extension.test.js`.
 
 ### Authoring ergonomics
 
-Ranks 1-4 of the comparison's list are delivered. A `calc` step writes `_` to
+Ranks 1-6 of the comparison's list are delivered. A `calc` step writes `_` to
 infer its left endpoint from the previous step, or its first left and last
 right endpoints from the goal. The implicit `sym`, `trans`, and `cong` solve
 the `plusComm` and `multiplyComm` composition sites, and `calc` lowers each
@@ -204,25 +229,33 @@ composition to `transE` when it is in scope. `reverseAppend` and
 delivered: `a = b` elaborates to `Eq A a b`, and definitions use `:=`. The
 `++` append notation is delivered: `xs ++ ys` elaborates to `append A xs ys`,
 right-associative and looser than `+`. Implicit binders render as `{...}` in
-the formatter and the term display. Ranks 5-6 remain open: the arithmetic
-side-condition procedure and the number-theory layer. Anchors:
+the formatter and the term display. `omega` runs the Nat side-condition
+procedure and the literal Nat arithmetic stage, and the `divAddMod` and
+`sqrt2` helpers name each `Lt`/`Leq` side condition with a `have`. The
+number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`,
+the parity and quadratic-descent lemmas, and the prime facts); `caseStudy.doxa`
+imports it and keeps the `sqrt2` statement and proof. Anchors:
 `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6;
-`doxa/lib/src/elab.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`.
+`doxa/lib/src/tactic.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`;
+`doxa_stdlib/lib/stdlib/natTheory.doxa`.
 
 ### Grammar lockstep
 
 The first slice is in place. The IR has `decreasing_by`, the missing tactic
 keywords, `calc`, the dotted quotient forms, the infix operators including
-`++`, expression `decreases` measures, and `impl` type parameters. The corpus
-has a `decreasing_by` and `returning` case, an equality-type case, and an
-append case with the expected tree. `generate.sh` writes the IR hash to
+`++`, expression `decreases` measures, and `impl` type parameters. The `impl`
+declaration repeats `_type_parameters`, so it accepts no group, one group, or
+a sequence of explicit and implicit groups in either order
+(`impl [A: Monoid]{n: Nat} Monoid[Vec A n]`); `fun` and `typeclass` keep the
+single group. The corpus has a `decreasing_by` and `returning` case, an
+equality-type case, an append case, and two impl group-sequence cases with the
+expected trees. `generate.sh` writes the IR hash to
 `GENERATED_FROM`, copies the corpus to `test/corpus`, and runs the full-parse
 acceptance over the standard library, both example directories, and the
 positive parser fixtures. The CI has a regenerate-and-diff job and an IR-hash
 check; the Zed job runs the corpus. The Zed pin is
-`70b7f7b20d04e221204e54a008a5ce3b8c6a5d07`; that external commit is local and
-must be pushed before the CI can clone it. The TextMate keyword and operator
-lists are updated. The `grammar_lockstep_test.dart` test pins the Zed
+`76bd7b4925a556b591fce45e7fd17ea0c26befe9`, pushed to `tree-sitter-doxa`
+main. The TextMate keyword and operator lists are updated. The `grammar_lockstep_test.dart` test pins the Zed
 revision, the IR hash, and the Zed version.
 
 The tree-sitter equality rule is `prec_left`, so the mirror accepts
@@ -270,8 +303,8 @@ The release track precedes this phase.
 | Trust pipeline (export, audit, compare, checker) | not separately estimated | — | Done |
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
-| Release track - review surface | 3 | 20.5 | Partial: the `doxa review` command is delivered; the LSP goal view remains |
-| Release track - authoring ergonomics | 4 | 24.5 | Partial: ranks 1-4 delivered |
+| Release track - review surface | 3 | 20.5 | Partial: the command, the `doxa/review` request, and the VS Code panel are delivered; JetBrains and Zed remain |
+| Release track - authoring ergonomics | 4 | 24.5 | Done: ranks 1-6 delivered |
 | Release track - grammar lockstep | 2 | 26.5 | Done; the JetBrains keyword mirror and the tokenization harnesses remain follow-ups |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 
@@ -300,13 +333,12 @@ in that file's "Closed gaps" note.
 | One product-form record per module: every product declaration desugars to `mk`. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 3; `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
 | Indexed recursors beyond the current first-order refinement. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.2 |
-| Guard/side-condition language for a general `sub m n` measure. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "a subtraction measure names its obligation"; `docs/RELEASEWORTHY.md` "Next" |
-| Automated lexicographic tuple encoding; the tuple still uses the guarded recursive path. | Next-track | `doxa_tooling/test/wf_recursion_test.dart`, "Ackermann checks and computes under a lexicographic measure" |
+| Automated lexicographic tuple encoding beyond the plain two-parameter form: a tuple with a block, a compound or reordered measure, or a call shape the builder does not express keeps the guarded path. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`); `doxa/test/wf_lex_test.dart` |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |
 | Quotient carrier and lift result at `Type 0`. | Documented limit | `doxa/test/quotient_test.dart:855`; the quotient row in `docs/SPEC_COVERAGE.md` |
-| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, and `Rat`; `Bool`, `Vec`, and larger structures lack instances. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
-| Checker `Acc.rect` support for a future fragment that contains a generated application. | Next-track | `doxa_checker/bin/doxa_checker.dart`; `docs/RELEASEWORTHY.md` "Next" |
+| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, `Rat`, `Bool`, and `Vec A n` (`AddMonoid` for all of them; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`; `Monoid` and `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and `Vec A n`; `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`). `Bool` is the first small non-fragment carrier (`doxa_stdlib/lib/stdlib/algebraBool.doxa`), `Vec A n` is the first indexed carrier (`doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive, multiplicative, and ring instances with the length as a value parameter and the generic pointwise laws), and `Int` and `Rat` take their monoid dictionaries from their ring operations (`doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, which also holds the shared `product` fold). The algebra facade `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa` with the three extension modules, so one package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`; it is non-fragment and covers the fragment transitively. The next library question is whether to onboard the non-fragment modules into the trusted fragment, which would change the export and the statement lock and is the owner's decision. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_stdlib/lib/stdlib/algebraBool.doxa`, `doxa_stdlib/lib/stdlib/algebraVec.doxa`, `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, `doxa_stdlib/lib/stdlib/Algebra/package.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
+| Checker `Acc.rect` support: the generic derived-recursor path checks a synthetic `toy-v1` artifact with an `Acc.rect` definition (`doxa_checker/test/fixtures/acc_rect.export.json`, `doxa_checker/test/checker_test.dart`). Onboarding a lex function into the rational fragment is a separate owner decision; the export manifest now drops a group whose module is skipped. | Documented limit | `doxa_checker/lib/src/checker.dart` (`_buildRecursor`); `doxa_tooling/lib/src/export.dart` (group filter); `docs/RELEASEWORTHY.md` "Next" |
 | The `refl` equation-argument finding. | Documented limit | The note below. |
 
 ### The `refl` equation-argument finding

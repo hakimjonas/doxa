@@ -11,7 +11,10 @@ The relevant declarations are in three files:
 
 - `doxa_stdlib/lib/stdlib/proofs.doxa` contains the arithmetic and equality lemmas,
   the accessibility proof `natWf` / `natWfHelp`, and `strongInd`.
-- `doxa_stdlib/lib/stdlib/caseStudy.doxa` contains the parity lemmas and `sqrt2`.
+- `doxa_stdlib/lib/stdlib/natTheory.doxa` contains the parity lemmas, the
+  squares and `IsSquare`, the quadratic-descent lemmas, and the prime facts.
+- `doxa_stdlib/lib/stdlib/caseStudy.doxa` contains the `sqrt2` statement and
+  proof; it imports `natTheory.doxa`.
 - `doxa_stdlib/lib/stdlib/nat.doxa` defines `Lt`.
 
 ## 1. Arithmetic lemmas (proofs.doxa)
@@ -28,7 +31,7 @@ proofs:
 `proofs.doxa` also contains list, vector, refutation, and strong-induction
 lemmas.
 
-## 2. Parity lemmas (caseStudy.doxa)
+## 2. Parity lemmas (natTheory.doxa)
 
 ### even and its recurrence
 
@@ -145,7 +148,18 @@ natural number.
 - ltSuccTMultiplyTwoT t -- succ t < 2 * succ t
 - ltTSuccK t k h -- if succ k = 2*t then t < succ k
 
-## 5. sqrt2 theorem
+## 5. Squares and `IsSquare`
+
+`natTheory.doxa` defines `square n = n * n` and the indexed predicate
+`IsSquare` with the constructor `isSquare m : IsSquare (square m)`. The
+concrete facts `isSquareZero`, `isSquareOne`, and `isSquareFour` are checked
+by the kernel. `squareMul` proves `(m * n)^2 = m^2 * n^2`, `isSquareMul`
+closes a product of squares, and `isSquareFourMul` shows that four times a
+square is a square. These are the square lemmas the descent uses; the
+quadratic-descent algebra (`multiply4Eq`, `multiplyTwoSucc`, `squareDouble`,
+`multiply2Inj`, `evenImpliesDouble`) is in the same module.
+
+## 6. sqrt2 theorem
 
 Given `hEq: Eq Nat (square n) (multiply two (square m))`, the theorem proves
 `Eq Nat n zero`. It applies `strongInd` to `n` and first obtains
@@ -160,11 +174,12 @@ The final case analysis is on `t`:
   `Lt (succ v) n`. The induction hypothesis applied to the displayed
   equality gives `Eq Nat (succ v) zero`, which `succNeZero` refutes.
 
-## 6. Verification
+## 7. Verification
 
 ```sh
-dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/proofs.doxa      # 115 declarations
-dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/caseStudy.doxa  # 158 declarations
+dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/natTheory.doxa   # 265 declarations
+dart run doxa_tooling/bin/doxa.dart check doxa_stdlib/lib/stdlib/caseStudy.doxa   # 266 declarations
 ```
 
-Both files type-check with the current CLI.
+Both files type-check with the current CLI. `caseStudy.doxa` imports
+`natTheory.doxa`, so its check covers the moved helpers too.

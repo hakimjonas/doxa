@@ -198,6 +198,54 @@ depth. `omega` normalises both sides of an equality and tries the arithmetic
 lemmas in scope; it is not a decision procedure. Semicolons sequence steps;
 `|` separates alternatives.
 
+For an `Lt a b` goal or an `Eq Bool (a <= b) true_` goal, `omega` first runs
+a Nat side-condition procedure. It reads the goal's endpoints and closes the
+goal from a local hypothesis or one of the order lemmas. For `Lt a b` it
+supports a hypothesis of the exact type, `ltSucc` (`b` is `succ a`),
+`ltZeroSucc` (`a` is `zero`), `ltTrueLt` (a hypothesis `lt a b = true_`),
+`ltOfLeq` (`b` is `succ n` and a hypothesis `a <= n`), `ltSuccMono` (both
+sides are successors and the hypothesis is the predecessor relation),
+`ltTrans` (two hypotheses chain), and a concrete instance that normalises
+`lt a b` to `true_`. For `Eq Bool (a <= b) true_` it supports a hypothesis of
+the exact type, `leqRefl` (`a` and `b` are convertible), `leqSub` (`a` is
+`sub m n` and `b` is `m`), `subLtSucc` (`a` is `succ (sub (succ m) w)` and
+`b` is `succ m`), `ltFalseLeq` (a hypothesis `lt b a = false_`),
+`leqSuccRight` (`b` is `succ b'` and a hypothesis `a <= b'`), `leqTrans`
+(two hypotheses chain), and a concrete instance that normalises `a <= b` to
+`true_`. The procedure is a fixed lemma search, not a decision procedure. A
+goal outside those shapes fails with
+`omega: unsupported Nat Lt side-condition` or
+`omega: unsupported Nat Leq side-condition`; it is never closed by a silent
+fallback. The `divAddMod` and `sqrt2` developments name each side condition
+with a `have` step, so the arithmetic the helper blocks used to hide is
+visible:
+
+```doxa
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+
+val sideLtZero : (m: Nat) -> Lt zero (succ m) :=
+  (m: Nat) => by {
+    have hLtZero : Lt zero (succ m) := by { omega };
+    exact hLtZero
+  }
+```
+
+`omega` also has a concrete literal stage. When every leaf of an
+`Eq Nat a b`, `Eq Bool lhs true_`/`false_`, or `Lt a b` goal is closed, it
+evaluates both sides and closes a true goal with the computed proof (`refl`,
+or `ltTrueLt` with a `refl` witness). A false literal goal fails with
+`omega: the literal Nat sides differ`, `omega: the literal Lt is false`, or
+`omega: the literal Bool side is not true_`/`is not false_`. The stage is for
+concrete goals only: a goal with a free variable is outside it, and the
+symbolic stages above handle it. The literal stage never rewrites or guesses a
+symbolic goal.
+
+The number-theory layer is outside the rational fragment in
+`doxa_stdlib/lib/stdlib/natTheory.doxa`. It supplies `even`, `square`,
+`half`, `IsSquare`, the quadratic-descent lemmas, and the small prime facts.
+`caseStudy.doxa` imports it and keeps only the `sqrt2` statement and proof;
+`rational.doxa` does not import it, so the export is unchanged.
+
 Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments.
 
 ```doxa
@@ -264,6 +312,7 @@ argument:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
 
 fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case zero => succ n
@@ -284,6 +333,20 @@ strict sub-term is a pattern binder from a match on `pi`, a pattern binder of a
 match on such a binder (transitively), or a step binder of a data recursor
 whose scrutinee is such a sub-term. An unapplied self-reference is rejected.
 
+A plain two-parameter tuple `decreases (m, n)`, with `m` and `n` the first two
+Nat value parameters in that order, is encoded automatically into the nested
+`Acc.rect` scheme. The outer recursor is over `m`; its step takes `n` as an
+argument. A call that decreases `m` uses the outer induction hypothesis and
+may pass any well-typed second argument. A call that keeps `m` and decreases
+`n` uses an inner `Acc.rect` over `n`; in the inner step a further `n`-descent
+uses the inner induction hypothesis. The encoder checks for `Acc`, `Nat`,
+`ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`, so the source
+imports `proofs.doxa`; a missing binding is a diagnostic. The `ack` example
+above is encoded this way. A tuple with a `decreasing_by` block, a compound
+measure, a measure that does not name the two value parameters in order, a
+non-Nat parameter, a dependent return type, a `by` block in the body, and a
+call shape the builder cannot classify keep the guarded recursive path.
+
 The measure names value parameters only. A call whose decreasing argument is an
 arithmetic term such as `sub m n` is rejected, because the checker tracks
 syntactic sub-terms, not arithmetic facts. A measured member may not be a
@@ -297,9 +360,10 @@ A single component, `decreases (e)`, is a Nat-valued measure expression over
 the value parameters. The parser accepts the expression; without a
 `decreasing_by` block the encoder synthesizes the decrease proof for a value
 parameter and for a sum `p + q` of two Nat value parameters that descends on
-`p`. A subtraction measure such as `sub m n` needs a side condition and a
-monotonicity chain the library does not supply, so without a block it is
-rejected with a diagnostic.
+`p`. Without a block the encoder tracks syntactic sub-terms, not arithmetic
+facts, so a subtraction measure such as `sub m n` is rejected with a
+diagnostic. With a `decreasing_by` block, a `Lt zero n` proof parameter
+supplies the side condition and the block proves the obligation.
 
 A `decreasing_by { ... }` clause after the measure supplies the decrease proof
 for a call the synthesized path cannot discharge. The block is a tactic block,
@@ -365,6 +429,84 @@ compound term `sub (succ m_) one`, not a pattern binder. The block proves
 A wrong proof, or a block that leaves a subgoal, fails with a diagnostic that
 names the obligation and the available binders.
 
+A proof parameter supplies a side condition. The block runs in the step's
+local context, so a `Lt` or `Leq` parameter is in scope. The non-fragment
+module `doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt` from
+`subLtSucc` and defines `divBySub`. The checked block below restates both:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/measureLemmas.doxa"
+
+val subSuccLt: (m: Nat) -> (n: Nat) -> Lt zero n -> Lt (sub (succ m) n) (succ m) :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) =>
+    ltOfLeq (sub (succ m) n) m (subLtSucc m n pos)
+
+fun divBySub(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divBySub (sub (succ m_) n) n pos)
+}
+```
+
+The descent passes `sub (succ m_) n`; the obligation is
+`Lt (sub (succ m_) n) (succ m_)`, and the block proves it with the lemma.
+The block sees `m`, the predecessor `m_`, the divisor `n`, and the proof
+`pos`. Without the `Lt zero n` parameter the obligation is false at
+`n = zero`, and the declaration is rejected. `omega` alone does not close
+the obligation, so the proof is a named term.
+
+A guard match binds the side condition in a branch when the scrutinee is
+Type-sorted. A match on the Prop-sorted `Or` cannot drive a `Nat`: `Prop`
+does not eliminate into `Type`, so a match on `Or` whose body computes a
+`Nat` is rejected with a Prop-elimination error. `Bool.ind` has the same
+restriction: it eliminates a `Bool` into `Prop`, not into `Type`. The
+non-fragment module `doxa_stdlib/lib/stdlib/guardDescent.doxa` defines a
+Type-sorted decision and the two functions below:
+
+```doxa
+import "package:doxa_stdlib/stdlib/nat.doxa"
+import "package:doxa_stdlib/stdlib/proofs.doxa"
+import "package:doxa_stdlib/stdlib/descent.doxa"
+
+data LtDecision: Nat -> Nat -> Type {
+  ltYes: (m: Nat) -> (n: Nat) -> Lt m n -> LtDecision m n;
+  ltNo: (m: Nat) -> (n: Nat) -> Eq Bool (n <= m) true_ -> LtDecision m n;
+}
+
+val ltDec: (m: Nat) -> (n: Nat) -> LtDecision m n :=
+  (m: Nat) => (n: Nat) => Bool.rec
+    ((b: Bool) => Eq Bool (lt m n) b -> LtDecision m n)
+    ((h: Eq Bool (lt m n) true_) => ltYes m n (ltTrueLt m n h))
+    ((h: Eq Bool (lt m n) false_) => ltNo m n (ltFalseLeq m n h))
+    (lt m n)
+    (refl (lt m n))
+
+fun divGuard(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n hpos } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => zero
+      case ltNo _ _ hle => succ (divGuard (sub (succ m_) n) n)
+    }
+    case ltNo _ _ _ => zero
+  }
+}
+```
+
+`Bool.rec` carries the equation `Eq Bool (lt m n) b` in its motive, so the
+true branch recovers `Lt m n` with `ltTrueLt` and the false branch recovers
+`Eq Bool (n <= m) true_` with `ltFalseLeq`. The decision on `ltDec zero n`
+binds `hpos : Lt zero n` in its `ltYes` branch. The measure match on `m`
+keeps the obligation `Lt (sub (succ m_) n) (succ m_)`, which is
+`subSuccLt m_ n hpos`. A zero divisor returns zero in `divGuard` and the
+dividend in `modGuard`; both are conventions, not mathematical claims. The
+`guardDescent.doxa` module defines the same declarations and both functions.
+
 A single-parameter measure with one match on that parameter is elaborated into
 the sound `Acc.rect` encoding without a block:
 
@@ -400,16 +542,18 @@ needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`;
 a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
 Without a block, a single-parameter measure whose recursion is not one match on
 the measure parameter, such as a recursor step binder or a nested match, keeps
-the guarded recursive path. A lexicographic tuple also keeps that path. With a
+the guarded recursive path. A lexicographic tuple that the two-measure encoder
+does not express also keeps that path. With a
 block, a second call site is rejected; a nested match that cannot lower to a
 two-arm Nat recursor, such as a wildcard or a non-`zero`/`succ` arm, is rejected
 with a diagnostic. The block is not silently ignored.
 
-Evaluation places the guard on the first named parameter for a tuple or a
-fallback single measure: the function unfolds only when that parameter is a
-constructor. A function whose first measured parameter stays neutral therefore
-stays stuck instead of unfolding. An encoded single measure is a non-recursive
-`Acc.rect` application and unfolds normally.
+Evaluation places the guard on the first named parameter for a tuple that keeps
+the guarded path or for a fallback single measure: the function unfolds only
+when that parameter is a constructor. A function whose first measured parameter
+stays neutral therefore stays stuck instead of unfolding. An encoded single
+measure or an encoded plain two-parameter tuple is a non-recursive `Acc.rect`
+application and unfolds normally.
 
 ## Inductive types and matching
 

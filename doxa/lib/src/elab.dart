@@ -8019,7 +8019,19 @@ TopBinding _elabFun(
   final automated = <String, _EncodedFun>{};
   for (final m in members) {
     final tby = m.fun.decreases;
-    if (tby == null || tby.length != 1) continue;
+    if (tby == null) continue;
+    if (tby.length == 2) {
+      // A plain two-parameter lexicographic measure uses the nested
+      // Acc.rect scheme. A shape the builder cannot express keeps the
+      // guarded recursive path below.
+      try {
+        automated[m.fun.name] = _encodeLexFun(topEnv, m.fun);
+      } on _MeasureEncodingUnsupported {
+        // Fall through to the guarded path.
+      }
+      continue;
+    }
+    if (tby.length != 1) continue;
     try {
       automated[m.fun.name] = _encodeMeasuredFun(topEnv, m.fun, tby.first);
     } on _MeasureEncodingUnsupported catch (e) {
@@ -8872,6 +8884,749 @@ _EncodedFun _encodeMeasuredFun(
     obligation: rewriter.obligationText,
     binders: rewriter.obligationBinders,
   );
+}
+
+/// Elaborate a plain two-parameter lexicographic measure into the nested
+/// `Acc.rect` encoding.
+///
+/// The outer recursor is over the first measure; its step takes the second
+/// parameter as an argument. An inner recursor over the second measure
+/// computes the equal-first case. A call that decreases the first component
+/// uses the outer induction hypothesis; a call that keeps the first component
+/// and decreases the second uses the inner one. The static lexicographic
+/// checker has already accepted every call shape.
+///
+/// A shape this builder cannot express raises [_MeasureEncodingUnsupported],
+/// so the caller keeps the guarded recursive path.
+_EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
+  final decreases = kind.decreases;
+  if (decreases == null || decreases.length != 2 || kind.decreasingBy != null) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports a plain two-component measure',
+    );
+  }
+  final names = _plainMeasureNames(decreases);
+  if (names == null) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports two named parameters',
+    );
+  }
+  if (kind.params.length != 2) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports exactly two value parameters',
+    );
+  }
+  final firstParam = kind.params[0].$1;
+  final secondParam = kind.params[1].$1;
+  if (names[0] != firstParam || names[1] != secondParam) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder needs the measure to name the value '
+      'parameters in order',
+    );
+  }
+  for (final param in kind.params) {
+    final type = param.$2.kind;
+    if (type is! SIdentKind || type.name != 'Nat') {
+      throw const _MeasureEncodingUnsupported(
+        'the lexicographic encoder supports Nat value parameters',
+      );
+    }
+  }
+  // A dependent return type would need a per-step substitution the nested
+  // scheme does not carry; keep it on the guarded path.
+  final returnNames = _surfaceNames(kind.returnType);
+  if (returnNames.contains(firstParam) ||
+      returnNames.contains(secondParam) ||
+      _hasRecursiveReference(kind.returnType, {kind.name})) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports a return type that does not '
+      'mention the measured parameters',
+    );
+  }
+  _checkMeasuredRecursion(kind, names);
+
+  final used =
+      _surfaceNames(kind.body)
+        ..addAll(returnNames)
+        ..addAll(names)
+        ..addAll([for (final tp in kind.typeParams) tp.name]);
+  String fresh(String base) => _freshSurfaceName(base, used);
+  final xName = fresh('__wf_x');
+  final qName = fresh('__wf_q');
+  final qOuter = fresh('__wf_qo');
+  final n2Name = fresh('__wf_n');
+  final accName = fresh('__wf_acc');
+  final acc2Name = fresh('__wf_acc2');
+  final vOuter = fresh('__wf_vo');
+  final yName = fresh('__wf_y');
+  final y2Name = fresh('__wf_y2');
+  final ihName = fresh('__wf_ih');
+  final ih2Name = fresh('__wf_ih2');
+
+  final returnType = kind.returnType;
+
+  // Inner motive P2 q v = R.
+  final innerMotive = _encLam(
+    qName,
+    _encId('Nat'),
+    _encLam(
+      acc2Name,
+      _encApply(_encId('Acc'), [_encId('Nat'), _encId('ltRel'), _encId(qName)]),
+      returnType,
+    ),
+  );
+  final innerAccessorType = _encPi(
+    y2Name,
+    _encId('Nat'),
+    _encArrow(
+      _encLt(_encId(y2Name), _encId(qName)),
+      _encApply(_encId('Acc'), [
+        _encId('Nat'),
+        _encId('ltRel'),
+        _encId(y2Name),
+      ]),
+    ),
+  );
+  final innerIhType = _encPi(
+    y2Name,
+    _encId('Nat'),
+    _encArrow(_encLt(_encId(y2Name), _encId(qName)), returnType),
+  );
+
+  // Outer motive P q v = (n2: Nat) -> R.
+  final outerMotive = _encLam(
+    qOuter,
+    _encId('Nat'),
+    _encLam(
+      vOuter,
+      _encApply(_encId('Acc'), [
+        _encId('Nat'),
+        _encId('ltRel'),
+        _encId(qOuter),
+      ]),
+      _encArrow(_encId('Nat'), returnType),
+    ),
+  );
+  final outerAccessorType = _encPi(
+    yName,
+    _encId('Nat'),
+    _encArrow(
+      _encLt(_encId(yName), _encId(xName)),
+      _encApply(_encId('Acc'), [_encId('Nat'), _encId('ltRel'), _encId(yName)]),
+    ),
+  );
+  final outerIhType = _encPi(
+    yName,
+    _encId('Nat'),
+    _encArrow(
+      _encLt(_encId(yName), _encId(xName)),
+      _encArrow(_encId('Nat'), returnType),
+    ),
+  );
+
+  final parts = _LexInnerParts(
+    motive: innerMotive,
+    accessorType: innerAccessorType,
+    ihType: innerIhType,
+    qName: qName,
+    acc2Name: acc2Name,
+    ih2Name: ih2Name,
+  );
+
+  final rewriter = _LexEncodingRewriter(
+    funName: kind.name,
+    firstParam: firstParam,
+    secondParam: secondParam,
+    firstIndex: _encId(xName),
+    secondIndex: _encId(n2Name),
+    outerIh: ihName,
+    innerIh: null,
+    innerParts: parts,
+  );
+  final outerBody = rewriter.rewrite(kind.body);
+
+  // The fallback path does not use the encoding, so the library check runs
+  // only after the rewriter accepts the shape.
+  const required = <String>[
+    'Acc',
+    'Nat',
+    'ltRel',
+    'natWf',
+    'eqSelf',
+    'Lt',
+    'ltSucc',
+    'ltTrans',
+  ];
+  for (final name in required) {
+    if (topEnv.spanOf(name) == null) {
+      throw DecreasesLibraryMissing(kind.name, name, kind.params[0].$2.span);
+    }
+  }
+
+  var outerStep = outerBody;
+  outerStep = _encLam(n2Name, _encId('Nat'), outerStep);
+  outerStep = _encLam(ihName, outerIhType, outerStep);
+  outerStep = _encLam(accName, outerAccessorType, outerStep);
+  outerStep = _encLam(xName, _encId('Nat'), outerStep);
+
+  final wrapper = _encApply(_encDot('Acc', 'rect'), [
+    _encId('Nat'),
+    _encId('ltRel'),
+    outerMotive,
+    _encId(firstParam),
+    outerStep,
+    _encApply(_encId('natWf'), [_encId(firstParam)]),
+    _encId(secondParam),
+  ]);
+
+  return (
+    kind: SFunKind(
+      kind.name,
+      kind.typeParams,
+      kind.params,
+      kind.returnType,
+      wrapper,
+      isOpaque: kind.isOpaque,
+      paramSpans: kind.paramSpans,
+    ),
+    obligation: null,
+    binders: const <String>[],
+  );
+}
+
+/// The motive and binder names of the inner recursor over the second measure.
+final class _LexInnerParts {
+  final SExpr motive;
+  final SExpr accessorType;
+  final SExpr ihType;
+  final String qName;
+  final String acc2Name;
+  final String ih2Name;
+
+  const _LexInnerParts({
+    required this.motive,
+    required this.accessorType,
+    required this.ihType,
+    required this.qName,
+    required this.acc2Name,
+    required this.ih2Name,
+  });
+}
+
+/// The rewrite state for a two-measure lexicographic body.
+final class _LexState {
+  final SExpr first;
+  final SExpr second;
+  final List<String> firstAncestors;
+  final List<String> secondAncestors;
+  final SExpr? firstBranchBody;
+  final int firstBranchId;
+  final bool firstMatched;
+  final bool secondMatched;
+  final Set<String> bound;
+
+  const _LexState({
+    required this.first,
+    required this.second,
+    required this.firstAncestors,
+    required this.secondAncestors,
+    required this.firstBranchBody,
+    required this.firstBranchId,
+    required this.firstMatched,
+    required this.secondMatched,
+    required this.bound,
+  });
+
+  _LexState copyWith({
+    SExpr? first,
+    SExpr? second,
+    List<String>? firstAncestors,
+    List<String>? secondAncestors,
+    SExpr? firstBranchBody,
+    int? firstBranchId,
+    bool? firstMatched,
+    bool? secondMatched,
+    Set<String>? bound,
+  }) => _LexState(
+    first: first ?? this.first,
+    second: second ?? this.second,
+    firstAncestors: firstAncestors ?? this.firstAncestors,
+    secondAncestors: secondAncestors ?? this.secondAncestors,
+    firstBranchBody: firstBranchBody ?? this.firstBranchBody,
+    firstBranchId: firstBranchId ?? this.firstBranchId,
+    firstMatched: firstMatched ?? this.firstMatched,
+    secondMatched: secondMatched ?? this.secondMatched,
+    bound: bound ?? this.bound,
+  );
+}
+
+/// Rewrites a two-measure body into the nested `Acc.rect` scheme.
+///
+/// The outer context ([innerIh] null) replaces an equal-first call with a
+/// fresh inner recursor at the smaller second argument. The inner context
+/// ([innerIh] set) uses the inner induction hypothesis.
+final class _LexEncodingRewriter {
+  final String funName;
+  final String firstParam;
+  final String secondParam;
+  final SExpr firstIndex;
+  final SExpr secondIndex;
+  final String outerIh;
+  final String? innerIh;
+  final _LexInnerParts? innerParts;
+
+  final Map<int, SExpr> _innerStepCache = <int, SExpr>{};
+  int _nextBranchId = 1;
+
+  _LexEncodingRewriter({
+    required this.funName,
+    required this.firstParam,
+    required this.secondParam,
+    required this.firstIndex,
+    required this.secondIndex,
+    required this.outerIh,
+    required this.innerIh,
+    required this.innerParts,
+  });
+
+  SExpr rewrite(SExpr body) => _walk(
+    body,
+    _LexState(
+      first: firstIndex,
+      second: secondIndex,
+      firstAncestors: const <String>[],
+      secondAncestors: const <String>[],
+      firstBranchBody: null,
+      firstBranchId: 0,
+      firstMatched: false,
+      secondMatched: false,
+      bound: const <String>{},
+    ),
+  );
+
+  _LexState _bind(_LexState state, String name) {
+    if (name == '_') return state;
+    return state.copyWith(bound: {...state.bound, name});
+  }
+
+  SExpr _walk(SExpr expr, _LexState state) {
+    switch (expr.kind) {
+      case SIdentKind(:final name):
+        if (state.bound.contains(name)) return expr;
+        if (name == firstParam) return state.first;
+        if (name == secondParam) return state.second;
+        return expr;
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+        return expr;
+      case SDotKind(:final qualifier, :final name):
+        return SExpr(SDotKind(_walk(qualifier, state), name), expr.span);
+      case SAppKind():
+        final (head, args) = _flattenApp(expr);
+        final headKind = head.kind;
+        if (headKind is SIdentKind &&
+            headKind.name == funName &&
+            !state.bound.contains(funName)) {
+          return _walkCall(args, state);
+        }
+        return _encApply(_walk(head, state), [
+          for (final arg in args) _walk(arg, state),
+        ]);
+      case SEqKind(:final lhs, :final rhs):
+        return SExpr(SEqKind(_walk(lhs, state), _walk(rhs, state)), expr.span);
+      case SAppendKind(:final lhs, :final rhs):
+        return SExpr(
+          SAppendKind(_walk(lhs, state), _walk(rhs, state)),
+          expr.span,
+        );
+      case SLamKind(
+        :final param,
+        :final domain,
+        :final body,
+        :final icit,
+        :final paramSpan,
+      ):
+        final newDomain = domain == null ? null : _walk(domain, state);
+        return SExpr(
+          SLamKind(
+            param,
+            newDomain,
+            _walk(body, _bind(state, param)),
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SPiKind(
+        :final param,
+        :final domain,
+        :final codomain,
+        :final icit,
+        :final paramSpan,
+      ):
+        final newDomain = _walk(domain, state);
+        final newCodomain =
+            param == null
+                ? _walk(codomain, state)
+                : _walk(codomain, _bind(state, param));
+        return SExpr(
+          SPiKind(
+            param,
+            newDomain,
+            newCodomain,
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SLetKind(
+        :final param,
+        :final domain,
+        :final bound,
+        :final body,
+        :final isRec,
+        :final paramSpan,
+      ):
+        final newDomain = domain == null ? null : _walk(domain, state);
+        final boundState = isRec ? _bind(state, param) : state;
+        final newBound = _walk(bound, boundState);
+        return SExpr(
+          SLetKind(
+            param,
+            newDomain,
+            newBound,
+            _walk(body, _bind(state, param)),
+            isRec: isRec,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        return _walkMatch(scrutinee, motive, cases, state, expr.span);
+      case SQuotKind(:final carrier, :final relation):
+        return SExpr(
+          SQuotKind(_walk(carrier, state), _walk(relation, state)),
+          expr.span,
+        );
+      case SQuotMkKind(:final arg):
+        return SExpr(SQuotMkKind(_walk(arg, state)), expr.span);
+      case SQuotLiftKind(:final fn, :final proof):
+        return SExpr(
+          SQuotLiftKind(_walk(fn, state), _walk(proof, state)),
+          expr.span,
+        );
+      case SQuotSoundKind(:final proof):
+        return SExpr(SQuotSoundKind(_walk(proof, state)), expr.span);
+      case SQuotIndKind(:final proof):
+        return SExpr(SQuotIndKind(_walk(proof, state)), expr.span);
+      case SCalcHoleKind():
+        return expr;
+      case SCalcKind(:final steps):
+        return SExpr(
+          SCalcKind([
+            for (final step in steps)
+              SCalcStep(
+                _walk(step.lhs, state),
+                _walk(step.rhs, state),
+                _walk(step.proof, state),
+                step.span,
+              ),
+          ]),
+          expr.span,
+        );
+      case SIntersectionKind(:final constraints):
+        return SExpr(
+          SIntersectionKind([
+            for (final constraint in constraints) _walk(constraint, state),
+          ]),
+          expr.span,
+        );
+      case SByKind():
+        throw const _MeasureEncodingUnsupported(
+          'the lexicographic encoder does not rewrite a `by` block',
+        );
+    }
+  }
+
+  SExpr _walkMatch(
+    SExpr scrutinee,
+    SExpr? motive,
+    List<SMatchCaseArm> cases,
+    _LexState state,
+    DoxaSpan span,
+  ) {
+    final sKind = scrutinee.kind;
+    if (sKind is SIdentKind && !state.bound.contains(sKind.name)) {
+      if (sKind.name == firstParam) {
+        if (state.firstMatched) {
+          throw const _MeasureEncodingUnsupported(
+            'the lexicographic encoder supports one first-measure match',
+          );
+        }
+        return _walkMeasureMatch(
+          scrutinee: state.first,
+          motive: motive,
+          cases: cases,
+          state: state,
+          span: span,
+          first: true,
+        );
+      }
+      if (sKind.name == secondParam) {
+        if (state.secondMatched) {
+          throw const _MeasureEncodingUnsupported(
+            'the lexicographic encoder supports one second-measure match',
+          );
+        }
+        return _walkMeasureMatch(
+          scrutinee: state.second,
+          motive: motive,
+          cases: cases,
+          state: state,
+          span: span,
+          first: false,
+        );
+      }
+      if (state.firstAncestors.contains(sKind.name) ||
+          state.secondAncestors.contains(sKind.name)) {
+        throw const _MeasureEncodingUnsupported(
+          'the lexicographic encoder supports one match per measure component',
+        );
+      }
+    }
+    final newScrutinee = _walk(scrutinee, state);
+    final newMotive = motive == null ? null : _walk(motive, state);
+    final newCases = <SMatchCaseArm>[];
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(:final ctor, :final binders, :final body, :final span):
+          var armState = state;
+          for (final binder in binders) {
+            armState = _bind(armState, binder);
+          }
+          newCases.add(SMatchCase(ctor, binders, _walk(body, armState), span));
+        case SWildcardCase(:final body, :final span):
+          newCases.add(SWildcardCase(_walk(body, state), span));
+      }
+    }
+    return SExpr(SMatchKind(newScrutinee, newMotive, newCases), span);
+  }
+
+  SExpr _walkMeasureMatch({
+    required SExpr scrutinee,
+    required SExpr? motive,
+    required List<SMatchCaseArm> cases,
+    required _LexState state,
+    required DoxaSpan span,
+    required bool first,
+  }) {
+    final newMotive = motive == null ? null : _walk(motive, state);
+    final newCases = <SMatchCaseArm>[];
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(:final ctor, :final binders, :final body, :final span):
+          if (ctor == 'zero' && binders.isEmpty) {
+            final next =
+                first
+                    ? state.copyWith(
+                      first: _encId('zero'),
+                      firstAncestors: const <String>[],
+                      firstBranchBody: body,
+                      firstBranchId: _nextBranchId++,
+                      firstMatched: true,
+                    )
+                    : state.copyWith(
+                      second: _encId('zero'),
+                      secondAncestors: const <String>[],
+                      secondMatched: true,
+                    );
+            newCases.add(SMatchCase(ctor, binders, _walk(body, next), span));
+          } else if (ctor == 'succ' && binders.length == 1) {
+            final binder = binders.single;
+            if (binder == '_') {
+              throw const _MeasureEncodingUnsupported(
+                'the lexicographic encoder needs a named match binder',
+              );
+            }
+            final next =
+                first
+                    ? state.copyWith(
+                      first: _encApply(_encId('succ'), [_encId(binder)]),
+                      firstAncestors: [...state.firstAncestors, binder],
+                      firstBranchBody: body,
+                      firstBranchId: _nextBranchId++,
+                      firstMatched: true,
+                      bound: {...state.bound, binder},
+                    )
+                    : state.copyWith(
+                      second: _encApply(_encId('succ'), [_encId(binder)]),
+                      secondAncestors: [...state.secondAncestors, binder],
+                      secondMatched: true,
+                      bound: {...state.bound, binder},
+                    );
+            newCases.add(SMatchCase(ctor, binders, _walk(body, next), span));
+          } else {
+            throw _MeasureEncodingUnsupported(
+              'the lexicographic encoder supports the `zero` and `succ` arms '
+              'of a Nat measure, not `$ctor`',
+            );
+          }
+        case SWildcardCase():
+          throw const _MeasureEncodingUnsupported(
+            'the lexicographic encoder does not support a wildcard measure arm',
+          );
+      }
+    }
+    return SExpr(SMatchKind(scrutinee, newMotive, newCases), span);
+  }
+
+  SExpr _walkCall(List<SExpr> args, _LexState state) {
+    if (args.length != 2) {
+      throw const _MeasureEncodingUnsupported(
+        'the lexicographic encoder supports calls with two arguments',
+      );
+    }
+    final firstArg = args[0];
+    final secondArg = args[1];
+    final firstKind = firstArg.kind;
+    if (firstKind is SIdentKind) {
+      final name = firstKind.name;
+      if (name == firstParam && !state.bound.contains(name)) {
+        final secondKind = secondArg.kind;
+        if (secondKind is! SIdentKind ||
+            state.secondAncestors.isEmpty ||
+            state.secondAncestors.last != secondKind.name) {
+          throw const _MeasureEncodingUnsupported(
+            'the second component of an equal-first call must be the deepest '
+            'matched second-measure binder',
+          );
+        }
+        if (innerIh != null) {
+          return _encApply(_encId(innerIh!), [
+            secondArg,
+            _ltProof(secondKind.name, state.secondAncestors),
+          ]);
+        }
+        final body = state.firstBranchBody;
+        if (body == null) {
+          throw const _MeasureEncodingUnsupported(
+            'the equal-first call is not inside a first-measure branch',
+          );
+        }
+        final innerStep = _innerStepFor(
+          branchId: state.firstBranchId,
+          body: body,
+          firstValue: state.first,
+          firstAncestors: state.firstAncestors,
+          bound: state.bound,
+        );
+        return _innerWrapper(innerStep, secondArg);
+      }
+      if (state.firstAncestors.isNotEmpty &&
+          state.firstAncestors.last == name) {
+        return _encApply(_encId(outerIh), [
+          firstArg,
+          _ltProof(name, state.firstAncestors),
+          _walk(secondArg, state),
+        ]);
+      }
+    }
+    throw _MeasureEncodingUnsupported(
+      'the lexicographic encoder cannot classify this recursive call '
+      '(${_measureText(firstArg)}; ${_measureText(secondArg)}; '
+      'first ancestors ${state.firstAncestors.join(', ')}; '
+      'second ancestors ${state.secondAncestors.join(', ')})',
+    );
+  }
+
+  SExpr _ltProof(String binder, List<String> ancestors) {
+    final depth = ancestors.indexOf(binder) + 1;
+    if (depth <= 0 || depth != ancestors.length) {
+      throw const _MeasureEncodingUnsupported(
+        'the lexicographic encoder supports the deepest measured binder only',
+      );
+    }
+    final call = _encId(binder);
+    var proof = _encApply(_encId('ltSucc'), [call]);
+    var target = _encApply(_encId('succ'), [call]);
+    for (var k = 1; k < depth; k++) {
+      final next = _encApply(_encId('succ'), [target]);
+      proof = _encApply(_encId('ltTrans'), [
+        call,
+        target,
+        next,
+        proof,
+        _encApply(_encId('ltSucc'), [target]),
+      ]);
+      target = next;
+    }
+    return proof;
+  }
+
+  SExpr _innerStepFor({
+    required int branchId,
+    required SExpr body,
+    required SExpr firstValue,
+    required List<String> firstAncestors,
+    required Set<String> bound,
+  }) {
+    final cached = _innerStepCache[branchId];
+    if (cached != null) return cached;
+    final parts = innerParts;
+    if (parts == null) {
+      throw const _MeasureEncodingUnsupported(
+        'the inner recursor is not available in this context',
+      );
+    }
+    final inner = _LexEncodingRewriter(
+      funName: funName,
+      firstParam: firstParam,
+      secondParam: secondParam,
+      firstIndex: firstValue,
+      secondIndex: _encId(parts.qName),
+      outerIh: outerIh,
+      innerIh: parts.ih2Name,
+      innerParts: null,
+    );
+    final innerBody = inner._walk(
+      body,
+      _LexState(
+        first: firstValue,
+        second: _encId(parts.qName),
+        firstAncestors: firstAncestors,
+        secondAncestors: const <String>[],
+        firstBranchBody: null,
+        firstBranchId: 0,
+        firstMatched: true,
+        secondMatched: false,
+        bound: {...bound, ...firstAncestors},
+      ),
+    );
+    final step = _encLam(
+      parts.qName,
+      _encId('Nat'),
+      _encLam(
+        parts.acc2Name,
+        parts.accessorType,
+        _encLam(parts.ih2Name, parts.ihType, innerBody),
+      ),
+    );
+    _innerStepCache[branchId] = step;
+    return step;
+  }
+
+  SExpr _innerWrapper(SExpr innerStep, SExpr secondArg) {
+    final parts = innerParts!;
+    return _encApply(_encDot('Acc', 'rect'), [
+      _encId('Nat'),
+      _encId('ltRel'),
+      parts.motive,
+      secondArg,
+      innerStep,
+      _encApply(_encId('natWf'), [secondArg]),
+    ]);
+  }
 }
 
 /// A fresh identifier derived from [base], avoiding every name in [used].

@@ -148,7 +148,11 @@ example/           small checked Doxa program
 ## Editors
 
 The VS Code extension is in [`editors/vscode/`](editors/vscode/). Build and
-package it with the commands in that directory's `package.json`.
+package it with the commands in that directory's `package.json`. Its
+`Doxa: Show Review` command saves the active file and opens a panel with the
+declaration's statement, source outline, dependencies, trust flags, and the
+goals at the cursor. The language server's `doxa/review` request returns the
+same data; the JetBrains and Zed clients are follow-ups.
 
 The Zed extension is in [`editors/zed/`](editors/zed/). It uses the
 tree-sitter grammar generated from the declarative IR in

@@ -1,0 +1,18 @@
+// A small `Acc.rect` use in the shape the lexicographic encoding emits: a
+// constant Type motive, a step that receives the accessibility accessor and
+// the induction hypothesis, and an accessibility value as the scrutinee.
+data Toy: Type {
+  zero: Toy;
+  succ: Toy -> Toy;
+}
+
+val rel: Toy -> Toy -> Prop := (a: Toy) => (b: Toy) => Eq Toy a a
+
+val accRectToy: (v: Acc Toy rel zero) -> Toy :=
+  (v: Acc Toy rel zero) => Acc.rect
+    Toy
+    rel
+    ((x: Toy) => (v: Acc Toy rel x) => Toy)
+    zero
+    ((x: Toy) => (acc: (y: Toy) -> rel y x -> Acc Toy rel y) => (ih: (y: Toy) -> rel y x -> Toy) => x)
+    v

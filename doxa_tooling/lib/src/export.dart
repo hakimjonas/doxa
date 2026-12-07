@@ -423,11 +423,18 @@ final class _ExportLoader {
       _walkIds(d, out);
       edgeMap[d['id'] as String] = out.toList()..sort();
     }
+    final exportedDefinitionIds = {
+      for (final d in definitions) d['id'] as String,
+    };
     final groupRecords = [
+      // A group is exported only when every member has an exported
+      // definition. A grouped `fun` in a module outside the fragment is
+      // skipped with the module, so its group must not reach the manifest.
       for (final entry
           in (groupMembers.entries.toList()
             ..sort((a, b) => a.key.compareTo(b.key))))
-        {'id': entry.key, 'members': (entry.value.toList()..sort())},
+        if (_groupIsExported(entry.key, entry.value, exportedDefinitionIds))
+          {'id': entry.key, 'members': (entry.value.toList()..sort())},
     ];
     final core = <String, Object?>{'declarations': declarations};
     final coreText = canonicalJson(core);
@@ -1342,4 +1349,22 @@ Map<String, String> _packageLibRoots(String configPath) {
     roots[name] = lib.endsWith('/') ? lib.substring(0, lib.length - 1) : lib;
   }
   return roots;
+}
+
+/// Whether every member of [groupId] has an exported definition in
+/// [definitionIds].
+///
+/// A group id is `<module>/group/<first member>`; a definition id is
+/// `<module>/<name>`. A group whose module is skipped has no member id in
+/// the definition set, so the group stays out of the manifest.
+bool _groupIsExported(
+  String groupId,
+  List<String> members,
+  Set<String> definitionIds,
+) {
+  const marker = '/group/';
+  final at = groupId.lastIndexOf(marker);
+  if (at < 0) return false;
+  final moduleId = groupId.substring(0, at);
+  return members.every((member) => definitionIds.contains('$moduleId/$member'));
 }

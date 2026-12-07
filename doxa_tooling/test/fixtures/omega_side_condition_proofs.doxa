@@ -1,0 +1,74 @@
+// The Nat side-condition procedure behind `omega`, exercised through the
+// CLI against the standard library's order facts. Every `have` names the
+// side condition it proves; no `omega` call is left as a bare step.
+import "../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val sideLtZero: (d: Nat) -> Lt zero (succ d) :=
+  (d: Nat) => by {
+    omega
+    }
+
+val sideLeqRefl: (m: Nat) -> Eq Bool (m <= m) true_ :=
+  (m: Nat) => by {
+    omega
+    }
+
+val sideLtSucc: (m: Nat) -> Lt m (succ m) :=
+  (m: Nat) => by {
+    omega
+    }
+
+val sideLeqSub: (m: Nat) -> (n: Nat) -> Eq Bool (sub m n <= m) true_ :=
+  (m: Nat) => (n: Nat) => by {
+    omega
+    }
+
+val sideLtTrans: (a: Nat) -> (b: Nat) -> (c: Nat) -> Lt a b -> Lt b c -> Lt a c :=
+  (a: Nat) => (b: Nat) => (c: Nat) => (h1: Lt a b) => (h2: Lt b c) => by {
+    omega
+    }
+
+val sideLeqTrans: (a: Nat)
+-> (b: Nat)
+  -> (c: Nat) -> Eq Bool (a <= b) true_ -> Eq Bool (b <= c) true_ -> Eq Bool (a <= c) true_ :=
+  (a: Nat) => (b: Nat) => (c: Nat) => (h1: Eq Bool (a <= b) true_) => (h2: Eq Bool (b <= c) true_) => by {
+    omega
+    }
+
+val sideSubLtSucc: (m: Nat)
+-> (w: Nat) -> Lt zero w -> Eq Bool (succ (sub (succ m) w) <= succ m) true_ :=
+  (m: Nat) => (w: Nat) => (h: Lt zero w) => by {
+    omega
+    }
+
+val sideLtFalse: (m: Nat) -> (n: Nat) -> Eq Bool (lt m n) false_ -> Eq Bool (n <= m) true_ :=
+  (m: Nat) => (n: Nat) => (h: Eq Bool (lt m n) false_) => by {
+    omega
+    }
+
+val sideLtTrueLt: (a: Nat) -> (b: Nat) -> Eq Bool (lt a b) true_ -> Lt a b :=
+  (a: Nat) => (b: Nat) => (h: Eq Bool (lt a b) true_) => by {
+    omega
+    }
+
+val sideLtOfLeq: (a: Nat) -> (n: Nat) -> Eq Bool (a <= n) true_ -> Lt a (succ n) :=
+  (a: Nat) => (n: Nat) => (h: Eq Bool (a <= n) true_) => by {
+    omega
+    }
+
+val sideLtSuccMono: (a: Nat) -> (b: Nat) -> Lt a b -> Lt (succ a) (succ b) :=
+  (a: Nat) => (b: Nat) => (h: Lt a b) => by {
+    omega
+    }
+
+val sideLeqSuccRight: (a: Nat) -> (b: Nat) -> Eq Bool (a <= b) true_ -> Eq Bool (a <= succ b) true_ :=
+  (a: Nat) => (b: Nat) => (h: Eq Bool (a <= b) true_) => by {
+    omega
+    }
+
+val sideNamedHave: (d: Nat) -> Lt zero (succ d) :=
+  (d: Nat) => by {
+    have hLtZero: Lt zero (succ d) := by {
+      omega
+      }; exact hLtZero
+    }

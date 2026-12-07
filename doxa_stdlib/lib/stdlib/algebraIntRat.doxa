@@ -1,0 +1,159 @@
+// The multiplicative monoids of `Int` and `Rat`, and the shared list product.
+//
+// `Monoid` and `Ring` are separate classes: `Ring` embeds an `AddGroup` and
+// declares its own `multiply` and `one`, and a class has one superclass, so a
+// `Monoid` dictionary cannot be projected from a `Ring` dictionary. The two
+// `Int` instances and the two `Rat` instances are declared from the ring
+// operations and the ring's multiplication laws, as the `Int` and `Bool` ring
+// dictionaries are declared separately.
+//
+// `product` is the list fold over a monoid, the multiplicative counterpart of
+// `sum`. `sum` is in `algebra.doxa`, which is in the rational fragment, so
+// `product` lives here. Every ring carrier in the library also has a monoid
+// instance (`Int` and `Rat` here, `Bool`, and `Vec A n`), so one fold covers
+// them, and the `Vec` module uses this `product` instead of a ring-specific
+// fold.
+//
+// The evaluations use the carrier laws where a rational product normalizes
+// through `ratNorm`. `transE` and `congE` name the type and the endpoints
+// explicitly, as `rational.doxa` does.
+//
+// This module is outside the rational fragment: `rational.doxa` does not import
+// it, so the declaration export, the statement lock, and the independent
+// checker are unchanged. Onboarding it into the fragment is a separate
+// decision.
+import "algebra.doxa"
+
+import "rational.doxa"
+// `Int` is a monoid under `intMultiply` with `pos (succ zero)` as the unit. The
+// laws are the ring's multiplicative fields, which hold without the additive
+// part.
+
+impl Monoid[Int] {
+  fun multiply(x: Int, y: Int): Int := intMultiply x y;
+  fun one(): Int := pos (succ zero);
+  fun multiplyAssoc(x: Int, y: Int, z: Int): Eq
+    Int
+    (intMultiply (intMultiply x y) z)
+    (intMultiply x (intMultiply y z)) := intMultiplyAssoc x y z;
+  fun multiplyOneLeft(x: Int): Eq Int (intMultiply (pos (succ zero)) x) x := intMultiplyOneLeft x;
+  fun multiplyOneRight(x: Int): Eq Int (intMultiply x (pos (succ zero))) x := intMultiplyOneRight x;
+}
+// `intMultiply` is commutative.
+
+impl CommMonoid[Int] {
+  fun multiplyComm(x: Int, y: Int): Eq Int (intMultiply x y) (intMultiply y x) :=
+    intMultiplyComm x y;
+}
+// `Rat` is a monoid under `ratMultiply` with `ratOne` as the unit.
+
+impl Monoid[Rat] {
+  fun multiply(x: Rat, y: Rat): Rat := ratMultiply x y;
+  fun one(): Rat := ratOne;
+  fun multiplyAssoc(x: Rat, y: Rat, z: Rat): Eq
+    Rat
+    (ratMultiply (ratMultiply x y) z)
+    (ratMultiply x (ratMultiply y z)) := ratMultiplyAssoc x y z;
+  fun multiplyOneLeft(x: Rat): Eq Rat (ratMultiply ratOne x) x := ratMultiplyOneLeft x;
+  fun multiplyOneRight(x: Rat): Eq Rat (ratMultiply x ratOne) x := ratMultiplyOneRight x;
+}
+// `ratMultiply` is commutative.
+
+impl CommMonoid[Rat] {
+  fun multiplyComm(x: Rat, y: Rat): Eq Rat (ratMultiply x y) (ratMultiply y x) :=
+    ratMultiplyComm x y;
+}
+// The list product under a monoid: `product nil` is the unit and `product (cons
+// x rest)` multiplies the head into the tail's product. The class parameter is
+// pinned from the list argument, which is the form the zero-argument projection
+// `one` needs.
+
+fun product[A: Monoid](xs: List A): A := match xs {
+  case nil => one
+  case cons x rest => x * product A rest
+}
+// Concrete evaluations. `intTwo` and the other numerals are the positive `Int`
+// values the folds are applied to, and `ratTwo` is two as a rational.
+
+val intTwo: Int := pos (succ (succ zero))
+
+val intThree: Int := pos (succ (succ (succ zero)))
+
+val intFour: Int := pos (succ (succ (succ (succ zero))))
+
+val intFive: Int := pos (succ (succ (succ (succ (succ zero)))))
+
+val intSix: Int := pos (succ (succ (succ (succ (succ (succ zero))))))
+
+val ratTwo: Rat := ratOfInt (pos (succ (succ zero)))
+// The unit of `Monoid[Int]`, reached through `product`, which projects `one`
+// from the instance.
+
+val intMonoidOne: Eq Int (product Int nil) (pos (succ zero)) := refl (pos (succ zero))
+// Pointwise multiplication at `Int`, through the `Monoid` and `CommMonoid`
+// dictionaries.
+
+val intMonoidMul: Eq Int (Monoid.multiply intTwo intThree) intSix := refl intSix
+
+val intCommMonoidMul: Eq Int (CommMonoid.multiply intTwo intThree) intSix := refl intSix
+// The monoid fold at `Int`, and the additive fold for comparison.
+
+val intMonoidProduct: Eq Int (product Int (cons intTwo (cons intThree nil))) intSix := refl intSix
+
+val intMonoidSum: Eq Int (sum Int (cons intTwo (cons intThree nil))) intFive := refl intFive
+// `square` reads the `Ring[Int]` multiplication, and `Ring.multiply` is the
+// same operation through the ring dictionary.
+
+val intSquare: Eq Int (square Int intTwo) intFour := refl intFour
+
+val intRingMul: Eq Int (Ring.multiply intTwo intThree) intSix := refl intSix
+// The unit of `Monoid[Rat]`, reached through `product`.
+
+val ratMonoidOne: Eq Rat (product Rat nil) ratOne := refl ratOne
+// Multiplication by the rational unit, through the `Monoid` and `CommMonoid`
+// dictionaries.
+
+val ratMonoidMul: Eq Rat (Monoid.multiply ratTwo ratOne) ratTwo := ratMultiplyOneRight ratTwo
+
+val ratCommMonoidMul: Eq Rat (CommMonoid.multiply ratTwo ratOne) ratTwo :=
+  ratMultiplyOneRight ratTwo
+// The monoid fold at `Rat`. The product of the head with the tail is
+// `ratMultiply ratTwo (ratMultiply ratOne ratOne)`, which the two unit lemmas
+// reduce to `ratTwo`.
+
+val ratMonoidProduct: Eq Rat (product Rat (cons ratTwo (cons ratOne nil))) ratTwo :=
+  transE
+    Rat
+    (product Rat (cons ratTwo (cons ratOne nil)))
+    (ratMultiply ratTwo (ratMultiply ratOne ratOne))
+    ratTwo
+    (refl (ratMultiply ratTwo (ratMultiply ratOne ratOne)))
+    (transE
+      Rat
+      (ratMultiply ratTwo (ratMultiply ratOne ratOne))
+      (ratMultiply ratTwo ratOne)
+      ratTwo
+      (congE
+        Rat
+        Rat
+        ((t: Rat) => ratMultiply ratTwo t)
+        (ratMultiply ratOne ratOne)
+        ratOne
+        (ratMultiplyOneLeft ratOne))
+      (ratMultiplyOneRight ratTwo))
+// The additive fold at `Rat`, reduced with the additive unit law.
+
+val ratMonoidSum: Eq Rat (sum Rat (cons ratTwo nil)) ratTwo :=
+  transE
+    Rat
+    (sum Rat (cons ratTwo nil))
+    (ratAdd ratTwo (sum Rat nil))
+    ratTwo
+    (refl (ratAdd ratTwo (sum Rat nil)))
+    (ratAddZeroRight ratTwo)
+// `square` reads the `Ring[Rat]` multiplication, and `Ring.multiply` is the
+// same operation through the ring dictionary.
+
+val ratSquare: Eq Rat (square Rat ratOne) ratOne := ratMultiplyOneLeft ratOne
+
+val ratRingMul: Eq Rat (Ring.multiply ratTwo ratOne) ratTwo := ratMultiplyOneRight ratTwo

@@ -309,9 +309,10 @@ and g(n: Nat): Nat := f n
     test('Ackermann checks and computes under a lexicographic measure', () {
       // `ack m_ (ack m n_)` keeps the first position and decreases the
       // second in the inner call; `ack m_ (succ zero)` decreases the
-      // first. `refl` forces the guard to unfold both descents.
+      // first. The nested `Acc.rect` encoding computes both descents.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case zero => succ n
   case succ m_ => match n {
@@ -319,9 +320,16 @@ fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
     case succ n_ => ack m_ (ack m n_)
   }
 }
-val two: Nat := succ (succ zero)
-val seven: Nat := succ (succ (succ (succ (succ (succ (succ zero))))))
+val zeroN: Nat := zero
+val one: Nat := succ zeroN
+val two: Nat := succ one
+val three: Nat := succ two
+val five: Nat := succ (succ three)
+val seven: Nat := succ (succ five)
 val ack22: Eq Nat (ack two two) seven := refl seven
+val ack21: Eq Nat (ack two one) five := refl five
+val ack11: Eq Nat (ack one one) three := refl three
+val ack01: Eq Nat (ack zeroN one) two := refl two
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
@@ -634,6 +642,268 @@ fun down(n: Nat): Nat decreases (n) := match n {
         contains('decreases measure needs a standard-library binding'),
       );
       expect(r.stderr, contains('"ltRel"'));
+    });
+
+    test('the lexicographic encoding needs the well-founded lemmas', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun ack(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => succ n
+  case succ m_ => match n {
+    case zero => ack m_ (succ zero)
+    case succ n_ => ack m_ (ack m n_)
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreases measure needs a standard-library binding'),
+      );
+      expect(r.stderr, contains('"ltRel"'));
+    });
+  });
+
+  group('proof-parameter side conditions', () {
+    test(
+      'an arithmetic descent with a proof parameter checks and computes',
+      () {
+        const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+val one: Nat := succ zero
+val two: Nat := succ one
+val three: Nat := succ two
+val four: Nat := succ three
+val five: Nat := succ four
+val posOne: Lt zero one := ltSucc zero
+val posTwo: Lt zero two := ltZeroSucc one
+val posThree: Lt zero three := ltZeroSucc two
+val descent_five_one: Eq Nat (divBySub five one posOne) five := refl five
+val descent_three_one: Eq Nat (divBySub three one posOne) three := refl three
+val descent_one_three: Eq Nat (divBySub one three posThree) one := refl one
+val descent_two_two: Eq Nat (divBySub two two posTwo) one := refl one
+val descent_three_two: Eq Nat (divBySub three two posTwo) two := refl two
+val descent_two_three: Eq Nat (divBySub two three posThree) one := refl one
+val descent_four_three: Eq Nat (divBySub four three posThree) two := refl two
+''';
+        final r = runSource(src);
+        expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      },
+    );
+
+    test('a symbolic arithmetic descent stays stuck', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+val symbolic: (m: Nat) -> (n: Nat) -> (pos: Lt zero n) -> Eq Nat (divBySub m n pos) zero :=
+  (m: Nat) => (n: Nat) => (pos: Lt zero n) => refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('type mismatch'));
+      expect(r.stderr, contains('natWf'));
+    });
+
+    test('the block sees the proof parameter and the measure', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun divWrong(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { exact subLtSelf m_ n } := match m {
+  case zero => zero
+  case succ m_ => succ (divWrong (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+      expect(r.stderr, contains('available binders: m, m_, n, pos'));
+    });
+
+    test('a missing side condition is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+fun divNoPos(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subLtSelf m_ n } := match m {
+  case zero => zero
+  case succ m_ => succ (divNoPos (sub (succ m_) n) n)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+      expect(r.stderr, contains('available binders: m, m_, n\n'));
+    });
+
+    test('a wrong side-condition type is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+fun divWrongSide(m: Nat, n: Nat, pos: Eq Bool (zero <= n) true_): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divWrongSide (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('type mismatch'));
+      expect(r.stderr, contains('expected Lt zero'));
+    });
+
+    test('a wrong measure for the arithmetic descent is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/descent.doxa"
+fun divWrongMeasure(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (succ m)
+  decreasing_by { exact subSuccLt m_ n pos } := match m {
+  case zero => zero
+  case succ m_ => succ (divWrongMeasure (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(
+        r.stderr,
+        contains('obligation: Lt (succ (sub (succ m_) n)) (succ (succ m_))'),
+      );
+    });
+
+    test('omega alone does not close the arithmetic descent', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun divOmega(m: Nat, n: Nat, pos: Lt zero n): Nat
+  decreases (m)
+  decreasing_by { omega } := match m {
+  case zero => zero
+  case succ m_ => succ (divOmega (sub (succ m_) n) n pos)
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+    });
+  });
+
+  group('guard-match side conditions', () {
+    test('divGuard and modGuard check and compute', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/guardDescent.doxa"
+val zeroN: Nat := zero
+val one: Nat := succ zero
+val two: Nat := succ one
+val three: Nat := succ two
+val four: Nat := succ three
+val five: Nat := succ four
+val six: Nat := succ five
+val d52: Eq Nat (divGuard five two) two := refl two
+val d43: Eq Nat (divGuard four three) one := refl one
+val d13: Eq Nat (divGuard one three) zeroN := refl zeroN
+val d62: Eq Nat (divGuard six two) three := refl three
+val d51: Eq Nat (divGuard five one) five := refl five
+val d50: Eq Nat (divGuard five zeroN) zeroN := refl zeroN
+val m52: Eq Nat (modGuard five two) one := refl one
+val m43: Eq Nat (modGuard four three) one := refl one
+val m62: Eq Nat (modGuard six two) zeroN := refl zeroN
+val m33: Eq Nat (modGuard three three) zeroN := refl zeroN
+val m13: Eq Nat (modGuard one three) one := refl one
+val m50: Eq Nat (modGuard five zeroN) five := refl five
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('the guard branch binds hpos for the obligation', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+import "../doxa_stdlib/lib/stdlib/guardDescent.doxa"
+fun divWrongProof(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subLtSelf m_ n } := match m {
+  case zero => zero
+  case succ m_ => match ltDec zero n {
+    case ltYes _ _ hpos => match ltDec (succ m_) n {
+      case ltYes _ _ _ => zero
+      case ltNo _ _ hle => succ (divWrongProof (sub (succ m_) n) n)
+    }
+    case ltNo _ _ _ => zero
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: Lt (sub (succ m_) n) (succ m_)'));
+      expect(r.stderr, contains('available binders: hle, hpos, m, m_, n'));
+    });
+
+    test('a missing guard leaves hpos unbound', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+import "../doxa_stdlib/lib/stdlib/guardDescent.doxa"
+fun divNoGuard(m: Nat, n: Nat): Nat
+  decreases (m)
+  decreasing_by { exact subSuccLt m_ n hpos } := match m {
+  case zero => zero
+  case succ m_ => match ltDec (succ m_) n {
+    case ltYes _ _ _ => zero
+    case ltNo _ _ _ => succ (divNoGuard (sub (succ m_) n) n)
+  }
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('no binding for "hpos"'));
+    });
+
+    test('a symbolic guard call stays stuck', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/guardDescent.doxa"
+val symbolic: (m: Nat) -> (n: Nat) -> Eq Nat (divGuard m n) zero :=
+  (m: Nat) => (n: Nat) => refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('type mismatch'));
+      expect(r.stderr, contains('natWf'));
     });
   });
 

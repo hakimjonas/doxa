@@ -28,6 +28,8 @@ void main() {
       'eqb.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
+      'algebraVec.doxa',
+      'algebraIntRat.doxa',
       'rational.doxa',
     ]) {
       expect(
@@ -71,6 +73,9 @@ void main() {
       'nat.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
+      'algebraBool.doxa',
+      'algebraVec.doxa',
+      'algebraIntRat.doxa',
       'Algebra/package.doxa',
       'rational.doxa',
       'Rational/package.doxa',
@@ -90,5 +95,12 @@ void main() {
             'stderr:\n${result.stderr}',
       );
     }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+    // Each target is a fresh CLI process. `algebraVec.doxa` checks in about
+    // fifty seconds here (the pointwise laws apply `Vec.ind` to large motives),
+    // and `Algebra/package.doxa` covers it transitively, so the nine targets
+    // take about two minutes on this machine. The CI runner needs more than
+    // four minutes for the same nine checks, so the budget is eight minutes to
+    // leave margin. The check time itself is tracked as the next performance
+    // item; the proof terms are unchanged.
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }
