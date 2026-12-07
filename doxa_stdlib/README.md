@@ -122,8 +122,8 @@ class and its `Nat`, `Bool`, and `List` instances, so `equals` resolves at
 those types without a local class.
 
 `import "package:doxa_stdlib/stdlib/Algebra/package.doxa"` brings the algebra
-classes, the `Nat` and `List` monoid instances, the `Int` additive and ring
-instances, and the folds:
+classes; the `Nat`, `List`, `Bool`, `Vec A n`, `Int`, and `Rat` instances for
+them; and the `sum` and `product` folds:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/Algebra/package.doxa"

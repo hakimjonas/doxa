@@ -352,6 +352,34 @@ the resolver does not fall back to a relative path. The standard library
 sources under `doxa_stdlib/lib/stdlib/` can still be imported by relative
 path.
 
+The library also ships a domain facade per area. The algebra facade re-exports
+`algebra.doxa` together with the extension modules `algebraBool.doxa`,
+`algebraVec.doxa`, and `algebraIntRat.doxa`, so one import supplies the classes,
+the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and the `product` fold:
+
+```doxa
+import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
+
+val boolRing : Bool := CommRing.multiply true_ true_
+val boolRing_eq : Eq Bool boolRing true_ := refl true_
+
+val vecAdd : Vec Nat (succ zero) :=
+  AddMonoid.add (vcons zero (succ zero) vnil) (vcons zero zero vnil)
+val vecAdd_eq : Eq (Vec Nat (succ zero)) vecAdd (vcons zero (succ zero) vnil) :=
+  refl (vcons zero (succ zero) vnil)
+
+val intProduct : Int := product Int (cons (pos (succ (succ zero))) nil)
+val intProduct_eq : Eq Int intProduct (pos (succ (succ zero))) :=
+  refl (pos (succ (succ zero)))
+```
+
+The extension modules are outside the rational fragment, and the facade covers
+the fragment transitively: `algebraVec.doxa` imports `algebraIntRat.doxa`,
+which imports `rational.doxa`. The fragment's own export is unchanged because
+`rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
+`Rational`) stay type surfaces; their algebra instances are reached through the
+algebra facade.
+
 ---
 
 ## 9. Tactics
@@ -1367,6 +1395,64 @@ val boolSum: Eq Bool (sum Bool (cons true_ (cons true_ nil))) false_ := refl fal
 `xor` is the addition, so `sum` folds with it; `square` uses the ring
 multiplication. The module is non-fragment: `rational.doxa` does not import
 it.
+
+Vectors carry the same additive and multiplicative structure pointwise, at every
+length. `algebraVec.doxa` declares `AddMonoid`, `AddGroup`, and `AddCommGroup`
+for `Vec A n` when the element type has the corresponding additive instance, and
+`Monoid`, `CommMonoid`, `Ring`, and `CommRing` when it has the corresponding
+multiplicative or ring instance. The instance takes the length as a value
+parameter, so instance search solves it from the vector argument:
+
+```doxa
+import "package:doxa_stdlib/stdlib/algebraVec.doxa"
+
+val pair: Vec Nat (succ (succ zero)) :=
+  vcons (succ zero) (succ zero) (vcons zero zero vnil)
+val pairAdd: Eq (Vec Nat (succ (succ zero))) (AddMonoid.add pair pair)
+  (vcons (succ zero) (succ (succ zero)) (vcons zero zero vnil)) :=
+  refl (vcons (succ zero) (succ (succ zero)) (vcons zero zero vnil))
+val pairProduct: Eq (Vec Nat (succ (succ zero)))
+  (product (Vec Nat (succ (succ zero))) (cons pair (cons pair nil))) pair :=
+  refl pair
+val intPair: Vec Int (succ (succ zero)) :=
+  vcons (succ zero) (pos (succ zero)) (vcons zero (pos zero) vnil)
+val intPairSquare: Eq (Vec Int (succ (succ zero)))
+  (square (Vec Int (succ (succ zero))) intPair) intPair :=
+  refl intPair
+```
+
+`vzipWith` recurses on the length and reads both vectors with `vhead` and
+`vtail`, so the pointwise laws reduce at a constructor length. `vconsCong`
+carries the congruence step for `vcons`. The additive laws are stated over the
+additive classes; the multiplicative and ring laws take the carrier operation
+and its law as parameters, because `Ring` declares its own `multiply` and `one`
+and is not a `Monoid`. A `CommRing` is a `Ring` and not an `AddCommGroup`, so
+the Vec addition's commutativity comes from the carrier's `CommRing.addComm`
+through `vaddCommRing`. `product` folds a list under a monoid, and it lives in
+`algebraIntRat.doxa`; every ring carrier in the library also has a monoid
+instance, so one fold covers them. The module is non-fragment: `rational.doxa`
+does not import it.
+
+The integer and rational carriers take their multiplicative monoid dictionaries
+from their rings. `Monoid[Int]`, `CommMonoid[Int]`, `Monoid[Rat]`, and
+`CommMonoid[Rat]` are declared in `algebraIntRat.doxa` with `intMultiply` and
+`ratMultiply` and the unit laws each ring proves; the entries are separate from
+the ring dictionaries because `Monoid` and `Ring` are separate classes. The
+shared `product` fold then runs at both carriers:
+
+```doxa
+import "package:doxa_stdlib/stdlib/algebraIntRat.doxa"
+
+val two: Int := pos (succ (succ zero))
+val three: Int := pos (succ (succ (succ zero)))
+val twoTimesThree: Eq Int (Monoid.multiply two three)
+  (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
+  refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
+val intProduct: Eq Int (product Int (cons two (cons three nil)))
+  (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
+  refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
+val ratUnit: Eq Rat (product Rat nil) ratOne := refl ratOne
+```
 
 A class that is not passed as a constraint can still be used as an ordinary
 record type. A user-defined record is an explicit dictionary:

@@ -92,6 +92,36 @@ val viaComm_eq : Eq Nat viaComm (succ (succ zero)) := refl viaComm
       },
     );
 
+    test(
+      'the Algebra domain package reaches the Bool, Vec, and Int/Rat extensions',
+      () {
+        final file = File('${project.path}/algebra_extensions.doxa')
+          ..writeAsStringSync('''
+import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
+
+val boolRing : Bool := CommRing.multiply true_ true_
+val boolRing_eq : Eq Bool boolRing true_ := refl true_
+
+val vecAdd : Vec Nat (succ zero) :=
+  AddMonoid.add (vcons zero (succ zero) vnil) (vcons zero zero vnil)
+val vecAdd_eq : Eq (Vec Nat (succ zero)) vecAdd (vcons zero (succ zero) vnil) :=
+  refl (vcons zero (succ zero) vnil)
+
+val intProduct : Int :=
+  product Int (cons (pos (succ (succ zero))) (cons (pos (succ (succ (succ zero)))) nil))
+val intProduct_eq : Eq Int intProduct
+  (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
+  refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
+
+val ratUnit : Rat := product Rat nil
+val ratUnit_eq : Eq Rat ratUnit ratOne := refl ratOne
+''');
+        final result = _runFile(file);
+        expect(result.code, 0, reason: result.stderr);
+        expect(result.stdout, contains('OK:'));
+      },
+    );
+
     test('the CLI resolves the package URI end to end', () async {
       final file = File('${project.path}/cli.doxa')..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/nat.doxa"

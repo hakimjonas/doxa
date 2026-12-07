@@ -177,10 +177,11 @@ monoids, additive groups, and rings with their commutative forms. The
 non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
 parity, square, and quadratic-descent lemmas, `IsSquare`, and the small prime
 facts. The
-instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, `Rat`, and
-`Bool`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat` and `Bool`;
-`CommMonoid` for `Nat` and `Bool`; `AddGroup`, `AddCommGroup`, and `Ring` for
-`Int`, `Rat`, and `Bool`; and `CommRing` for `Int`, `Rat`, and `Bool`
+instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, `Rat`, `Bool`,
+and `Vec A n`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat`, `Bool`,
+`Int`, `Rat`, and `Vec A n`; `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and
+`Vec A n`; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`;
+and `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`
 (`doxa_stdlib/lib/stdlib/algebra.doxa:99-176`,
 `doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`,
 `doxa_stdlib/lib/stdlib/algebraBool.doxa`). The non-fragment module
@@ -194,6 +195,48 @@ declares its own `multiply` and `one`; the class-qualified projections keep
 them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
 `AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
 separate from `AddCommGroup`, so `sumViaComm` takes the monoid form.
+`doxa_stdlib/lib/stdlib/algebraVec.doxa` declares the pointwise instances for
+the length-indexed vector: `AddMonoid`, `AddGroup`, and `AddCommGroup` when the
+element type has the corresponding additive structure, and `Monoid`,
+`CommMonoid`, `Ring`, and `CommRing` when it has the corresponding
+multiplicative or ring structure. The instance binds the length as a value
+parameter (`impl [A: AddMonoid]{n: Nat} AddMonoid[Vec A n]`), so instance search
+solves `n` from the goal's vector and discharges the carrier constraint at `A`.
+The helpers are `vmap`, `vreplicate`, and `vzipWith`; `vzipWith` recurses on the
+length and reads both vectors with `vhead` and `vtail`, so the pointwise laws
+reduce at a constructor length even when the other vectors are bound by a
+motive. `vadd` and `vnegate` are the additive operations. `vconsCong` is the
+congruence principle for `vcons`: equal heads and equal tails give equal
+successors. The additive law lemmas are `vzeroAdd`, `vaddZero`, `vaddAssoc`,
+`vaddComm`, `vaddNegateLeft`, and `vaddNegateRight`; the inverse laws are
+separate because `AddGroup` states negation on the left and on the right. The
+multiplicative and ring laws take the carrier operation and the carrier law as
+parameters (`voneMul`, `vmulOne`, `vmulAssoc`, `vmulComm`, `vaddMul`, `vmulAdd`,
+`vmulZero`, `vzeroMul`), because `Ring` declares its own `multiply` and `one` and
+is not a `Monoid`, so one generic statement serves the monoid and ring instances.
+`addCancelLeft` gives additive cancellation, and `multiplyZeroRight` and
+`multiplyZeroLeft` derive the multiplicative zero laws from the distributive
+fields, since `Ring` declares none. `vaddCommRing` proves the Vec addition
+commutative from `CommRing.addComm`, because a `CommRing` is a `Ring` and not an
+`AddCommGroup`. `product` is the monoid list product, the counterpart of `sum`,
+and it lives in `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`; every ring carrier
+in the library has a monoid instance, so one fold covers them. The concrete
+evaluations cover `add`, `negate`, and `addComm` at
+`Vec Nat (succ (succ zero))`, `Vec Int (succ (succ zero))`, and
+`Vec Bool (succ (succ zero))`; `multiply`, `sum`, and `product` at `Vec Nat`,
+`Vec Int`, and `Vec Bool`; and `square` at `Vec Int` and `Vec Bool`. `Nat` has
+no ring, so `Vec Nat` has no `square`; the integer carrier now has a monoid
+instance, so its Vec fold is the same `product`.
+`doxa_stdlib/lib/stdlib/algebraIntRat.doxa` declares `Monoid[Int]` and
+`CommMonoid[Int]` from `intMultiply` and `pos (succ zero)`, and `Monoid[Rat]`
+and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`, using the multiplicative
+laws each ring already proves. The entries are separate from the ring
+dictionaries because `Monoid` and `Ring` are separate classes: a `Ring` embeds
+an `AddGroup` and declares its own `multiply` and `one`, so a class has one
+superclass and no `Monoid` dictionary projects out of a `Ring` dictionary. The
+module also holds `product`, and its concrete evaluations exercise the unit
+through `product`, `Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`,
+`square`, and `Ring.multiply` at `Int` and `Rat`.
 `Rat` is a proof-carrying normalized pair: the constructor stores
 a positive denominator and a coprimality proof, so every `Rat` is canonical.
 The surface has `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`,
@@ -252,7 +295,23 @@ Phase 30 follows. The list below records the open legs, not their order.
    - the remaining non-indexed dependent-motive forms: the explicit family
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general
-     (`doxa/test/match_family_test.dart`).
+     (`doxa/test/match_family_test.dart`);
+   - an indexed match cannot refine a goal that mentions the scrutinee. The
+     constant form substitutes the scrutinee in the expected type only for
+     non-indexed data, and the `returning` family form rejects a scrutinee with
+     indices, so decomposing a vector at a compound index while the goal mentions
+     it needs a transport rather than a match. A match on a `Nat` whose arms are
+     vector constructors is read as a match on the vector, because the
+     scrutinee's data type is taken from the first constructor arm.
+     `doxa_stdlib/lib/stdlib/algebraVec.doxa` avoids both by recursing on the
+     length with `Nat.rec` and eliminating one vector with `Vec.ind`;
+   - a class projection whose only arguments are implicit cannot be applied
+     standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the
+     class parameter and the dictionary implicitly, and elaboration runs
+     instance search before the expected type can solve the parameter, so it
+     reports `No instance of typeclass "..." found for type "_"`. A value of
+     that shape is exercised through a call that pins the type, such as `sum` or
+     `product` over a concrete list.
 2. **Guard matches.** Delivered for a Type-sorted decision.
    `LtDecision`'s `ltYes` branch binds `hpos : Lt zero n`, and the
    `decreasing_by` block uses it
@@ -285,14 +344,34 @@ Phase 30 follows. The list below records the open legs, not their order.
    `sqrt2` statement and proof. No authoring-ergonomics rank remains:
    `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
 6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
-   `Int`, `Rat`, and `Bool` for the monoids; `Int`, `Rat`, and `Bool` for the
-   groups and rings. `Bool` is the first small non-fragment carrier. `Vec` is
-   the next carrier: pointwise instances need a replicate or `zipWith`
-   operation and new lemmas, so that is a separate slice. Onboarding a
-   non-fragment module into the trusted fragment is a separate owner decision.
-   The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
-   `doxa_stdlib/lib/stdlib/algebra.doxa`,
+   `Int`, `Rat`, `Bool`, and `Vec A n` for the additive monoids; `Nat`, `Bool`,
+   `Int`, `Rat`, and `Vec A n` for `Monoid` and `CommMonoid`; `Int`, `Rat`,
+   `Bool`, and `Vec A n` for `AddGroup` and `AddCommGroup`; and `Int`, `Rat`,
+   `Bool`, and `Vec A n` for `Ring` and `CommRing`. `Bool` is the first small
+   non-fragment carrier and `Vec A n` is the first indexed carrier
+   (`doxa_stdlib/lib/stdlib/algebraVec.doxa`). The pointwise Vec additive and
+   multiplicative instances and the Vec ring are delivered, with the generic
+   pointwise laws. `doxa_stdlib/lib/stdlib/algebraIntRat.doxa` adds
+   `Monoid[Int]`, `CommMonoid[Int]`, `Monoid[Rat]`, and `CommMonoid[Rat]` from
+   the ring operations, so every ring carrier in the library also has a monoid
+   instance and the shared `product` fold covers them; the Vec-local
+   `productRing` is gone. The package surface is delivered: the algebra facade
+   `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa`,
+   `algebraBool.doxa`, `algebraVec.doxa`, and `algebraIntRat.doxa`, so one
+   package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat`
+   instances, and `product`. The facade is non-fragment and covers the fragment
+   transitively (`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports
+   `rational.doxa`); the fragment's own export is unchanged because
+   `rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
+   `Rational`) stay type surfaces. The remaining library question is onboarding
+   the non-fragment modules into the trusted fragment, which would change the
+   declaration export and the statement lock; that is the owner's decision, and
+   the fragment is unchanged. The standard library is a first slice:
+   `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraVec.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`,
+   `doxa_stdlib/lib/stdlib/Algebra/package.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
 7. **Release track, then the deferred GUI/book pass and further LSP/editor
    polish.** The `doxa review` command, the `doxa/review` request, the VS Code

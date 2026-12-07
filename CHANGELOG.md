@@ -352,6 +352,63 @@ project is ready.
   `andDistribXorRight`) prove the instance fields, and concrete evaluations
   exercise `and`, `xor`, `double`, `negTwice`, `square`, and `sum` at `Bool`.
   The fragment is unchanged.
+- Added `doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive
+  instances for length-indexed vectors outside the rational fragment:
+  `AddMonoid[Vec A n]`, `AddGroup[Vec A n]`, and `AddCommGroup[Vec A n]` from
+  the corresponding carrier instance. The instance binds the length as a value
+  parameter (`impl [A: AddMonoid]{n: Nat} AddMonoid[Vec A n]`), so instance
+  search solves the length from the goal's vector. The helpers are `vmap`,
+  `vreplicate`, and `vzipWith`; `vzipWith` recurses on the length and reads both
+  vectors with `vhead` and `vtail`, so the laws reduce at a constructor length
+  when the other vectors are bound by a motive. `vadd` and `vnegate` are the
+  pointwise operations, and `vconsCong` is the congruence principle for
+  `vcons`. The law lemmas are `vzeroAdd`, `vaddZero`, `vaddAssoc`, `vaddComm`,
+  `vaddNegateLeft`, and `vaddNegateRight`. Concrete evaluations exercise `add`,
+  the zero through `sum`, `sum` over a list of vectors, `negate`, and `addComm`
+  at `Vec Nat (succ (succ zero))`, `Vec Int (succ (succ zero))`, and
+  `Vec Bool (succ (succ zero))`. The fragment is unchanged.
+- Added the pointwise multiplicative and ring instances for `Vec A n` to
+  `doxa_stdlib/lib/stdlib/algebraVec.doxa`: `Monoid` and `CommMonoid` when the
+  element type is one, and `Ring` and `CommRing` when it is a ring, all with the
+  length as a value parameter. The multiplicative and ring laws take the carrier
+  operation and its law as parameters (`voneMul`, `vmulOne`, `vmulAssoc`,
+  `vmulComm`, `vaddMul`, `vmulAdd`, `vmulZero`, `vzeroMul`), because `Ring`
+  declares its own `multiply` and `one` and is not a `Monoid`. `addCancelLeft`
+  supplies additive cancellation, and `multiplyZeroRight` and
+  `multiplyZeroLeft` derive the multiplicative zero laws from the distributive
+  fields. `vaddCommRing` proves the Vec addition commutative from
+  `CommRing.addComm`, because a `CommRing` is a `Ring` and not an
+  `AddCommGroup`. The concrete evaluations cover `add`, `negate`, and `addComm`
+  at `Vec Nat`, `Vec Int`, and `Vec Bool`; `multiply`, `sum`, and `product` at
+  `Vec Nat` and `Vec Bool`; `multiply`, `sum`, `product`, and `square` at
+  `Vec Int`; and `square` at `Vec Bool`, plus `CommRing.multiply` and
+  `CommRing.add`. The fragment is unchanged.
+- Added `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, the multiplicative
+  monoids of `Int` and `Rat` outside the rational fragment: `Monoid[Int]` and
+  `CommMonoid[Int]` from `intMultiply` and `pos (succ zero)`, and
+  `Monoid[Rat]` and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`, with the
+  multiplicative laws each ring already proves. The dictionaries are separate
+  from the ring dictionaries because `Monoid` and `Ring` are separate classes.
+  The module also holds `product`, the monoid list fold, so every ring carrier
+  in the library (which also has a monoid instance) folds with one function; the
+  Vec module's ring-specific `productRing` is removed and its evaluations use
+  `product`. Concrete evaluations exercise the unit through `product`,
+  `Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`, `square`, and
+  `Ring.multiply` at `Int` and `Rat`, with `transE` and `congE` where a rational
+  product normalizes through `ratNorm`. The fragment is unchanged.
+- Extended `doxa_stdlib/lib/stdlib/Algebra/package.doxa`, the algebra package
+  facade, to re-export `algebraBool.doxa`, `algebraVec.doxa`, and
+  `algebraIntRat.doxa` alongside `algebra.doxa`, so one
+  `package:doxa_stdlib/stdlib/Algebra/package.doxa` import supplies the algebra
+  classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`. The
+  facade is non-fragment and covers the rational fragment transitively
+  (`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports
+  `rational.doxa`); the fragment's own export and hashes are unchanged because
+  `rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
+  `Rational`) stay type surfaces. A package import test imports only the facade
+  and uses a Bool ring value, a `Vec Nat` additive value, and `Int`/`Rat`
+  monoid values; without the new re-exports it fails with `NoInstanceFound` for
+  `Ring` at `Bool` and unresolved `vcons`/`product` names.
 - Packaged the standard library as `doxa_stdlib` and resolved `package:`
   imports through the project configuration (#11).
 - Added `Eqb` instances for `Nat`, `Bool`, and `List` (#17).

@@ -1,2 +1,17 @@
-// Domain package for Algebra: re-exports algebra.doxa.
+// Domain package for Algebra: re-exports the algebra classes and the extension
+// instances for `Bool`, `Vec A n`, and `Int`/`Rat`, plus the shared `product`
+// fold.
+//
+// The three extension modules are outside the rational fragment.
+// `algebraVec.doxa` imports `algebraIntRat.doxa`, which imports `rational.doxa`,
+// so this facade covers the fragment transitively. The fragment's own export is
+// unchanged because `rational.doxa` does not import this facade. The type
+// facades (`Bool/package.doxa`, `Vec/package.doxa`, `Rational/package.doxa`)
+// stay type surfaces; their algebra instances are reached through this facade.
 import "../algebra.doxa"
+
+import "../algebraBool.doxa"
+
+import "../algebraVec.doxa"
+
+import "../algebraIntRat.doxa"

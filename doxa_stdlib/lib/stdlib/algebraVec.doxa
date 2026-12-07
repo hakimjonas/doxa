@@ -1,0 +1,833 @@
+// Pointwise algebra for length-indexed vectors: `AddMonoid`, `AddGroup`, and
+// `AddCommGroup` when the element type is the corresponding additive structure,
+// and `Monoid`, `CommMonoid`, `Ring`, and `CommRing` when it is the
+// corresponding multiplicative or ring structure.
+//
+// Each instance binds the length as a value parameter: `impl [A: AddMonoid]{n:
+// Nat} AddMonoid[Vec A n]`. The `{n: Nat}` group is the ordinary implicit
+// binder form, so `n` is a `Nat` value parameter of the instance binding, and
+// instance search solves it from the goal's vector argument. The dictionary is
+// a function of the carrier type, the carrier dictionary, and the length, and
+// instance search at a concrete vector (`Vec Nat (succ (succ zero))`, `Vec Bool
+// (succ (succ zero))`) reaches it through the carrier constraint.
+//
+// `vzipWith` recurses on the length, not on the vector. Its zero case ignores
+// both vectors, and its successor case reads the heads and tails with `vhead`
+// and `vtail`. This makes the definition reduce whenever the length is a
+// constructor, so a law proved by `Vec.ind` over one vector reduces in the step
+// case even though the other vectors are bound by the motive. A definition that
+// matched on a vector instead would be stuck on an abstract second argument.
+//
+// The pointwise congruence lemma is `vconsCong`: two equal heads and two equal
+// tails give equal `vcons` values at `succ n`. Every law uses it to close the
+// successor case.
+//
+// The additive laws are stated over the additive classes, and the additive-group
+// laws have one inverse lemma per field. The multiplicative laws are stated
+// over an operation and its law, because `Ring` declares its own `multiply` and
+// `one` and is not a `Monoid`; a `Monoid`-parameterised statement would not
+// apply to a ring carrier. Each generic law is stated once and the instances
+// supply the carrier operation with the carrier law at each position. The
+// `CommRing` additive field uses the same pointwise commutativity law with the
+// carrier's `add` and `CommRing.addComm`, since a `CommRing` is a `Ring` and not
+// an `AddCommGroup`.
+//
+// `Ring` declares no multiplicative zero law, so `vmulZero` and `vzeroMul` come
+// from `multiplyZeroRight` and `multiplyZeroLeft`. Those lemmas derive the
+// carrier laws from the two distributive fields and additive cancellation
+// (`addCancelLeft`), which the additive-group fields supply.
+//
+// This module is outside the rational fragment: `rational.doxa` does not import
+// it, so the declaration export, the statement lock, and the independent
+// checker are unchanged. Onboarding it into the fragment is a separate
+// decision. `algebraBool.doxa` is imported for the `Vec Bool` evaluations at the
+// end of the module; the instances and the laws do not depend on it.
+import "vec.doxa"
+
+import "algebra.doxa"
+
+import "algebraBool.doxa"
+
+import "algebraIntRat.doxa"
+// Map a function over a vector, preserving the length. Recursion is on the
+// length; the successor case reads the head and the tail of the vector.
+
+fun vmap{A: Type, B: Type}(n: Nat, f: A -> B, xs: Vec A n): Vec B n :=
+  Nat.rec
+    ((m: Nat) => Vec A m -> Vec B m)
+    ((_xs: Vec A zero) => vnil)
+    ((k: Nat) => (ih: Vec A k -> Vec B k) => (xs: Vec A (succ k)) => vcons
+      k
+      (f (vhead xs))
+      (ih (vtail xs)))
+    n
+    xs
+// The constant vector: `vreplicate n a` is `a` at every one of the `n`
+// positions. `vreplicate (succ (succ zero)) zero` is the zero of `Vec Nat
+// (succ (succ zero))`.
+
+fun vreplicate{A: Type}(n: Nat, a: A): Vec A n := match n {
+  case zero => vnil
+  case succ k => vcons k a (vreplicate k a)
+}
+// Combine two equal-length vectors position by position. Recursion is on the
+// length, so the definition reduces for a constructor length and reads both
+// vectors with `vhead` and `vtail`.
+
+fun vzipWith{A: Type, B: Type, C: Type}(n: Nat, f: A -> B -> C, xs: Vec A n, ys: Vec B n): Vec C n :=
+  Nat.rec
+    ((m: Nat) => Vec A m -> Vec B m -> Vec C m)
+    ((_xs: Vec A zero) => (_ys: Vec B zero) => vnil)
+    ((k: Nat) => (ih: Vec A k -> Vec B k -> Vec C k) => (xs: Vec A (succ k)) => (ys: Vec B (succ k)) => vcons
+      k
+      (f (vhead xs) (vhead ys))
+      (ih (vtail xs) (vtail ys)))
+    n
+    xs
+    ys
+// Pointwise addition: the `add` of the carrier dictionary at each position.
+
+fun vadd[A: AddMonoid](n: Nat, xs: Vec A n, ys: Vec A n): Vec A n :=
+  vzipWith n ((x: A) => (y: A) => add x y) xs ys
+// Pointwise negation: the `negate` of the carrier dictionary at each position.
+
+fun vnegate[A: AddGroup](n: Nat, xs: Vec A n): Vec A n := vmap n ((x: A) => negate x) xs
+// Congruence for `vcons`: equal heads and equal tails give equal successors.
+// The statement fixes the index `n`, which is what the law proofs need at the
+// step of a `Vec.ind`.
+
+fun vconsCong{A: Type}(n: Nat, x: A, y: A, xs: Vec A n, ys: Vec A n, p: Eq A x y, q: Eq
+  (Vec A n)
+  xs
+  ys): Eq (Vec A (succ n)) (vcons n x xs) (vcons n y ys) :=
+  Eq.rec
+    A
+    ((a: A) => (b: A) => (_: Eq A a b) => Eq (Vec A (succ n)) (vcons n a xs) (vcons n b ys))
+    x
+    y
+    ((z: A) => cong ((w: Vec A n) => vcons n z w) q)
+    p
+// The replicate of `addZero` is a left identity of pointwise addition.
+
+fun vzeroAdd[A: AddMonoid](n: Nat, xs: Vec A n): Eq
+  (Vec A n)
+  (vadd A n (vreplicate n addZero) xs)
+  xs :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vadd A m (vreplicate m addZero) w) w)
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vadd A k (vreplicate k addZero) rest)
+      rest) => vconsCong
+      k
+      (add addZero x)
+      x
+      (vadd A k (vreplicate k addZero) rest)
+      rest
+      (addZeroLeft x)
+      ih)
+    xs
+// The replicate of `addZero` is a right identity of pointwise addition.
+
+fun vaddZero[A: AddMonoid](n: Nat, xs: Vec A n): Eq
+  (Vec A n)
+  (vadd A n xs (vreplicate n addZero))
+  xs :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vadd A m w (vreplicate m addZero)) w)
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vadd A k rest (vreplicate k addZero))
+      rest) => vconsCong
+      k
+      (add x addZero)
+      x
+      (vadd A k rest (vreplicate k addZero))
+      rest
+      (addZeroRight x)
+      ih)
+    xs
+// Pointwise addition is associative at every position.
+
+fun vaddAssoc[A: AddMonoid](n: Nat, xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+  (Vec A n)
+  (vadd A n (vadd A n xs ys) zs)
+  (vadd A n xs (vadd A n ys zs)) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => (ys: Vec A m)
+    -> (zs: Vec A m) -> Eq (Vec A m) (vadd A m (vadd A m w ys) zs) (vadd A m w (vadd A m ys zs)))
+    n
+    ((ys: Vec A zero) => (zs: Vec A zero) => refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: (ys: Vec A k)
+    -> (zs: Vec A k)
+      -> Eq (Vec A k) (vadd A k (vadd A k rest ys) zs) (vadd A k rest (vadd A k ys zs))) => (ys: Vec
+      A
+      (succ k)) => (zs: Vec A (succ k)) => vconsCong
+      k
+      (add (add x (vhead ys)) (vhead zs))
+      (add x (add (vhead ys) (vhead zs)))
+      (vadd A k (vadd A k rest (vtail ys)) (vtail zs))
+      (vadd A k rest (vadd A k (vtail ys) (vtail zs)))
+      (addAssoc x (vhead ys) (vhead zs))
+      (ih (vtail ys) (vtail zs)))
+    xs
+    ys
+    zs
+// Pointwise addition is commutative at every position.
+
+fun vaddComm[A: AddCommGroup](n: Nat, xs: Vec A n, ys: Vec A n): Eq
+  (Vec A n)
+  (vadd A n xs ys)
+  (vadd A n ys xs) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => (ys: Vec A m) -> Eq (Vec A m) (vadd A m w ys) (vadd A m ys w))
+    n
+    ((ys: Vec A zero) => refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: (ys: Vec A k)
+    -> Eq (Vec A k) (vadd A k rest ys) (vadd A k ys rest)) => (ys: Vec A (succ k)) => vconsCong
+      k
+      (add x (vhead ys))
+      (add (vhead ys) x)
+      (vadd A k rest (vtail ys))
+      (vadd A k (vtail ys) rest)
+      (addComm x (vhead ys))
+      (ih (vtail ys)))
+    xs
+    ys
+// The pointwise sum of a vector with its pointwise negation is the zero vector.
+
+fun vaddNegateLeft[A: AddGroup](n: Nat, xs: Vec A n): Eq
+  (Vec A n)
+  (vadd A n (vnegate A n xs) xs)
+  (vreplicate n addZero) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vadd A m (vnegate A m w) w) (vreplicate m addZero))
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vadd A k (vnegate A k rest) rest)
+      (vreplicate k addZero)) => vconsCong
+      k
+      (add (negate x) x)
+      addZero
+      (vadd A k (vnegate A k rest) rest)
+      (vreplicate k addZero)
+      (addNegateLeft x)
+      ih)
+    xs
+// The pointwise sum of a vector with its pointwise negation is the zero vector,
+// with the negation on the right.
+
+fun vaddNegateRight[A: AddGroup](n: Nat, xs: Vec A n): Eq
+  (Vec A n)
+  (vadd A n xs (vnegate A n xs))
+  (vreplicate n addZero) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vadd A m w (vnegate A m w)) (vreplicate m addZero))
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vadd A k rest (vnegate A k rest))
+      (vreplicate k addZero)) => vconsCong
+      k
+      (add x (negate x))
+      addZero
+      (vadd A k rest (vnegate A k rest))
+      (vreplicate k addZero)
+      (addNegateRight x)
+      ih)
+    xs
+// The vectors under pointwise addition form an additive monoid at every length,
+// when the element type is an additive monoid.
+
+impl [A: AddMonoid]{n: Nat} AddMonoid[Vec A n] {
+  fun add(xs: Vec A n, ys: Vec A n): Vec A n := vadd A n xs ys;
+  fun addZero(): Vec A n := vreplicate n addZero;
+  fun addAssoc(xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+    (Vec A n)
+    (add (add xs ys) zs)
+    (add xs (add ys zs)) := vaddAssoc A n xs ys zs;
+  fun addZeroLeft(xs: Vec A n): Eq (Vec A n) (add addZero xs) xs := vzeroAdd A n xs;
+  fun addZeroRight(xs: Vec A n): Eq (Vec A n) (add xs addZero) xs := vaddZero A n xs;
+}
+// The vectors under pointwise addition and negation form an additive group at
+// every length, when the element type is an additive group. The parent
+// dictionary is the `AddMonoid[Vec A n]` instance above, whose carrier
+// constraint is discharged from the element type's additive group.
+
+impl [A: AddGroup]{n: Nat} AddGroup[Vec A n] {
+  fun negate(xs: Vec A n): Vec A n := vnegate A n xs;
+  fun addNegateLeft(xs: Vec A n): Eq (Vec A n) (add (negate xs) xs) addZero := vaddNegateLeft A n xs;
+  fun addNegateRight(xs: Vec A n): Eq (Vec A n) (add xs (negate xs)) addZero :=
+    vaddNegateRight A n xs;
+}
+// The vectors under pointwise addition form an additive commutative group at
+// every length, when the element type is an additive commutative group.
+
+impl [A: AddCommGroup]{n: Nat} AddCommGroup[Vec A n] {
+  fun addComm(xs: Vec A n, ys: Vec A n): Eq (Vec A n) (add xs ys) (add ys xs) := vaddComm A n xs ys;
+}
+// The replicate of the carrier unit is a left identity of the pointwise
+// operation.
+
+fun voneMul{A: Type}(n: Nat, f: A -> A -> A, e: A, oneLeft: (x: A) -> Eq A (f e x) x, xs: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f (vreplicate n e) xs)
+  xs :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vzipWith m f (vreplicate m e) w) w)
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vzipWith k f (vreplicate k e) rest)
+      rest) => vconsCong k (f e x) x (vzipWith k f (vreplicate k e) rest) rest (oneLeft x) ih)
+    xs
+// The replicate of the carrier unit is a right identity.
+
+fun vmulOne{A: Type}(n: Nat, f: A -> A -> A, e: A, oneRight: (x: A) -> Eq A (f x e) x, xs: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f xs (vreplicate n e))
+  xs :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vzipWith m f w (vreplicate m e)) w)
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vzipWith k f rest (vreplicate k e))
+      rest) => vconsCong k (f x e) x (vzipWith k f rest (vreplicate k e)) rest (oneRight x) ih)
+    xs
+// A carrier operation that is associative makes the pointwise operation
+// associative.
+
+fun vmulAssoc{A: Type}(n: Nat, f: A -> A -> A, assoc: (x: A)
+-> (y: A) -> (z: A) -> Eq A (f (f x y) z) (f x (f y z)), xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f (vzipWith n f xs ys) zs)
+  (vzipWith n f xs (vzipWith n f ys zs)) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => (ys: Vec A m)
+    -> (zs: Vec A m)
+      -> Eq (Vec A m) (vzipWith m f (vzipWith m f w ys) zs) (vzipWith m f w (vzipWith m f ys zs)))
+    n
+    ((ys: Vec A zero) => (zs: Vec A zero) => refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: (ys: Vec A k)
+    -> (zs: Vec A k)
+      -> Eq
+          (Vec A k)
+          (vzipWith k f (vzipWith k f rest ys) zs)
+          (vzipWith k f rest (vzipWith k f ys zs))) => (ys: Vec A (succ k)) => (zs: Vec A (succ k)) => vconsCong
+      k
+      (f (f x (vhead ys)) (vhead zs))
+      (f x (f (vhead ys) (vhead zs)))
+      (vzipWith k f (vzipWith k f rest (vtail ys)) (vtail zs))
+      (vzipWith k f rest (vzipWith k f (vtail ys) (vtail zs)))
+      (assoc x (vhead ys) (vhead zs))
+      (ih (vtail ys) (vtail zs)))
+    xs
+    ys
+    zs
+// A carrier operation that is commutative makes the pointwise operation
+// commutative. The `CommRing` instance applies this law to addition as well as
+// multiplication: a `CommRing` is a `Ring` and not an `AddCommGroup`, so the
+// additive commutativity comes from `CommRing.addComm`.
+
+fun vmulComm{A: Type}(n: Nat, f: A -> A -> A, comm: (x: A) -> (y: A) -> Eq A (f x y) (f y x), xs: Vec
+  A
+  n, ys: Vec A n): Eq (Vec A n) (vzipWith n f xs ys) (vzipWith n f ys xs) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => (ys: Vec A m)
+    -> Eq (Vec A m) (vzipWith m f w ys) (vzipWith m f ys w))
+    n
+    ((ys: Vec A zero) => refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: (ys: Vec A k)
+    -> Eq (Vec A k) (vzipWith k f rest ys) (vzipWith k f ys rest)) => (ys: Vec A (succ k)) => vconsCong
+      k
+      (f x (vhead ys))
+      (f (vhead ys) x)
+      (vzipWith k f rest (vtail ys))
+      (vzipWith k f (vtail ys) rest)
+      (comm x (vhead ys))
+      (ih (vtail ys)))
+    xs
+    ys
+// Left distributivity of `f` over `g` at every position.
+
+fun vaddMul{A: Type}(n: Nat, f: A -> A -> A, g: A -> A -> A, distrib: (x: A)
+-> (y: A) -> (z: A) -> Eq A (f (g x y) z) (g (f x z) (f y z)), xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f (vzipWith n g xs ys) zs)
+  (vzipWith n g (vzipWith n f xs zs) (vzipWith n f ys zs)) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => (ys: Vec A m)
+    -> (zs: Vec A m)
+      -> Eq
+          (Vec A m)
+          (vzipWith m f (vzipWith m g w ys) zs)
+          (vzipWith m g (vzipWith m f w zs) (vzipWith m f ys zs)))
+    n
+    ((ys: Vec A zero) => (zs: Vec A zero) => refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: (ys: Vec A k)
+    -> (zs: Vec A k)
+      -> Eq
+          (Vec A k)
+          (vzipWith k f (vzipWith k g rest ys) zs)
+          (vzipWith k g (vzipWith k f rest zs) (vzipWith k f ys zs))) => (ys: Vec A (succ k)) => (zs: Vec
+      A
+      (succ k)) => vconsCong
+      k
+      (f (g x (vhead ys)) (vhead zs))
+      (g (f x (vhead zs)) (f (vhead ys) (vhead zs)))
+      (vzipWith k f (vzipWith k g rest (vtail ys)) (vtail zs))
+      (vzipWith k g (vzipWith k f rest (vtail zs)) (vzipWith k f (vtail ys) (vtail zs)))
+      (distrib x (vhead ys) (vhead zs))
+      (ih (vtail ys) (vtail zs)))
+    xs
+    ys
+    zs
+// Right distributivity of `f` over `g` at every position.
+
+fun vmulAdd{A: Type}(n: Nat, f: A -> A -> A, g: A -> A -> A, distrib: (x: A)
+-> (y: A) -> (z: A) -> Eq A (f x (g y z)) (g (f x y) (f x z)), xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f xs (vzipWith n g ys zs))
+  (vzipWith n g (vzipWith n f xs ys) (vzipWith n f xs zs)) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => (ys: Vec A m)
+    -> (zs: Vec A m)
+      -> Eq
+          (Vec A m)
+          (vzipWith m f w (vzipWith m g ys zs))
+          (vzipWith m g (vzipWith m f w ys) (vzipWith m f w zs)))
+    n
+    ((ys: Vec A zero) => (zs: Vec A zero) => refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: (ys: Vec A k)
+    -> (zs: Vec A k)
+      -> Eq
+          (Vec A k)
+          (vzipWith k f rest (vzipWith k g ys zs))
+          (vzipWith k g (vzipWith k f rest ys) (vzipWith k f rest zs))) => (ys: Vec A (succ k)) => (zs: Vec
+      A
+      (succ k)) => vconsCong
+      k
+      (f x (g (vhead ys) (vhead zs)))
+      (g (f x (vhead ys)) (f x (vhead zs)))
+      (vzipWith k f rest (vzipWith k g (vtail ys) (vtail zs)))
+      (vzipWith k g (vzipWith k f rest (vtail ys)) (vzipWith k f rest (vtail zs)))
+      (distrib x (vhead ys) (vhead zs))
+      (ih (vtail ys) (vtail zs)))
+    xs
+    ys
+    zs
+// The zero on the right annihilates the pointwise operation.
+
+fun vmulZero{A: Type}(n: Nat, f: A -> A -> A, z: A, mulZero: (x: A) -> Eq A (f x z) z, xs: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f xs (vreplicate n z))
+  (vreplicate n z) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vzipWith m f w (vreplicate m z)) (vreplicate m z))
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vzipWith k f rest (vreplicate k z))
+      (vreplicate k z)) => vconsCong
+      k
+      (f x z)
+      z
+      (vzipWith k f rest (vreplicate k z))
+      (vreplicate k z)
+      (mulZero x)
+      ih)
+    xs
+// The zero on the left annihilates the pointwise operation.
+
+fun vzeroMul{A: Type}(n: Nat, f: A -> A -> A, z: A, zeroMul: (x: A) -> Eq A (f z x) z, ys: Vec A n): Eq
+  (Vec A n)
+  (vzipWith n f (vreplicate n z) ys)
+  (vreplicate n z) :=
+  Vec.ind
+    A
+    ((m: Nat) => (w: Vec A m) => Eq (Vec A m) (vzipWith m f (vreplicate m z) w) (vreplicate m z))
+    n
+    (refl vnil)
+    ((k: Nat) => (x: A) => (rest: Vec A k) => (ih: Eq
+      (Vec A k)
+      (vzipWith k f (vreplicate k z) rest)
+      (vreplicate k z)) => vconsCong
+      k
+      (f z x)
+      z
+      (vzipWith k f (vreplicate k z) rest)
+      (vreplicate k z)
+      (zeroMul x)
+      ih)
+    ys
+// Additive cancellation: `add a b = add a c` gives `b = c`. The equality is a
+// Pi result rather than a parameter, because a value parameter's type is
+// elaborated before the implicit dictionary binder is in scope.
+
+fun addCancelLeft[A: AddGroup](a: A, b: A, c: A): Eq A (add a b) (add a c) -> Eq A b c :=
+  (h: Eq A (add a b) (add a c)) => calc(
+    b = add addZero b := sym (addZeroLeft b);
+    _ = add (add (negate a) a) b := sym (cong ((t: A) => add t b) (addNegateLeft a));
+    _ = add (negate a) (add a b) := addAssoc (negate a) a b;
+    _ = add (negate a) (add a c) := cong ((t: A) => add (negate a) t) h;
+    _ = add (add (negate a) a) c := sym (addAssoc (negate a) a c);
+    _ = add addZero c := cong ((t: A) => add t c) (addNegateLeft a);
+    _ = c := addZeroLeft c
+  )
+// The carrier zero annihilates on the right. `Ring` declares no multiplicative
+// zero law, so the field set yields it: `x * (0 + 0) = x * 0 + x * 0` by `addMultiply`,
+// and cancellation removes the common summand.
+
+fun multiplyZeroRight[A: Ring](x: A): Eq A (x * addZero) addZero :=
+  sym
+    (addCancelLeft
+      A
+      (x * addZero)
+      addZero
+      (x * addZero)
+      (trans
+        (addZeroRight (x * addZero))
+        (trans (cong ((t: A) => x * t) (sym (addZeroLeft addZero))) (addMultiply x addZero addZero))))
+// The carrier zero annihilates on the left, from `multiplyAdd`.
+
+fun multiplyZeroLeft[A: Ring](x: A): Eq A (addZero * x) addZero :=
+  sym
+    (addCancelLeft
+      A
+      (addZero * x)
+      addZero
+      (addZero * x)
+      (trans
+        (addZeroRight (addZero * x))
+        (trans (cong ((t: A) => t * x) (sym (addZeroLeft addZero))) (multiplyAdd addZero addZero x))))
+// Pointwise addition is commutative under a `CommRing` carrier. `vaddComm` takes
+// `AddCommGroup A`, and a `CommRing` is a `Ring` and not an `AddCommGroup`, so
+// the carrier law is `CommRing.addComm`.
+
+fun vaddCommRing[A: CommRing](n: Nat, xs: Vec A n, ys: Vec A n): Eq
+  (Vec A n)
+  (vadd A n xs ys)
+  (vadd A n ys xs) :=
+  vmulComm
+    n
+    ((x: A) => (y: A) => AddMonoid.add x y)
+    ((x: A) => (y: A) => CommRing.addComm x y)
+    xs
+    ys
+// The vectors under pointwise multiplication form a monoid at every length,
+// when the element type is one. In the law bodies the `multiply` and `one`
+// fields shadow the projections, so the carrier operation and its laws are
+// named through `Monoid`.
+
+impl [A: Monoid]{n: Nat} Monoid[Vec A n] {
+  fun multiply(xs: Vec A n, ys: Vec A n): Vec A n := vzipWith n ((x: A) => (y: A) => x * y) xs ys;
+  fun one(): Vec A n := vreplicate n one;
+  fun multiplyAssoc(xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+    (Vec A n)
+    (xs * ys * zs)
+    (xs * (ys * zs)) :=
+    vmulAssoc
+      n
+      ((x: A) => (y: A) => Monoid.multiply x y)
+      ((x: A) => (y: A) => (z: A) => Monoid.multiplyAssoc x y z)
+      xs
+      ys
+      zs;
+  fun multiplyOneLeft(xs: Vec A n): Eq (Vec A n) (one * xs) xs :=
+    voneMul
+      n
+      ((x: A) => (y: A) => Monoid.multiply x y)
+      Monoid.one
+      ((x: A) => Monoid.multiplyOneLeft x)
+      xs;
+  fun multiplyOneRight(xs: Vec A n): Eq (Vec A n) (xs * one) xs :=
+    vmulOne
+      n
+      ((x: A) => (y: A) => Monoid.multiply x y)
+      Monoid.one
+      ((x: A) => Monoid.multiplyOneRight x)
+      xs;
+}
+// The vectors under pointwise multiplication form a commutative monoid at every
+// length. The parent dictionary is the `Monoid[Vec A n]` instance above, whose
+// carrier constraint is discharged from the element type's commutative monoid.
+
+impl [A: CommMonoid]{n: Nat} CommMonoid[Vec A n] {
+  fun multiplyComm(xs: Vec A n, ys: Vec A n): Eq (Vec A n) (xs * ys) (ys * xs) :=
+    vmulComm n ((x: A) => (y: A) => x * y) ((x: A) => (y: A) => multiplyComm x y) xs ys;
+}
+// The vectors under the pointwise operations form a ring at every length, when
+// the element type is a ring. The additive fields come from the
+// `AddGroup[Vec A n]` parent and the multiplicative ones are declared here, as
+// the `Int` and `Bool` ring instances declare them; a class has one superclass.
+
+impl [A: Ring]{n: Nat} Ring[Vec A n] {
+  fun multiply(xs: Vec A n, ys: Vec A n): Vec A n := vzipWith n ((x: A) => (y: A) => x * y) xs ys;
+  fun one(): Vec A n := vreplicate n one;
+  fun multiplyAssoc(xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+    (Vec A n)
+    (xs * ys * zs)
+    (xs * (ys * zs)) :=
+    vmulAssoc
+      n
+      ((x: A) => (y: A) => Ring.multiply x y)
+      ((x: A) => (y: A) => (z: A) => Ring.multiplyAssoc x y z)
+      xs
+      ys
+      zs;
+  fun multiplyOneLeft(xs: Vec A n): Eq (Vec A n) (one * xs) xs :=
+    voneMul n ((x: A) => (y: A) => Ring.multiply x y) Ring.one ((x: A) => Ring.multiplyOneLeft x) xs;
+  fun multiplyOneRight(xs: Vec A n): Eq (Vec A n) (xs * one) xs :=
+    vmulOne
+      n
+      ((x: A) => (y: A) => Ring.multiply x y)
+      Ring.one
+      ((x: A) => Ring.multiplyOneRight x)
+      xs;
+  fun multiplyAdd(xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+    (Vec A n)
+    (add xs ys * zs)
+    (add (xs * zs) (ys * zs)) :=
+    vaddMul
+      n
+      ((x: A) => (y: A) => Ring.multiply x y)
+      ((x: A) => (y: A) => AddMonoid.add x y)
+      ((x: A) => (y: A) => (z: A) => Ring.multiplyAdd x y z)
+      xs
+      ys
+      zs;
+  fun addMultiply(xs: Vec A n, ys: Vec A n, zs: Vec A n): Eq
+    (Vec A n)
+    (xs * add ys zs)
+    (add (xs * ys) (xs * zs)) :=
+    vmulAdd
+      n
+      ((x: A) => (y: A) => Ring.multiply x y)
+      ((x: A) => (y: A) => AddMonoid.add x y)
+      ((x: A) => (y: A) => (z: A) => Ring.addMultiply x y z)
+      xs
+      ys
+      zs;
+}
+// The vectors under the pointwise operations form a commutative ring at every
+// length. The parent dictionary is the `Ring[Vec A n]` instance above. The
+// additive `addComm` field uses `vaddCommRing` because a `CommRing` is not an
+// `AddCommGroup`, and the multiplicative `multiplyComm` reads the carrier's
+// `CommRing.multiplyComm`.
+
+impl [A: CommRing]{n: Nat} CommRing[Vec A n] {
+  fun addComm(xs: Vec A n, ys: Vec A n): Eq (Vec A n) (add xs ys) (add ys xs) :=
+    vaddCommRing A n xs ys;
+  fun multiplyComm(xs: Vec A n, ys: Vec A n): Eq (Vec A n) (xs * ys) (ys * xs) :=
+    vmulComm n ((x: A) => (y: A) => x * y) ((x: A) => (y: A) => CommRing.multiplyComm x y) xs ys;
+}
+// Concrete evaluations of the helpers and of the instances.
+
+val vecNatTwo: Vec Nat (succ (succ zero)) := vcons (succ zero) (succ zero) (vcons zero zero vnil)
+
+val vecNatSwap: Vec Nat (succ (succ zero)) := vcons (succ zero) zero (vcons zero (succ zero) vnil)
+
+val vecNatSum: Vec Nat (succ (succ zero)) :=
+  vcons (succ zero) (succ zero) (vcons zero (succ zero) vnil)
+
+val vecIntTwo: Vec Int (succ (succ zero)) :=
+  vcons (succ zero) (pos (succ zero)) (vcons zero (pos zero) vnil)
+
+val vecIntNeg: Vec Int (succ (succ zero)) :=
+  vcons (succ zero) (neg zero) (vcons zero (pos zero) vnil)
+
+val vecIntSwap: Vec Int (succ (succ zero)) :=
+  vcons (succ zero) (pos zero) (vcons zero (pos (succ zero)) vnil)
+
+val vecBoolOne: Vec Bool (succ (succ zero)) := vcons (succ zero) true_ (vcons zero false_ vnil)
+
+val vecBoolTwo: Vec Bool (succ (succ zero)) := vcons (succ zero) false_ (vcons zero true_ vnil)
+// Pointwise addition at `Vec Nat (succ (succ zero))`.
+
+val vecNatAdd: Eq (Vec Nat (succ (succ zero))) (AddMonoid.add vecNatTwo vecNatSwap) vecNatSum :=
+  refl vecNatSum
+// The zero vector at `Vec Nat (succ (succ zero))`, reached through `sum`, which
+// projects `addZero` from the instance. A standalone `AddMonoid.addZero`
+// application does not elaborate: the projection binds the class parameter and
+// the dictionary implicitly, and elaboration runs instance search before the
+// expected type can solve the parameter. `sum` pins the class parameter from
+// its list argument.
+
+val vecNatZero: Eq
+  (Vec Nat (succ (succ zero)))
+  (sum (Vec Nat (succ (succ zero))) nil)
+  (vcons (succ zero) zero (vcons zero zero vnil)) :=
+  refl (vcons (succ zero) zero (vcons zero zero vnil))
+// `sum` at the vector type folds a list of vectors with the pointwise
+// operations.
+
+val vecNatSumList: Eq
+  (Vec Nat (succ (succ zero)))
+  (sum (Vec Nat (succ (succ zero))) (cons vecNatTwo (cons vecNatSwap nil)))
+  vecNatSum := refl vecNatSum
+// Pointwise commutativity at `Vec Int (succ (succ zero))`.
+
+val vecIntComm: Eq
+  (Vec Int (succ (succ zero)))
+  (AddCommGroup.add vecIntTwo vecIntSwap)
+  (AddCommGroup.add vecIntSwap vecIntTwo) := vaddComm Int (succ (succ zero)) vecIntTwo vecIntSwap
+// Pointwise negation at `Vec Int (succ (succ zero))`.
+
+val vecIntNegate: Eq (Vec Int (succ (succ zero))) (AddGroup.negate vecIntTwo) vecIntNeg :=
+  refl vecIntNeg
+// Pointwise negation at `Vec Bool (succ (succ zero))`, where the carrier's
+// negation is the identity.
+
+val vecBoolNegate: Eq (Vec Bool (succ (succ zero))) (AddGroup.negate vecBoolOne) vecBoolOne :=
+  refl vecBoolOne
+// Pointwise addition at `Vec Bool (succ (succ zero))` is exclusive or.
+
+val vecBoolAdd: Eq
+  (Vec Bool (succ (succ zero)))
+  (AddMonoid.add vecBoolOne vecBoolTwo)
+  (vcons (succ zero) true_ (vcons zero true_ vnil)) :=
+  refl (vcons (succ zero) true_ (vcons zero true_ vnil))
+// Pointwise commutativity at `Vec Bool (succ (succ zero))`.
+
+val vecBoolComm: Eq
+  (Vec Bool (succ (succ zero)))
+  (AddCommGroup.add vecBoolOne vecBoolTwo)
+  (AddCommGroup.add vecBoolTwo vecBoolOne) := vaddComm Bool (succ (succ zero)) vecBoolOne vecBoolTwo
+// The unit vector at `Vec Nat (succ (succ zero))`, reached through `product`,
+// which projects `one` from the instance.
+
+val vecNatProductNil: Eq
+  (Vec Nat (succ (succ zero)))
+  (product (Vec Nat (succ (succ zero))) nil)
+  (vcons (succ zero) (succ zero) (vcons zero (succ zero) vnil)) :=
+  refl (vcons (succ zero) (succ zero) (vcons zero (succ zero) vnil))
+// Pointwise multiplication at `Vec Nat (succ (succ zero))`.
+
+val vecNatMul: Eq
+  (Vec Nat (succ (succ zero)))
+  (Monoid.multiply vecNatTwo vecNatSwap)
+  (vcons (succ zero) zero (vcons zero zero vnil)) :=
+  refl (vcons (succ zero) zero (vcons zero zero vnil))
+// `product` at the vector type folds a list of vectors with the pointwise
+// operations.
+
+val vecNatProduct: Eq
+  (Vec Nat (succ (succ zero)))
+  (product (Vec Nat (succ (succ zero))) (cons vecNatTwo (cons vecNatSwap nil)))
+  (vcons (succ zero) zero (vcons zero zero vnil)) :=
+  refl (vcons (succ zero) zero (vcons zero zero vnil))
+// The unit vector at `Vec Int (succ (succ zero))`, through `product`. `Int` is a
+// monoid under multiplication (`algebraIntRat.doxa`), so the monoid fold covers
+// the integer carrier.
+
+val vecIntProductNil: Eq
+  (Vec Int (succ (succ zero)))
+  (product (Vec Int (succ (succ zero))) nil)
+  (vcons (succ zero) (pos (succ zero)) (vcons zero (pos (succ zero)) vnil)) :=
+  refl (vcons (succ zero) (pos (succ zero)) (vcons zero (pos (succ zero)) vnil))
+// Pointwise multiplication at `Vec Int (succ (succ zero))`.
+
+val vecIntMul: Eq
+  (Vec Int (succ (succ zero)))
+  (Ring.multiply vecIntTwo vecIntSwap)
+  (vcons (succ zero) (pos zero) (vcons zero (pos zero) vnil)) :=
+  refl (vcons (succ zero) (pos zero) (vcons zero (pos zero) vnil))
+// `product` at the vector type over the integer monoid.
+
+val vecIntProduct: Eq
+  (Vec Int (succ (succ zero)))
+  (product (Vec Int (succ (succ zero))) (cons vecIntTwo (cons vecIntSwap nil)))
+  (vcons (succ zero) (pos zero) (vcons zero (pos zero) vnil)) :=
+  refl (vcons (succ zero) (pos zero) (vcons zero (pos zero) vnil))
+// `square` at a vector of integers: the pointwise product of the vector with
+// itself.
+
+val vecIntSquare: Eq
+  (Vec Int (succ (succ zero)))
+  (square (Vec Int (succ (succ zero))) vecIntTwo)
+  vecIntTwo := refl vecIntTwo
+// `sum` at a vector of integers.
+
+val vecIntSum: Eq
+  (Vec Int (succ (succ zero)))
+  (sum (Vec Int (succ (succ zero))) (cons vecIntTwo (cons vecIntSwap nil)))
+  (vcons (succ zero) (pos (succ zero)) (vcons zero (pos (succ zero)) vnil)) :=
+  refl (vcons (succ zero) (pos (succ zero)) (vcons zero (pos (succ zero)) vnil))
+// The unit vector at `Vec Bool (succ (succ zero))`, through the monoid `product`.
+
+val vecBoolProductNil: Eq
+  (Vec Bool (succ (succ zero)))
+  (product (Vec Bool (succ (succ zero))) nil)
+  (vcons (succ zero) true_ (vcons zero true_ vnil)) :=
+  refl (vcons (succ zero) true_ (vcons zero true_ vnil))
+// Pointwise multiplication at `Vec Bool (succ (succ zero))` is conjunction.
+
+val vecBoolMul: Eq
+  (Vec Bool (succ (succ zero)))
+  (CommMonoid.multiply vecBoolOne vecBoolTwo)
+  (vcons (succ zero) false_ (vcons zero false_ vnil)) :=
+  refl (vcons (succ zero) false_ (vcons zero false_ vnil))
+// `product` at the vector type over the Boolean monoid.
+
+val vecBoolProduct: Eq
+  (Vec Bool (succ (succ zero)))
+  (product (Vec Bool (succ (succ zero))) (cons vecBoolOne (cons vecBoolTwo nil)))
+  (vcons (succ zero) false_ (vcons zero false_ vnil)) :=
+  refl (vcons (succ zero) false_ (vcons zero false_ vnil))
+// `square` at a vector of booleans.
+
+val vecBoolSquare: Eq
+  (Vec Bool (succ (succ zero)))
+  (square (Vec Bool (succ (succ zero))) vecBoolOne)
+  vecBoolOne := refl vecBoolOne
+// `sum` at a vector of booleans is pointwise exclusive or.
+
+val vecBoolSum: Eq
+  (Vec Bool (succ (succ zero)))
+  (sum (Vec Bool (succ (succ zero))) (cons vecBoolOne (cons vecBoolTwo nil)))
+  (vcons (succ zero) true_ (vcons zero true_ vnil)) :=
+  refl (vcons (succ zero) true_ (vcons zero true_ vnil))
+// The commutative-ring multiplication at `Vec Bool (succ (succ zero))`.
+
+val vecBoolRingMulComm: Eq
+  (Vec Bool (succ (succ zero)))
+  (CommRing.multiply vecBoolOne vecBoolTwo)
+  (CommRing.multiply vecBoolTwo vecBoolOne) :=
+  vmulComm
+    (succ (succ zero))
+    ((x: Bool) => (y: Bool) => and_ x y)
+    ((x: Bool) => (y: Bool) => andComm x y)
+    vecBoolOne
+    vecBoolTwo
+// The commutative-ring addition at `Vec Int (succ (succ zero))`. The carrier's
+// `CommRing.addComm` supplies the commutativity, not an `AddCommGroup`, because
+// a `CommRing` is not an `AddCommGroup`.
+
+val vecIntRingAddComm: Eq
+  (Vec Int (succ (succ zero)))
+  (CommRing.add vecIntTwo vecIntSwap)
+  (CommRing.add vecIntSwap vecIntTwo) := vaddCommRing Int (succ (succ zero)) vecIntTwo vecIntSwap

@@ -28,6 +28,8 @@ void main() {
       'eqb.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
+      'algebraVec.doxa',
+      'algebraIntRat.doxa',
       'rational.doxa',
     ]) {
       expect(
@@ -72,6 +74,8 @@ void main() {
       'eqbInstances.doxa',
       'algebra.doxa',
       'algebraBool.doxa',
+      'algebraVec.doxa',
+      'algebraIntRat.doxa',
       'Algebra/package.doxa',
       'rational.doxa',
       'Rational/package.doxa',
@@ -91,5 +95,9 @@ void main() {
             'stderr:\n${result.stderr}',
       );
     }
-  }, timeout: const Timeout(Duration(minutes: 2)));
+    // Each target is a fresh CLI process. `algebraVec.doxa` checks in about
+    // fifty seconds (the pointwise laws apply `Vec.ind` to large motives), and
+    // `Algebra/package.doxa` covers it transitively, so the nine targets need
+    // roughly two and a half minutes on a quiet machine.
+  }, timeout: const Timeout(Duration(minutes: 4)));
 }
