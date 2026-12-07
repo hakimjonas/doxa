@@ -181,6 +181,16 @@ project is ready.
   commit is local and must be pushed before the CI can clone it. The TextMate
   keyword list is updated. The JetBrains highlighter keyword set and a corpus
   tokenization harness remain follow-ups.
+- The `impl` declaration repeats `_type_parameters`, so it accepts the group
+  sequence the Doxa parser accepts: `impl [A: Monoid]{n: Nat} Monoid[Vec A n]`
+  and the reverse order, as well as the single explicit and single implicit
+  groups. The single-group parse is unchanged and the corpus keeps its 53
+  cases; two impl group-sequence cases are added. The Zed pin is
+  `76bd7b4925a556b591fce45e7fd17ea0c26befe9`, pushed to `tree-sitter-doxa`
+  main, and the IR hash is
+  `9496c3fcb9d66a06fb9209d04318b8b97024b4f4789c10fc07294c3770c89b9e`. The
+  full-parse acceptance passes over the standard library, both example
+  directories, and the positive parser fixtures.
 
 **Family lowering**
 

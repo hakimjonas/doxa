@@ -85,12 +85,12 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
-`rev = "70b7f7b20d04e221204e54a008a5ce3b8c6a5d07"`, and exercised in CI
+`rev = "76bd7b4925a556b591fce45e7fd17ea0c26befe9"`, and exercised in CI
 against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has
-`decreasing_by`, `returning`, equality-type, and append cases; the full-parse
-acceptance covers the standard library, both example directories, and the
-positive parser fixtures. The pin is a local external commit until the owner
-pushes it.
+`decreasing_by`, `returning`, equality-type, append, and impl
+type-parameter-group cases; the full-parse acceptance covers the standard
+library, both example directories, and the positive parser fixtures. The pin
+commit is pushed to `tree-sitter-doxa` main.
 
 ## Phase 25.5: stabilize
 
@@ -243,16 +243,19 @@ imports it and keeps the `sqrt2` statement and proof. Anchors:
 
 The first slice is in place. The IR has `decreasing_by`, the missing tactic
 keywords, `calc`, the dotted quotient forms, the infix operators including
-`++`, expression `decreases` measures, and `impl` type parameters. The corpus
-has a `decreasing_by` and `returning` case, an equality-type case, and an
-append case with the expected tree. `generate.sh` writes the IR hash to
+`++`, expression `decreases` measures, and `impl` type parameters. The `impl`
+declaration repeats `_type_parameters`, so it accepts no group, one group, or
+a sequence of explicit and implicit groups in either order
+(`impl [A: Monoid]{n: Nat} Monoid[Vec A n]`); `fun` and `typeclass` keep the
+single group. The corpus has a `decreasing_by` and `returning` case, an
+equality-type case, an append case, and two impl group-sequence cases with the
+expected trees. `generate.sh` writes the IR hash to
 `GENERATED_FROM`, copies the corpus to `test/corpus`, and runs the full-parse
 acceptance over the standard library, both example directories, and the
 positive parser fixtures. The CI has a regenerate-and-diff job and an IR-hash
 check; the Zed job runs the corpus. The Zed pin is
-`70b7f7b20d04e221204e54a008a5ce3b8c6a5d07`; that external commit is local and
-must be pushed before the CI can clone it. The TextMate keyword and operator
-lists are updated. The `grammar_lockstep_test.dart` test pins the Zed
+`76bd7b4925a556b591fce45e7fd17ea0c26befe9`, pushed to `tree-sitter-doxa`
+main. The TextMate keyword and operator lists are updated. The `grammar_lockstep_test.dart` test pins the Zed
 revision, the IR hash, and the Zed version.
 
 The tree-sitter equality rule is `prec_left`, so the mirror accepts

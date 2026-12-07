@@ -366,7 +366,12 @@ Phase 30 follows. The list below records the open legs, not their order.
    `Rational`) stay type surfaces. The remaining library question is onboarding
    the non-fragment modules into the trusted fragment, which would change the
    declaration export and the statement lock; that is the owner's decision, and
-   the fragment is unchanged. The standard library is a first slice:
+   the fragment is unchanged. The `algebraVec.doxa` check takes about 50 s (the
+   pointwise laws apply `Vec.ind` to large motives), and the stdlib location
+   check runs nine fresh CLI processes against the packaged root; its budget is
+   eight minutes, because the CI runner needs more than four. Profiling the
+   elaborator's conversion cost on those terms is the next performance item; the
+   proof terms are unchanged. The standard library is a first slice:
    `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
    `doxa_stdlib/lib/stdlib/algebraVec.doxa`,
