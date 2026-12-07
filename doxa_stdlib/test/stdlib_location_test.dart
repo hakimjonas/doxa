@@ -71,6 +71,7 @@ void main() {
       'nat.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
+      'algebraBool.doxa',
       'Algebra/package.doxa',
       'rational.doxa',
       'Rational/package.doxa',

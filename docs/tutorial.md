@@ -1349,6 +1349,25 @@ The three law values take their values from the instance fields; the two
 additive laws reduce at two and the multiply law at one. Default method bodies
 are not present.
 
+The Boolean carrier is a second small instance set outside the rational
+fragment. `algebraBool.doxa` declares `CommMonoid[Bool]` under `and`,
+`AddCommGroup[Bool]` under `xor`, and `CommRing[Bool]` with `add = xor`,
+`multiply = and`, `zero = false`, and `one = true`. The Boolean ring is a
+`Ring` and not a `CommMonoid`, because a class has one superclass, so the
+multiplicative and additive dictionaries are separate:
+
+```doxa
+import "package:doxa_stdlib/stdlib/algebraBool.doxa"
+
+val xorTrue: Eq Bool (xor true_ true_) false_ := refl false_
+val andSquare: Eq Bool (square Bool true_) true_ := refl true_
+val boolSum: Eq Bool (sum Bool (cons true_ (cons true_ nil))) false_ := refl false_
+```
+
+`xor` is the addition, so `sum` folds with it; `square` uses the ring
+multiplication. The module is non-fragment: `rational.doxa` does not import
+it.
+
 A class that is not passed as a constraint can still be used as an ordinary
 record type. A user-defined record is an explicit dictionary:
 

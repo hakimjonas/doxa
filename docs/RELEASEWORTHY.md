@@ -85,7 +85,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-07)
 
-Verified on this date: kernel 912 tests, tooling 1001 tests, and stdlib 2 tests.
+Verified on this date: kernel 912 tests, tooling 1002 tests, and stdlib 2 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -177,11 +177,19 @@ monoids, additive groups, and rings with their commutative forms. The
 non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
 parity, square, and quadratic-descent lemmas, `IsSquare`, and the small prime
 facts. The
-instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, and `Rat`;
-`AddCommMonoid` for `Nat` and `Int`; `Monoid` and `CommMonoid` for `Nat`; and
-`AddGroup`, `AddCommGroup`, `Ring`, and `CommRing` for `Int` and `Rat`
+instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, `Rat`, and
+`Bool`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat` and `Bool`;
+`CommMonoid` for `Nat` and `Bool`; `AddGroup`, `AddCommGroup`, and `Ring` for
+`Int`, `Rat`, and `Bool`; and `CommRing` for `Int`, `Rat`, and `Bool`
 (`doxa_stdlib/lib/stdlib/algebra.doxa:99-176`,
-`doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`). `Ring`
+`doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`,
+`doxa_stdlib/lib/stdlib/algebraBool.doxa`). The non-fragment module
+`doxa_stdlib/lib/stdlib/algebraBool.doxa` declares the Boolean instances:
+`CommMonoid[Bool]` under `and`, `AddCommGroup[Bool]` under `xor`, and
+`CommRing[Bool]` with `add = xor` and `multiply = and`. Its law lemmas are
+`andAssoc`, `andComm`, `andOneLeft`, `andOneRight`, `xorAssoc`, `xorComm`,
+`xorZeroLeft`, `xorZeroRight`, `xorSelf`, `andDistribXorLeft`, and
+`andDistribXorRight`. `Ring`
 declares its own `multiply` and `one`; the class-qualified projections keep
 them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
 `AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
@@ -277,10 +285,14 @@ Phase 30 follows. The list below records the open legs, not their order.
    `sqrt2` statement and proof. No authoring-ergonomics rank remains:
    `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
 6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
-   `Int`, and `Rat` for the monoids and `Int`/`Rat` for the groups and rings;
-   other carriers such as `Bool`, `Vec`, and larger structures lack instances.
+   `Int`, `Rat`, and `Bool` for the monoids; `Int`, `Rat`, and `Bool` for the
+   groups and rings. `Bool` is the first small non-fragment carrier. `Vec` is
+   the next carrier: pointwise instances need a replicate or `zipWith`
+   operation and new lemmas, so that is a separate slice. Onboarding a
+   non-fragment module into the trusted fragment is a separate owner decision.
    The standard library is a first slice: `docs/RELEASEWORTHY.md` "Useful",
    `doxa_stdlib/lib/stdlib/algebra.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
 7. **Release track, then the deferred GUI/book pass and further LSP/editor
    polish.** The `doxa review` command, the `doxa/review` request, the VS Code

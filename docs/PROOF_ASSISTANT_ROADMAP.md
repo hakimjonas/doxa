@@ -33,9 +33,9 @@ roadmap is the order of the work that meets it.
 | Fact | Value | Anchor |
 |---|---|---|
 | Kernel tests | 912 | `cd doxa && dart test` |
-| Tooling tests | 1001 | `cd doxa_tooling && dart test` |
+| Tooling tests | 1002 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 67 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 68 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
@@ -334,7 +334,7 @@ in that file's "Closed gaps" note.
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |
 | Quotient carrier and lift result at `Type 0`. | Documented limit | `doxa/test/quotient_test.dart:855`; the quotient row in `docs/SPEC_COVERAGE.md` |
-| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, and `Rat`; `Bool`, `Vec`, and larger structures lack instances. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
+| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, `Rat`, and `Bool`; `Bool` is the first small non-fragment carrier (`doxa_stdlib/lib/stdlib/algebraBool.doxa`). `Vec` is the next carrier; pointwise instances need a replicate or `zipWith` and new lemmas, so that is a separate slice. Onboarding a non-fragment module into the trusted fragment is a separate owner decision. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_stdlib/lib/stdlib/algebraBool.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
 | Checker `Acc.rect` support: the generic derived-recursor path checks a synthetic `toy-v1` artifact with an `Acc.rect` definition (`doxa_checker/test/fixtures/acc_rect.export.json`, `doxa_checker/test/checker_test.dart`). Onboarding a lex function into the rational fragment is a separate owner decision; the export manifest now drops a group whose module is skipped. | Documented limit | `doxa_checker/lib/src/checker.dart` (`_buildRecursor`); `doxa_tooling/lib/src/export.dart` (group filter); `docs/RELEASEWORTHY.md` "Next" |
 | The `refl` equation-argument finding. | Documented limit | The note below. |
 

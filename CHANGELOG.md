@@ -343,6 +343,15 @@ project is ready.
 
 **Standard library and package imports**
 
+- Added `doxa_stdlib/lib/stdlib/algebraBool.doxa`, the Boolean algebra
+  instances outside the rational fragment: `CommMonoid[Bool]` under `and`,
+  `AddCommGroup[Bool]` under `xor`, and `CommRing[Bool]` with `add = xor`,
+  `multiply = and`, `zero = false`, and `one = true`. The named law lemmas
+  (`andAssoc`, `andComm`, `andOneLeft`, `andOneRight`, `xorAssoc`, `xorComm`,
+  `xorZeroLeft`, `xorZeroRight`, `xorSelf`, `andDistribXorLeft`, and
+  `andDistribXorRight`) prove the instance fields, and concrete evaluations
+  exercise `and`, `xor`, `double`, `negTwice`, `square`, and `sum` at `Bool`.
+  The fragment is unchanged.
 - Packaged the standard library as `doxa_stdlib` and resolved `package:`
   imports through the project configuration (#11).
 - Added `Eqb` instances for `Nat`, `Bool`, and `List` (#17).

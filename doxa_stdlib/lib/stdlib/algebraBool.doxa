@@ -1,0 +1,213 @@
+// The Boolean algebra instances: `CommMonoid[Bool]` under `and`, the additive
+// group `AddCommGroup[Bool]` under `xor`, and the Boolean ring
+// `CommRing[Bool]` with `add = xor`, `multiply = and`, `zero = false`, and
+// `one = true`.
+//
+// The class hierarchy has one superclass per class, so `CommRing` is a `Ring`
+// and not a `CommMonoid`; the two dictionaries are declared separately, as
+// the Int instances are. `CommRing` extends `Ring`, which extends `AddGroup`,
+// so `AddMonoid` and `AddGroup` are declared for the chain. `AddCommGroup` is
+// a separate class, so its dictionary is declared separately. The Boolean
+// ring is the intended carrier: `xor` is the addition, `and` is the
+// multiplication, and `negate` is the identity because every element is its
+// own additive inverse.
+//
+// This module is outside the rational fragment: `rational.doxa` does not
+// import it, so the export and the independent checker are unchanged.
+import "bool.doxa"
+
+import "list.doxa"
+
+import "algebra.doxa"
+// Exclusive or: `xor a b` is `not b` when `a` is true, and `b` otherwise.
+
+fun xor(a: Bool, b: Bool): Bool := match a {
+  case true_ => not_ b
+  case false_ => b
+}
+// Double negation is the identity.
+
+fun notNot(b: Bool): Eq Bool b (not_ (not_ b)) := match b {
+  case true_ => refl true_
+  case false_ => refl false_
+}
+// `and` is associative.
+
+fun andAssoc(a: Bool, b: Bool, c: Bool): Eq Bool (and_ (and_ a b) c) (and_ a (and_ b c)) := match a {
+  case true_ => refl (and_ b c)
+  case false_ => refl false_
+}
+// `true` is the left identity of `and`.
+
+fun andOneLeft(a: Bool): Eq Bool (and_ true_ a) a := refl a
+// `true` is the right identity of `and`.
+
+fun andOneRight(a: Bool): Eq Bool (and_ a true_) a := match a {
+  case true_ => refl true_
+  case false_ => refl false_
+}
+// `and` is commutative.
+
+fun andComm(a: Bool, b: Bool): Eq Bool (and_ a b) (and_ b a) := match b {
+  case true_ => andOneRight a
+  case false_ => match a {
+    case true_ => refl false_
+    case false_ => refl false_
+  }
+}
+// `xor` is associative.
+
+fun xorAssoc(a: Bool, b: Bool, c: Bool): Eq Bool (xor (xor a b) c) (xor a (xor b c)) := match a {
+  case true_ => match b {
+    case true_ => notNot c
+    case false_ => refl (not_ c)
+  }
+  case false_ => refl (xor b c)
+}
+// `xor` is commutative.
+
+fun xorComm(a: Bool, b: Bool): Eq Bool (xor a b) (xor b a) := match a {
+  case true_ => match b {
+    case true_ => refl false_
+    case false_ => refl true_
+  }
+  case false_ => match b {
+    case true_ => refl true_
+    case false_ => refl false_
+  }
+}
+// `false` is the left identity of `xor`.
+
+fun xorZeroLeft(a: Bool): Eq Bool (xor false_ a) a := refl a
+// `false` is the right identity of `xor`.
+
+fun xorZeroRight(a: Bool): Eq Bool (xor a false_) a := match a {
+  case true_ => refl true_
+  case false_ => refl false_
+}
+// Every Boolean is its own additive inverse: `xor a a` is `false`.
+
+fun xorSelf(a: Bool): Eq Bool (xor a a) false_ := match a {
+  case true_ => refl false_
+  case false_ => refl false_
+}
+// `and` distributes over `xor` on the left: `and (xor a b) c`.
+
+fun andDistribXorLeft(a: Bool, b: Bool, c: Bool): Eq
+  Bool
+  (and_ (xor a b) c)
+  (xor (and_ a c) (and_ b c)) := match a {
+  case true_ => match b {
+    case true_ => match c {
+      case true_ => refl false_
+      case false_ => refl false_
+    }
+    case false_ => match c {
+      case true_ => refl true_
+      case false_ => refl false_
+    }
+  }
+  case false_ => match b {
+    case true_ => refl c
+    case false_ => refl false_
+  }
+}
+// `and` distributes over `xor` on the right: `and a (xor b c)`.
+
+fun andDistribXorRight(a: Bool, b: Bool, c: Bool): Eq
+  Bool
+  (and_ a (xor b c))
+  (xor (and_ a b) (and_ a c)) := match b {
+  case true_ => match a {
+    case true_ => refl (not_ c)
+    case false_ => refl false_
+  }
+  case false_ => match a {
+    case true_ => refl c
+    case false_ => refl false_
+  }
+}
+// `Bool` is an additive monoid under `xor` with `false` as zero.
+
+impl AddMonoid[Bool] {
+  fun add(x: Bool, y: Bool): Bool := xor x y;
+  fun addZero(): Bool := false_;
+  fun addAssoc(x: Bool, y: Bool, z: Bool): Eq Bool (add (add x y) z) (add x (add y z)) :=
+    xorAssoc x y z;
+  fun addZeroLeft(x: Bool): Eq Bool (add addZero x) x := xorZeroLeft x;
+  fun addZeroRight(x: Bool): Eq Bool (add x addZero) x := xorZeroRight x;
+}
+// `Bool` is an additive group under `xor`; `negate` is the identity.
+
+impl AddGroup[Bool] {
+  fun negate(x: Bool): Bool := x;
+  fun addNegateLeft(x: Bool): Eq Bool (add (negate x) x) addZero := xorSelf x;
+  fun addNegateRight(x: Bool): Eq Bool (add x (negate x)) addZero := xorSelf x;
+}
+// `Bool` is an additive commutative group under `xor`.
+
+impl AddCommGroup[Bool] {
+  fun addComm(x: Bool, y: Bool): Eq Bool (add x y) (add y x) := xorComm x y;
+}
+// `Bool` is a monoid under `and` with `true` as one.
+
+impl Monoid[Bool] {
+  fun multiply(x: Bool, y: Bool): Bool := and_ x y;
+  fun one(): Bool := true_;
+  fun multiplyAssoc(x: Bool, y: Bool, z: Bool): Eq Bool (x * y * z) (x * (y * z)) := andAssoc x y z;
+  fun multiplyOneLeft(x: Bool): Eq Bool (one * x) x := andOneLeft x;
+  fun multiplyOneRight(x: Bool): Eq Bool (x * one) x := andOneRight x;
+}
+// The monoid `and` is commutative.
+
+impl CommMonoid[Bool] {
+  fun multiplyComm(x: Bool, y: Bool): Eq Bool (x * y) (y * x) := andComm x y;
+}
+// `Bool` is a ring with `xor` as addition and `and` as multiplication.
+
+impl Ring[Bool] {
+  fun multiply(x: Bool, y: Bool): Bool := and_ x y;
+  fun one(): Bool := true_;
+  fun multiplyAssoc(x: Bool, y: Bool, z: Bool): Eq Bool (x * y * z) (x * (y * z)) := andAssoc x y z;
+  fun multiplyOneLeft(x: Bool): Eq Bool (one * x) x := andOneLeft x;
+  fun multiplyOneRight(x: Bool): Eq Bool (x * one) x := andOneRight x;
+  fun multiplyAdd(x: Bool, y: Bool, z: Bool): Eq Bool (add x y * z) (add (x * z) (y * z)) :=
+    andDistribXorLeft x y z;
+  fun addMultiply(x: Bool, y: Bool, z: Bool): Eq Bool (x * add y z) (add (x * y) (x * z)) :=
+    andDistribXorRight x y z;
+}
+// The Boolean ring is commutative.
+
+impl CommRing[Bool] {
+  fun addComm(x: Bool, y: Bool): Eq Bool (add x y) (add y x) := xorComm x y;
+  fun multiplyComm(x: Bool, y: Bool): Eq Bool (x * y) (y * x) := andComm x y;
+}
+// Concrete evaluations of the operations and of the instances.
+
+val andTrueFalse: Eq Bool (and_ true_ false_) false_ := refl false_
+
+val xorTrueTrue: Eq Bool (xor true_ true_) false_ := refl false_
+
+val xorFalseTrue: Eq Bool (xor false_ true_) true_ := refl true_
+
+val doubleTrue: Eq Bool (double Bool true_) false_ := refl false_
+
+val negTwiceTrue: Eq Bool (negTwice Bool true_) true_ := refl true_
+
+val squareTrue: Eq Bool (square Bool true_) true_ := refl true_
+
+val squareFalse: Eq Bool (square Bool false_) false_ := refl false_
+
+val sumBool: Eq Bool (sum Bool (cons true_ (cons true_ (cons false_ nil)))) false_ := refl false_
+
+val commMonoidAnd: Eq Bool (CommMonoid.multiply true_ true_) true_ := refl true_
+
+val commMonoidComm: Eq Bool (CommMonoid.multiply true_ false_) (CommMonoid.multiply false_ true_) :=
+  refl false_
+
+val addCommGroupXor: Eq Bool (AddCommGroup.add true_ false_) (AddCommGroup.add false_ true_) :=
+  refl true_
+
+val commRingXor: Eq Bool (CommRing.add true_ true_) false_ := refl false_
+
+val commRingAnd: Eq Bool (CommRing.multiply true_ true_) true_ := refl true_
