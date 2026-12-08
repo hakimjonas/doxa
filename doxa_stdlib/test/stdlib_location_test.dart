@@ -22,6 +22,7 @@ void main() {
     );
     for (final name in [
       'nat.doxa',
+      'numberTheory.doxa',
       'bool.doxa',
       'proofs.doxa',
       'prelude.doxa',
@@ -71,6 +72,7 @@ void main() {
     }
     for (final name in [
       'nat.doxa',
+      'numberTheory.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
       'algebraBool.doxa',
@@ -98,11 +100,12 @@ void main() {
     // Each target is a fresh CLI process. After the top-environment cache
     // fix, `algebraVec.doxa` checks in about ten seconds and
     // `Algebra/package.doxa` in about nine (both were about fifty before the
-    // fix), so the nine targets take about forty-five seconds here. The budget
-    // stays at eight minutes for the slower CI runner; it was raised from four
-    // when the same nine checks needed more than four minutes there. The
-    // residual per-law elaboration was profiled and is inherent to the
-    // dependent `Vec.ind` statements (`docs/RELEASEWORTHY.md` item 6); no
-    // further change is pending here.
+    // fix), so the nine targets took about forty-five seconds here. The
+    // number-theory layer adds a tenth target, which imports `natTheory.doxa`
+    // and `int.doxa`. The budget stays at eight minutes for the slower CI
+    // runner; it was raised from four when the earlier nine checks needed more
+    // than four minutes there. The residual per-law elaboration was profiled
+    // and is inherent to the dependent `Vec.ind` statements
+    // (`docs/RELEASEWORTHY.md` item 6); no further change is pending here.
   }, timeout: const Timeout(Duration(minutes: 8)));
 }

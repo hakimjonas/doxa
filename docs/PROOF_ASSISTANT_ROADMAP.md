@@ -239,10 +239,18 @@ procedure and the literal Nat arithmetic stage, and the `divAddMod` and
 `sqrt2` helpers name each `Lt`/`Leq` side condition with a `have`. The
 number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`,
 the parity and quadratic-descent lemmas, and the prime facts); `caseStudy.doxa`
-imports it and keeps the `sqrt2` statement and proof. Anchors:
+imports it and keeps the `sqrt2` statement and proof. The prime and
+divisibility layer is `doxa_stdlib/lib/stdlib/numberTheory.doxa`:
+`dividesTrans`, `dividesSelf`, `primePositive`, `primeDividesSelf`,
+`primeNotDividesOne`, `bezoutGcd`, `bezoutGcdOne`, `dividesWitness`, and the
+small prime facts 3, 4, and 5, with concrete evaluations. It is outside the
+fragment. The refl equation-argument finding is delivered
+(`doxa/test/bare_refl_equation_test.dart`); the determined equation-argument
+forms elaborate and an underdetermined equation is rejected. Anchors:
 `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6;
 `doxa/lib/src/tactic.dart`; `doxa_stdlib/lib/stdlib/listLemmas.doxa`;
-`doxa_stdlib/lib/stdlib/natTheory.doxa`.
+`doxa_stdlib/lib/stdlib/natTheory.doxa`;
+`doxa_stdlib/lib/stdlib/numberTheory.doxa`.
 
 ### Grammar lockstep
 
@@ -344,7 +352,7 @@ in that file's "Closed gaps" note.
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |
 | Quotient carrier and lift result at `Type 0`. | Documented limit | `doxa/test/quotient_test.dart:855`; the quotient row in `docs/SPEC_COVERAGE.md` |
-| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, `Rat`, `Bool`, and `Vec A n` (`AddMonoid` for all of them; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`; `Monoid` and `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and `Vec A n`; `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`). `Bool` is the first small non-fragment carrier (`doxa_stdlib/lib/stdlib/algebraBool.doxa`), `Vec A n` is the first indexed carrier (`doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive, multiplicative, and ring instances with the length as a value parameter and the generic pointwise laws), and `Int` and `Rat` take their monoid dictionaries from their ring operations (`doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, which also holds the shared `product` fold). The algebra facade `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa` with the three extension modules, so one package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`; it is non-fragment and covers the fragment transitively. The next library question is whether to onboard the non-fragment modules into the trusted fragment, which would change the export and the statement lock and is the owner's decision. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_stdlib/lib/stdlib/algebraBool.doxa`, `doxa_stdlib/lib/stdlib/algebraVec.doxa`, `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, `doxa_stdlib/lib/stdlib/Algebra/package.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
+| Library carriers: algebra instances cover `Nat`, `List A`, `Int`, `Rat`, `Bool`, and `Vec A n` (`AddMonoid` for all of them; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`; `Monoid` and `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and `Vec A n`; `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`). `Bool` is the first small non-fragment carrier (`doxa_stdlib/lib/stdlib/algebraBool.doxa`), `Vec A n` is the first indexed carrier (`doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive, multiplicative, and ring instances with the length as a value parameter and the generic pointwise laws), and `Int` and `Rat` take their monoid dictionaries from their ring operations (`doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, which also holds the shared `product` fold). The algebra facade `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa` with the three extension modules, so one package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`; it is non-fragment and covers the fragment transitively. The prime and divisibility layer is `doxa_stdlib/lib/stdlib/numberTheory.doxa` (divisibility transitivity, the prime/divides boundary, the Bezout-to-gcd bridge, the existential divisibility witness, and the small prime facts, with concrete evaluations). The next library question is whether to onboard the non-fragment modules into the trusted fragment, which would change the export and the statement lock and is the owner's decision. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_stdlib/lib/stdlib/algebraBool.doxa`, `doxa_stdlib/lib/stdlib/algebraVec.doxa`, `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, `doxa_stdlib/lib/stdlib/Algebra/package.doxa`, `doxa_stdlib/lib/stdlib/numberTheory.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
 | Checker `Acc.rect` support: the generic derived-recursor path checks a synthetic `toy-v1` artifact with an `Acc.rect` definition (`doxa_checker/test/fixtures/acc_rect.export.json`, `doxa_checker/test/checker_test.dart`). Onboarding a lex function into the rational fragment is a separate owner decision; the export manifest now drops a group whose module is skipped. | Documented limit | `doxa_checker/lib/src/checker.dart` (`_buildRecursor`); `doxa_tooling/lib/src/export.dart` (group filter); `docs/RELEASEWORTHY.md` "Next" |
 | The `refl` equation-argument finding. | Delivered | `doxa/test/bare_refl_equation_test.dart`; the note below. |
 

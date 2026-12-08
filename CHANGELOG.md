@@ -140,6 +140,20 @@ project is ready.
 - `caseStudy.doxa` imports `natTheory.doxa` and keeps the `sqrt2` statement
   and proof. The statement is unchanged. The module is outside the fragment,
   so the export and the independent checker are unchanged.
+- Added `doxa_stdlib/lib/stdlib/numberTheory.doxa`, outside the rational
+  fragment. It proves divisibility transitivity (`dividesTrans`),
+  self-divisibility (`dividesSelf`), the prime/divides boundary facts
+  (`primePositive`, `primeDividesSelf`, `primeNotDividesOne`), the
+  Bezout-to-gcd bridge (`bezoutGcd`, `bezoutGcdOne`), an existential
+  divisibility witness (`dividesWitness`), and the small prime facts
+  `primeThree`, `notPrimeFour`, and `primeFive`. The concrete evaluations are
+  `dividesTransWitness`, `dividesWitnessSixTwo`, `bezoutTwoThree`,
+  `intModSixThree`, `divAddModSixFour`, and `sqrt2ParityZero`.
+  `doxa_stdlib/test/number_theory_rat.doxa` checks the Int/Rat bridge with
+  `ratOfInt` and `ratNorm`; it is a separate file because `natTheory.doxa`
+  and `algebra.doxa` both declare a top-level `square`. The new module is
+  outside the fragment, so the export, the statement lock, and the checker
+  are unchanged.
 - `omega` now runs a concrete literal stage before the symbolic stages. For a
   closed `Eq Nat a b`, `Eq Bool lhs true_`/`false_`, or `Lt a b` goal it
   computes both sides and closes a true goal with `refl` or `ltTrueLt`. A

@@ -1,0 +1,286 @@
+// Prime and divisibility layer outside the rational fragment.
+//
+// The Nat division and gcd facts live in proofs.doxa, the Bezout identity
+// lives in int.doxa, and the small prime facts live in natTheory.doxa. This
+// module adds the named lemmas that connect them: divisibility transitivity,
+// the prime/divides boundary facts, the Bezout-to-gcd form, and concrete
+// evaluations. It is not in the rational fragment, so the export, the
+// statement lock, and the independent checker are unchanged.
+import "proofs.doxa"
+
+import "prop.doxa"
+
+import "int.doxa"
+
+import "natTheory.doxa"
+// Small Nat aliases. The surface syntax has no decimal literals.
+
+val nThree: Nat := succ (succ (succ zero))
+
+val nFive: Nat := succ (succ (succ (succ (succ zero))))
+
+val nSix: Nat := succ (succ (succ (succ (succ (succ zero)))))
+
+val nEight: Nat := succ (succ (succ (succ (succ (succ (succ (succ zero)))))))
+// --- Divisibility ------------------------------------------------------------
+//
+// `divides` is the Bool test `mod n d <= zero` with a positive divisor, so
+// the transitivity statement uses successors for the two divisors.
+
+val dividesTrans: (d: Nat)
+-> (e: Nat)
+  -> (c: Nat)
+    -> Eq Bool (divides (succ d) (succ e)) true_
+      -> Eq Bool (divides (succ e) c) true_ -> Eq Bool (divides (succ d) c) true_ :=
+  (d: Nat) => (e: Nat) => (c: Nat) => (h1: Eq Bool (divides (succ d) (succ e)) true_) => (h2: Eq
+    Bool
+    (divides (succ e) c)
+    true_) => {
+    val hb: Eq Nat (mod (succ e) (succ d)) zero := dividesToMod d (succ e) h1;
+    val hc: Eq Nat (mod c (succ e)) zero := dividesToMod e c h2;
+    val eB: Eq Nat (succ e) (div (succ e) (succ d) * succ d) := divEqOfModZero
+      (succ e)
+      (succ d)
+      (ltZeroSucc d)
+      hb;
+    val eC: Eq Nat c (div c (succ e) * succ e) := divEqOfModZero c (succ e) (ltZeroSucc e) hc;
+    val e1: Eq Nat (div c (succ e) * succ e) (div c (succ e) * (div (succ e) (succ d) * succ d)) := congE
+      Nat
+      Nat
+      ((x: Nat) => div c (succ e) * x)
+      (succ e)
+      (div (succ e) (succ d) * succ d)
+      eB;
+    val e2: Eq
+      Nat
+      (div c (succ e) * (div (succ e) (succ d) * succ d))
+      (div c (succ e) * div (succ e) (succ d) * succ d) := symE
+      Nat
+      (div c (succ e) * div (succ e) (succ d) * succ d)
+      (div c (succ e) * (div (succ e) (succ d) * succ d))
+      (multiplyAssoc (div c (succ e)) (div (succ e) (succ d)) (succ d));
+    val e3: Eq Nat c (div c (succ e) * div (succ e) (succ d) * succ d) := transE
+      Nat
+      c
+      (div c (succ e) * succ e)
+      (div c (succ e) * div (succ e) (succ d) * succ d)
+      eC
+      (transE
+        Nat
+        (div c (succ e) * succ e)
+        (div c (succ e) * (div (succ e) (succ d) * succ d))
+        (div c (succ e) * div (succ e) (succ d) * succ d)
+        e1
+        e2);
+    val hmod: Eq Nat (mod c (succ d)) zero := transE
+      Nat
+      (mod c (succ d))
+      (mod (div c (succ e) * div (succ e) (succ d) * succ d) (succ d))
+      zero
+      (congE
+        Nat
+        Nat
+        ((x: Nat) => mod x (succ d))
+        c
+        (div c (succ e) * div (succ e) (succ d) * succ d)
+        e3)
+      (modMulZero (div c (succ e) * div (succ e) (succ d)) (succ d) (ltZeroSucc d));
+    modToDivides d c hmod
+    }
+
+val dividesSelf: (n: Nat) -> Eq Bool (divides (succ n) (succ n)) true_ :=
+  (n: Nat) => modToDivides n (succ n) (modSelfAll (succ n))
+// --- Prime and divisibility --------------------------------------------------
+//
+// A prime is positive, is divisible by itself, and does not divide 1. The
+// self-divisibility half is the general `dividesSelf`; the prime hypothesis
+// records the interaction the layer exposes.
+
+val primePositive: (n: Nat) -> Eq Bool (prime n) true_ -> Lt zero n :=
+  (n: Nat) => Nat.ind
+    ((k: Nat) => Eq Bool (prime k) true_ -> Lt zero k)
+    ((h: Eq Bool (prime zero) true_) => False.rec
+      ((_: False) => Lt zero zero)
+      (trueNeFalse (symE Bool (prime zero) true_ h)))
+    ((k: Nat) => (_: Eq Bool (prime k) true_ -> Lt zero k) => (_: Eq Bool (prime (succ k)) true_) => ltZeroSucc
+      k)
+    n
+
+val primeDividesSelf: (n: Nat)
+-> Eq Bool (prime (succ n)) true_ -> Eq Bool (divides (succ n) (succ n)) true_ :=
+  (n: Nat) => (_: Eq Bool (prime (succ n)) true_) => dividesSelf n
+
+val primeNotDividesOne: (n: Nat)
+-> Eq Bool (prime (succ n)) true_ -> Eq Bool (divides (succ n) (succ zero)) false_ :=
+  (n: Nat) => Nat.ind
+    ((k: Nat) => Eq Bool (prime (succ k)) true_ -> Eq Bool (divides (succ k) (succ zero)) false_)
+    ((h: Eq Bool (prime (succ zero)) true_) => False.rec
+      ((_: False) => Eq Bool (divides (succ zero) (succ zero)) false_)
+      (trueNeFalse (symE Bool (prime (succ zero)) true_ h)))
+    ((k: Nat) => (_: Eq Bool (prime (succ k)) true_ -> Eq Bool (divides (succ k) (succ zero)) false_) => (_: Eq
+      Bool
+      (prime (succ (succ k)))
+      true_) => {
+      val hmod: Eq Nat (mod (succ zero) (succ (succ k))) (succ zero) := modOfLe
+        (succ zero)
+        (succ k)
+        (refl true_);
+      transE
+        Bool
+        (divides (succ (succ k)) (succ zero))
+        (mod (succ zero) (succ (succ k)) <= zero)
+        false_
+        (refl (mod (succ zero) (succ (succ k)) <= zero))
+        (transE
+          Bool
+          (mod (succ zero) (succ (succ k)) <= zero)
+          (succ zero <= zero)
+          false_
+          (congE Nat Bool ((t: Nat) => t <= zero) (mod (succ zero) (succ (succ k))) (succ zero) hmod)
+          (refl false_))
+      })
+    n
+
+theorem primeThree: Eq Bool (prime nThree) true_ := by {
+  omega
+  }
+
+theorem notPrimeFour: Eq Bool (prime four) false_ := by {
+  omega
+  }
+
+theorem primeFive: Eq Bool (prime nFive) true_ := by {
+  omega
+  }
+// --- The gcd/bezout bridge ---------------------------------------------------
+//
+// `bezoutSuccSpec` states the identity at `gcd (succ p) q`. The bridge below
+// reads it at `gcd p q` for a positive `p`, and the gcd-one corollary turns
+// the right-hand side into `pos (succ zero)`.
+
+val bezoutGcd: (p: Nat)
+-> (q: Nat)
+  -> Lt zero p
+    -> Eq
+        Int
+        (intPlus
+          (intMultiply (ipS (bezoutSucc (pred p) q)) (pos p))
+          (intMultiply (ipT (bezoutSucc (pred p) q)) (pos q)))
+        (pos (gcd p q)) :=
+  (p: Nat) => (q: Nat) => (hp: Lt zero p) => {
+    val ep: Eq Nat p (succ (pred p)) := eqSuccPred p hp;
+    val s: Int := ipS (bezoutSucc (pred p) q);
+    val t: Int := ipT (bezoutSucc (pred p) q);
+    val eS: Eq Int (pos (succ (pred p))) (pos p) := congE
+      Nat
+      Int
+      ((x: Nat) => pos x)
+      (succ (pred p))
+      p
+      (symE Nat p (succ (pred p)) ep);
+    val eL: Eq Int (intMultiply s (pos (succ (pred p)))) (intMultiply s (pos p)) := congE
+      Int
+      Int
+      ((x: Int) => intMultiply s x)
+      (pos (succ (pred p)))
+      (pos p)
+      eS;
+    val eG: Eq Nat (gcd (succ (pred p)) q) (gcd p q) := congE
+      Nat
+      Nat
+      ((x: Nat) => gcd x q)
+      (succ (pred p))
+      p
+      (symE Nat p (succ (pred p)) ep);
+    val eR: Eq Int (pos (gcd (succ (pred p)) q)) (pos (gcd p q)) := congE
+      Nat
+      Int
+      ((x: Nat) => pos x)
+      (gcd (succ (pred p)) q)
+      (gcd p q)
+      eG;
+    val h0: Eq
+      Int
+      (intPlus (intMultiply s (pos (succ (pred p)))) (intMultiply t (pos q)))
+      (pos (gcd (succ (pred p)) q)) := bezoutSuccSpec (pred p) q;
+    transE
+      Int
+      (intPlus (intMultiply s (pos p)) (intMultiply t (pos q)))
+      (intPlus (intMultiply s (pos (succ (pred p)))) (intMultiply t (pos q)))
+      (pos (gcd p q))
+      (congE
+        Int
+        Int
+        ((x: Int) => intPlus x (intMultiply t (pos q)))
+        (intMultiply s (pos p))
+        (intMultiply s (pos (succ (pred p))))
+        (symE Int (intMultiply s (pos (succ (pred p)))) (intMultiply s (pos p)) eL))
+      (transE
+        Int
+        (intPlus (intMultiply s (pos (succ (pred p)))) (intMultiply t (pos q)))
+        (pos (gcd (succ (pred p)) q))
+        (pos (gcd p q))
+        h0
+        eR)
+    }
+
+val bezoutGcdOne: (p: Nat)
+-> (q: Nat)
+  -> Lt zero p
+    -> Eq Nat (gcd p q) (succ zero)
+      -> Eq
+          Int
+          (intPlus
+            (intMultiply (ipS (bezoutSucc (pred p) q)) (pos p))
+            (intMultiply (ipT (bezoutSucc (pred p) q)) (pos q)))
+          (pos (succ zero)) :=
+  (p: Nat) => (q: Nat) => (hp: Lt zero p) => (h: Eq Nat (gcd p q) (succ zero)) => transE
+    Int
+    (intPlus
+      (intMultiply (ipS (bezoutSucc (pred p) q)) (pos p))
+      (intMultiply (ipT (bezoutSucc (pred p) q)) (pos q)))
+    (pos (gcd p q))
+    (pos (succ zero))
+    (bezoutGcd p q hp)
+    (congE Nat Int ((x: Nat) => pos x) (gcd p q) (succ zero) h)
+// --- Concrete evaluations ----------------------------------------------------
+//
+// One evaluation per headline lemma. The `refl` checks are definitional; the
+// existential witness uses `divEqOfModZero` through `dividesWitness`.
+
+val dividesWitness: (d: Nat)
+-> (n: Nat) -> Eq Nat (mod n (succ d)) zero -> Exists Nat ((q: Nat) => Eq Nat n (q * succ d)) :=
+  (d: Nat) => (n: Nat) => (h: Eq Nat (mod n (succ d)) zero) => exIntro
+    (div n (succ d))
+    ((q: Nat) => Eq Nat n (q * succ d))
+    (divEqOfModZero n (succ d) (ltZeroSucc d) h)
+
+val dividesTransWitness: Eq Bool (divides two nEight) true_ :=
+  dividesTrans (succ zero) nThree nEight (refl true_) (refl true_)
+
+val dividesWitnessSixTwo: Exists Nat ((q: Nat) => Eq Nat nSix (q * two)) :=
+  dividesWitness (succ zero) nSix (refl zero)
+
+val dividesSelfThree: Eq Bool (divides nThree nThree) true_ := dividesSelf two
+
+val primePositiveThree: Lt zero nThree := primePositive nThree primeThree
+
+val primeDividesSelfThree: Eq Bool (divides nThree nThree) true_ := primeDividesSelf two primeThree
+
+val primeNotDividesOneThree: Eq Bool (divides nThree (succ zero)) false_ :=
+  primeNotDividesOne two primeThree
+
+val bezoutTwoThree: Eq
+  Int
+  (intPlus
+    (intMultiply (ipS (bezoutSucc (succ zero) nThree)) (pos two))
+    (intMultiply (ipT (bezoutSucc (succ zero) nThree)) (pos nThree)))
+  (pos (succ zero)) := bezoutGcdOne two nThree (ltZeroSucc (succ zero)) (refl (succ zero))
+
+val intModSixThree: Eq Int (intMod (pos nSix) (pos nThree)) (pos zero) :=
+  intModZeroOfDivides (pos nSix) nThree (refl zero)
+
+val divAddModSixFour: Eq Nat (div nSix four * four + mod nSix four) nSix :=
+  divAddMod nSix four (ltZeroSucc nThree)
+
+val sqrt2ParityZero: Eq Bool (even zero) true_ := sqrt2Parity zero zero (refl zero)

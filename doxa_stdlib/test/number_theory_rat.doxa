@@ -1,0 +1,24 @@
+// Concrete Int/Rat bridge for the number-theory layer.
+//
+// The main layer imports natTheory.doxa, which declares `square` for Nat.
+// `rational.doxa` imports algebra.doxa, which declares the polymorphic
+// `square` for Ring; importing both in one module collides on the top-level
+// name. This file therefore imports the Rat surface alone and reuses the
+// existing projections and normalizer for its concrete values.
+import "../lib/stdlib/rational.doxa"
+
+val nTwo: Nat := succ (succ zero)
+
+val nThree: Nat := succ (succ (succ zero))
+
+val nSix: Nat := succ (succ (succ (succ (succ (succ zero)))))
+// `ratOfInt` stores the integer with denominator one.
+
+val ratOfIntSixNum: Eq Int (ratNum (ratOfInt (pos nSix))) (pos nSix) := refl (pos nSix)
+
+val ratOfIntSixDen: Eq Nat (ratDen (ratOfInt (pos nSix))) (succ zero) := refl (succ zero)
+// `ratNorm` reduces 6/3 to 2/1 through the gcd.
+
+val ratNormSixThreeNum: Eq Int (ratNum (ratNorm (pos nSix) nThree)) (pos nTwo) := refl (pos nTwo)
+
+val ratNormSixThreeDen: Eq Nat (ratDen (ratNorm (pos nSix) nThree)) (succ zero) := refl (succ zero)

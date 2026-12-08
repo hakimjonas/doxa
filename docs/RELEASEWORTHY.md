@@ -177,7 +177,13 @@ The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 monoids, additive groups, and rings with their commutative forms. The
 non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
 parity, square, and quadratic-descent lemmas, `IsSquare`, and the small prime
-facts. The
+facts. The prime and divisibility layer is
+`doxa_stdlib/lib/stdlib/numberTheory.doxa`. It proves divisibility
+transitivity, self-divisibility, the prime/divides boundary facts, the
+Bezout-to-gcd bridge, and an existential divisibility witness, and it adds the
+small prime facts 3, 4, and 5. Its concrete evaluations cover a Bezout value,
+a divisibility witness, an Int bridge, and the `sqrt2`/`divAddMod` surface;
+`doxa_stdlib/test/number_theory_rat.doxa` covers the Int/Rat bridge. The
 instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, `Rat`, `Bool`,
 and `Vec A n`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat`, `Bool`,
 `Int`, `Rat`, and `Vec A n`; `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and
@@ -369,7 +375,11 @@ legs, not their order.
    `Rational`) stay type surfaces. The remaining library question is onboarding
    the non-fragment modules into the trusted fragment, which would change the
    declaration export and the statement lock; that is the owner's decision, and
-   the fragment is unchanged. Profiling `algebraVec.doxa` with
+   the fragment is unchanged. The prime and divisibility layer is delivered in
+   `doxa_stdlib/lib/stdlib/numberTheory.doxa`; it is outside the fragment and
+   leaves the export and the statement lock unchanged. The refl equation-
+   argument finding is delivered (doxa/test/bare_refl_equation_test.dart); an
+   underdetermined equation is rejected. Profiling `algebraVec.doxa` with
    `tool/algebravec_profile.dart` found that the check cost was not in the
    `Vec.ind` terms: `TopEnv.toCtx` re-evaluated the whole environment once per
    `fun` declaration, because the elaborator caches a scratch environment that
