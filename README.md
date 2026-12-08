@@ -152,7 +152,9 @@ package it with the commands in that directory's `package.json`. Its
 `Doxa: Show Review` command saves the active file and opens a panel with the
 declaration's statement, source outline, dependencies, trust flags, and the
 goals at the cursor. The language server's `doxa/review` request returns the
-same data; the JetBrains and Zed clients are follow-ups.
+same data. The JetBrains review panel is in
+[`editors/jetbrains/`](editors/jetbrains/); the Zed extension has no review UI
+in its 0.7.0 API, so `doxa review FILE` is the client.
 
 The Zed extension is in [`editors/zed/`](editors/zed/). It uses the
 tree-sitter grammar generated from the declarative IR in
