@@ -361,9 +361,10 @@ as an explicit index rather than relying on inference. The change is
 elaboration of an existing form; the kernel's conversion, the fragment export,
 the statement lock, and the independent checker are unchanged.
 
-The reporter's diff walker returns a top-level path for a metavariable-headed
-pair, so the rejection prints its type mismatch instead of failing in the
-reporter (`doxa/lib/src/diff.dart`).
+The reporter's diff walker returns a top-level path for a neutral pair whose
+head is not a variable (a metavariable, a top-level stub, a stuck projection, or
+a stuck match), so the rejection prints its type mismatch instead of failing in
+the reporter (`doxa/lib/src/diff.dart`).
 
 This is separate from the `intLeqRefl` match-refinement limit
 (`doxa_stdlib/lib/stdlib/int.doxa:174-175`) and from the independent checker's

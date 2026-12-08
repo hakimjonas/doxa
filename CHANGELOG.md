@@ -122,9 +122,10 @@ project is ready.
   rejected with a type mismatch instead of choosing an index. The existing
   `eqSelf`, `transE`, and `congE` forms are unchanged, and the fragment export
   and hashes are unchanged.
-- The diagnostic diff walker returns a top-level path for a metavariable-headed
-  pair, so the rejected underdetermined `refl` reports its type mismatch
-  instead of failing in the reporter.
+- The diagnostic diff walker returns a top-level path for a neutral pair whose
+  head is not a variable (a metavariable, a top-level stub, a stuck projection,
+  or a stuck match), so the rejected underdetermined `refl` reports its type
+  mismatch instead of failing in the reporter.
 
 **Number theory**
 

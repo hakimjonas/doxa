@@ -233,15 +233,13 @@ DiffPath diffValues(Value got, Value expected) {
 
     // VNeutral × VNeutral with matching heads and spine lengths.
     if (a is VNeutral && b is VNeutral) {
-      // A metavariable has no variable head to report a spine against.
-      // Returning the pair at this level lets the reporter print the
-      // metavariables instead of casting the head to a variable.
-      if (_hasMetaHead(a.neutral) || _hasMetaHead(b.neutral)) {
-        return result(steps, a, b);
-      }
+      // Only a variable head has a spine to report against; any other
+      // stuck head is the divergence at this level.
       final aSpine = _spineOf(a.neutral);
       final bSpine = _spineOf(b.neutral);
-      if (aSpine.head == bSpine.head &&
+      if (aSpine != null &&
+          bSpine != null &&
+          aSpine.head == bSpine.head &&
           aSpine.args.length == bSpine.args.length) {
         // Find the first arg pair that diverges.
         for (var i = 0; i < aSpine.args.length; i++) {
@@ -341,25 +339,18 @@ class _Spine {
   const _Spine(this.head, this.args);
 }
 
-/// True when the neutral's head is a metavariable.
-bool _hasMetaHead(Neutral n) {
-  var cur = n;
-  while (cur is NApp) {
-    cur = cur.fn;
-  }
-  return cur is NMeta;
-}
-
 /// Flatten a neutral into `(head-variable, [arg1, arg2, ...])` where
 /// args are in leftmost-first order (the order the user would read
-/// them in `f a b c`).
-_Spine _spineOf(Neutral n) {
+/// them in `f a b c`). Returns null when the head is not a variable:
+/// a metavariable, a top-level stub, a stuck projection, or a stuck
+/// match has no spine to report against.
+_Spine? _spineOf(Neutral n) {
   final args = <Value>[];
   var cur = n;
   while (cur is NApp) {
     args.add(cur.arg);
     cur = cur.fn;
   }
-  // cur is now NVar. Reverse args to get leftmost-first order.
-  return _Spine(cur as NVar, args.reversed.toList());
+  if (cur is! NVar) return null;
+  return _Spine(cur, args.reversed.toList());
 }

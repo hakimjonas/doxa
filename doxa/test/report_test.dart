@@ -69,6 +69,38 @@ void main() {
       final diff = diffValues(a, b);
       expect(diff.steps, [isA<DiffCodomain>(), isA<DiffCodomain>()]);
     });
+
+    test('metavariable heads yield a top-level path', () {
+      final diff = diffValues(
+        const VNeutral(NMeta(0)),
+        const VNeutral(NMeta(1)),
+      );
+      expect(diff.isTopLevel, isTrue);
+    });
+
+    test('top-level stub heads yield a top-level path', () {
+      final diff = diffValues(
+        const VNeutral(NTop('f')),
+        const VNeutral(NTop('g')),
+      );
+      expect(diff.isTopLevel, isTrue);
+    });
+
+    test('stuck projection heads yield a top-level path', () {
+      final diff = diffValues(
+        const VNeutral(NProj(VNeutral(NVar(0)), 'A')),
+        const VNeutral(NProj(VNeutral(NVar(0)), 'B')),
+      );
+      expect(diff.isTopLevel, isTrue);
+    });
+
+    test('stuck match heads yield a top-level path', () {
+      final diff = diffValues(
+        const VNeutral(NStuck(VMatch(VNeutral(NVar(0)), null, [], ENil()))),
+        const VNeutral(NStuck(VMatch(VNeutral(NVar(1)), null, [], ENil()))),
+      );
+      expect(diff.isTopLevel, isTrue);
+    });
   });
 
   group('Check error reports', () {
@@ -106,6 +138,15 @@ void main() {
       expect(out, contains('= note: first difference at codomain'));
       expect(out, contains('expected: Type 1'));
       expect(out, contains('actual:   Type'));
+    });
+
+    test('a stuck projection mismatch reports a type mismatch', () {
+      const got = VNeutral(NProj(VNeutral(NVar(0)), 'A'));
+      const expected = VNeutral(NProj(VNeutral(NVar(0)), 'B'));
+      const err = TypeMismatch(got, expected, ConvMismatch(got, expected));
+      final src = _src('unused');
+      final out = reportCheckError(src, err, const DoxaSpan(0, 6));
+      expect(out, contains('error: type mismatch'));
     });
 
     test('InvalidMetaSolution names the meta and its expected type', () {
