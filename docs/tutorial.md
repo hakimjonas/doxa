@@ -583,6 +583,25 @@ the rational fragment. It holds `even`, `square`, `half`, `IsSquare`, the
 quadratic-descent lemmas, and the small prime facts. `caseStudy.doxa` imports
 it and keeps only the `sqrt2` statement and proof.
 
+The prime and divisibility layer is
+`doxa_stdlib/lib/stdlib/numberTheory.doxa`. It proves divisibility
+transitivity (`dividesTrans`), self-divisibility (`dividesSelf`), the
+prime/divides boundary facts (`primePositive`, `primeDividesSelf`,
+`primeNotDividesOne`), the Bezout-to-gcd bridge (`bezoutGcd`, `bezoutGcdOne`),
+an existential divisibility witness (`dividesWitness`), and the small prime
+facts `primeThree`, `notPrimeFour`, and `primeFive`. The concrete evaluations
+include `primePositiveThree`, `dividesTransWitness`, `dividesWitnessSixTwo`,
+`bezoutTwoThree`, `intModSixThree`, `divAddModSixFour`, and
+`sqrt2ParityZero`. The module is outside the rational fragment.
+
+```doxa
+import "package:doxa_stdlib/stdlib/numberTheory.doxa"
+
+val three_is_prime : Eq Bool (prime nThree) true_ := primeThree
+val three_divides_three : Eq Bool (divides nThree nThree) true_ :=
+  dividesSelf (succ (succ zero))
+```
+
 For an indexed family the arm's goal comes from the recursor's motive:
 each method goal is the motive applied to the constructor's own result
 indices and value, which is definitionally the method type the recursor
