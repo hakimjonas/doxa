@@ -100,6 +100,9 @@ void main() {
     // `Algebra/package.doxa` in about nine (both were about fifty before the
     // fix), so the nine targets take about forty-five seconds here. The budget
     // stays at eight minutes for the slower CI runner; it was raised from four
-    // when the same nine checks needed more than four minutes there.
+    // when the same nine checks needed more than four minutes there. The
+    // residual per-law elaboration was profiled and is inherent to the
+    // dependent `Vec.ind` statements (`docs/RELEASEWORTHY.md` item 6); no
+    // further change is pending here.
   }, timeout: const Timeout(Duration(minutes: 8)));
 }
