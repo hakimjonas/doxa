@@ -6,11 +6,12 @@
   <description><![CDATA[
     Language support for Doxa, a dependently typed proof checker.
     Provides diagnostics, hover, go-to-definition, completion,
-    formatting, code lens, and syntax highlighting via the
-    Doxa language server. Requires IntelliJ Platform 2025.1-compatible IDEs.
-    Developed and tested against IntelliJ IDEA Community Edition and other
-    IDEs built on IntelliJ Platform 2025.1. Commercial IDEs (IntelliJ IDEA
-    Ultimate, PyCharm Professional, and similar) work as-is but are untested.
+    formatting, code lens, syntax highlighting, and a review tool
+    window via the Doxa language server. Requires IntelliJ Platform
+    2025.1-compatible IDEs. Developed and tested against IntelliJ IDEA
+    Community Edition and other IDEs built on IntelliJ Platform 2025.1.
+    Commercial IDEs (IntelliJ IDEA Ultimate, PyCharm Professional, and
+    similar) work as-is but are untested.
   ]]></description>
 
   <depends>com.intellij.modules.platform</depends>
@@ -82,6 +83,11 @@
 
     <highlightVisitor
         implementation="doxa.lang.DoxaHighlightVisitor"/>
+
+    <toolWindow
+        id="Doxa Review"
+        anchor="right"
+        factoryClass="doxa.lang.DoxaReviewToolWindowFactory"/>
   </extensions>
 
   <extensions defaultExtensionNs="com.intellij">
@@ -98,4 +104,14 @@
         class="doxa.lang.DoxaProjectListener"
         topic="com.intellij.openapi.project.ProjectManagerListener"/>
   </projectListeners>
+
+  <actions>
+    <action
+        id="Doxa.Review"
+        class="doxa.lang.DoxaReviewAction"
+        text="Doxa: Review Declaration"
+        description="Show the statement, dependencies, trust flags, and goals of the declaration at the cursor">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
 </idea-plugin>

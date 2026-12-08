@@ -266,6 +266,51 @@ class DoxaLspIntegrationTest : BasePlatformTestCase() {
         service.stopServer()
     }
 
+    fun testReviewRequestReturnsTheSelectedDeclaration() {
+        val file = directory.resolve("review_probe.doxa")
+        val source = """
+            data Nat: Type {
+              zero: Nat;
+              succ: Nat -> Nat;
+            }
+            val id : (A: Type) -> A -> A := by { intro A; intro x; exact x }
+            val plain : Eq Nat zero zero := refl zero
+        """.trimIndent()
+        Files.writeString(file, source)
+        val uri = file.toUri().toString()
+        connector.didOpen(uri, source)
+        requestSemanticTokens(uri)
+
+        val (line, character) = DoxaDocumentationProvider.positionAt(
+            source,
+            source.indexOf("intro"),
+        )
+        val result = connector.sendRequestBlocking(
+            "doxa/review",
+            DoxaReview.params(uri, line, character),
+            30,
+        ) as? Map<*, *>
+
+        assertNotNull(result)
+        assertEquals(true, result!!["saved"])
+        val review = result["review"] as? Map<*, *>
+        val declarations = review?.get("declarations") as? List<*>
+        // A request with a position reviews the selected declaration only;
+        // the whole-file list is for a request without a position.
+        assertEquals(1, declarations?.size)
+        val reviewed = declarations?.first() as? Map<*, *>
+        val id = reviewed?.get("id") as? String
+        assertNotNull(id)
+        assertTrue(id!!.endsWith("/id"))
+        val selected = result["selected"] as? Map<*, *>
+        assertEquals("id", selected?.get("name"))
+        val text = DoxaReviewText.render(result)
+        assertTrue(text, text.contains("doxa review: $file"))
+        assertTrue(text, text.contains("statement:"))
+        assertTrue(text, text.contains("Declaration "))
+        assertTrue(text, text.contains("Goals:"))
+    }
+
     private fun referenceParams(uri: String, text: String, offset: Int): Map<String, Any> =
         positionParams(uri, text, offset) +
             mapOf("context" to mapOf("includeDeclaration" to true))

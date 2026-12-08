@@ -13,14 +13,24 @@ class DoxaHighlightVisitor : HighlightVisitor {
     private lateinit var holder: HighlightInfoHolder
 
     companion object {
-        private val KEYWORD_SET = setOf(
+        /**
+         * The keyword mirror.
+         *
+         * The tree-sitter grammar pinned by `editors/zed/extension.toml`
+         * (`76bd7b49…`) is the source of truth. These are its declaration,
+         * tactic, and expression keywords: the literal tokens that are not
+         * punctuation, sorts (`Type`, `Prop`, `SProp`), or the qualified
+         * path segments `ind` and `sound`. `where` and `with` are not grammar
+         * tokens, so they are absent.
+         */
+        internal val KEYWORDS: Set<String> = setOf(
             "val", "fun", "data", "type", "match", "case", "returning",
-            "import", "and", "by", "opaque", "rec", "struct", "where",
-            "as", "typeclass", "impl", "theorem", "with", "ind", "calc",
+            "import", "and", "by", "opaque", "rec", "struct", "decreases",
+            "decreasing_by", "as", "typeclass", "impl", "theorem", "calc",
+            "intro", "exact", "apply", "refl", "rewrite", "induction",
+            "revert", "simp", "cases", "constructor", "auto", "omega",
+            "trivial", "have", "mk", "lift",
         )
-
-        private fun highlightKeyword(text: String, startOffset: Int, endOffset: Int) =
-            text in KEYWORD_SET && (endOffset == text.length || !text[endOffset].isLetterOrDigit())
 
         fun TextAttributesKey.asArray() = arrayOf(this)
     }
@@ -97,7 +107,7 @@ class DoxaHighlightVisitor : HighlightVisitor {
                 remaining.first().isLetter() -> {
                     val wordEnd = findWordEnd(text, offset + 1)
                     val word = text.substring(offset, wordEnd)
-                    if (word in KEYWORD_SET) {
+                    if (word in KEYWORDS) {
                         holder.add(
                             HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
                                 .range(offset, wordEnd)

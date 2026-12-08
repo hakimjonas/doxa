@@ -160,8 +160,16 @@ project is ready.
   document, sends `doxa/review`, and displays the statement and hash, the
   source outline, the dependencies and SCC, the trust flags, and the goals.
   The diff stays optional in this slice.
-- The JetBrains and Zed review clients are follow-ups: the request is
-  editor-agnostic, but neither client has a review panel yet.
+- Added the JetBrains **Doxa Review** tool window and the
+  **Tools > Doxa: Review Declaration** action. The panel saves the document,
+  sends `doxa/review` for the caret position, and renders the statement and
+  hash, the source outline, the dependencies and SCC, the trust flags, the
+  goals, and the diff status. It warns when the response reports that the
+  open buffer differs from the saved file. The request is on demand.
+- Zed has no review UI: `zed_extension_api` 0.7.0 exposes language server,
+  context server, slash command, debug adapter, and docs hooks, with no
+  panel, webview, or arbitrary LSP request. The README documents `doxa review`
+  as the alternative; no panel is faked.
 
 **Grammar lockstep**
 
@@ -179,8 +187,18 @@ project is ready.
   corpus.
 - The Zed pin is `fa30568ba1af6ece7c8ef4e43b99c524485a4272`. The external
   commit is local and must be pushed before the CI can clone it. The TextMate
-  keyword list is updated. The JetBrains highlighter keyword set and a corpus
-  tokenization harness remain follow-ups.
+  keyword list is updated. A corpus tokenization harness remains a follow-up.
+- The JetBrains lexical highlighter now mirrors the pinned grammar's
+  declaration, tactic, and expression keywords: `decreases`,
+  `decreasing_by`, `calc`, `refl`, `intro`, `exact`, `apply`, `rewrite`,
+  `induction`, `revert`, `simp`, `cases`, `constructor`, `auto`, `omega`,
+  `trivial`, `have`, `mk`, and `lift`. The earlier set's `ind`, `where`, and
+  `with` are gone; `ind` is the `Quot.ind` path segment and the other two are
+  not grammar tokens.
+- The Zed highlight queries now capture the arithmetic and comparison
+  operators `*`, `+`, `<=`, and `==`, and the expression keywords `mk` and
+  `lift`; `Quot` is a built-in type. The pinned grammar is the token source,
+  and the CI query compile covers the new patterns.
 - The `impl` declaration repeats `_type_parameters`, so it accepts the group
   sequence the Doxa parser accepts: `impl [A: Monoid]{n: Nat} Monoid[Vec A n]`
   and the reverse order, as well as the single explicit and single implicit
