@@ -233,6 +233,12 @@ DiffPath diffValues(Value got, Value expected) {
 
     // VNeutral × VNeutral with matching heads and spine lengths.
     if (a is VNeutral && b is VNeutral) {
+      // A metavariable has no variable head to report a spine against.
+      // Returning the pair at this level lets the reporter print the
+      // metavariables instead of casting the head to a variable.
+      if (_hasMetaHead(a.neutral) || _hasMetaHead(b.neutral)) {
+        return result(steps, a, b);
+      }
       final aSpine = _spineOf(a.neutral);
       final bSpine = _spineOf(b.neutral);
       if (aSpine.head == bSpine.head &&
@@ -333,6 +339,15 @@ class _Spine {
   final NVar head;
   final List<Value> args;
   const _Spine(this.head, this.args);
+}
+
+/// True when the neutral's head is a metavariable.
+bool _hasMetaHead(Neutral n) {
+  var cur = n;
+  while (cur is NApp) {
+    cur = cur.fn;
+  }
+  return cur is NMeta;
 }
 
 /// Flatten a neutral into `(head-variable, [arg1, arg2, ...])` where
