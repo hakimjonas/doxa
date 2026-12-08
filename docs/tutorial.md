@@ -276,7 +276,11 @@ motive applied to the constructor's own indices and value.
 
 `Eq` is an ordinary indexed inductive declared in the prelude. When the two
 sides are definitionally equal, the elaborator synthesises `refl`
-automatically. The standard lemmas follow from Eq's eliminator:
+automatically. When an equation is an argument of a recursor or transport and
+the preceding arguments fix the index, the same synthesis fills the argument,
+so a bare `refl` is the natural form. An equation whose two sides are both
+unconstrained is rejected rather than choosing an index. The standard lemmas
+follow from Eq's eliminator:
 
 ```doxa
 fun sym{A: Type}{x: A}{y: A}(p: x = y): y = x :=

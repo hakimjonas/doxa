@@ -112,6 +112,20 @@ project is ready.
   `plusCommCalc` and `multiplyCommCalc`, the calc-form rewrites of examples 1
   and 3.
 
+**Elaboration**
+
+- A bare `refl` elaborates in the equation-argument position of a recursor
+  or transport when the preceding application arguments determine the index.
+  The check-mode synthesis forces the expected equation's head and converts
+  the two indices, so an equation whose head or index sits behind a solved
+  meta is filled. An equation whose two sides are both unconstrained is
+  rejected with a type mismatch instead of choosing an index. The existing
+  `eqSelf`, `transE`, and `congE` forms are unchanged, and the fragment export
+  and hashes are unchanged.
+- The diagnostic diff walker returns a top-level path for a metavariable-headed
+  pair, so the rejected underdetermined `refl` reports its type mismatch
+  instead of failing in the reporter.
+
 **Number theory**
 
 - Added `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside the rational
