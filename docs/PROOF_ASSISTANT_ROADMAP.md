@@ -188,10 +188,12 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 ## Release track (next, before the book)
 
 This track precedes Phase 30. The review surface's `doxa review` command,
-the `doxa/review` LSP request, and the VS Code review panel are delivered;
-the JetBrains and Zed review clients, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-6 are delivered.
-The export, audit, LSP, and CI grammar check are the starting points.
+the `doxa/review` LSP request, the VS Code review panel, and the JetBrains
+review tool window are delivered. The Zed extension API has no panel, so Zed
+has no review UI and `doxa review` is its usable alternative. The keyword
+mirrors are delivered; the tokenization harnesses remain. Authoring ergonomics
+ranks 1-6 are delivered. The export, audit, LSP, and CI grammar check are the
+starting points.
 
 ### Review surface
 
@@ -205,15 +207,18 @@ items in `docs/DESIGN_PRINCIPLES.md`; `doxa_tooling/lib/src/export.dart` and
 
 The `doxa review` command is delivered: it prints the locked statement, the
 source-level named-step outline, the dependencies, the trust flags, and an
-optional semantic diff. The editor view is delivered for VS Code. The
-`doxa/review` request takes `{uri, position?}`, reviews the saved file, and
-returns the review JSON plus the proof-state blocks that cover the position.
-The VS Code `Doxa: Show Review` command saves the document first and opens a
-panel with the statement, outline, dependencies/SCC, trust flags, and goals.
-The request is editor-agnostic. The JetBrains and Zed clients are follow-ups:
-the JetBrains connector can call `sendRequestAsync('doxa/review', ...)` but has
-no review panel, and the Zed extension has no custom panel. Anchors:
+optional semantic diff. The editor view is delivered for VS Code and
+JetBrains. The `doxa/review` request takes `{uri, position?}`, reviews the
+saved file, and returns the review JSON plus the proof-state blocks that
+cover the position. The VS Code `Doxa: Show Review` command saves the
+document first and opens a panel with the statement, outline,
+dependencies/SCC, trust flags, and goals. The JetBrains **Doxa Review** tool
+window saves the document, sends the same request for the caret position, and
+renders the same fields. The request is editor-agnostic. Zed cannot host a
+panel and its extension API exposes no arbitrary LSP request, so the
+`doxa review` command is the Zed alternative. Anchors:
 `doxa_tooling/lib/src/lsp/handler.dart`, `editors/vscode/extension.js`,
+`editors/jetbrains/src/main/kotlin/doxa/lang/DoxaReviewPanel.kt`,
 `doxa_tooling/test/lsp_review_test.dart`,
 `editors/vscode/test/extension.test.js`.
 
@@ -255,21 +260,23 @@ acceptance over the standard library, both example directories, and the
 positive parser fixtures. The CI has a regenerate-and-diff job and an IR-hash
 check; the Zed job runs the corpus. The Zed pin is
 `76bd7b4925a556b591fce45e7fd17ea0c26befe9`, pushed to `tree-sitter-doxa`
-main. The TextMate keyword and operator lists are updated. The `grammar_lockstep_test.dart` test pins the Zed
-revision, the IR hash, and the Zed version.
+main. The TextMate keyword and operator lists are updated, and the Zed
+queries capture the pinned grammar's arithmetic and comparison operators and
+its `mk`, `lift`, and `Quot` tokens. The `grammar_lockstep_test.dart` test
+pins the Zed revision, the IR hash, and the Zed version.
 
 The tree-sitter equality rule is `prec_left`, so the mirror accepts
 `a = b = c`. The Dart parser rejects the chain and the kernel checker is
 authoritative; the divergence is recorded on the IR's `equality` rule. The
 corpus does not enshrine the chain.
 
-Remaining. The JetBrains highlighter keyword set does not yet include
-`decreases`, `decreasing_by`, or the newer tactics
-(`editors/jetbrains/src/main/kotlin/doxa/lang/DoxaHighlightVisitor.kt:16-20`).
-A corpus tokenization harness is missing for both TextMate and JetBrains; the
-existing editor test checks only the operator grammar
-(`editors/vscode/test/extension.test.js:121-134`). Anchors:
-`tool/grammar/generate.sh`, `editors/zed/extension.toml`,
+Remaining. A corpus tokenization harness is missing for both TextMate and
+JetBrains; the existing editor test checks only the operator grammar
+(`editors/vscode/test/extension.test.js:121-134`). The JetBrains highlighter
+keyword set now mirrors the pinned grammar's declaration, tactic, and
+expression keywords
+(`editors/jetbrains/src/main/kotlin/doxa/lang/DoxaHighlightVisitor.kt`).
+Anchors: `tool/grammar/generate.sh`, `editors/zed/extension.toml`,
 `editors/zed/grammars/doxa/corpus/doxa.txt`, `.github/workflows/ci.yml`, and
 `doxa_tooling/test/grammar_lockstep_test.dart`.
 
@@ -303,9 +310,9 @@ The release track precedes this phase.
 | Trust pipeline (export, audit, compare, checker) | not separately estimated | — | Done |
 | Termination track | not separately estimated | — | Done, to the documented limits |
 | Readability comparison | not separately estimated | — | Done |
-| Release track - review surface | 3 | 20.5 | Partial: the command, the `doxa/review` request, and the VS Code panel are delivered; JetBrains and Zed remain |
+| Release track - review surface | 3 | 20.5 | Done: the command, the `doxa/review` request, and the VS Code and JetBrains clients; Zed uses the command because its API has no panel |
 | Release track - authoring ergonomics | 4 | 24.5 | Done: ranks 1-6 delivered |
-| Release track - grammar lockstep | 2 | 26.5 | Done; the JetBrains keyword mirror and the tokenization harnesses remain follow-ups |
+| Release track - grammar lockstep | 2 | 26.5 | Done; the tokenization harnesses remain follow-ups |
 | 30 - Gamified book | 6+ | 32.5+ | Planned, after the release track |
 
 The trust pipeline, the termination track, and the readability comparison ran

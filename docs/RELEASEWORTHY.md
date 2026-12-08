@@ -41,7 +41,8 @@ examples does not qualify.
 A stranger can install the tool, read the docs, and use the editor. The manual
 editor pass and the LSP pass have been done. The tree-sitter grammar pin is
 checked against the IR hash and the corpus; the TextMate and JetBrains
-keyword mirrors and a corpus tokenization harness remain follow-ups.
+keyword mirrors are delivered, and a corpus tokenization harness remains a
+follow-up.
 
 ## What it is not
 
@@ -280,10 +281,12 @@ delivered.
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
 surface's `doxa review` command, the `doxa/review` request, the VS Code
-review panel, and the grammar lockstep's first slice are delivered; the
-JetBrains and Zed review clients, the JetBrains keyword mirror, and the
-tokenization harnesses remain. Authoring ergonomics ranks 1-6 are delivered.
-Phase 30 follows. The list below records the open legs, not their order.
+review panel, the JetBrains review tool window, and the grammar lockstep's
+first slice are delivered. The Zed extension API has no panel or arbitrary
+LSP request, so Zed has no review UI and the `doxa review` command is its
+usable alternative. The tokenization harnesses remain. Authoring ergonomics
+ranks 1-6 are delivered. Phase 30 follows. The list below records the open
+legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
@@ -404,12 +407,14 @@ Phase 30 follows. The list below records the open legs, not their order.
    `doxa_stdlib/lib/stdlib/rational.doxa`.
 7. **Release track, then the deferred GUI/book pass and further LSP/editor
    polish.** The `doxa review` command, the `doxa/review` request, the VS Code
-   review panel, and the grammar lockstep's first slice are delivered; the
-   JetBrains and Zed review clients, the JetBrains keyword mirror, and the
-   tokenization harnesses remain. Phase 30 is the planned book; the LSP server
-   and editor extensions are `doxa_tooling/lib/src/lsp`, `editors/vscode`, and
-   `editors/jetbrains`. The manual editor pass and the LSP pass recorded at the
-   top of this document are done.
+   review panel, the JetBrains review tool window, and the grammar lockstep's
+   first slice are delivered. The Zed extension API has no panel or arbitrary
+   LSP request, so Zed has no review UI and `doxa review` is its usable
+   alternative. The tokenization harnesses remain. Phase 30 is the planned
+   book; the LSP server and editor extensions are
+   `doxa_tooling/lib/src/lsp`, `editors/vscode`, `editors/jetbrains`, and
+   `editors/zed`. The manual editor pass and the LSP pass recorded at the top
+   of this document are done.
 
 ### Distribution
 

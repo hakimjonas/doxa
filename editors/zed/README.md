@@ -50,6 +50,29 @@ tokens only when enabled; add this to your Zed settings:
 }
 ```
 
+## Review
+
+Zed extensions cannot host a panel, webview, or tool window, and the
+`zed_extension_api` 0.7.0 trait exposes only language server, context server,
+slash command, debug adapter, and docs hooks. It also does not let an
+extension send an arbitrary LSP request from a command. The extension
+therefore has no review UI, and the `doxa/review` request is not reachable
+from a Zed command in this version.
+
+The usable alternative is the command line, which the language server uses for
+the same data:
+
+```sh
+doxa review path/to/file.doxa
+doxa review --json path/to/file.doxa
+doxa review --decl NAME --diff previous-export.json path/to/file.doxa
+```
+
+The human-readable form prints the statement, dependencies, SCC, trust flags,
+and the source outline. The JSON form emits review format 1. The per-step
+goal view that the VS Code and JetBrains panels show is computed by the
+language server and is not part of the command output.
+
 ## Development
 
 The tree-sitter grammar is pinned by `rev` in `extension.toml`. To

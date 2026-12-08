@@ -62,6 +62,17 @@
 
 (sort) @type.builtin
 
+; Quotient heads
+
+(quot_expression "Quot" @type.builtin)
+(quot_sound_expression "Quot" @type.builtin)
+(quot_ind_expression "Quot" @type.builtin)
+
+; Expression keywords
+
+(mk_expression "mk" @keyword)
+(lift_expression "lift" @keyword)
+
 ; Imports
 
 (import_path) @string.special
@@ -137,6 +148,10 @@
   "->"
   ":="
   "++"
+  "+"
+  "*"
+  "<="
+  "=="
   "="
   ":"
   "&"
