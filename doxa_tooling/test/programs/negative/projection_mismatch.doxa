@@ -1,0 +1,7 @@
+// Rejected: a stuck projection pair must report as a type mismatch, not
+// crash the diff walker on a non-variable neutral head.
+data Box: Type 1 {
+  A: Type;
+}
+
+fun f(b1: Box, b2: Box): b1.A -> b2.A := (x: b1.A) => x

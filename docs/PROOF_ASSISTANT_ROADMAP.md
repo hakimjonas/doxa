@@ -346,16 +346,25 @@ in that file's "Closed gaps" note.
 | Quotient carrier and lift result at `Type 0`. | Documented limit | `doxa/test/quotient_test.dart:855`; the quotient row in `docs/SPEC_COVERAGE.md` |
 | Library carriers: algebra instances cover `Nat`, `List A`, `Int`, `Rat`, `Bool`, and `Vec A n` (`AddMonoid` for all of them; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`; `Monoid` and `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and `Vec A n`; `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`). `Bool` is the first small non-fragment carrier (`doxa_stdlib/lib/stdlib/algebraBool.doxa`), `Vec A n` is the first indexed carrier (`doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive, multiplicative, and ring instances with the length as a value parameter and the generic pointwise laws), and `Int` and `Rat` take their monoid dictionaries from their ring operations (`doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, which also holds the shared `product` fold). The algebra facade `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa` with the three extension modules, so one package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`; it is non-fragment and covers the fragment transitively. The next library question is whether to onboard the non-fragment modules into the trusted fragment, which would change the export and the statement lock and is the owner's decision. | Next-track | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_stdlib/lib/stdlib/algebraBool.doxa`, `doxa_stdlib/lib/stdlib/algebraVec.doxa`, `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`, `doxa_stdlib/lib/stdlib/Algebra/package.doxa`; `docs/RELEASEWORTHY.md` "Useful" |
 | Checker `Acc.rect` support: the generic derived-recursor path checks a synthetic `toy-v1` artifact with an `Acc.rect` definition (`doxa_checker/test/fixtures/acc_rect.export.json`, `doxa_checker/test/checker_test.dart`). Onboarding a lex function into the rational fragment is a separate owner decision; the export manifest now drops a group whose module is skipped. | Documented limit | `doxa_checker/lib/src/checker.dart` (`_buildRecursor`); `doxa_tooling/lib/src/export.dart` (group filter); `docs/RELEASEWORTHY.md` "Next" |
-| The `refl` equation-argument finding. | Documented limit | The note below. |
+| The `refl` equation-argument finding. | Delivered | `doxa/test/bare_refl_equation_test.dart`; the note below. |
 
 ### The `refl` equation-argument finding
 
-The gap is the equation-argument position failure recorded across the
-termination work: A bare `refl` in the equation-argument position of a recursor
-or transport does not elaborate; the index inferred from the preceding
-application arguments does not meet the expected equation. The termination
-automation emits `eqSelf` instead (`doxa/lib/src/eval.dart:2859-2881`,
-`doxa_stdlib/lib/stdlib/proofs.doxa`). Documented, not fixed.
+A bare `refl` in the equation-argument position of a recursor or transport
+elaborates when the expected equation's index is determined by the preceding
+application arguments. The check-mode synthesis forces the expected equation's
+head, converts the two indices, and fills the equality's type and index. An
+equation whose two sides are both unconstrained is rejected with a type
+mismatch instead of choosing an index. The explicit `eqSelf`, `transE`, and
+`congE` forms remain unchanged, and the termination automation keeps `eqSelf`
+as an explicit index rather than relying on inference. The change is
+elaboration of an existing form; the kernel's conversion, the fragment export,
+the statement lock, and the independent checker are unchanged.
+
+The reporter's diff walker returns a top-level path for a neutral pair whose
+head is not a variable (a metavariable, a top-level stub, a stuck projection, or
+a stuck match), so the rejection prints its type mismatch instead of failing in
+the reporter (`doxa/lib/src/diff.dart`).
 
 This is separate from the `intLeqRefl` match-refinement limit
 (`doxa_stdlib/lib/stdlib/int.doxa:174-175`) and from the independent checker's

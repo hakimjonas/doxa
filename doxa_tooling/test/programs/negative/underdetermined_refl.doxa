@@ -1,0 +1,11 @@
+// Rejected: both equation indices are unconstrained, so the reporter must
+// print the type mismatch instead of failing on the metavariable head.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+val f: {A: Type} -> {x: A} -> {y: A} -> Eq A x y -> Nat :=
+  {A: Type} => {x: A} => {y: A} => (e: Eq A x y) => zero
+
+val g: (A: Type) -> Nat := (A: Type) => f refl

@@ -3963,6 +3963,19 @@ Term _checkExpr(_ElabState state, SExpr expr, Value expected) {
   return (TLet(domainTerm, boundTerm, bodyTerm, name: param), bodyV);
 }
 
+/// True when [value] is a neutral whose head is an unsolved metavariable.
+///
+/// [forceMetaHead] resolves solved heads; a neutral that still has an
+/// [NMeta] head is therefore unsolved. The helper only needs the head
+/// shape, so a spine is walked to its function.
+bool _hasUnsolvedMetaHead(Value value) {
+  Neutral? neutral = value is VNeutral ? value.neutral : null;
+  while (neutral is NApp) {
+    neutral = neutral.fn;
+  }
+  return neutral is NMeta;
+}
+
 Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
   // 0. Auto-`refl`. A bare `refl` (a plain identifier resolving to the
   // prelude's `Eq.refl`) checked against `Eq[A] x y` is sugar for
@@ -3977,13 +3990,72 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
   final ek = expr.kind;
   if (ek is SIdentKind &&
       ek.name == 'refl' &&
-      expected is VData &&
-      expected.name == 'Eq' &&
-      expected.args.length == 3 &&
       state.topEnv.lookupData('Eq') != null) {
-    final aTerm = quote(state.ctx.level, expected.args[0]);
-    final xTerm = quote(state.ctx.level, expected.args[1]);
-    return TConstr('Eq', 'refl', [aTerm, xTerm]);
+    final expectedV = forceHeadMeta(state.ctx, expected);
+    if (expectedV is VData &&
+        expectedV.name == 'Eq' &&
+        expectedV.args.length == 3) {
+      final a = expectedV.args[0];
+      var x = expectedV.args[1];
+      var y = expectedV.args[2];
+      final metas = state.ctx.metas;
+      if (metas != null) {
+        x = forceMetaHead(x, metas, state.ctx.env.topBindings);
+        y = forceMetaHead(y, metas, state.ctx.env.topBindings);
+        if (_hasUnsolvedMetaHead(x) && _hasUnsolvedMetaHead(y)) {
+          // Both sides are unconstrained. Synthesizing `refl x` here would
+          // put an unsolved meta into the term and guess the index, so the
+          // natural form is rejected with the same mismatch diagnostic the
+          // kernel would raise for two distinct neutral sides.
+          throw TypeMismatch(
+            x,
+            y,
+            ConvMismatch(y, x),
+            level: state.ctx.level,
+            span: expr.span,
+          );
+        }
+      }
+      final convResult = conv(
+        state.ctx.level,
+        x,
+        y,
+        dataDecls: state.ctx.dataDecls,
+        metas: metas,
+        topBindings: state.ctx.env.topBindings,
+      );
+      if (convResult is! ConvOk) {
+        // The two sides are not definitionally equal. The structural check
+        // would report an arity error on the nullary constructor spine, so
+        // raise the actual divergence against the equation's two indices.
+        throw TypeMismatch(
+          x,
+          y,
+          convResult,
+          level: state.ctx.level,
+          span: expr.span,
+        );
+      }
+      if (metas != null) {
+        x = forceMetaHead(x, metas, state.ctx.env.topBindings);
+        y = forceMetaHead(y, metas, state.ctx.env.topBindings);
+        if (_hasUnsolvedMetaHead(x) || _hasUnsolvedMetaHead(y)) {
+          // Conversion accepted the pair but left one side undetermined.
+          // The index is not fixed by the expected equation, so do not
+          // choose a representative for it.
+          throw TypeMismatch(
+            x,
+            y,
+            ConvMismatch(y, x),
+            level: state.ctx.level,
+            span: expr.span,
+          );
+        }
+      }
+      final aTerm = quote(state.ctx.level, a);
+      final xTerm = quote(state.ctx.level, x);
+      return TConstr('Eq', 'refl', [aTerm, xTerm]);
+    }
   }
 
   // 0b. Quotient forms. Each reads its type from [expected]: the quotient
