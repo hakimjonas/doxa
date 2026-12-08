@@ -376,10 +376,26 @@ Phase 30 follows. The list below records the open legs, not their order.
    the shared prefix in both directions and drops the trailing scratch binding,
    so the check takes about 10 s (it was about 50). The stdlib location check
    runs nine fresh CLI processes and takes about 44 s here; its eight-minute
-   budget stands for the slower CI runner. Profiling the `Vec.ind` and
-   `vconsCong` elaboration itself remains open, but the law declarations now
-   cost milliseconds to a third of a second each. The proof terms are
-   unchanged. The standard library is a first slice:
+   budget stands for the slower CI runner. The cache fix leaves three law
+   declarations at a third to a half second: `vaddMul` 223 ms elaboration plus
+   231 ms check, `vmulAdd` 209 + 216, and `vmulAssoc` 142 + 153. A second
+   profile (the same harness plus temporary kernel counters) localized it. The
+   declaration's type is cheap, about 2 ms; the body elaboration is the cost,
+   and its check-mode `subtype` calls are 88-95 ms of about 192 ms: 243 calls
+   over 237 distinct argument pairs, so no comparison repeats and a conversion
+   cache would not help. The slow calls (3.5-7.5 ms) compare `Vec` and `Eq`
+   values whose arguments are solved-meta-headed neutrals; each forces and
+   validates a meta solution, about 30k kernel drive steps (18k evaluations,
+   5.2k quoted terms). The check phase is the kernel check of the term
+   (132 ms), the solved-meta audit (73 ms over 121 metas), and solution
+   inlining (13 ms). The cost tracks the number of implicit-argument metas the
+   surface emits: 121 in `vaddMul`, 99 in `vmulAssoc`, 28 in the same `Vec.ind`
+   shape with a trivial operation, and 4 in a non-dependent law. It is inherent
+   to the dependent `Vec.ind` statement at this size. Reducing it needs fewer
+   metas (a change to the proof terms) or a conversion and solution cache (a
+   kernel and trust-surface change); both are out of scope, and the measured
+   state is about 10 s for the module and 44 s for the location check. The proof
+   terms are unchanged. The standard library is a first slice:
    `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
    `doxa_stdlib/lib/stdlib/algebraVec.doxa`,
