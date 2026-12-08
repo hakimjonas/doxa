@@ -95,12 +95,11 @@ void main() {
             'stderr:\n${result.stderr}',
       );
     }
-    // Each target is a fresh CLI process. `algebraVec.doxa` checks in about
-    // fifty seconds here (the pointwise laws apply `Vec.ind` to large motives),
-    // and `Algebra/package.doxa` covers it transitively, so the nine targets
-    // take about two minutes on this machine. The CI runner needs more than
-    // four minutes for the same nine checks, so the budget is eight minutes to
-    // leave margin. The check time itself is tracked as the next performance
-    // item; the proof terms are unchanged.
+    // Each target is a fresh CLI process. After the top-environment cache
+    // fix, `algebraVec.doxa` checks in about ten seconds and
+    // `Algebra/package.doxa` in about nine (both were about fifty before the
+    // fix), so the nine targets take about forty-five seconds here. The budget
+    // stays at eight minutes for the slower CI runner; it was raised from four
+    // when the same nine checks needed more than four minutes there.
   }, timeout: const Timeout(Duration(minutes: 8)));
 }

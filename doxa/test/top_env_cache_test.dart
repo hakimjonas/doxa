@@ -3,7 +3,10 @@
 /// `TopEnv.toCtx` and the elaborator's shim state share one evaluated-entry
 /// map. Elaboration appends bindings and inductive declarations, so the next
 /// call reuses the previous prefix and evaluates only the appended
-/// declarations. The tests pin the reuse, the append behavior, the prefix
+/// declarations. The elaborator also caches a scratch environment that
+/// pre-binds the declaration under check, so a later lookup of the same
+/// environment without that binding shares the whole prefix; the tests pin
+/// the reuse in both directions, the append behavior, the prefix
 /// invalidation, and the meta-independent evaluation.
 library;
 
@@ -99,6 +102,30 @@ void main() {
         }
       },
     );
+
+    test('a shorter lookup reuses the longer cached prefix', () {
+      final state = ImportState();
+      final extra = _binding('extra', const TType(LLevel(0)), const TProp());
+      final longer = env([...prelude.bindings, extra], state).toCtx();
+      expect(longer.env.topBindings.containsKey('extra'), isTrue);
+      // The elaborator leaves a scratch environment (the declaration
+      // pre-bound) in the cache; the check then asks for the environment
+      // without that binding. The prefix entries are the same evaluation
+      // results, so they are reused rather than evaluated again.
+      final shorter = env(prelude.bindings, state).toCtx();
+      expect(shorter.env.topBindings.length, prelude.bindings.length);
+      expect(shorter.env.topBindings.containsKey('extra'), isFalse);
+      for (final name in shorter.env.topBindings.keys) {
+        expect(
+          identical(
+            longer.env.topBindings[name],
+            shorter.env.topBindings[name],
+          ),
+          isTrue,
+          reason: name,
+        );
+      }
+    });
 
     test('a changed binding invalidates the cache at that position', () {
       final state = ImportState();

@@ -2095,10 +2095,36 @@ final class TopEnv {
     final Map<String, TopBindingEntry> entries;
     var start = 0;
     if (cache != null &&
-        _samePrefix(cache.bindings, bindings) &&
+        _sharesPrefix(cache.bindings, bindings) &&
         _samePrefix(cache.dataDecls, dataDecls)) {
-      entries = Map<String, TopBindingEntry>.of(cache.entries);
-      start = cache.bindings.length;
+      if (cache.bindings.length <= bindings.length) {
+        entries = Map<String, TopBindingEntry>.of(cache.entries);
+        start = cache.bindings.length;
+      } else {
+        // The cached list is longer: the elaborator cached a scratch
+        // environment that pre-binds the declaration under check, and the
+        // check now asks for the environment without that binding. The
+        // entries for the shared prefix were evaluated under the same
+        // earlier bindings, so reuse them and drop the extras. Re-evaluating
+        // here costs one full pass over the environment per `fun`
+        // declaration; with the rational closure imported that is about
+        // 1.6 s (tool/algebravec_profile.dart).
+        entries = <String, TopBindingEntry>{};
+        var complete = true;
+        for (var i = 0; i < bindings.length; i++) {
+          final entry = cache.entries[bindings[i].name];
+          if (entry == null) {
+            complete = false;
+            break;
+          }
+          entries[bindings[i].name] = entry;
+        }
+        if (complete) {
+          start = bindings.length;
+        } else {
+          entries.clear();
+        }
+      }
     } else {
       entries = <String, TopBindingEntry>{};
     }
@@ -2131,6 +2157,22 @@ final class TopEnv {
     );
     return entries;
   }
+}
+
+/// Whether either list starts with exactly the objects in the other.
+///
+/// The elaborator caches scratch environments that pre-bind the declaration
+/// under check; a later lookup of the same environment without that binding
+/// shares the whole prefix. Reusing it is sound: an entry at position `i` is
+/// evaluated under positions `0..i-1` only, so the extra trailing bindings do
+/// not affect it. The trimmed map drops the extras, so the pre-binding is not
+/// visible in the shorter environment.
+bool _sharesPrefix<T>(List<T> left, List<T> right) {
+  final length = left.length < right.length ? left.length : right.length;
+  for (var i = 0; i < length; i++) {
+    if (!identical(left[i], right[i])) return false;
+  }
+  return true;
 }
 
 /// Whether [current] starts with exactly the objects in [cached].

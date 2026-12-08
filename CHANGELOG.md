@@ -201,6 +201,21 @@ project is ready.
   hypothesis, which this slice does not bind. Direct recursive arguments
   (`Nat`, `List A`, `Bool`) are unchanged.
 
+**Performance**
+
+- `TopEnv.toCtx` re-evaluated the whole environment once per `fun`
+  declaration. The elaborator caches a scratch environment that pre-binds the
+  declaration under check, and the check then asked for the same environment
+  without that binding; the single-slot entries cache treated the shorter
+  lookup as a miss and evaluated every binding again (about 1.6 s per `fun`
+  with the rational closure imported). The cache now reuses the shared prefix
+  in both directions and drops the trailing scratch binding
+  (`_sharesPrefix` in `doxa/lib/src/elab.dart`). Measured with
+  `tool/algebravec_profile.dart`: `algebraVec.doxa` checks in about 10 s (was
+  about 50), `Algebra/package.doxa` in about 9 s (was about 48), and the
+  `doxa_stdlib` location test in about 44 s (was about two minutes). The proof
+  terms, the fragment, and the export are unchanged.
+
 **Kernel soundness**
 
 - Rejected `auto` and `omega` in the `by` block of a recursive function.

@@ -366,12 +366,20 @@ Phase 30 follows. The list below records the open legs, not their order.
    `Rational`) stay type surfaces. The remaining library question is onboarding
    the non-fragment modules into the trusted fragment, which would change the
    declaration export and the statement lock; that is the owner's decision, and
-   the fragment is unchanged. The `algebraVec.doxa` check takes about 50 s (the
-   pointwise laws apply `Vec.ind` to large motives), and the stdlib location
-   check runs nine fresh CLI processes against the packaged root; its budget is
-   eight minutes, because the CI runner needs more than four. Profiling the
-   elaborator's conversion cost on those terms is the next performance item; the
-   proof terms are unchanged. The standard library is a first slice:
+   the fragment is unchanged. Profiling `algebraVec.doxa` with
+   `tool/algebravec_profile.dart` found that the check cost was not in the
+   `Vec.ind` terms: `TopEnv.toCtx` re-evaluated the whole environment once per
+   `fun` declaration, because the elaborator caches a scratch environment that
+   pre-binds the declaration under check and the check then looked up the same
+   environment without that binding, which missed the single-slot entries cache
+   (about 1.6 s per `fun` with the rational closure imported). The cache reuses
+   the shared prefix in both directions and drops the trailing scratch binding,
+   so the check takes about 10 s (it was about 50). The stdlib location check
+   runs nine fresh CLI processes and takes about 44 s here; its eight-minute
+   budget stands for the slower CI runner. Profiling the `Vec.ind` and
+   `vconsCong` elaboration itself remains open, but the law declarations now
+   cost milliseconds to a third of a second each. The proof terms are
+   unchanged. The standard library is a first slice:
    `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
    `doxa_stdlib/lib/stdlib/algebraVec.doxa`,
