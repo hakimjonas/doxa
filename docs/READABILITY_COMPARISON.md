@@ -609,7 +609,7 @@ transports are still long.
 ### Gap
 
 Delivered for the number-theory layer. `natTheory.doxa` supplies `IsSquare`,
-the parity and quadratic-descent lemmas, and the prime facts; `caseStudy`
+the parity and quadratic-descent lemmas, and the primality facts; `caseStudy`
 keeps the statement and proof. The literal stage of `omega` closes the closed
 Nat goals. The remaining difference is library breadth, not a missing layer.
 
@@ -634,7 +634,7 @@ Nat goals. The remaining difference is library breadth, not a missing layer.
 | 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the non-fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
 | 4 | Surface notation is verbose for equality and lists | Statements wrote `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Delivered: `=` and `++` notation, and implicit binders render as `{...}`. The quoted stdlib excerpts keep their explicit `append`; the notation is additive | notation, pretty-printer |
 | 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:919`) and its helpers (`748-918`); `sqrt2` (`caseStudy.doxa:534`) and `ltTSuccK` (`caseStudy.doxa:501`) | Delivered: `omega` runs a Nat side-condition procedure, and the helpers name each solved `Lt`/`Leq` fact with a `have`. The procedure is a fixed lemma search, not a decision procedure; an unsupported shape names its diagnostic | tactic |
-| 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:8`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Delivered: `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies `IsSquare`, the parity and quadratic-descent lemmas, and the prime facts; the literal stage of `omega` closes closed Nat goals. The layer is outside the rational fragment | lemma, tactic |
+| 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:8`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Delivered: `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies `IsSquare`, the parity and quadratic-descent lemmas, and the primality facts; the literal stage of `omega` closes closed Nat goals. The layer is outside the rational fragment | lemma, tactic |
 
 Ranks 1, 3, 4, 5, and 6 are delivered. Rank 2 was not a gap; the baseline check
 at fa6853e and

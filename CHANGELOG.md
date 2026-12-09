@@ -135,7 +135,7 @@ project is ready.
   `multiply2Inj`, `squareDouble`, `multiply4Eq`, `multiplyTwoSucc`,
   `ltTSuccK`), the `IsSquare` predicate with `squareIsSquare`, `isSquareZero`,
   `isSquareOne`, `isSquareFour`, `squareMul`, `isSquareMul`, and
-  `isSquareFourMul`, and the prime facts `primeTwo`, `notPrimeZero`,
+  `isSquareFourMul`, and the primality facts `primeTwo`, `notPrimeZero`,
   `notPrimeOne`.
 - `caseStudy.doxa` imports `natTheory.doxa` and keeps the `sqrt2` statement
   and proof. The statement is unchanged. The module is outside the fragment,
@@ -145,7 +145,7 @@ project is ready.
   self-divisibility (`dividesSelf`), the prime/divides boundary facts
   (`primePositive`, `primeDividesSelf`, `primeNotDividesOne`), the
   Bezout-to-gcd bridge (`bezoutGcd`, `bezoutGcdOne`), an existential
-  divisibility witness (`dividesWitness`), and the small prime facts
+  divisibility witness (`dividesWitness`), and the small primality facts
   `primeThree`, `notPrimeFour`, and `primeFive`. The concrete evaluations are
   `dividesTransWitness`, `dividesWitnessSixTwo`, `bezoutTwoThree`,
   `intModSixThree`, `divAddModSixFour`, and `sqrt2ParityZero`.
