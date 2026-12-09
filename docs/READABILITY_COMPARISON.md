@@ -564,9 +564,9 @@ Trust: quoted, not re-checked.
 
 ### Doxa proof
 
-Source: `doxa_stdlib/lib/stdlib/caseStudy.doxa:8-140`, 133 lines.
+Source: `doxa_stdlib/lib/stdlib/caseStudy.doxa:8-146`, 139 lines.
 The parity, square, and quadratic-descent helpers are in the non-fragment
-module `doxa_stdlib/lib/stdlib/natTheory.doxa`, 649 lines. `caseStudy.doxa`
+module `doxa_stdlib/lib/stdlib/natTheory.doxa`, 655 lines. `caseStudy.doxa`
 imports it and keeps only the `sqrt2` statement and proof. The helper
 `ltTSuccK` names its arithmetic side conditions with `have` steps.
 
@@ -594,7 +594,7 @@ checked by `doxa_checker`.
 
 | Field | Lean | Doxa |
 |---|---|---|
-| Source lines | 2 | 133 (+649 lines in `natTheory.doxa`) |
+| Source lines | 2 | 139 (+655 lines in `natTheory.doxa`) |
 | Named intermediate steps | 0 | 24 local `val`s; the `ltTSuccK` arithmetic side conditions are named `have`s |
 | Tactic calls and depth | `simpa`; depth 1 | `have`, `exact`, `omega`; `strongInd`, `Nat.ind`, `transE`, `congE`; depth 4 |
 | Library lemmas | `Nat.prime_two`, `Nat.Prime.irrational_sqrt`, `irrational_sqrt_natCast_iff` | `natTheory`'s `sqrt2Parity`, `evenImpliesDouble`, `multiply2Inj`, `squareDouble`, `multiply4Eq`, `multiplyTwoSucc`, `ltTSuccK`, `IsSquare`, and the Nat algebra lemmas |
@@ -624,7 +624,7 @@ Nat goals. The remaining difference is library breadth, not a missing layer.
 | 4. `List.reverse_reverse` / `reverseReverse` | `simp only`, `rw`, `rfl`, named helper | `List.ind`, `calc`, `cong`, named helper | 2 (+4) / 15 (+24) | 1 / 1 | simp, rw, rfl / none | 3 / 4 | `reverseAppend` and `reverseReverse` added to `listLemmas.doxa` |
 | 5. `Nat.div_add_mod` / `divAddMod` | Well-founded recursion, `cases`, `simp` | `Nat.ind`, 8 helper declarations, named `have` side conditions | 10 / 13 (+171) | 2 / 8 | wf rec, cases, simp, rw / `omega`, `have` | 2 / 4 | Arithmetic side conditions named |
 | 6. `Rat.mul_comm` / `ratMultiplyComm` | One `simp` call | `match`, 7 named `val`s, `ratNormInvariant` | 2 (+1) / 31 | 0 / 7 | simp / none | 1 / 4 | `simp` normalization vs explicit steps |
-| 7. `irrational_sqrt_two` / `sqrt2` | One `simpa` step | `strongInd`, 24 named `val`s, named `have` side conditions, `natTheory` lemmas | 2 / 133 (+649) | 0 / 24 | simpa / `have`, `omega` | 1 / 4 | Layer moved to `natTheory.doxa`; library depth remains |
+| 7. `irrational_sqrt_two` / `sqrt2` | One `simpa` step | `strongInd`, 24 named `val`s, named `have` side conditions, `natTheory` lemmas | 2 / 139 (+655) | 0 / 24 | simpa / `have`, `omega` | 1 / 4 | Layer moved to `natTheory.doxa`; library depth remains |
 
 ## Ranked improvement list
 
@@ -634,7 +634,7 @@ Nat goals. The remaining difference is library breadth, not a missing layer.
 | 2 | Implicit inference was measured as failing at composition sites, so proofs use `symE`/`transE`/`congE`; the measurement was wrong | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | The implicit variants already solve the `plusComm` and `multiplyComm` sites; the original claim was a measurement error. No fix was needed; the explicit `symE`/`transE`/`congE` remain | measurement |
 | 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the non-fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
 | 4 | Surface notation is verbose for equality and lists | Statements wrote `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Delivered: `=` and `++` notation, and implicit binders render as `{...}`. The quoted stdlib excerpts keep their explicit `append`; the notation is additive | notation, pretty-printer |
-| 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:919`) and its helpers (`748-918`); `sqrt2` (`caseStudy.doxa:534`) and `ltTSuccK` (`caseStudy.doxa:501`) | Delivered: `omega` runs a Nat side-condition procedure, and the helpers name each solved `Lt`/`Leq` fact with a `have`. The procedure is a fixed lemma search, not a decision procedure; an unsupported shape names its diagnostic | tactic |
+| 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:919`) and its helpers (`748-918`); `sqrt2` (`caseStudy.doxa:8`) and `ltTSuccK` (`natTheory.doxa:522`, used at `caseStudy.doxa:107`) | Delivered: `omega` runs a Nat side-condition procedure, and the helpers name each solved `Lt`/`Leq` fact with a `have`. The procedure is a fixed lemma search, not a decision procedure; an unsupported shape names its diagnostic | tactic |
 | 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:8`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Delivered: `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies `IsSquare`, the parity and quadratic-descent lemmas, and the primality facts; the literal stage of `omega` closes closed Nat goals. The layer is outside the rational fragment | lemma, tactic |
 
 Ranks 1, 3, 4, 5, and 6 are delivered. Rank 2 was not a gap; the baseline check

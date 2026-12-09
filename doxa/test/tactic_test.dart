@@ -102,11 +102,6 @@ void main() {
       expect(val.type, isNotNull);
     });
 
-    test('theorem with := works (no :=)', () {
-      final r = parseProgram('theorem t : Type := Type');
-      expect(r, isA<Success<ParseError, SProgram>>());
-    });
-
     test('theorem with := works', () {
       final r = parseProgram('theorem t : Type := Type');
       expect(r, isA<Success<ParseError, SProgram>>());

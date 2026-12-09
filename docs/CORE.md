@@ -5,6 +5,12 @@ It is normative for the exporter and for any checker that consumes the export.
 The Doxa implementation specification in [`SPEC.md`](../SPEC.md) remains
 normative for the surface language and the elaborator.
 
+This document is the first-increment design. The current artifact state, with
+the measured test counts and the export and checker status, is in
+[`README.md`](../README.md) and
+[`docs/RELEASEWORTHY.md`](RELEASEWORTHY.md). The non-goals in section 11 scope
+that increment.
+
 ## 1. Purpose
 
 The export is the proof-critical artifact. An independent checker consumes the
