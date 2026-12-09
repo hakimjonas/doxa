@@ -176,13 +176,14 @@ The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 `Option`, `Sigma`, `Int`, equality, the `sqrt2` case study, the algebra
 monoids, additive groups, and rings with their commutative forms. The
 non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
-parity, square, and quadratic-descent lemmas, `IsSquare`, and the small prime
-facts. The prime and divisibility layer is
+parity, square, and quadratic-descent lemmas, `IsSquare`, and the small
+primality facts. The prime and divisibility layer is
 `doxa_stdlib/lib/stdlib/numberTheory.doxa`. It proves divisibility
 transitivity, self-divisibility, the prime/divides boundary facts, the
-Bezout-to-gcd bridge, and an existential divisibility witness, and it adds the
-small prime facts 3, 4, and 5. Its concrete evaluations cover a Bezout value,
-a divisibility witness, an Int bridge, and the `sqrt2`/`divAddMod` surface;
+Bezout-to-gcd bridge, and an existential divisibility witness, and it adds
+the small primality facts for 3, 4, and 5. Its concrete evaluations cover a
+Bezout value, a divisibility witness, an Int bridge, and the
+`sqrt2`/`divAddMod` surface;
 `doxa_stdlib/test/number_theory_rat.doxa` covers the Int/Rat bridge. The
 instance inventory is: `AddMonoid` for `Nat`, `List A`, `Int`, `Rat`, `Bool`,
 and `Vec A n`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat`, `Bool`,
@@ -348,9 +349,9 @@ legs, not their order.
    record does not invent it.
 5. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
    `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`, the parity and
-   quadratic-descent lemmas, and the prime facts), and `omega` runs the literal
-   Nat arithmetic stage. `caseStudy.doxa` imports the layer and keeps the
-   `sqrt2` statement and proof. No authoring-ergonomics rank remains:
+   quadratic-descent lemmas, and the primality facts), and `omega` runs the
+   literal Nat arithmetic stage. `caseStudy.doxa` imports the layer and keeps
+   the `sqrt2` statement and proof. No authoring-ergonomics rank remains:
    `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
 6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, `Rat`, `Bool`, and `Vec A n` for the additive monoids; `Nat`, `Bool`,
@@ -377,9 +378,10 @@ legs, not their order.
    declaration export and the statement lock; that is the owner's decision, and
    the fragment is unchanged. The prime and divisibility layer is delivered in
    `doxa_stdlib/lib/stdlib/numberTheory.doxa`; it is outside the fragment and
-   leaves the export and the statement lock unchanged. The refl equation-
-   argument finding is delivered (doxa/test/bare_refl_equation_test.dart); an
-   underdetermined equation is rejected. Profiling `algebraVec.doxa` with
+   leaves the export and the statement lock unchanged. The refl
+   equation-argument finding is delivered
+   (`doxa/test/bare_refl_equation_test.dart`); an underdetermined equation is
+   rejected. Profiling `algebraVec.doxa` with
    `tool/algebravec_profile.dart` found that the check cost was not in the
    `Vec.ind` terms: `TopEnv.toCtx` re-evaluated the whole environment once per
    `fun` declaration, because the elaborator caches a scratch environment that

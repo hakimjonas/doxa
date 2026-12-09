@@ -12,7 +12,7 @@ The relevant declarations are in three files:
 - `doxa_stdlib/lib/stdlib/proofs.doxa` contains the arithmetic and equality lemmas,
   the accessibility proof `natWf` / `natWfHelp`, and `strongInd`.
 - `doxa_stdlib/lib/stdlib/natTheory.doxa` contains the parity lemmas, the
-  squares and `IsSquare`, the quadratic-descent lemmas, and the prime facts.
+  squares and `IsSquare`, the quadratic-descent lemmas, and the primality facts.
 - `doxa_stdlib/lib/stdlib/caseStudy.doxa` contains the `sqrt2` statement and
   proof; it imports `natTheory.doxa`.
 - `doxa_stdlib/lib/stdlib/nat.doxa` defines `Lt`.

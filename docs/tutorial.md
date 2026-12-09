@@ -584,19 +584,19 @@ val literal_eq : Eq Bool (two == two) true_ := by { omega }
 
 The number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside
 the rational fragment. It holds `even`, `square`, `half`, `IsSquare`, the
-quadratic-descent lemmas, and the small prime facts. `caseStudy.doxa` imports
-it and keeps only the `sqrt2` statement and proof.
+quadratic-descent lemmas, and the small primality facts. `caseStudy.doxa`
+imports it and keeps only the `sqrt2` statement and proof.
 
 The prime and divisibility layer is
 `doxa_stdlib/lib/stdlib/numberTheory.doxa`. It proves divisibility
 transitivity (`dividesTrans`), self-divisibility (`dividesSelf`), the
 prime/divides boundary facts (`primePositive`, `primeDividesSelf`,
 `primeNotDividesOne`), the Bezout-to-gcd bridge (`bezoutGcd`, `bezoutGcdOne`),
-an existential divisibility witness (`dividesWitness`), and the small prime
-facts `primeThree`, `notPrimeFour`, and `primeFive`. The concrete evaluations
-include `primePositiveThree`, `dividesTransWitness`, `dividesWitnessSixTwo`,
-`bezoutTwoThree`, `intModSixThree`, `divAddModSixFour`, and
-`sqrt2ParityZero`. The module is outside the rational fragment.
+an existential divisibility witness (`dividesWitness`), and the small
+primality facts `primeThree`, `notPrimeFour`, and `primeFive`. The concrete
+evaluations include `primePositiveThree`, `dividesTransWitness`,
+`dividesWitnessSixTwo`, `bezoutTwoThree`, `intModSixThree`, `divAddModSixFour`,
+and `sqrt2ParityZero`. The module is outside the rational fragment.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/numberTheory.doxa"
