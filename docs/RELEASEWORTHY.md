@@ -84,9 +84,9 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-07)
+## Current position (2026-12-09)
 
-Verified on this date: kernel 912 tests, tooling 1002 tests, and stdlib 2 tests.
+Verified on 2026-12-09: kernel 924 tests, tooling 1008 tests, and stdlib 3 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash
@@ -390,8 +390,9 @@ legs, not their order.
    (about 1.6 s per `fun` with the rational closure imported). The cache reuses
    the shared prefix in both directions and drops the trailing scratch binding,
    so the check takes about 10 s (it was about 50). The stdlib location check
-   runs nine fresh CLI processes and takes about 44 s here; its eight-minute
-   budget stands for the slower CI runner. The cache fix leaves three law
+   runs ten fresh CLI processes and takes about 55 s here (the 2026-12-09
+   stdlib package test); its eight-minute budget stands for the slower CI
+   runner. The cache fix leaves three law
    declarations at a third to a half second: `vaddMul` 223 ms elaboration plus
    231 ms check, `vmulAdd` 209 + 216, and `vmulAssoc` 142 + 153. A second
    profile (the same harness plus temporary kernel counters) localized it. The
@@ -409,7 +410,7 @@ legs, not their order.
    to the dependent `Vec.ind` statement at this size. Reducing it needs fewer
    metas (a change to the proof terms) or a conversion and solution cache (a
    kernel and trust-surface change); both are out of scope, and the measured
-   state is about 10 s for the module and 44 s for the location check. The proof
+   state is about 10 s for the module and 55 s for the location check. The proof
    terms are unchanged. The standard library is a first slice:
    `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/algebraBool.doxa`,

@@ -31,8 +31,9 @@ Doxa requires Dart 3.7 or later.
   arithmetic, and non-associative comparisons. Each operator expands to one of
   those four names and resolves like any other name.
 - Quotients: `Quot(A, R)` with a checked relation, `mk` in check mode, `lift`
-  with a checked compatibility proof, and the propositional `Quot.sound`.
-  Carriers and lift results are at `Type 0` and there is no `Quot.ind` yet.
+  with a checked compatibility proof, the propositional `Quot.sound`, and
+  `Quot.ind` as a check-mode propositional elimination. Carriers and lift
+  results are at `Type 0`.
 - Typeclasses with class-qualified projections (`Class.method`), instance
   search, explicit type arguments, parameterised instances, superclasses with
   the derived parent dictionary, local dictionaries, and multi-parameter
@@ -43,10 +44,11 @@ Doxa requires Dart 3.7 or later.
 - The standard-library package, with `Nat`, `Bool`, `List`, `Option`, `Vec`,
   `Sigma`, `Int`, `Rational`, equality, the `Eqb` class and its instances,
   the algebra classes (`AddMonoid`, `AddCommMonoid`, `AddGroup`,
-  `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, `CommRing`) with `Nat` and
-  `List` instances, `AddMonoid[Int]`, `AddCommMonoid[Int]`, `AddGroup[Int]`,
-  `AddCommGroup[Int]`, `Ring[Int]`, and `CommRing[Int]`, and arithmetic
-  lemmas. Programs reach it through `package:` imports.
+  `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, `CommRing`) with instances
+  for `Nat`, `List A`, `Bool`, `Vec A n`, `Int`, and `Rat`, the
+  `Algebra/package.doxa` facade, and arithmetic lemmas; the class-by-carrier
+  matrix is in [`docs/RELEASEWORTHY.md`](docs/RELEASEWORTHY.md). Programs
+  reach it through `package:` imports.
 
 ## Quick start
 
@@ -58,7 +60,7 @@ dart pub get
 dart run bin/doxa.dart check ../example/proofs.doxa
 ```
 
-The command prints `OK: 59 declarations checked`. Errors identify the source
+The command prints `OK: 60 declarations checked`. Errors identify the source
 span and, for type mismatches, the expected and found types. The CLI also
 provides `doxa repl`, `doxa lsp`, and `doxa fmt FILE`.
 

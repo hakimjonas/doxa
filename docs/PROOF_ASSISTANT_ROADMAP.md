@@ -25,17 +25,17 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-07)
+## Current position (2026-12-09)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 912 | `cd doxa && dart test` |
-| Tooling tests | 1002 | `cd doxa_tooling && dart test` |
-| Stdlib tests | 2 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 68 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Kernel tests | 924 | `cd doxa && dart test` |
+| Tooling tests | 1008 | `cd doxa_tooling && dart test` |
+| Stdlib tests | 3 | `cd doxa_stdlib && dart test` |
+| Doc blocks | 72 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 420 declarations; file SHA-256 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 420 declarations (20 inductives, 400 definitions, 28 groups) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
