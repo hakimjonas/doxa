@@ -22,6 +22,9 @@ opencode.json
 HANDOVER.md
 HANDOVER_*.md
 
+# Local session scratch (not tracked)
+/scratch/
+
 # OS
 .DS_Store
 Thumbs.db
