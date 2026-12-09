@@ -38,11 +38,26 @@ examples does not qualify.
 
 ### Usable by someone else
 
-A stranger can install the tool, read the docs, and use the editor. The manual
-editor pass and the LSP pass have been done. The tree-sitter grammar pin is
-checked against the IR hash and the corpus; the TextMate and JetBrains
-keyword mirrors are delivered, and a corpus tokenization harness remains a
-follow-up.
+A stranger can install the tool from a source checkout, read the docs, and
+use the editor. The manual editor pass and the LSP pass have been done. The
+tree-sitter grammar pin is checked against the IR hash and the corpus; the
+TextMate and JetBrains keyword mirrors are delivered, and a corpus
+tokenization harness remains a follow-up.
+
+The fragment onboarding measurement and the quick-start guide are separate
+usability items. The cycle-free fragment subset (the 11 base modules plus
+`natTheory`, `caseStudy`, `numberTheory`, `prop`, `algebraBool`, `listLemmas`,
+`measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`)
+exports 551 declarations in 22 modules and 33 groups with 13 audit entries,
+the 35-statement lock, and 551 checked declarations. The ten type package
+facades hit `ExportDuplicateModule` on module id `package` when the
+`doxa_stdlib` package config is unavailable; `algebraVec` fails the checker
+with an out-of-memory quote; `intBase` and `option` need a library cleanup; and
+`algebraIntRat` needs a root decision. The new declarations are unlocked. The
+quick-start guide is not delivered: there is no public `doxa_tooling` install,
+`doxa` 0.8.4 is retracted, there is no GitHub release, and the editor
+marketplaces are on hold. The owner chooses both scopes; the release and
+publish hold stands.
 
 ## What it is not
 
