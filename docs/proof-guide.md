@@ -2,7 +2,7 @@
 
 ## Overview
 
-The theorem `sqrt2` proves that `square n = 2 * square m` implies
+The theorem `sqrt2` proves that `squareNat n = 2 * squareNat m` implies
 `n = zero` for natural numbers `n` and `m`. This is the descent lemma
 used in the standard irrationality proof for sqrt(2). The development
 uses parity and induction on `Nat`, without fractions or coprimality.
@@ -81,15 +81,15 @@ proof uses induction on `a` and `Bool.ind` in the Boolean helper lemma.
 
 ### evenSquareEq
 
-square n has the same parity as n.  The step case uses an algebraic
-helper squareSuccAlgebra to expand square (succ k) into
-succ (plus (plus k k) (square k)), then applies evenPlusParity,
+squareNat n has the same parity as n.  The step case uses an algebraic
+helper squareSuccAlgebra to expand squareNat (succ k) into
+succ (plus (plus k k) (squareNat k)), then applies evenPlusParity,
 evenDouble, and the induction hypothesis.
 
 ### Corollaries
 
-- evenSquareEven n: if even n = true_ then even (square n) = true_
-- evenSquareImpliesEven n: if even (square n) = true_ then even n = true_
+- evenSquareEven n: if even n = true_ then even (squareNat n) = true_
+- evenSquareImpliesEven n: if even (squareNat n) = true_ then even n = true_
 
 ### sqrt2Parity
 
@@ -98,12 +98,12 @@ If n^2 = 2*m^2 then n is even:
 <!-- doxa: fragment -->
 ```doxa
 val sqrt2Parity : (n: Nat) -> (m: Nat) ->
-  square n = multiply two (square m) -> even n = true_
+  squareNat n = multiply two (squareNat m) -> even n = true_
 ```
 
-The proof rewrites `multiply two (square m)` to `plus (square m) (square m)`,
-uses `evenDouble`, transports along the equality hypothesis, and applies
-`evenSquareImpliesEven`.
+The proof rewrites `multiply two (squareNat m)` to
+`plus (squareNat m) (squareNat m)`, uses `evenDouble`, transports along the
+equality hypothesis, and applies `evenSquareImpliesEven`.
 
 ## 3. Lt and induction
 
@@ -150,8 +150,8 @@ natural number.
 
 ## 5. Squares and `IsSquare`
 
-`natTheory.doxa` defines `square n = n * n` and the indexed predicate
-`IsSquare` with the constructor `isSquare m : IsSquare (square m)`. The
+`natTheory.doxa` defines `squareNat n = n * n` and the indexed predicate
+`IsSquare` with the constructor `isSquare m : IsSquare (squareNat m)`. The
 concrete facts `isSquareZero`, `isSquareOne`, and `isSquareFour` are checked
 by the kernel. `squareMul` proves `(m * n)^2 = m^2 * n^2`, `isSquareMul`
 closes a product of squares, and `isSquareFourMul` shows that four times a
@@ -161,11 +161,11 @@ quadratic-descent algebra (`multiply4Eq`, `multiplyTwoSucc`, `squareDouble`,
 
 ## 6. sqrt2 theorem
 
-Given `hEq: Eq Nat (square n) (multiply two (square m))`, the theorem proves
+Given `hEq: Eq Nat (squareNat n) (multiply two (squareNat m))`, the theorem proves
 `Eq Nat n zero`. It applies `strongInd` to `n` and first obtains
 `Eq Nat n (multiply two (half n))` from `sqrt2Parity`. Writing `t = half n`
 and `u = half m`, algebraic rewriting and `multiply2Inj` derive
-`Eq Nat (square t) (multiply two (square u))`.
+`Eq Nat (squareNat t) (multiply two (squareNat u))`.
 
 The final case analysis is on `t`:
 

@@ -10,7 +10,7 @@ val isSquareOneCheck: IsSquare (succ zero) := isSquareOne
 
 val isSquareFourCheck: IsSquare four := isSquareFour
 
-val squareMulCheck: (m: Nat) -> (n: Nat) -> Eq Nat (square (m * n)) (square m * square n) :=
+val squareMulCheck: (m: Nat) -> (n: Nat) -> Eq Nat (squareNat (m * n)) (squareNat m * squareNat n) :=
   squareMul
 
 val isSquareMulCheck: (a: Nat) -> (b: Nat) -> IsSquare a -> IsSquare b -> IsSquare (a * b) :=
@@ -22,7 +22,7 @@ theorem computedHalf: Eq Nat (half four) two := by {
   omega
   }
 
-theorem computedSquare: Eq Nat (square two) four := by {
+theorem computedSquare: Eq Nat (squareNat two) four := by {
   omega
   }
 

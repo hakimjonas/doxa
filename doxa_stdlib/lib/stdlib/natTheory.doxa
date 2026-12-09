@@ -34,24 +34,24 @@ theorem even3: Eq Bool (even (succ (succ (succ zero)))) false_ := by {
 // twice n = n + n
 
 fun twice(n: Nat): Nat := n + n
-// square n = n * n
+// squareNat n = n * n
 
-fun square(n: Nat): Nat := n * n
+fun squareNat(n: Nat): Nat := n * n
 // evenness of squares for small n
 
-theorem evenSq0: Eq Bool (even (square zero)) true_ := by {
+theorem evenSq0: Eq Bool (even (squareNat zero)) true_ := by {
   omega
   }
 
-theorem evenSq1: Eq Bool (even (square (succ zero))) false_ := by {
+theorem evenSq1: Eq Bool (even (squareNat (succ zero))) false_ := by {
   omega
   }
 
-theorem evenSq2: Eq Bool (even (square (succ (succ zero)))) true_ := by {
+theorem evenSq2: Eq Bool (even (squareNat (succ (succ zero)))) true_ := by {
   omega
   }
 
-theorem evenSq3: Eq Bool (even (square (succ (succ (succ zero))))) false_ := by {
+theorem evenSq3: Eq Bool (even (squareNat (succ (succ (succ zero))))) false_ := by {
   omega
   }
 // A number is divisible by 2 if it is even
@@ -145,30 +145,30 @@ val evenPlusParity: (a: Nat) -> (b: Nat) -> Eq Bool (even (a + b)) (parityComb (
     a
 // squareSuccAlgebra: (k+1)^2 = succ (k + k + k^2)
 
-val squareSuccAlgebra: (k: Nat) -> Eq Nat (square (succ k)) (succ (k + k + square k)) :=
+val squareSuccAlgebra: (k: Nat) -> Eq Nat (squareNat (succ k)) (succ (k + k + squareNat k)) :=
   (k: Nat) => transE
     Nat
-    (square (succ k))
+    (squareNat (succ k))
     (succ k * succ k)
-    (succ (k + k + square k))
+    (succ (k + k + squareNat k))
     (refl (succ k * succ k))
     (transE
       Nat
       (succ k * succ k)
       (succ k + succ k * k)
-      (succ (k + k + square k))
+      (succ (k + k + squareNat k))
       (multiplySuccRight (succ k) k)
       (transE
         Nat
         (succ k + succ k * k)
         (succ k + k * succ k)
-        (succ (k + k + square k))
+        (succ (k + k + squareNat k))
         (congE Nat Nat ((z: Nat) => succ k + z) (succ k * k) (k * succ k) (multiplyComm (succ k) k))
         (transE
           Nat
           (succ k + k * succ k)
           (succ (k + k * succ k))
-          (succ (k + k + square k))
+          (succ (k + k + squareNat k))
           (refl (succ (k + k * succ k)))
           (cong
             ((x: Nat) => succ x)
@@ -176,7 +176,7 @@ val squareSuccAlgebra: (k: Nat) -> Eq Nat (square (succ k)) (succ (k + k + squar
               Nat
               (k + k * succ k)
               (k + (k + k * k))
-              (k + k + square k)
+              (k + k + squareNat k)
               (congE Nat Nat ((z: Nat) => k + z) (k * succ k) (k + k * k) (multiplySuccRight k k))
               (symE Nat (k + k + k * k) (k + (k + k * k)) (plusAssoc k k (k * k))))))))
 
@@ -198,75 +198,81 @@ val evenPlusDouble: (n: Nat) -> (k: Nat) -> Eq Bool (even (k + k + n)) (even n) 
       (congE Bool Bool ((x: Bool) => parityComb x (even n)) (even (k + k)) true_ (evenDouble k))
       (parityCombTrue (even n)))
 
-val evenSquareEq: (k: Nat) -> Eq Bool (even (square k)) (even k) :=
+val evenSquareEq: (k: Nat) -> Eq Bool (even (squareNat k)) (even k) :=
   Nat.ind
-    ((k: Nat) => Eq Bool (even (square k)) (even k))
+    ((k: Nat) => Eq Bool (even (squareNat k)) (even k))
     (refl true_)
-    ((k: Nat) => (ih: Eq Bool (even (square k)) (even k)) => transE
+    ((k: Nat) => (ih: Eq Bool (even (squareNat k)) (even k)) => transE
       Bool
-      (even (square (succ k)))
-      (parityFlipB (even (square k)))
+      (even (squareNat (succ k)))
+      (parityFlipB (even (squareNat k)))
       (even (succ k))
       (transE
         Bool
-        (even (square (succ k)))
-        (even (succ (k + k + square k)))
-        (parityFlipB (even (square k)))
-        (congE Nat Bool even (square (succ k)) (succ (k + k + square k)) (squareSuccAlgebra k))
+        (even (squareNat (succ k)))
+        (even (succ (k + k + squareNat k)))
+        (parityFlipB (even (squareNat k)))
+        (congE Nat Bool even (squareNat (succ k)) (succ (k + k + squareNat k)) (squareSuccAlgebra k))
         (transE
           Bool
-          (even (succ (k + k + square k)))
-          (parityFlipB (even (k + k + square k)))
-          (parityFlipB (even (square k)))
-          (refl (parityFlipB (even (k + k + square k))))
+          (even (succ (k + k + squareNat k)))
+          (parityFlipB (even (k + k + squareNat k)))
+          (parityFlipB (even (squareNat k)))
+          (refl (parityFlipB (even (k + k + squareNat k))))
           (congE
             Bool
             Bool
             parityFlipB
-            (even (k + k + square k))
-            (even (square k))
-            (evenPlusDouble (square k) k))))
-      (congE Bool Bool parityFlipB (even (square k)) (even k) ih))
+            (even (k + k + squareNat k))
+            (even (squareNat k))
+            (evenPlusDouble (squareNat k) k))))
+      (congE Bool Bool parityFlipB (even (squareNat k)) (even k) ih))
 
-val evenSquareEven: (n: Nat) -> Eq Bool (even n) true_ -> Eq Bool (even (square n)) true_ :=
+val evenSquareEven: (n: Nat) -> Eq Bool (even n) true_ -> Eq Bool (even (squareNat n)) true_ :=
   (n: Nat) => (h: Eq Bool (even n) true_) => transE
     Bool
-    (even (square n))
+    (even (squareNat n))
     (even n)
     true_
     (evenSquareEq n)
     h
 
-val evenSquareImpliesEven: (n: Nat) -> Eq Bool (even (square n)) true_ -> Eq Bool (even n) true_ :=
-  (n: Nat) => (h: Eq Bool (even (square n)) true_) => transE
+val evenSquareImpliesEven: (n: Nat) -> Eq Bool (even (squareNat n)) true_ -> Eq Bool (even n) true_ :=
+  (n: Nat) => (h: Eq Bool (even (squareNat n)) true_) => transE
     Bool
     (even n)
-    (even (square n))
+    (even (squareNat n))
     true_
-    (symE Bool (even (square n)) (even n) (evenSquareEq n))
+    (symE Bool (even (squareNat n)) (even n) (evenSquareEq n))
     h
 
 val sqrt2Parity: (n: Nat)
--> (m: Nat) -> Eq Nat (square n) (two * square m) -> Eq Bool (even n) true_ :=
-  (n: Nat) => (m: Nat) => (hEq: Eq Nat (square n) (two * square m)) => transE
+-> (m: Nat) -> Eq Nat (squareNat n) (two * squareNat m) -> Eq Bool (even n) true_ :=
+  (n: Nat) => (m: Nat) => (hEq: Eq Nat (squareNat n) (two * squareNat m)) => transE
     Bool
     (even n)
-    (even (square n))
+    (even (squareNat n))
     true_
-    (symE Bool (even (square n)) (even n) (evenSquareEq n))
+    (symE Bool (even (squareNat n)) (even n) (evenSquareEq n))
     (transE
       Bool
-      (even (square n))
-      (even (two * square m))
+      (even (squareNat n))
+      (even (two * squareNat m))
       true_
-      (congE Nat Bool even (square n) (two * square m) hEq)
+      (congE Nat Bool even (squareNat n) (two * squareNat m) hEq)
       (transE
         Bool
-        (even (two * square m))
-        (even (square m + square m))
+        (even (two * squareNat m))
+        (even (squareNat m + squareNat m))
         true_
-        (congE Nat Bool even (two * square m) (square m + square m) (multiply2 (square m)))
-        (evenDouble (square m))))
+        (congE
+          Nat
+          Bool
+          even
+          (two * squareNat m)
+          (squareNat m + squareNat m)
+          (multiply2 (squareNat m)))
+        (evenDouble (squareNat m))))
 // --- Algebraic lemmas ----------------------------------------------------
 
 fun half(n: Nat): Nat := match n {
@@ -389,42 +395,42 @@ val multiply2Inj: (a: Nat) -> (b: Nat) -> (h: Eq Nat (two * a) (two * b)) -> Eq 
     a
 // --- squareDouble: (2n)² = 4·n² -----------------------------------------
 
-val squareDouble: (n: Nat) -> Eq Nat (square (two * n)) (four * square n) :=
+val squareDouble: (n: Nat) -> Eq Nat (squareNat (two * n)) (four * squareNat n) :=
   (n: Nat) => transE
     Nat
-    (square (two * n))
+    (squareNat (two * n))
     (two * n * (two * n))
-    (four * square n)
+    (four * squareNat n)
     (refl (two * n * (two * n)))
     (transE
       Nat
       (two * n * (two * n))
       (two * (n * (two * n)))
-      (four * square n)
+      (four * squareNat n)
       (multiplyAssoc two n (two * n))
       (transE
         Nat
         (two * (n * (two * n)))
         (two * (two * n * n))
-        (four * square n)
+        (four * squareNat n)
         (congE Nat Nat (multiply two) (n * (two * n)) (two * n * n) (multiplyComm n (two * n)))
         (transE
           Nat
           (two * (two * n * n))
           (two * (two * (n * n)))
-          (four * square n)
+          (four * squareNat n)
           (congE Nat Nat (multiply two) (two * n * n) (two * (n * n)) (multiplyAssoc two n n))
           (transE
             Nat
             (two * (two * (n * n)))
             (two * two * (n * n))
-            (four * square n)
+            (four * squareNat n)
             (symE Nat (two * two * (n * n)) (two * (two * (n * n))) (multiplyAssoc two two (n * n)))
             (transE
               Nat
               (two * two * (n * n))
               (four * (n * n))
-              (four * square n)
+              (four * squareNat n)
               (congE
                 Nat
                 Nat
@@ -566,10 +572,10 @@ theorem notPrimeOne: Eq Bool (prime (succ zero)) false_ := by {
 // --- IsSquare: n is a perfect square ----------------------------------------
 
 data IsSquare: Nat -> Prop {
-  isSquare: (m: Nat) -> IsSquare (square m);
+  isSquare: (m: Nat) -> IsSquare (squareNat m);
 }
 
-val squareIsSquare: (m: Nat) -> IsSquare (square m) := (m: Nat) => isSquare m
+val squareIsSquare: (m: Nat) -> IsSquare (squareNat m) := (m: Nat) => isSquare m
 
 val isSquareZero: IsSquare zero := isSquare zero
 
@@ -578,24 +584,24 @@ val isSquareOne: IsSquare (succ zero) := isSquare (succ zero)
 val isSquareFour: IsSquare four := isSquare two
 // squareMul: (m * n)^2 = m^2 * n^2.
 
-val squareMul: (m: Nat) -> (n: Nat) -> Eq Nat (square (m * n)) (square m * square n) :=
+val squareMul: (m: Nat) -> (n: Nat) -> Eq Nat (squareNat (m * n)) (squareNat m * squareNat n) :=
   (m: Nat) => (n: Nat) => transE
     Nat
-    (square (m * n))
+    (squareNat (m * n))
     (m * n * (m * n))
-    (square m * square n)
+    (squareNat m * squareNat n)
     (refl (m * n * (m * n)))
     (transE
       Nat
       (m * n * (m * n))
       (m * (n * (m * n)))
-      (square m * square n)
+      (squareNat m * squareNat n)
       (multiplyAssoc m n (m * n))
       (transE
         Nat
         (m * (n * (m * n)))
         (m * (n * m * n))
-        (square m * square n)
+        (squareNat m * squareNat n)
         (congE
           Nat
           Nat
@@ -607,29 +613,29 @@ val squareMul: (m: Nat) -> (n: Nat) -> Eq Nat (square (m * n)) (square m * squar
           Nat
           (m * (n * m * n))
           (m * (m * n * n))
-          (square m * square n)
+          (squareNat m * squareNat n)
           (congE Nat Nat ((x: Nat) => m * (x * n)) (n * m) (m * n) (multiplyComm n m))
           (transE
             Nat
             (m * (m * n * n))
             (m * (m * (n * n)))
-            (square m * square n)
+            (squareNat m * squareNat n)
             (congE Nat Nat ((x: Nat) => m * x) (m * n * n) (m * (n * n)) (multiplyAssoc m n n))
             (transE
               Nat
               (m * (m * (n * n)))
               (m * m * (n * n))
-              (square m * square n)
+              (squareNat m * squareNat n)
               (symE Nat (m * m * (n * n)) (m * (m * (n * n))) (multiplyAssoc m m (n * n)))
-              (refl (square m * square n)))))))
+              (refl (squareNat m * squareNat n)))))))
 
 fun isSquareMul(a: Nat, b: Nat, ha: IsSquare a, hb: IsSquare b): IsSquare (a * b) := match ha {
   case isSquare m => match hb {
     case isSquare n => Eq.rec
       Nat
       ((x: Nat) => (y: Nat) => (_: Eq Nat x y) => IsSquare x -> IsSquare y)
-      (square (m * n))
-      (square m * square n)
+      (squareNat (m * n))
+      (squareNat m * squareNat n)
       ((z: Nat) => (h: IsSquare z) => h)
       (squareMul m n)
       (isSquare (m * n))
@@ -641,8 +647,8 @@ fun isSquareFourMul(n: Nat, h: IsSquare n): IsSquare (four * n) := match h {
   case isSquare m => Eq.rec
     Nat
     ((x: Nat) => (y: Nat) => (_: Eq Nat x y) => IsSquare x -> IsSquare y)
-    (square (two * m))
-    (four * square m)
+    (squareNat (two * m))
+    (four * squareNat m)
     ((z: Nat) => (q: IsSquare z) => q)
     (squareDouble m)
     (isSquare (two * m))

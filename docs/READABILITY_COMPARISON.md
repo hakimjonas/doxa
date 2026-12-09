@@ -17,9 +17,10 @@ intermediate steps, the tactic calls and their depth, the library lemmas
 used, a rubric score for each side, and the trust status. All seven are
 expressible in Doxa with the current library. Example 4 needed a new
 helper lemma (`reverseAppend`), now in the non-fragment module
-`listLemmas.doxa`; no kernel or fragment change was needed. The Rat and sqrt2 proofs are
-checked in their own modules because `caseStudy.doxa` and `algebra.doxa`
-both declare `square`, so one program cannot import both.
+`listLemmas.doxa`; no kernel or fragment change was needed. The Rat and sqrt2
+proofs stay checked in their own modules for source clarity; the former
+top-level `square` collision is gone, because the Nat function is now
+`squareNat`, so the modules can share an import graph.
 
 The rubric scores the proof source, not the result:
 
@@ -535,7 +536,7 @@ and the Lean source is shorter.
 
 Lean: `Irrational (√2)`.
 
-Doxa: `(n: Nat) -> (m: Nat) -> Eq Nat (square n) (two * square m) -> Eq Nat n zero`.
+Doxa: `(n: Nat) -> (m: Nat) -> Eq Nat (squareNat n) (two * squareNat m) -> Eq Nat n zero`.
 
 The Doxa statement is the parity form of the same claim: if `n² = 2m²`,
 then `n = 0`. It is the case study's irrationality result, not a literal
@@ -572,10 +573,10 @@ imports it and keeps only the `sqrt2` statement and proof. The helper
 Excerpt:
 
 ```text
-val sqrt2: (n: Nat) -> (m: Nat) -> square n = two * square m -> n = zero :=
-  (n: Nat) => (m: Nat) => (h: Eq Nat (square n) (two * square m)) => strongInd
-    ((x: Nat) => (m: Nat) -> Eq Nat (square x) (two * square m) -> Eq Nat x zero)
-    ((x: Nat) => (ih: (k: Nat) -> Lt k x -> (m: Nat) -> Eq Nat (square k) (two * square m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq Nat (square x) (two * square m)) => {
+val sqrt2: (n: Nat) -> (m: Nat) -> squareNat n = two * squareNat m -> n = zero :=
+  (n: Nat) => (m: Nat) => (h: Eq Nat (squareNat n) (two * squareNat m)) => strongInd
+    ((x: Nat) => (m: Nat) -> Eq Nat (squareNat x) (two * squareNat m) -> Eq Nat x zero)
+    ((x: Nat) => (ih: (k: Nat) -> Lt k x -> (m: Nat) -> Eq Nat (squareNat k) (two * squareNat m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq Nat (squareNat x) (two * squareNat m)) => {
       val hEven: Eq Bool (even x) true_ := sqrt2Parity x m hX;
       val hDouble: Eq Nat x (two * half x) := evenImpliesDouble x hEven;
       ...

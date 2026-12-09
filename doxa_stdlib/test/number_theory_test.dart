@@ -1,10 +1,11 @@
 /// The Int/Rat bridge for the number-theory layer type-checks with the Doxa
 /// CLI.
 ///
-/// The bridge lives in `test/number_theory_rat.doxa` because it imports
-/// `rational.doxa`, while the main layer imports `natTheory.doxa`. Both
-/// modules declare a top-level `square`, so one file cannot import both. The
-/// test drives the sibling `doxa_tooling` checkout when it is present.
+/// The bridge lives in `test/number_theory_rat.doxa` and imports both
+/// `rational.doxa` and `natTheory.doxa`. The Nat-specific function is now
+/// `squareNat`, so the former top-level collision is gone; the file stays
+/// separate to keep the number-theory module free of the rational dependency.
+/// The test drives the sibling `doxa_tooling` checkout when it is present.
 library;
 
 import 'dart:io';

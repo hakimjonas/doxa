@@ -681,6 +681,14 @@ project is ready.
   that evaluates the `swap` and nested Ackermann shapes. The parameter-free
   `Acc.rect` encoding is the documented negative.
 
+**Library**
+
+- Renamed the Nat-specific `square` in `doxa_stdlib/lib/stdlib/natTheory.doxa`
+  to `squareNat`, so a module can import `natTheory.doxa` alongside
+  `rational.doxa` or `algebra.doxa` without a top-level collision. The
+  `sqrt2` claim is unchanged; the fragment export, the statement lock, and the
+  independent checker are unchanged.
+
 ## 0.8.4 (2026-11-12)
 
 Publication status: `doxa` 0.8.4 was published to pub.dev on 2026-11-12 and
