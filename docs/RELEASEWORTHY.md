@@ -86,7 +86,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-09)
 
-Verified on 2026-12-09: kernel 924 tests, tooling 1008 tests, and stdlib 3 tests.
+Verified on 2026-12-09: kernel 923 tests, tooling 1008 tests, and stdlib 3 tests.
 The fragment export is
 `b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
 (420 declarations; core hash

@@ -32,7 +32,7 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 924 | `cd doxa && dart test` |
+| Kernel tests | 923 | `cd doxa && dart test` |
 | Tooling tests | 1008 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 3 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 72 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
@@ -327,8 +327,9 @@ The release track precedes this phase.
 The trust pipeline, the termination track, and the readability comparison ran
 alongside the phases and were not separately estimated; their status is in
 Current position. Phases 25.5 through 29.5 are complete, as is the
-documentation and doc-block pass. The release-track estimates are plans. Phase
-30 is the public launch after the release track.
+documentation and doc-block pass. The release-track items are delivered. Phase
+30 is the public launch after the release track, and the publishing hold
+stands.
 
 ## Known gaps
 
