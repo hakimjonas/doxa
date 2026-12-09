@@ -2,91 +2,97 @@
 //
 // The parity, square, and quadratic-descent lemmas are in natTheory.doxa,
 // outside the rational fragment. This file keeps the headline statement
-// and its proof; the statement is unchanged.
+// and its proof; the claim is unchanged.
 import "natTheory.doxa"
 
-val sqrt2: (n: Nat) -> (m: Nat) -> Eq Nat (square n) (two * square m) -> Eq Nat n zero :=
-  (n: Nat) => (m: Nat) => (h: Eq Nat (square n) (two * square m)) => strongInd
-    ((x: Nat) => (m: Nat) -> Eq Nat (square x) (two * square m) -> Eq Nat x zero)
+val sqrt2: (n: Nat) -> (m: Nat) -> Eq Nat (squareNat n) (two * squareNat m) -> Eq Nat n zero :=
+  (n: Nat) => (m: Nat) => (h: Eq Nat (squareNat n) (two * squareNat m)) => strongInd
+    ((x: Nat) => (m: Nat) -> Eq Nat (squareNat x) (two * squareNat m) -> Eq Nat x zero)
     ((x: Nat) => (ih: (k: Nat)
-    -> Lt k x -> (m: Nat) -> Eq Nat (square k) (two * square m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq
+    -> Lt k x -> (m: Nat) -> Eq Nat (squareNat k) (two * squareNat m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq
       Nat
-      (square x)
-      (two * square m)) => {
+      (squareNat x)
+      (two * squareNat m)) => {
       val hEven: Eq Bool (even x) true_ := sqrt2Parity x m hX;
       val hDouble: Eq Nat x (two * half x) := evenImpliesDouble x hEven;
       val t := half x;
       val u := half m;
-      val hSq2t: Eq Nat (square (two * t)) (two * square m) := transE
+      val hSq2t: Eq Nat (squareNat (two * t)) (two * squareNat m) := transE
         Nat
-        (square (two * t))
-        (square x)
-        (two * square m)
-        (congE Nat Nat square (two * t) x (symE Nat x (two * t) hDouble))
+        (squareNat (two * t))
+        (squareNat x)
+        (two * squareNat m)
+        (congE Nat Nat squareNat (two * t) x (symE Nat x (two * t) hDouble))
         hX;
-      val h4t22m2: Eq Nat (four * square t) (two * square m) := transE
+      val h4t22m2: Eq Nat (four * squareNat t) (two * squareNat m) := transE
         Nat
-        (four * square t)
-        (square (two * t))
-        (two * square m)
-        (symE Nat (square (two * t)) (four * square t) (squareDouble t))
+        (four * squareNat t)
+        (squareNat (two * t))
+        (two * squareNat m)
+        (symE Nat (squareNat (two * t)) (four * squareNat t) (squareDouble t))
         hSq2t;
-      val h22t22m2: Eq Nat (two * (two * square t)) (two * square m) := transE
+      val h22t22m2: Eq Nat (two * (two * squareNat t)) (two * squareNat m) := transE
         Nat
-        (two * (two * square t))
-        (four * square t)
-        (two * square m)
-        (symE Nat (four * square t) (two * (two * square t)) (multiply4Eq (square t)))
+        (two * (two * squareNat t))
+        (four * squareNat t)
+        (two * squareNat m)
+        (symE Nat (four * squareNat t) (two * (two * squareNat t)) (multiply4Eq (squareNat t)))
         h4t22m2;
-      val h2t2M2: Eq Nat (two * square t) (square m) := multiply2Inj
-        (two * square t)
-        (square m)
+      val h2t2M2: Eq Nat (two * squareNat t) (squareNat m) := multiply2Inj
+        (two * squareNat t)
+        (squareNat m)
         h22t22m2;
-      val hMSqEven: Eq Bool (even (square m)) true_ := transE
+      val hMSqEven: Eq Bool (even (squareNat m)) true_ := transE
         Bool
-        (even (square m))
-        (even (two * square t))
+        (even (squareNat m))
+        (even (two * squareNat t))
         true_
         (congE
           Nat
           Bool
           even
-          (square m)
-          (two * square t)
-          (symE Nat (two * square t) (square m) h2t2M2))
+          (squareNat m)
+          (two * squareNat t)
+          (symE Nat (two * squareNat t) (squareNat m) h2t2M2))
         (transE
           Bool
-          (even (two * square t))
-          (even (square t + square t))
+          (even (two * squareNat t))
+          (even (squareNat t + squareNat t))
           true_
-          (congE Nat Bool even (two * square t) (square t + square t) (multiply2 (square t)))
-          (evenDouble (square t)));
+          (congE
+            Nat
+            Bool
+            even
+            (two * squareNat t)
+            (squareNat t + squareNat t)
+            (multiply2 (squareNat t)))
+          (evenDouble (squareNat t)));
       val hMEven: Eq Bool (even m) true_ := evenSquareImpliesEven m hMSqEven;
       val hMDouble: Eq Nat m (two * u) := evenImpliesDouble m hMEven;
-      val h2t2Sq2u: Eq Nat (two * square t) (square (two * u)) := transE
+      val h2t2Sq2u: Eq Nat (two * squareNat t) (squareNat (two * u)) := transE
         Nat
-        (two * square t)
-        (square m)
-        (square (two * u))
+        (two * squareNat t)
+        (squareNat m)
+        (squareNat (two * u))
         h2t2M2
-        (congE Nat Nat square m (two * u) hMDouble);
-      val h2t24u2: Eq Nat (two * square t) (four * square u) := transE
+        (congE Nat Nat squareNat m (two * u) hMDouble);
+      val h2t24u2: Eq Nat (two * squareNat t) (four * squareNat u) := transE
         Nat
-        (two * square t)
-        (square (two * u))
-        (four * square u)
+        (two * squareNat t)
+        (squareNat (two * u))
+        (four * squareNat u)
         h2t2Sq2u
         (squareDouble u);
-      val h2t222u2: Eq Nat (two * square t) (two * (two * square u)) := transE
+      val h2t222u2: Eq Nat (two * squareNat t) (two * (two * squareNat u)) := transE
         Nat
-        (two * square t)
-        (four * square u)
-        (two * (two * square u))
+        (two * squareNat t)
+        (four * squareNat u)
+        (two * (two * squareNat u))
         h2t24u2
-        (multiply4Eq (square u));
-      val hT22u2: Eq Nat (square t) (two * square u) := multiply2Inj
-        (square t)
-        (two * square u)
+        (multiply4Eq (squareNat u));
+      val hT22u2: Eq Nat (squareNat t) (two * squareNat u) := multiply2Inj
+        (squareNat t)
+        (two * squareNat u)
         h2t222u2;
       Nat.ind
         ((t0: Nat) => Eq Nat x (two * t0) -> Eq Nat x zero)
@@ -122,12 +128,12 @@ val sqrt2: (n: Nat) -> (m: Nat) -> Eq Nat (square n) (two * square m) -> Eq Nat 
             (symE Nat x (two * t) hDouble)
             hSv;
           val hTEqSv: Eq Nat t (succ v) := multiply2Inj t (succ v) hMultiplyTwoTEq;
-          val hSqSv2u2: Eq Nat (square (succ v)) (two * square u) := transE
+          val hSqSv2u2: Eq Nat (squareNat (succ v)) (two * squareNat u) := transE
             Nat
-            (square (succ v))
-            (square t)
-            (two * square u)
-            (congE Nat Nat square (succ v) t (symE Nat t (succ v) hTEqSv))
+            (squareNat (succ v))
+            (squareNat t)
+            (two * squareNat u)
+            (congE Nat Nat squareNat (succ v) t (symE Nat t (succ v) hTEqSv))
             hT22u2;
           val hTZero: Eq Nat (succ v) zero := ih (succ v) hLt u hSqSv2u2;
           False.rec ((_: False) => Eq Nat x zero) (succNeZero v hTZero)

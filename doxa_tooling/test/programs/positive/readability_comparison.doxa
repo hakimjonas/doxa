@@ -9,9 +9,10 @@
 // Example 4 (reverseReverse) is in listLemmas.doxa, which this program
 // imports. Example 6 (CommRing.mul_comm for Rat) is ratMultiplyComm in
 // rational.doxa. Example 7 (irrational_sqrt_two) is sqrt2 in
-// caseStudy.doxa. The two modules are checked on their own: caseStudy.doxa
-// defines `square`, which collides with the `square` in algebra.doxa that
-// rational.doxa imports, so they cannot share this import graph.
+// caseStudy.doxa. The former top-level square collision is gone: the
+// Nat-specific function in natTheory.doxa is now `squareNat`, so the modules
+// can share an import graph. The examples stay checked in their own modules
+// for source clarity.
 import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
 
 import "../../../../doxa_stdlib/lib/stdlib/listLemmas.doxa"

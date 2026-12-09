@@ -583,7 +583,7 @@ val literal_eq : Eq Bool (two == two) true_ := by { omega }
 ```
 
 The number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside
-the rational fragment. It holds `even`, `square`, `half`, `IsSquare`, the
+the rational fragment. It holds `even`, `squareNat`, `half`, `IsSquare`, the
 quadratic-descent lemmas, and the small primality facts. `caseStudy.doxa`
 imports it and keeps only the `sqrt2` statement and proof.
 
