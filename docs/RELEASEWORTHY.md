@@ -53,9 +53,11 @@ audit entries, the 35-statement lock, and 551 checked declarations. The ten
 type package facades remain outside the fragment; the exporter's module-id
 fallback now gives them distinct ids when the `doxa_stdlib` package config is
 unavailable. `algebraVec`'s checker out-of-memory is fixed by the
-stuck-recursor spine change; it remains outside pending the owner's decision.
-`intBase` is removed and `option.doxa` declares `optionMap` instead of a bare
-`map`; `algebraIntRat` still needs a root decision. The new declarations are
+stuck-recursor spine change, and the quote memo and iterative application
+bring the 638-declaration artifact to 5.6 s and 909 MB; it remains outside
+pending the owner's decision. `intBase` is removed and `option.doxa` declares
+`optionMap` instead of a bare `map`; `algebraIntRat` still needs a root
+decision. The new declarations are
 exported and checker-verified but not in the headline registry, so the lock
 stays 35; extending the registry is a separate owner decision. The quick-start
 guide is not delivered: there is no public `doxa_tooling` install, `doxa` 0.8.4
@@ -134,12 +136,23 @@ The checker's stuck-recursor reduction is fixed. `_forceRec` returned
 `VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`, so
 a recursor stuck on a neutral scrutinee appended the over-applied arguments a
 second time and doubled the spine on every re-entry. The pre-fix
-13-declaration `vaddAssoc` closure reached 30.25 GiB and 169 s; the fixed
-checker accepts it in 0.55 s and 272 MB. The full 638-declaration `algebraVec`
-artifact checks in 46 s and 910 MB, and the 551-declaration fragment stays at
-3.2 s and 321 MB. The regression is
-`doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
-`checker_test.dart`. `algebraVec` remains outside the fragment.
+13-declaration `vaddAssoc` closure reached 30.25 GiB and 169 s.
+
+Two further reductions are in. The quote pass memoizes by value identity and
+level, so the shared value graph does not expand to a tree; the level in the
+key keeps a term from crossing a binder level. `_evalApp` flattens a
+left-nested application, evaluates the head once, and applies the arguments in
+source order, which removes one Dart stack frame per argument; the diagnostic
+origin is formatted only when an error needs it. On this host the
+13-declaration fixture checks in 0.37 s and 270 MB, the 638-declaration
+`algebraVec` artifact in 5.6 s and 909 MB (from 44.2 s and 910 MB), and the
+551-declaration fragment in 1.14 s with peak memory essentially unchanged
+(319 MB to about 320 MB; from 3.14 s). The regressions are
+`doxa_checker/test/fixtures/stuck_recursor_spine.json` with
+its test in `checker_test.dart`, and `doxa_checker/test/value_test.dart` for
+the iterative application and the quote memo. `algebraVec` remains outside
+the fragment. Sharing identical declarations in the exporter is a separate
+artifact-size optimization and is not part of this change.
 
 ### Capable
 
