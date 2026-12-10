@@ -507,29 +507,57 @@ Value eval(Term term, Env env) => switch (term) {
   ),
 };
 
-String? _evalOrigin;
+/// The application whose evaluation is in progress, for diagnostics.
+///
+/// The term is stored and formatted only when an error needs it. The
+/// previous eager `prettyTerm` ran once per application, which is quadratic
+/// on a deep left-nested `TApp` chain.
+Term? _evalOriginTerm;
+
+String _evalOriginDescription() =>
+    _evalOriginTerm == null ? '(unknown)' : prettyTerm(_evalOriginTerm!);
 
 Value _evalApp(Term fn, Term arg, Env env) {
-  final function = eval(fn, env);
-  final argument = eval(arg, env);
-  final previous = _evalOrigin;
-  _evalOrigin = prettyTerm(TApp(fn, arg));
-  try {
-    return apply(function, argument);
-  } on CheckerError catch (error) {
-    if (error.kind == 'NotAFunction') {
-      throw CheckerError(
-        error.kind,
-        error.rule,
-        '${error.message}; origin ${_evalOrigin ?? prettyTerm(TApp(fn, arg))}',
-        declaration: error.declaration,
-        left: TApp(fn, arg),
-      );
-    }
-    rethrow;
-  } finally {
-    _evalOrigin = previous;
+  // Flatten the left spine. A left-nested `TApp` chain is the common shape
+  // for a long application, and recursing through `eval(fn)` consumes one
+  // Dart stack frame per argument. Evaluating the head once and applying
+  // the arguments in source order produces the same value without the deep
+  // stack. The arguments are evaluated left to right, before each apply, so
+  // the order matches the recursive form.
+  var args = <Term>[arg];
+  var head = fn;
+  while (head is TApp) {
+    args.add(head.arg);
+    head = head.fn;
   }
+  args = args.reversed.toList(growable: false);
+
+  var function = eval(head, env);
+  var prefix = head;
+  for (final next in args) {
+    final argument = eval(next, env);
+    final application = TApp(prefix, next);
+    final previous = _evalOriginTerm;
+    _evalOriginTerm = application;
+    try {
+      function = apply(function, argument);
+    } on CheckerError catch (error) {
+      if (error.kind == 'NotAFunction') {
+        throw CheckerError(
+          error.kind,
+          error.rule,
+          '${error.message}; origin ${prettyTerm(application)}',
+          declaration: error.declaration,
+          left: application,
+        );
+      }
+      rethrow;
+    } finally {
+      _evalOriginTerm = previous;
+    }
+    prefix = application;
+  }
+  return function;
 }
 
 /// A deterministic description of a value's shape for diagnostics.
@@ -577,7 +605,7 @@ Value apply(Value fn, Value arg) {
         'NotAFunction',
         'CORE 8.2',
         'the value in function position is not a function: '
-            '${describeValue(head)}; origin ${_evalOrigin ?? '(unknown)'}',
+            '${describeValue(head)}; origin ${_evalOriginDescription()}',
       ),
   };
 }
@@ -874,7 +902,7 @@ CheckerError _iotaApplyError(
   'CORE 8.3',
   '${error.message}; eliminator ${head.dataName}, branches '
       '${head.branches}, method $methodIndex, $position $index, '
-      'value ${describeValue(value)}, origin ${_evalOrigin ?? '(unknown)'}',
+      'value ${describeValue(value)}, origin ${_evalOriginDescription()}',
   declaration: error.declaration,
   left: error.left,
   right: error.right,
@@ -1085,74 +1113,98 @@ Value _forceProj(Value expr, String field, List<Value> args) {
 }
 
 /// Quotes a value at [level].
-Term quote(Value value, int level) => switch (value) {
-  VType(:final level) => TType(level),
-  VProp() => const TProp(),
-  VSProp() => const TSProp(),
-  VNeutral(:final head, :final args) => _quoteNeutral(head, args, level),
-  VLam(:final domain, :final body, :final implicit) => TLam(
-    quote(domain, level),
-    quote(body.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
-    implicit: implicit,
-  ),
-  VPi(:final domain, :final codomain, :final implicit) => TPi(
-    quote(domain, level),
-    quote(codomain.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
-    implicit: implicit,
-  ),
-  VData(:final name, :final args) => TData(name, [
-    for (final arg in args) quote(arg, level),
-  ]),
-  VConstr(:final dataName, :final ctorName, :final args) => TConstr(
-    dataName,
-    ctorName,
-    [for (final arg in args) quote(arg, level)],
-  ),
-  VFun(:final def, :final spine) => _applyTerm(TTop(def.id), [
-    for (final arg in spine) quote(arg, level),
-  ]),
-  VMatch(:final scrutinee, :final cases, :final spine) => _applyTerm(
-    TMatch(quote(scrutinee, level), null, [
-      for (final arm in cases)
-        MatchCase(
-          arm.ctorName,
-          arm.nBinders,
-          quote(
-            eval(arm.body, _extendWithFresh(arm.env, level, arm.nBinders)),
-            level + arm.nBinders,
-          ),
-        ),
+///
+/// Evaluation produces a value graph with sharing: a value can appear in
+/// several positions, and a closure can rebuild the same value. A tree-shaped
+/// quote expands that sharing. The memo is keyed by the value's identity and
+/// the level. The key is sound because [quote] is a pure function of those two
+/// inputs: the value graph fixes the term shape, and [level] fixes how neutral
+/// levels map to de Bruijn indices. The memo is created per call, so a term
+/// never crosses a level or a different quoting context.
+Term quote(Value value, int level) => _QuoteMemo().quote(value, level);
+
+final class _QuoteMemo {
+  final Map<Value, Map<int, Term>> _memo =
+      Map<Value, Map<int, Term>>.identity();
+
+  Term quote(Value value, int level) {
+    final byLevel = _memo[value];
+    final cached = byLevel?[level];
+    if (cached != null) return cached;
+    final term = _quote(value, level);
+    (_memo[value] ??= <int, Term>{})[level] = term;
+    return term;
+  }
+
+  Term _quote(Value value, int level) => switch (value) {
+    VType(:final level) => TType(level),
+    VProp() => const TProp(),
+    VSProp() => const TSProp(),
+    VNeutral(:final head, :final args) => _quoteNeutral(head, args, level),
+    VLam(:final domain, :final body, :final implicit) => TLam(
+      quote(domain, level),
+      quote(body.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
+      implicit: implicit,
+    ),
+    VPi(:final domain, :final codomain, :final implicit) => TPi(
+      quote(domain, level),
+      quote(codomain.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
+      implicit: implicit,
+    ),
+    VData(:final name, :final args) => TData(name, [
+      for (final arg in args) quote(arg, level),
     ]),
-    [for (final arg in spine) quote(arg, level)],
-  ),
-};
+    VConstr(:final dataName, :final ctorName, :final args) => TConstr(
+      dataName,
+      ctorName,
+      [for (final arg in args) quote(arg, level)],
+    ),
+    VFun(:final def, :final spine) => _applyTerm(TTop(def.id), [
+      for (final arg in spine) quote(arg, level),
+    ]),
+    VMatch(:final scrutinee, :final cases, :final spine) => _applyTerm(
+      TMatch(quote(scrutinee, level), null, [
+        for (final arm in cases)
+          MatchCase(
+            arm.ctorName,
+            arm.nBinders,
+            quote(
+              eval(arm.body, _extendWithFresh(arm.env, level, arm.nBinders)),
+              level + arm.nBinders,
+            ),
+          ),
+      ]),
+      [for (final arg in spine) quote(arg, level)],
+    ),
+  };
+
+  Term _quoteNeutral(Neutral head, List<Value> args, int outerLevel) {
+    final base = switch (head) {
+      NVar(:final level) => TBound(outerLevel - 1 - level),
+      NTop(:final name) => TTop(name),
+      NProj(:final expr, :final field) => TProj(quote(expr, outerLevel), field),
+      NRec(:final dataName, :final motiveSort, :final branches) => TRec(
+        dataName,
+        motiveSort: motiveSort,
+        branches: branches,
+      ),
+    };
+    return _applyTerm(base, [for (final arg in args) quote(arg, outerLevel)]);
+  }
+
+  Term _applyTerm(Term head, List<Term> args) {
+    var result = head;
+    for (final arg in args) {
+      result = TApp(result, arg);
+    }
+    return result;
+  }
+}
 
 Env _extendWithFresh(Env env, int level, int count) {
   var result = env;
   for (var i = 0; i < count; i++) {
     result = result.extend(VNeutral(NVar(level + i), const <Value>[]));
-  }
-  return result;
-}
-
-Term _quoteNeutral(Neutral head, List<Value> args, int outerLevel) {
-  final base = switch (head) {
-    NVar(:final level) => TBound(outerLevel - 1 - level),
-    NTop(:final name) => TTop(name),
-    NProj(:final expr, :final field) => TProj(quote(expr, outerLevel), field),
-    NRec(:final dataName, :final motiveSort, :final branches) => TRec(
-      dataName,
-      motiveSort: motiveSort,
-      branches: branches,
-    ),
-  };
-  return _applyTerm(base, [for (final arg in args) quote(arg, outerLevel)]);
-}
-
-Term _applyTerm(Term head, List<Term> args) {
-  var result = head;
-  for (final arg in args) {
-    result = TApp(result, arg);
   }
   return result;
 }

@@ -50,6 +50,19 @@ project is ready.
 
 **Trust pipeline**
 
+- The independent checker's quote pass memoizes by value identity and level,
+  and `_evalApp` evaluates a left-nested application by flattening the spine
+  once and applying the arguments in source order. The memo keeps the shared
+  value graph from expanding to a tree; the level in the key keeps a term from
+  crossing a binder level. The iterative application removes one Dart stack
+  frame per argument and formats the diagnostic origin only when an error
+  needs it. On this host the 551-declaration fragment falls from 3.14 s to
+  1.14 s with peak memory essentially unchanged (319 MB to about 320 MB), the
+  638-declaration `algebraVec` artifact from 44.2 s and 910 MB to 5.6 s and
+  909 MB, and the 13-declaration stuck-recursor fixture from 0.54 s and 272 MB
+  to 0.37 s and 270 MB. The new `doxa_checker/test/value_test.dart` pins the
+  iterative path and the memo's sharing. Sharing identical declarations in the exporter is a separate
+  artifact-size optimization and is not part of this change.
 - The independent checker's stuck-recursor reduction no longer duplicates
   over-applied arguments. `_forceRec` returned
   `VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`,
