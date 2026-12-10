@@ -52,9 +52,10 @@ the fragment and exports 551 declarations in 22 modules and 33 groups with 13
 audit entries, the 35-statement lock, and 551 checked declarations. The ten
 type package facades remain outside the fragment: they hit
 `ExportDuplicateModule` on module id `package` when the `doxa_stdlib` package
-config is unavailable. `algebraVec` fails the checker with an out-of-memory
-quote; `intBase` and `option` need a library cleanup; and `algebraIntRat` needs
-a root decision. The new declarations are exported and checker-verified but
+config is unavailable. `algebraVec`'s checker out-of-memory is fixed by the
+stuck-recursor spine change; it remains outside pending the owner's decision.
+`intBase` and `option` need a library cleanup; and `algebraIntRat` needs a
+root decision. The new declarations are exported and checker-verified but
 not in the headline registry, so the lock stays 35; extending the registry is
 a separate owner decision. The quick-start guide is not delivered: there is no
 public `doxa_tooling` install, `doxa` 0.8.4 is retracted, there is no GitHub
@@ -128,6 +129,17 @@ match lowered to
 completeness limits are general pattern unification, indexed recursors beyond
 the current first-order refinement, and the SPEC coverage limits in
 [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
+
+The checker's stuck-recursor reduction is fixed. `_forceRec` returned
+`VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`, so
+a recursor stuck on a neutral scrutinee appended the over-applied arguments a
+second time and doubled the spine on every re-entry. The pre-fix
+13-declaration `vaddAssoc` closure reached 30.25 GiB and 169 s; the fixed
+checker accepts it in 0.55 s and 272 MB. The full 638-declaration `algebraVec`
+artifact checks in 46 s and 910 MB, and the 551-declaration fragment stays at
+3.2 s and 321 MB. The regression is
+`doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
+`checker_test.dart`. `algebraVec` remains outside the fragment.
 
 ### Capable
 

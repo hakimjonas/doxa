@@ -46,6 +46,22 @@ void main() {
     expect(artifact.globals.defs.containsKey('acc_rect/accRectToy'), isTrue);
   });
 
+  test('the stuck-recursor spine artifact checks', () {
+    // vaddAssoc applies Vec.ind past its fixed spine. The pre-fix checker
+    // duplicated the over-applied arguments on every stuck re-entry and
+    // grew to 30 GiB; the fixture is the 13-declaration dependency closure.
+    final artifact = loadArtifact(
+      'test/fixtures/stuck_recursor_spine.json',
+      root: '..',
+    );
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'rational-v1');
+    expect(summary.declarations, 13);
+    expect(summary.inductives, 4);
+    expect(summary.definitions, 9);
+    expect(summary.groups, 0);
+  });
+
   test('a core hash mismatch is rejected', () {
     final artifact = _toy();
     final manifest = artifact['manifest']! as Map<String, Object?>;

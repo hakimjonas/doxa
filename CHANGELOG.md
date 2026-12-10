@@ -8,6 +8,17 @@ project is ready.
 
 **Trust pipeline**
 
+- The independent checker's stuck-recursor reduction no longer duplicates
+  over-applied arguments. `_forceRec` returned
+  `VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`,
+  so a recursor stuck on a neutral scrutinee doubled its spine on every
+  re-entry; the 13-declaration `vaddAssoc` closure grew to 30.25 GiB and 169 s.
+  Returning the full input spine accepts the closure in 0.55 s and 272 MB, the
+  638-declaration `algebraVec` artifact in 46 s and 910 MB, and leaves the
+  551-declaration fragment at 3.2 s and 321 MB. The regression is
+  `doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
+  `doxa_checker/test/checker_test.dart`. `algebraVec` stays outside the
+  fragment.
 - The rational fragment now includes 11 more modules: `natTheory.doxa`,
   `caseStudy.doxa`, `numberTheory.doxa`, `prop.doxa`, `algebraBool.doxa`,
   `listLemmas.doxa`, `measureLemmas.doxa`, `descent.doxa`, `guardDescent.doxa`,
