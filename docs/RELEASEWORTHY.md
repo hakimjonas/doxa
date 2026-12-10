@@ -50,17 +50,17 @@ items. The cycle-free subset (the 11 base modules plus `natTheory`,
 `measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`) is in
 the fragment and exports 551 declarations in 22 modules and 33 groups with 13
 audit entries, the 35-statement lock, and 551 checked declarations. The ten
-type package facades remain outside the fragment: they hit
-`ExportDuplicateModule` on module id `package` when the `doxa_stdlib` package
-config is unavailable. `algebraVec`'s checker out-of-memory is fixed by the
+type package facades remain outside the fragment; the exporter's module-id
+fallback now gives them distinct ids when the `doxa_stdlib` package config is
+unavailable. `algebraVec`'s checker out-of-memory is fixed by the
 stuck-recursor spine change; it remains outside pending the owner's decision.
-`intBase` and `option` need a library cleanup; and `algebraIntRat` needs a
-root decision. The new declarations are exported and checker-verified but
-not in the headline registry, so the lock stays 35; extending the registry is
-a separate owner decision. The quick-start guide is not delivered: there is no
-public `doxa_tooling` install, `doxa` 0.8.4 is retracted, there is no GitHub
-release, and the editor marketplaces are on hold. The release and publish hold
-stands.
+`intBase` is removed and `option.doxa` declares `optionMap` instead of a bare
+`map`; `algebraIntRat` still needs a root decision. The new declarations are
+exported and checker-verified but not in the headline registry, so the lock
+stays 35; extending the registry is a separate owner decision. The quick-start
+guide is not delivered: there is no public `doxa_tooling` install, `doxa` 0.8.4
+is retracted, there is no GitHub release, and the editor marketplaces are on
+hold. The release and publish hold stands.
 
 ## What it is not
 
@@ -104,11 +104,11 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-10)
 
-Verified on 2026-12-10: kernel 923 tests, tooling 1008 tests, and stdlib 3 tests.
+Verified on 2026-12-10: kernel 925 tests, tooling 1009 tests, and stdlib 3 tests.
 The fragment export is
-`ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47`
+`87c1d560573ecced8813b158f439cc0b612f99b3d44eac7b2c3987e17a123a1a`
 (551 declarations, 22 modules, and 33 groups; core hash
-`c364caa5176673cd23124424f3386f16607faeca2337cac8016ccf832b80f07e`), and the
+`0b70fd9f0da8693789942a49badd235619da6d65656d6e329b93f29f5cc20c85`), and the
 independent checker accepts 551 declarations. The audit has 13 entries with no
 findings, and the statement lock is 35/35.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
@@ -403,7 +403,7 @@ legs, not their order.
    covers the fragment transitively (`algebraVec.doxa` imports
    `algebraIntRat.doxa`, which imports `rational.doxa`). The type facades
    (`Bool`, `Vec`, `Rational`) stay type surfaces. The 22-module subset is
-   onboarded; the excluded modules (`algebraVec`, `intBase`, `option`,
+   onboarded; the excluded modules (`algebraVec`, `option`,
    `algebraIntRat`, the `Algebra` and `Rational` facades, and the ten type
    package facades) remain outside for the reasons in the roadmap's onboarding
    row. The prime and divisibility layer is delivered in

@@ -13,13 +13,13 @@ import "prop.doxa"
 import "int.doxa"
 
 import "natTheory.doxa"
-// Small Nat aliases. The surface syntax has no decimal literals.
+// Named Nat constants. The surface syntax has no decimal literals.
 
-val nThree: Nat := succ (succ (succ zero))
+val natThree: Nat := succ (succ (succ zero))
 
 val nFive: Nat := succ (succ (succ (succ (succ zero))))
 
-val nSix: Nat := succ (succ (succ (succ (succ (succ zero)))))
+val natSix: Nat := succ (succ (succ (succ (succ (succ zero)))))
 
 val nEight: Nat := succ (succ (succ (succ (succ (succ (succ (succ zero)))))))
 // --- Divisibility ------------------------------------------------------------
@@ -141,11 +141,11 @@ val primeNotDividesOne: (n: Nat)
       })
     n
 
-theorem primeThree: Eq Bool (prime nThree) true_ := by {
+theorem primeThree: Eq Bool (prime natThree) true_ := by {
   omega
   }
 
-theorem notPrimeFour: Eq Bool (prime four) false_ := by {
+theorem notPrimeFour: Eq Bool (prime natFour) false_ := by {
   omega
   }
 
@@ -255,32 +255,33 @@ val dividesWitness: (d: Nat)
     ((q: Nat) => Eq Nat n (q * succ d))
     (divEqOfModZero n (succ d) (ltZeroSucc d) h)
 
-val dividesTransWitness: Eq Bool (divides two nEight) true_ :=
-  dividesTrans (succ zero) nThree nEight (refl true_) (refl true_)
+val dividesTransWitness: Eq Bool (divides natTwo nEight) true_ :=
+  dividesTrans (succ zero) natThree nEight (refl true_) (refl true_)
 
-val dividesWitnessSixTwo: Exists Nat ((q: Nat) => Eq Nat nSix (q * two)) :=
-  dividesWitness (succ zero) nSix (refl zero)
+val dividesWitnessSixTwo: Exists Nat ((q: Nat) => Eq Nat natSix (q * natTwo)) :=
+  dividesWitness (succ zero) natSix (refl zero)
 
-val dividesSelfThree: Eq Bool (divides nThree nThree) true_ := dividesSelf two
+val dividesSelfThree: Eq Bool (divides natThree natThree) true_ := dividesSelf natTwo
 
-val primePositiveThree: Lt zero nThree := primePositive nThree primeThree
+val primePositiveThree: Lt zero natThree := primePositive natThree primeThree
 
-val primeDividesSelfThree: Eq Bool (divides nThree nThree) true_ := primeDividesSelf two primeThree
+val primeDividesSelfThree: Eq Bool (divides natThree natThree) true_ :=
+  primeDividesSelf natTwo primeThree
 
-val primeNotDividesOneThree: Eq Bool (divides nThree (succ zero)) false_ :=
-  primeNotDividesOne two primeThree
+val primeNotDividesOneThree: Eq Bool (divides natThree (succ zero)) false_ :=
+  primeNotDividesOne natTwo primeThree
 
 val bezoutTwoThree: Eq
   Int
   (intPlus
-    (intMultiply (ipS (bezoutSucc (succ zero) nThree)) (pos two))
-    (intMultiply (ipT (bezoutSucc (succ zero) nThree)) (pos nThree)))
-  (pos (succ zero)) := bezoutGcdOne two nThree (ltZeroSucc (succ zero)) (refl (succ zero))
+    (intMultiply (ipS (bezoutSucc (succ zero) natThree)) (pos natTwo))
+    (intMultiply (ipT (bezoutSucc (succ zero) natThree)) (pos natThree)))
+  (pos (succ zero)) := bezoutGcdOne natTwo natThree (ltZeroSucc (succ zero)) (refl (succ zero))
 
-val intModSixThree: Eq Int (intMod (pos nSix) (pos nThree)) (pos zero) :=
-  intModZeroOfDivides (pos nSix) nThree (refl zero)
+val intModSixThree: Eq Int (intMod (pos natSix) (pos natThree)) (pos zero) :=
+  intModZeroOfDivides (pos natSix) natThree (refl zero)
 
-val divAddModSixFour: Eq Nat (div nSix four * four + mod nSix four) nSix :=
-  divAddMod nSix four (ltZeroSucc nThree)
+val divAddModSixFour: Eq Nat (div natSix natFour * natFour + mod natSix natFour) natSix :=
+  divAddMod natSix natFour (ltZeroSucc natThree)
 
 val sqrt2ParityZero: Eq Bool (even zero) true_ := sqrt2Parity zero zero (refl zero)

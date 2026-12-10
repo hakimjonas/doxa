@@ -7,7 +7,7 @@ data Option[A: Type]: Type {
   some: A -> Option A;
 }
 
-fun map{A: Type, B: Type}(opt: Option A, f: A -> B): Option B := match opt {
+fun optionMap{A: Type, B: Type}(opt: Option A, f: A -> B): Option B := match opt {
   case none => none
   case some x => some (f x)
 }

@@ -98,10 +98,10 @@ If n^2 = 2*m^2 then n is even:
 <!-- doxa: fragment -->
 ```doxa
 val sqrt2Parity : (n: Nat) -> (m: Nat) ->
-  squareNat n = multiply two (squareNat m) -> even n = true_
+  squareNat n = multiply natTwo (squareNat m) -> even n = true_
 ```
 
-The proof rewrites `multiply two (squareNat m)` to
+The proof rewrites `multiply natTwo (squareNat m)` to
 `plus (squareNat m) (squareNat m)`, uses `evenDouble`, transports along the
 equality hypothesis, and applies `evenSquareImpliesEven`.
 
@@ -161,15 +161,15 @@ quadratic-descent algebra (`multiply4Eq`, `multiplyTwoSucc`, `squareDouble`,
 
 ## 6. sqrt2 theorem
 
-Given `hEq: Eq Nat (squareNat n) (multiply two (squareNat m))`, the theorem proves
+Given `hEq: Eq Nat (squareNat n) (multiply natTwo (squareNat m))`, the theorem proves
 `Eq Nat n zero`. It applies `strongInd` to `n` and first obtains
-`Eq Nat n (multiply two (half n))` from `sqrt2Parity`. Writing `t = half n`
+`Eq Nat n (multiply natTwo (half n))` from `sqrt2Parity`. Writing `t = half n`
 and `u = half m`, algebraic rewriting and `multiply2Inj` derive
-`Eq Nat (squareNat t) (multiply two (squareNat u))`.
+`Eq Nat (squareNat t) (multiply natTwo (squareNat u))`.
 
 The final case analysis is on `t`:
 
-- If `t = zero`, `Eq Nat n (multiply two t)` yields `Eq Nat n zero`.
+- If `t = zero`, `Eq Nat n (multiply natTwo t)` yields `Eq Nat n zero`.
 - If `t = succ v`, `ltTSuccK` and the equation for `n` establish
   `Lt (succ v) n`. The induction hypothesis applied to the displayed
   equality gives `Eq Nat (succ v) zero`, which `succNeZero` refutes.

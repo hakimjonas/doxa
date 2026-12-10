@@ -11,14 +11,16 @@ import "../lib/stdlib/natTheory.doxa"
 
 val nTwo: Nat := succ (succ zero)
 
-val nThreeSquare: Eq Nat (squareNat nThree) (nThree * nThree) := refl (nThree * nThree)
+val natThreeSquare: Eq Nat (squareNat natThree) (natThree * natThree) := refl (natThree * natThree)
 // `ratOfInt` stores the integer with denominator one.
 
-val ratOfIntSixNum: Eq Int (ratNum (ratOfInt (pos nSix))) (pos nSix) := refl (pos nSix)
+val ratOfIntSixNum: Eq Int (ratNum (ratOfInt (pos natSix))) (pos natSix) := refl (pos natSix)
 
-val ratOfIntSixDen: Eq Nat (ratDen (ratOfInt (pos nSix))) (succ zero) := refl (succ zero)
+val ratOfIntSixDen: Eq Nat (ratDen (ratOfInt (pos natSix))) (succ zero) := refl (succ zero)
 // `ratNorm` reduces 6/3 to 2/1 through the gcd.
 
-val ratNormSixThreeNum: Eq Int (ratNum (ratNorm (pos nSix) nThree)) (pos nTwo) := refl (pos nTwo)
+val ratNormSixThreeNum: Eq Int (ratNum (ratNorm (pos natSix) natThree)) (pos nTwo) :=
+  refl (pos nTwo)
 
-val ratNormSixThreeDen: Eq Nat (ratDen (ratNorm (pos nSix) nThree)) (succ zero) := refl (succ zero)
+val ratNormSixThreeDen: Eq Nat (ratDen (ratNorm (pos natSix) natThree)) (succ zero) :=
+  refl (succ zero)

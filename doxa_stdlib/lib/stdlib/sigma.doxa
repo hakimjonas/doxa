@@ -2,5 +2,5 @@
 import "nat.doxa"
 
 data Sigma[A: Type, B: A -> Type]: Type {
-  pair: (x: A) -> B x -> Sigma A B;
+  sigmaPair: (x: A) -> B x -> Sigma A B;
 }

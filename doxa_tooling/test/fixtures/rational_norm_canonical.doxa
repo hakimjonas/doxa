@@ -29,16 +29,16 @@ val rZeroZero: Rat := ratNorm (pos zero) zero
 val cz: Eq Nat (gcd (intAbs (ratNum rZeroZero)) (ratDen rZeroZero)) (succ zero) :=
   ratNormCoprime (pos zero) zero
 
-val rPos: Rat := ratNorm (pos three) two
+val rPos: Rat := ratNorm (pos three) natTwo
 
-val dposPos: Lt zero (ratDen rPos) := ratNormDenPositive (pos three) two
+val dposPos: Lt zero (ratDen rPos) := ratNormDenPositive (pos three) natTwo
 
 val copPos: Eq Nat (gcd (intAbs (ratNum rPos)) (ratDen rPos)) (succ zero) :=
-  ratNormCoprime (pos three) two
+  ratNormCoprime (pos three) natTwo
 
-val rNeg: Rat := ratNorm (neg one) two
+val rNeg: Rat := ratNorm (neg one) natTwo
 
-val dposNeg: Lt zero (ratDen rNeg) := ratNormDenPositive (neg one) two
+val dposNeg: Lt zero (ratDen rNeg) := ratNormDenPositive (neg one) natTwo
 
 val copNeg: Eq Nat (gcd (intAbs (ratNum rNeg)) (ratDen rNeg)) (succ zero) :=
-  ratNormCoprime (neg one) two
+  ratNormCoprime (neg one) natTwo

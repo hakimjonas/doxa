@@ -536,7 +536,7 @@ and the Lean source is shorter.
 
 Lean: `Irrational (√2)`.
 
-Doxa: `(n: Nat) -> (m: Nat) -> Eq Nat (squareNat n) (two * squareNat m) -> Eq Nat n zero`.
+Doxa: `(n: Nat) -> (m: Nat) -> Eq Nat (squareNat n) (natTwo * squareNat m) -> Eq Nat n zero`.
 
 The Doxa statement is the parity form of the same claim: if `n² = 2m²`,
 then `n = 0`. It is the case study's irrationality result, not a literal
@@ -573,15 +573,15 @@ imports it and keeps only the `sqrt2` statement and proof. The helper
 Excerpt:
 
 ```text
-val sqrt2: (n: Nat) -> (m: Nat) -> squareNat n = two * squareNat m -> n = zero :=
-  (n: Nat) => (m: Nat) => (h: Eq Nat (squareNat n) (two * squareNat m)) => strongInd
-    ((x: Nat) => (m: Nat) -> Eq Nat (squareNat x) (two * squareNat m) -> Eq Nat x zero)
-    ((x: Nat) => (ih: (k: Nat) -> Lt k x -> (m: Nat) -> Eq Nat (squareNat k) (two * squareNat m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq Nat (squareNat x) (two * squareNat m)) => {
+val sqrt2: (n: Nat) -> (m: Nat) -> squareNat n = natTwo * squareNat m -> n = zero :=
+  (n: Nat) => (m: Nat) => (h: Eq Nat (squareNat n) (natTwo * squareNat m)) => strongInd
+    ((x: Nat) => (m: Nat) -> Eq Nat (squareNat x) (natTwo * squareNat m) -> Eq Nat x zero)
+    ((x: Nat) => (ih: (k: Nat) -> Lt k x -> (m: Nat) -> Eq Nat (squareNat k) (natTwo * squareNat m) -> Eq Nat k zero) => (m: Nat) => (hX: Eq Nat (squareNat x) (natTwo * squareNat m)) => {
       val hEven: Eq Bool (even x) true_ := sqrt2Parity x m hX;
-      val hDouble: Eq Nat x (two * half x) := evenImpliesDouble x hEven;
+      val hDouble: Eq Nat x (natTwo * half x) := evenImpliesDouble x hEven;
       ...
       Nat.ind
-        ((t0: Nat) => Eq Nat x (two * t0) -> Eq Nat x zero)
+        ((t0: Nat) => Eq Nat x (natTwo * t0) -> Eq Nat x zero)
         ...
     })
 ```

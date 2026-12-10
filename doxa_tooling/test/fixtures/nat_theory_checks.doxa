@@ -8,7 +8,7 @@ val isSquareZeroCheck: IsSquare zero := isSquareZero
 
 val isSquareOneCheck: IsSquare (succ zero) := isSquareOne
 
-val isSquareFourCheck: IsSquare four := isSquareFour
+val isSquareFourCheck: IsSquare natFour := isSquareFour
 
 val squareMulCheck: (m: Nat) -> (n: Nat) -> Eq Nat (squareNat (m * n)) (squareNat m * squareNat n) :=
   squareMul
@@ -16,38 +16,38 @@ val squareMulCheck: (m: Nat) -> (n: Nat) -> Eq Nat (squareNat (m * n)) (squareNa
 val isSquareMulCheck: (a: Nat) -> (b: Nat) -> IsSquare a -> IsSquare b -> IsSquare (a * b) :=
   isSquareMul
 
-val isSquareFourMulCheck: (n: Nat) -> IsSquare n -> IsSquare (four * n) := isSquareFourMul
+val isSquareFourMulCheck: (n: Nat) -> IsSquare n -> IsSquare (natFour * n) := isSquareFourMul
 
-theorem computedHalf: Eq Nat (half four) two := by {
+theorem computedHalf: Eq Nat (half natFour) natTwo := by {
   omega
   }
 
-theorem computedSquare: Eq Nat (squareNat two) four := by {
+theorem computedSquare: Eq Nat (squareNat natTwo) natFour := by {
   omega
   }
 
-theorem litEqNat: Eq Nat (two + two) four := by {
+theorem litEqNat: Eq Nat (natTwo + natTwo) natFour := by {
   omega
   }
 
-theorem litLt: Lt two four := by {
+theorem litLt: Lt natTwo natFour := by {
   omega
   }
 
-theorem litLeq: Eq Bool (two <= four) true_ := by {
+theorem litLeq: Eq Bool (natTwo <= natFour) true_ := by {
   omega
   }
 
-theorem litEq: Eq Bool (two == two) true_ := by {
+theorem litEq: Eq Bool (natTwo == natTwo) true_ := by {
   omega
   }
 
-theorem litEqFalse: Eq Bool (two == four) false_ := by {
+theorem litEqFalse: Eq Bool (natTwo == natFour) false_ := by {
   omega
   }
 
-theorem litHave: Eq Nat (two + two) four := by {
-  have hLit: Eq Nat (two + two) four := by {
+theorem litHave: Eq Nat (natTwo + natTwo) natFour := by {
+  have hLit: Eq Nat (natTwo + natTwo) natFour := by {
     omega
     }; exact hLit
   }
