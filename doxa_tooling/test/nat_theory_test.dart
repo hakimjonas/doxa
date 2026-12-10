@@ -40,7 +40,7 @@ void main() {
       text: '''
 import "../../../doxa_stdlib/lib/stdlib/natTheory.doxa"
 
-val badEq: Eq Nat two (succ (succ (succ zero))) := by { omega }
+val badEq: Eq Nat natTwo (succ (succ (succ zero))) := by { omega }
 ''',
     );
     final out = _BufferedSink();
@@ -57,7 +57,7 @@ val badEq: Eq Nat two (succ (succ (succ zero))) := by { omega }
 import "../../../doxa_stdlib/lib/stdlib/natTheory.doxa"
 import "../../../doxa_stdlib/lib/stdlib/eqbInstances.doxa"
 
-val badEq: Eq Bool (two == four) true_ := by { omega }
+val badEq: Eq Bool (natTwo == natFour) true_ := by { omega }
 ''',
     );
     final out = _BufferedSink();
@@ -76,7 +76,7 @@ val badEq: Eq Bool (two == four) true_ := by { omega }
       text: '''
 import "../../../doxa_stdlib/lib/stdlib/natTheory.doxa"
 
-val badLt: Lt four two := by { omega }
+val badLt: Lt natFour natTwo := by { omega }
 ''',
     );
     final out = _BufferedSink();

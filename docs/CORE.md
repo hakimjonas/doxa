@@ -94,7 +94,7 @@ checks are:
 
 The first fragment is expected to pass these checks. The standard library's
 `Sigma` declaration, outside the fragment, did not: it took `B` as an index and
-as a constructor argument, so `Sigma.pair` carried a `Type 1` field in a
+as a constructor argument, so `Sigma.sigmaPair` carried a `Type 1` field in a
 `Type 0` inductive. It is now the parameterized pair
 `Sigma[A: Type, B: A -> Type]`, and the checker accepts it. The kernel's
 `_elabDataCtors` in `doxa/lib/src/elab.dart` performs these checks and raises

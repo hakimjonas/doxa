@@ -16,14 +16,14 @@ https://github.com/hakimjonas/doxa#status.
 | `Eqb` | `eqb.doxa` (class), `eqbInstances.doxa` (instances for `Nat`, `Bool`, `List`) |
 | `Algebra` | `algebra.doxa` (`AddMonoid`, `AddCommMonoid`, `AddGroup`, `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, `CommRing`; class-qualified projections such as `Ring.multiply` and `CommRing.addComm`; `Nat` and `List` instances; `AddMonoid[Int]`, `AddCommMonoid[Int]`, `AddGroup[Int]`, `AddCommGroup[Int]`, `Ring[Int]`, and `CommRing[Int]`; `sum`, `sumViaComm`, `double`, `negTwice`, `square`; the `Bool`, `Vec A n`, and `Rat` instances and the `Algebra/package.doxa` facade are listed in the root `docs/RELEASEWORTHY.md` matrix) |
 | `List` | `list.doxa` |
-| `Option` | `option.doxa` |
+| `Option` | `option.doxa` (`optionMap`, `getOrElse`) |
 | `Vec` | `vec.doxa` (length-indexed vectors) |
-| `Sigma` | `sigma.doxa` |
-| `Int` | `intBase.doxa`, `int.doxa` (division and modulo; the magnitude lemmas `intAbsNegPos`, `intAbsIntDivPos`, `intAbsIntDivAt`, `intAbsMultiplyPos`, `intAbsMultiplyRight`, `intSignMultiplyPos`, `intEqOfAbsSign`; the Bezout carrier `IntPair` with `bezoutPair` and `bezoutSpec`; Euclid's lemma `coprimeDividesMul`; positive-factor cancellation `intMultiplyCancelPos`, `intModZeroOfDivides`, `intLeqAntisym`, and `intEqbSound`) |
+| `Sigma` | `sigma.doxa` (`Sigma`, `sigmaPair`) |
+| `Int` | `int.doxa` (division and modulo; the magnitude lemmas `intAbsNegPos`, `intAbsIntDivPos`, `intAbsIntDivAt`, `intAbsMultiplyPos`, `intAbsMultiplyRight`, `intSignMultiplyPos`, `intEqOfAbsSign`; the Bezout carrier `IntPair` with `bezoutPair` and `bezoutSpec`; Euclid's lemma `coprimeDividesMul`; positive-factor cancellation `intMultiplyCancelPos`, `intModZeroOfDivides`, `intLeqAntisym`, and `intEqbSound`) |
 | `Rational` | `rational.doxa` (`Rat` proof-carrying normalized pairs; `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`, `ratNegate`, `ratSub`, `ratMultiply`, `ratEqb`, `ratLeq`; `Eqb[Rat]`; `ratNum`, `ratDen`, `ratDenPos`, `ratCoprime`, `ratNormDenPositive`, `ratNormZero`, `ratNormCoprime`, `ratNormZeroDenom`, `ratEqbRefl`, `ratLeqRefl`; canonical-form uniqueness `ratNormPreserves`, `ratCanonicalEq`/`ratCanonicalEqAt`, `ratNormInvariant`, `ratEqbSound`/`ratEqbSoundAt`, `ratEqbComplete`; `ratMkEq`, `ratNormCanonical`; additive laws `ratAddZeroLeft`, `ratAddZeroRight`, `ratAddComm`, `ratAddNegateLeft`, `ratAddNegateRight`, `ratAddAssoc`; multiplicative support `ratMultiplyNormLeft`, `ratMultiplyNormRight`, `ratNormScale`, `ratAddNormSame`; multiplicative and distributive laws `ratMultiplyOneLeft`, `ratMultiplyOneRight`, `ratMultiplyComm`, `ratMultiplyAssoc`, `ratMultiplyAdd`, `ratAddMultiply`; `AddMonoid[Rat]`, `AddGroup[Rat]`, `AddCommGroup[Rat]`, `Ring[Rat]`, `CommRing[Rat]`) |
 | `Proofs` | `proofs.doxa` (arithmetic and equality lemmas; division, divisibility, and gcd facts; the gcd fuel bound and divisibility corollaries; gcd positivity, the greatest-divisor property, and the coprime characterization; the gcd-of-quotients lemma; order antisymmetry, positive-factor cancellation, product-one and divisibility antisymmetry, and gcd commutativity) |
 | `Prop` | `prop.doxa` (`And`, `Or`, `Exists`, `Not`) |
-| Number theory | `natTheory.doxa` (`even`, `twice`, `squareNat`, `half`, `IsSquare`, the parity and quadratic-descent lemmas, and the primality facts) |
+| Number theory | `natTheory.doxa` (`even`, `twice`, `squareNat`, `half`, `IsSquare`, `natTwo`, `natFour`, the parity and quadratic-descent lemmas, and the primality facts); `numberTheory.doxa` (divisibility, primes, Bezout, `natThree`, `natSix`) |
 | — | `caseStudy.doxa` (`sqrt2`; imports `natTheory.doxa`) |
 
 The library conventions are in

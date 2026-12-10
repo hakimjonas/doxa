@@ -6,6 +6,20 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Library cleanup**
+
+- Removed `intBase.doxa`; `int.doxa` is the single `Int` module. `option.doxa`
+  declares `optionMap` instead of `map`, so the library has no duplicate
+  top-level `map`. The small-constant aliases are content-based: `natTwo` and
+  `natFour` in `natTheory.doxa`, `natThree` and `natSix` in `numberTheory.doxa`,
+  and `sigmaPair` for the `Sigma` constructor; `intTwo` keeps its name. The
+  fragment still exports 551 declarations in 22 modules and 33 groups, with
+  file hash
+  `87c1d560573ecced8813b158f439cc0b612f99b3d44eac7b2c3987e17a123a1a` and core
+  hash `0b70fd9f0da8693789942a49badd235619da6d65656d6e329b93f29f5cc20c85`.
+  The audit has 13 entries with no findings, the statement lock is 35/35, and
+  the independent checker accepts 551 declarations.
+
 **Correctness fixes**
 
 - The exporter's module-id fallback now qualifies a file by its path under the
@@ -14,7 +28,7 @@ project is ready.
   several domain-package facades failed with `ExportDuplicateModule`. The
   fallback qualifies the stem with the file's directory path under `lib/`, so
   the facades receive distinct ids; the package-config path is unchanged, so
-  the 551-declaration fragment still exports with file
+  the 551-declaration fragment export was unchanged at that point, with file
   hash `ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47` and
   core hash
   `c364caa5176673cd23124424f3386f16607faeca2337cac8016ccf832b80f07e`. The
@@ -50,16 +64,16 @@ project is ready.
 - The rational fragment now includes 11 more modules: `natTheory.doxa`,
   `caseStudy.doxa`, `numberTheory.doxa`, `prop.doxa`, `algebraBool.doxa`,
   `listLemmas.doxa`, `measureLemmas.doxa`, `descent.doxa`, `guardDescent.doxa`,
-  `eqbInstances.doxa`, and `sigma.doxa`. The export is 551 declarations in 22
-  modules and 33 groups, file hash
+  `eqbInstances.doxa`, and `sigma.doxa`. At that point the export was 551
+  declarations in 22 modules and 33 groups, file hash
   `ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47`, core hash
   `c364caa5176673cd23124424f3386f16607faeca2337cac8016ccf832b80f07e`; the audit
   has 13 entries with no findings, the statement lock is 35/35, and the
   independent checker accepts 551 declarations. `algebraVec.doxa` (checker
-  out-of-memory), `intBase.doxa` (duplicate `Int`), `option.doxa` (duplicate
-  `map`), `algebraIntRat.doxa` (imports `rational.doxa`; 25 declarations at a
-  checker near 36 s), the `Algebra` and `Rational` facades, and the ten type
-  package facades stay outside. The new declarations are exported and
+  out-of-memory), `option.doxa` (outside the fragment), `algebraIntRat.doxa`
+  (imports `rational.doxa`; 25 declarations at a checker near 36 s), the
+  `Algebra` and `Rational` facades, and the ten type package facades stay
+  outside. The new declarations are exported and
   checker-verified but not in the headline registry, so they are unlocked;
   extending the registry is a separate owner decision.
 - The export manifest emits a corecursive group only when every member is an

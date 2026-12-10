@@ -1,7 +1,7 @@
 # Arithmetic in the standard library
 
 This document specifies the arithmetic operations in `doxa_stdlib/lib/stdlib/nat.doxa` and
-`doxa_stdlib/lib/stdlib/intBase.doxa`. The kernel definitions are authoritative; the
+`doxa_stdlib/lib/stdlib/int.doxa`. The kernel definitions are authoritative; the
 examples below were checked with `doxa check` and `refl`. Lemmas marked
 *planned* are not proved.
 
@@ -233,8 +233,8 @@ and `prime 13` are `true_`; `prime 0`, `prime 1`, `prime 4`, `prime 6`,
 The two tests require the gcd to be at most one and nonzero, so the gcd is
 exactly one. `coprime zero zero` is `false_` because `gcd zero zero = zero`.
 `coprime zero one`, `coprime one zero`, `coprime one one`, and
-`coprime two three` are `true_`; `coprime two four` and `coprime three three`
-are `false_`.
+`coprime natTwo natThree` are `true_`; `coprime natTwo natFour` and
+`coprime natThree natThree` are `false_`.
 
 ### Order and subtraction lemmas
 
@@ -278,10 +278,10 @@ data Int: Type {
 
 `pos n` represents `n`, `neg n` represents `-(n + 1)`, and zero is `pos zero`.
 The `neg` encoding avoids a second representation of zero. The operations in
-`intBase.doxa` are `intPlus`, `intNegate`, `intSub`, `intMultiply`, `intLeq`,
-`intAbs` (returning a `Nat`), and `intSign`; `intBase.doxa` stays
-operations-only. `int.doxa` adds `intDiv`, `intMod`, and the algebraic lemmas,
-and `rational.doxa` imports `int.doxa` for the division and the lemmas.
+`int.doxa` are `intPlus`, `intNegate`, `intSub`, `intMultiply`, `intLeq`,
+`intAbs` (returning a `Nat`), and `intSign`. The same module adds `intDiv`,
+`intMod`, and the algebraic lemmas, and `rational.doxa` imports `int.doxa` for
+the division and the lemmas.
 
 ### Division convention
 

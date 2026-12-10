@@ -2,34 +2,35 @@ import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
 val one: Nat := succ zero
 
-val three: Nat := succ two
+val three: Nat := succ natTwo
 
 val six: Nat := succ (succ (succ (succ (succ (succ zero)))))
 
-val rThreeTwo: Rat := Rat.mk (pos three) two (ltZeroSucc one) (refl (succ zero))
+val rThreeTwo: Rat := Rat.mk (pos three) natTwo (ltZeroSucc one) (refl (succ zero))
 
 val canInstance: Eq Rat rThreeTwo rThreeTwo := ratCanonicalEq rThreeTwo rThreeTwo (refl (pos six))
 
 val eqbSoundInstance: Eq Rat rThreeTwo rThreeTwo :=
   ratEqbSound rThreeTwo rThreeTwo (ratEqbRefl rThreeTwo)
 
-val rNegOne: Rat := ratNorm (neg one) two
+val rNegOne: Rat := ratNorm (neg one) natTwo
 
 val presInstance: Eq
   Int
-  (intMultiply (ratNum rNegOne) (pos two))
-  (intMultiply (neg one) (pos (ratDen rNegOne))) := ratNormPreserves (neg one) two (ltZeroSucc one)
+  (intMultiply (ratNum rNegOne) (pos natTwo))
+  (intMultiply (neg one) (pos (ratDen rNegOne))) :=
+  ratNormPreserves (neg one) natTwo (ltZeroSucc one)
 
-val rOneTwo: Rat := ratNorm (pos one) two
+val rOneTwo: Rat := ratNorm (pos one) natTwo
 
-val rTwoFour: Rat := ratNorm (pos two) four
+val rTwoFour: Rat := ratNorm (pos natTwo) natFour
 
 val invInstance: Eq Rat rOneTwo rTwoFour :=
   ratNormInvariant
     (pos one)
-    two
-    (pos two)
-    four
+    natTwo
+    (pos natTwo)
+    natFour
     (ltZeroSucc one)
     (ltZeroSucc three)
-    (refl (pos four))
+    (refl (pos natFour))

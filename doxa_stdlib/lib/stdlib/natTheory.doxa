@@ -60,11 +60,11 @@ fun divisibleBy2(n: Nat): Prop := Eq Bool (even n) true_
 // The key property: if n is not even, then n^2 is not even
 // This can be proved by induction on n (using the even function's
 // alternating behavior). For now we verify the base cases.
-// Nat aliases for small constants — surface syntax has no decimal literals.
+// Named Nat constants for proofs; the surface syntax has no decimal literals.
 
-val two: Nat := succ (succ zero)
+val natTwo: Nat := succ (succ zero)
 
-val four: Nat := succ (succ (succ (succ zero)))
+val natFour: Nat := succ (succ (succ (succ zero)))
 // --- Parity infrastructure ------------------------------------------------
 
 fun parityFlipB(b: Bool): Bool := match b {
@@ -247,8 +247,8 @@ val evenSquareImpliesEven: (n: Nat) -> Eq Bool (even (squareNat n)) true_ -> Eq 
     h
 
 val sqrt2Parity: (n: Nat)
--> (m: Nat) -> Eq Nat (squareNat n) (two * squareNat m) -> Eq Bool (even n) true_ :=
-  (n: Nat) => (m: Nat) => (hEq: Eq Nat (squareNat n) (two * squareNat m)) => transE
+-> (m: Nat) -> Eq Nat (squareNat n) (natTwo * squareNat m) -> Eq Bool (even n) true_ :=
+  (n: Nat) => (m: Nat) => (hEq: Eq Nat (squareNat n) (natTwo * squareNat m)) => transE
     Bool
     (even n)
     (even (squareNat n))
@@ -257,19 +257,19 @@ val sqrt2Parity: (n: Nat)
     (transE
       Bool
       (even (squareNat n))
-      (even (two * squareNat m))
+      (even (natTwo * squareNat m))
       true_
-      (congE Nat Bool even (squareNat n) (two * squareNat m) hEq)
+      (congE Nat Bool even (squareNat n) (natTwo * squareNat m) hEq)
       (transE
         Bool
-        (even (two * squareNat m))
+        (even (natTwo * squareNat m))
         (even (squareNat m + squareNat m))
         true_
         (congE
           Nat
           Bool
           even
-          (two * squareNat m)
+          (natTwo * squareNat m)
           (squareNat m + squareNat m)
           (multiply2 (squareNat m)))
         (evenDouble (squareNat m))))
@@ -288,82 +288,82 @@ val ltSuccRight: (n: Nat) -> (m: Nat) -> Lt n m -> Lt n (succ m) :=
 // --- Algebraic lemmas for the sqrt2 proof --------------------------------
 // multiply4Eq: multiply 4 n = multiply 2 (multiply 2 n)
 
-val multiply4Eq: (n: Nat) -> Eq Nat (four * n) (two * (two * n)) :=
-  (n: Nat) => multiplyAssoc two two n
-// --- multiplyTwoSucc: multiply two (succ n) = succ (succ (multiply two n)) ------------
+val multiply4Eq: (n: Nat) -> Eq Nat (natFour * n) (natTwo * (natTwo * n)) :=
+  (n: Nat) => multiplyAssoc natTwo natTwo n
+// --- multiplyTwoSucc: multiply natTwo (succ n) = succ (succ (multiply natTwo n)) ------
 
-val multiplyTwoSucc: (n: Nat) -> Eq Nat (two * succ n) (succ (succ (two * n))) :=
+val multiplyTwoSucc: (n: Nat) -> Eq Nat (natTwo * succ n) (succ (succ (natTwo * n))) :=
   (n: Nat) => transE
     Nat
-    (two * succ n)
+    (natTwo * succ n)
     (succ n + succ n)
-    (succ (succ (two * n)))
+    (succ (succ (natTwo * n)))
     (multiply2 (succ n))
     (transE
       Nat
       (succ n + succ n)
       (succ (succ n + n))
-      (succ (succ (two * n)))
+      (succ (succ (natTwo * n)))
       (plusSucc (succ n) n)
       (transE
         Nat
         (succ (succ n + n))
         (succ (n + succ n))
-        (succ (succ (two * n)))
+        (succ (succ (natTwo * n)))
         (cong ((x: Nat) => succ x) (plusComm (succ n) n))
         (transE
           Nat
           (succ (n + succ n))
           (succ (succ (n + n)))
-          (succ (succ (two * n)))
+          (succ (succ (natTwo * n)))
           (cong ((x: Nat) => succ x) (plusSucc n n))
           (cong
             ((x: Nat) => succ x)
-            (cong ((x: Nat) => succ x) (symE Nat (two * n) (n + n) (multiply2 n)))))))
-// --- multiply2Inj: multiply two is injective -----------------------------------
+            (cong ((x: Nat) => succ x) (symE Nat (natTwo * n) (n + n) (multiply2 n)))))))
+// --- multiply2Inj: multiply natTwo is injective -------------------------------
 
-val multiply2Inj: (a: Nat) -> (b: Nat) -> (h: Eq Nat (two * a) (two * b)) -> Eq Nat a b :=
+val multiply2Inj: (a: Nat) -> (b: Nat) -> (h: Eq Nat (natTwo * a) (natTwo * b)) -> Eq Nat a b :=
   (a: Nat) => Nat.ind
-    ((x: Nat) => (b: Nat) -> (h: Eq Nat (two * x) (two * b)) -> Eq Nat x b)
-    ((b: Nat) => (h: Eq Nat (two * zero) (two * b)) => Nat.ind
-      ((x: Nat) => Eq Nat (two * zero) (two * x) -> Eq Nat zero x)
-      ((h0: Eq Nat (two * zero) (two * zero)) => refl zero)
-      ((x: Nat) => (_: Eq Nat (two * zero) (two * x) -> Eq Nat zero x) => (hSx: Eq
+    ((x: Nat) => (b: Nat) -> (h: Eq Nat (natTwo * x) (natTwo * b)) -> Eq Nat x b)
+    ((b: Nat) => (h: Eq Nat (natTwo * zero) (natTwo * b)) => Nat.ind
+      ((x: Nat) => Eq Nat (natTwo * zero) (natTwo * x) -> Eq Nat zero x)
+      ((h0: Eq Nat (natTwo * zero) (natTwo * zero)) => refl zero)
+      ((x: Nat) => (_: Eq Nat (natTwo * zero) (natTwo * x) -> Eq Nat zero x) => (hSx: Eq
         Nat
-        (two * zero)
-        (two * succ x)) => False.rec
+        (natTwo * zero)
+        (natTwo * succ x)) => False.rec
         ((_: False) => Eq Nat zero (succ x))
         (succNeZero
-          (succ (two * x))
+          (succ (natTwo * x))
           (transE
             Nat
-            (succ (succ (two * x)))
-            (two * succ x)
-            (two * zero)
-            (symE Nat (two * succ x) (succ (succ (two * x))) (multiplyTwoSucc x))
-            (symE Nat (two * zero) (two * succ x) hSx))))
+            (succ (succ (natTwo * x)))
+            (natTwo * succ x)
+            (natTwo * zero)
+            (symE Nat (natTwo * succ x) (succ (succ (natTwo * x))) (multiplyTwoSucc x))
+            (symE Nat (natTwo * zero) (natTwo * succ x) hSx))))
       b
       h)
-    ((k: Nat) => (ih: (b: Nat) -> (h: Eq Nat (two * k) (two * b)) -> Eq Nat k b) => (b: Nat) => (h: Eq
+    ((k: Nat) => (ih: (b: Nat) -> (h: Eq Nat (natTwo * k) (natTwo * b)) -> Eq Nat k b) => (b: Nat) => (h: Eq
       Nat
-      (two * succ k)
-      (two * b)) => Nat.ind
-      ((x: Nat) => Eq Nat (two * succ k) (two * x) -> Eq Nat (succ k) x)
-      ((h0: Eq Nat (two * succ k) (two * zero)) => False.rec
+      (natTwo * succ k)
+      (natTwo * b)) => Nat.ind
+      ((x: Nat) => Eq Nat (natTwo * succ k) (natTwo * x) -> Eq Nat (succ k) x)
+      ((h0: Eq Nat (natTwo * succ k) (natTwo * zero)) => False.rec
         ((_: False) => Eq Nat (succ k) zero)
         (succNeZero
-          (succ (two * k))
+          (succ (natTwo * k))
           (transE
             Nat
-            (succ (succ (two * k)))
-            (two * succ k)
+            (succ (succ (natTwo * k)))
+            (natTwo * succ k)
             zero
-            (symE Nat (two * succ k) (succ (succ (two * k))) (multiplyTwoSucc k))
-            (transE Nat (two * succ k) (two * zero) zero h0 (multiplyZero two)))))
-      ((x: Nat) => (_: Eq Nat (two * succ k) (two * x) -> Eq Nat (succ k) x) => (hSx: Eq
+            (symE Nat (natTwo * succ k) (succ (succ (natTwo * k))) (multiplyTwoSucc k))
+            (transE Nat (natTwo * succ k) (natTwo * zero) zero h0 (multiplyZero natTwo)))))
+      ((x: Nat) => (_: Eq Nat (natTwo * succ k) (natTwo * x) -> Eq Nat (succ k) x) => (hSx: Eq
         Nat
-        (two * succ k)
-        (two * succ x)) => congE
+        (natTwo * succ k)
+        (natTwo * succ x)) => congE
         Nat
         Nat
         ((y: Nat) => succ y)
@@ -372,22 +372,22 @@ val multiply2Inj: (a: Nat) -> (b: Nat) -> (h: Eq Nat (two * a) (two * b)) -> Eq 
         (ih
           x
           (succInj
-            (two * k)
-            (two * x)
+            (natTwo * k)
+            (natTwo * x)
             (succInj
-              (succ (two * k))
-              (succ (two * x))
+              (succ (natTwo * k))
+              (succ (natTwo * x))
               (transE
                 Nat
-                (succ (succ (two * k)))
-                (two * succ k)
-                (succ (succ (two * x)))
-                (symE Nat (two * succ k) (succ (succ (two * k))) (multiplyTwoSucc k))
+                (succ (succ (natTwo * k)))
+                (natTwo * succ k)
+                (succ (succ (natTwo * x)))
+                (symE Nat (natTwo * succ k) (succ (succ (natTwo * k))) (multiplyTwoSucc k))
                 (transE
                   Nat
-                  (two * succ k)
-                  (two * succ x)
-                  (succ (succ (two * x)))
+                  (natTwo * succ k)
+                  (natTwo * succ x)
+                  (succ (succ (natTwo * x)))
                   hSx
                   (multiplyTwoSucc x)))))))
       b
@@ -395,77 +395,99 @@ val multiply2Inj: (a: Nat) -> (b: Nat) -> (h: Eq Nat (two * a) (two * b)) -> Eq 
     a
 // --- squareDouble: (2n)² = 4·n² -----------------------------------------
 
-val squareDouble: (n: Nat) -> Eq Nat (squareNat (two * n)) (four * squareNat n) :=
+val squareDouble: (n: Nat) -> Eq Nat (squareNat (natTwo * n)) (natFour * squareNat n) :=
   (n: Nat) => transE
     Nat
-    (squareNat (two * n))
-    (two * n * (two * n))
-    (four * squareNat n)
-    (refl (two * n * (two * n)))
+    (squareNat (natTwo * n))
+    (natTwo * n * (natTwo * n))
+    (natFour * squareNat n)
+    (refl (natTwo * n * (natTwo * n)))
     (transE
       Nat
-      (two * n * (two * n))
-      (two * (n * (two * n)))
-      (four * squareNat n)
-      (multiplyAssoc two n (two * n))
+      (natTwo * n * (natTwo * n))
+      (natTwo * (n * (natTwo * n)))
+      (natFour * squareNat n)
+      (multiplyAssoc natTwo n (natTwo * n))
       (transE
         Nat
-        (two * (n * (two * n)))
-        (two * (two * n * n))
-        (four * squareNat n)
-        (congE Nat Nat (multiply two) (n * (two * n)) (two * n * n) (multiplyComm n (two * n)))
+        (natTwo * (n * (natTwo * n)))
+        (natTwo * (natTwo * n * n))
+        (natFour * squareNat n)
+        (congE
+          Nat
+          Nat
+          (multiply natTwo)
+          (n * (natTwo * n))
+          (natTwo * n * n)
+          (multiplyComm n (natTwo * n)))
         (transE
           Nat
-          (two * (two * n * n))
-          (two * (two * (n * n)))
-          (four * squareNat n)
-          (congE Nat Nat (multiply two) (two * n * n) (two * (n * n)) (multiplyAssoc two n n))
+          (natTwo * (natTwo * n * n))
+          (natTwo * (natTwo * (n * n)))
+          (natFour * squareNat n)
+          (congE
+            Nat
+            Nat
+            (multiply natTwo)
+            (natTwo * n * n)
+            (natTwo * (n * n))
+            (multiplyAssoc natTwo n n))
           (transE
             Nat
-            (two * (two * (n * n)))
-            (two * two * (n * n))
-            (four * squareNat n)
-            (symE Nat (two * two * (n * n)) (two * (two * (n * n))) (multiplyAssoc two two (n * n)))
+            (natTwo * (natTwo * (n * n)))
+            (natTwo * natTwo * (n * n))
+            (natFour * squareNat n)
+            (symE
+              Nat
+              (natTwo * natTwo * (n * n))
+              (natTwo * (natTwo * (n * n)))
+              (multiplyAssoc natTwo natTwo (n * n)))
             (transE
               Nat
-              (two * two * (n * n))
-              (four * (n * n))
-              (four * squareNat n)
+              (natTwo * natTwo * (n * n))
+              (natFour * (n * n))
+              (natFour * squareNat n)
               (congE
                 Nat
                 Nat
                 ((x: Nat) => x * (n * n))
-                (two * two)
-                four
-                (transE Nat (two * two) (two + two) four (multiply2 two) (refl four)))
-              (refl (four * (n * n))))))))
+                (natTwo * natTwo)
+                natFour
+                (transE
+                  Nat
+                  (natTwo * natTwo)
+                  (natTwo + natTwo)
+                  natFour
+                  (multiply2 natTwo)
+                  (refl natFour)))
+              (refl (natFour * (n * n))))))))
 
-fun evenImpliesDouble(n: Nat, h: Eq Bool (even n) true_): Eq Nat n (two * half n) := go n h and go(n: Nat, h0: Eq
+fun evenImpliesDouble(n: Nat, h: Eq Bool (even n) true_): Eq Nat n (natTwo * half n) := go n h and go(n: Nat, h0: Eq
   Bool
   (even n)
-  true_): Eq Nat n (two * half n) :=
+  true_): Eq Nat n (natTwo * half n) :=
   Nat.ind
-    ((m: Nat) => Eq Bool (even m) true_ -> Eq Nat m (two * half m))
+    ((m: Nat) => Eq Bool (even m) true_ -> Eq Nat m (natTwo * half m))
     ((hz: Eq Bool (even zero) true_) => transE
       Nat
       zero
-      (two * zero)
-      (two * half zero)
+      (natTwo * zero)
+      (natTwo * half zero)
       (symE
         Nat
-        (two * zero)
+        (natTwo * zero)
         zero
-        (transE Nat (two * zero) (zero + zero) zero (multiply2 zero) (plusZero zero)))
-      (refl (two * half zero)))
-    ((k: Nat) => (ih: Eq Bool (even k) true_ -> Eq Nat k (two * half k)) => (hsk: Eq
+        (transE Nat (natTwo * zero) (zero + zero) zero (multiply2 zero) (plusZero zero)))
+      (refl (natTwo * half zero)))
+    ((k: Nat) => (ih: Eq Bool (even k) true_ -> Eq Nat k (natTwo * half k)) => (hsk: Eq
       Bool
       (even (succ k))
       true_) => Nat.ind
-      ((j: Nat) => Eq Bool (even (succ j)) true_ -> Eq Nat (succ j) (two * half (succ j)))
+      ((j: Nat) => Eq Bool (even (succ j)) true_ -> Eq Nat (succ j) (natTwo * half (succ j)))
       ((hsz: Eq Bool (even (succ zero)) true_) => False.rec
-        ((_: False) => Eq Nat (succ zero) (two * half (succ zero)))
+        ((_: False) => Eq Nat (succ zero) (natTwo * half (succ zero)))
         (trueNeFalse (congE Bool Bool parityFlipB (even (succ zero)) true_ hsz)))
-      ((m: Nat) => (ihm: Eq Bool (even (succ m)) true_ -> Eq Nat (succ m) (two * half (succ m))) => (hssm: Eq
+      ((m: Nat) => (ihm: Eq Bool (even (succ m)) true_ -> Eq Nat (succ m) (natTwo * half (succ m))) => (hssm: Eq
         Bool
         (even (succ (succ m)))
         true_) => {
@@ -476,17 +498,17 @@ fun evenImpliesDouble(n: Nat, h: Eq Bool (even n) true_): Eq Nat n (two * half n
           true_
           (symE Bool (even (succ (succ m))) (even m) (evenSuccSuccEqEven m))
           hssm;
-        val recM: Eq Nat m (two * half m) := go m evenMTrue;
+        val recM: Eq Nat m (natTwo * half m) := go m evenMTrue;
         transE
           Nat
           (succ (succ m))
-          (succ (succ (two * half m)))
-          (two * half (succ (succ m)))
-          (congE Nat Nat ((x: Nat) => succ (succ x)) m (two * half m) recM)
+          (succ (succ (natTwo * half m)))
+          (natTwo * half (succ (succ m)))
+          (congE Nat Nat ((x: Nat) => succ (succ x)) m (natTwo * half m) recM)
           (symE
             Nat
-            (two * half (succ (succ m)))
-            (succ (succ (two * half m)))
+            (natTwo * half (succ (succ m)))
+            (succ (succ (natTwo * half m)))
             (multiplyTwoSucc (half m)))
         })
       k
@@ -495,55 +517,59 @@ fun evenImpliesDouble(n: Nat, h: Eq Bool (even n) true_): Eq Nat n (two * half n
     h0
 // --- ltSuccTMultiplyTwoT: succ t < 2*(succ t) -----------------------------
 
-val ltSuccTMultiplyTwoT: (t: Nat) -> Lt (succ t) (two * succ t) :=
+val ltSuccTMultiplyTwoT: (t: Nat) -> Lt (succ t) (natTwo * succ t) :=
   Nat.ind
-    ((t: Nat) => Lt (succ t) (two * succ t))
+    ((t: Nat) => Lt (succ t) (natTwo * succ t))
     (ltSucc (succ zero))
-    ((u: Nat) => (ih: Lt (succ u) (two * succ u)) => {
-      val hLtSuccSs: Lt (succ (succ u)) (succ (two * succ u)) := ltSuccMono
+    ((u: Nat) => (ih: Lt (succ u) (natTwo * succ u)) => {
+      val hLtSuccSs: Lt (succ (succ u)) (succ (natTwo * succ u)) := ltSuccMono
         (succ u)
-        (two * succ u)
+        (natTwo * succ u)
         ih;
-      val hLtSsSsmu: Lt (succ (succ u)) (succ (succ (two * succ u))) := ltSuccRight
+      val hLtSsSsmu: Lt (succ (succ u)) (succ (succ (natTwo * succ u))) := ltSuccRight
         (succ (succ u))
-        (succ (two * succ u))
+        (succ (natTwo * succ u))
         hLtSuccSs;
       Eq.rec
         Nat
         ((a: Nat) => (b: Nat) => (p: Eq Nat a b) => Lt (succ (succ u)) a -> Lt (succ (succ u)) b)
-        (succ (succ (two * succ u)))
-        (two * succ (succ u))
+        (succ (succ (natTwo * succ u)))
+        (natTwo * succ (succ u))
         ((z: Nat) => (h: Lt (succ (succ u)) z) => h)
-        (symE Nat (two * succ (succ u)) (succ (succ (two * succ u))) (multiplyTwoSucc (succ u)))
+        (symE
+          Nat
+          (natTwo * succ (succ u))
+          (succ (succ (natTwo * succ u)))
+          (multiplyTwoSucc (succ u)))
         hLtSsSsmu
       })
 // --- ltTSuccK: if succ k = 2*t then t < succ k --------------------------
 
-fun ltTSuccK(t: Nat, k: Nat, h: Eq Nat (succ k) (two * t)): Lt t (succ k) :=
+fun ltTSuccK(t: Nat, k: Nat, h: Eq Nat (succ k) (natTwo * t)): Lt t (succ k) :=
   Nat.ind
-    ((t: Nat) => (k: Nat) -> Eq Nat (succ k) (two * t) -> Lt t (succ k))
-    ((k: Nat) => (hZero: Eq Nat (succ k) (two * zero)) => by {
+    ((t: Nat) => (k: Nat) -> Eq Nat (succ k) (natTwo * t) -> Lt t (succ k))
+    ((k: Nat) => (hZero: Eq Nat (succ k) (natTwo * zero)) => by {
       have hSuccZero: Eq Nat (succ k) zero := transE
         Nat
         (succ k)
-        (two * zero)
+        (natTwo * zero)
         zero
         hZero
-        (multiplyZero two); have hContra: False := succNeZero k hSuccZero; exact False.rec
+        (multiplyZero natTwo); have hContra: False := succNeZero k hSuccZero; exact False.rec
         ((_: False) => Lt zero (succ k))
         hContra
       })
-    ((u: Nat) => (ih: (k: Nat) -> Eq Nat (succ k) (two * u) -> Lt u (succ k)) => (k: Nat) => (hSuccU: Eq
+    ((u: Nat) => (ih: (k: Nat) -> Eq Nat (succ k) (natTwo * u) -> Lt u (succ k)) => (k: Nat) => (hSuccU: Eq
       Nat
       (succ k)
-      (two * succ u)) => by {
-      have hLtSuccT: Lt (succ u) (two * succ u) := ltSuccTMultiplyTwoT u; exact Eq.rec
+      (natTwo * succ u)) => by {
+      have hLtSuccT: Lt (succ u) (natTwo * succ u) := ltSuccTMultiplyTwoT u; exact Eq.rec
         Nat
         ((a: Nat) => (b: Nat) => (p: Eq Nat a b) => Lt (succ u) a -> Lt (succ u) b)
-        (two * succ u)
+        (natTwo * succ u)
         (succ k)
         ((z: Nat) => (hL: Lt (succ u) z) => hL)
-        (symE Nat (succ k) (two * succ u) hSuccU)
+        (symE Nat (succ k) (natTwo * succ u) hSuccU)
         hLtSuccT
       })
     t
@@ -581,7 +607,7 @@ val isSquareZero: IsSquare zero := isSquare zero
 
 val isSquareOne: IsSquare (succ zero) := isSquare (succ zero)
 
-val isSquareFour: IsSquare four := isSquare two
+val isSquareFour: IsSquare natFour := isSquare natTwo
 // squareMul: (m * n)^2 = m^2 * n^2.
 
 val squareMul: (m: Nat) -> (n: Nat) -> Eq Nat (squareNat (m * n)) (squareNat m * squareNat n) :=
@@ -643,13 +669,13 @@ fun isSquareMul(a: Nat, b: Nat, ha: IsSquare a, hb: IsSquare b): IsSquare (a * b
 }
 // isSquareFourMul: four times a square is a square (the descent's shape).
 
-fun isSquareFourMul(n: Nat, h: IsSquare n): IsSquare (four * n) := match h {
+fun isSquareFourMul(n: Nat, h: IsSquare n): IsSquare (natFour * n) := match h {
   case isSquare m => Eq.rec
     Nat
     ((x: Nat) => (y: Nat) => (_: Eq Nat x y) => IsSquare x -> IsSquare y)
-    (squareNat (two * m))
-    (four * squareNat m)
+    (squareNat (natTwo * m))
+    (natFour * squareNat m)
     ((z: Nat) => (q: IsSquare z) => q)
     (squareDouble m)
-    (isSquare (two * m))
+    (isSquare (natTwo * m))
 }

@@ -10,11 +10,11 @@ void main() {
       const uri = 'file:///workspace/option.doxa';
       const source =
           'data Option[A: Type] : Type { none : Option A; }\n'
-          'fun map{A: Type}(value: Option A) : Option A := value\n';
+          'fun optionMap{A: Type}(value: Option A) : Option A := value\n';
       handler.handle(_didOpen(uri, source));
 
       final optionOffset = source.indexOf('Option');
-      final mapOffset = source.indexOf('map');
+      final mapOffset = source.indexOf('optionMap');
       final optionHover = handler.handle(
         _positionRequest(1, 'textDocument/hover', uri, optionOffset),
       );
@@ -864,27 +864,29 @@ void main() {
     );
 
     test('returns imported constructors from their defining files', () {
-      final intBase = File('../doxa_stdlib/lib/stdlib/intBase.doxa').absolute;
-      final intBaseSource = intBase.readAsStringSync();
-      final intBaseUri = intBase.uri.toString();
-      final consumer = File('../doxa_stdlib/lib/stdlib/int.doxa').absolute;
+      final referrer = File('../doxa_stdlib/lib/stdlib/int.doxa').absolute;
+      final referrerSource = referrer.readAsStringSync();
+      final referrerUri = referrer.uri.toString();
+      final consumer = File('../doxa_stdlib/lib/stdlib/algebra.doxa').absolute;
       final consumerSource = consumer.readAsStringSync();
       final consumerUri = consumer.uri.toString();
       final handler = LspHandler();
-      handler.handle(_didOpen(intBaseUri, intBaseSource));
+      handler.handle(_didOpen(referrerUri, referrerSource));
       handler.handle(_didOpen(consumerUri, consumerSource));
 
+      // `int.doxa` line 88 is `  case neg _ => false_`; point at
+      // `false_`, which is defined in the imported bool.doxa.
       final falseDefinition = handler.handle(
         _linePositionRequest(
           1,
           'textDocument/definition',
-          intBaseUri,
-          70,
+          referrerUri,
+          87,
           '  case neg _ => '.length,
         ),
       );
-      // Use `pos zero` in int.doxa; point at `zero`, which is defined
-      // in the imported nat.doxa.
+      // Use `pos zero` in algebra.doxa; point at `zero`, which is
+      // defined in the imported nat.doxa.
       final consumerLines = consumerSource.split('\n');
       final posZeroLine = consumerLines.indexWhere(
         (l) => l.contains('pos zero'),

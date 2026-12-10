@@ -436,67 +436,40 @@ void main() {
       ..createSync(recursive: true);
     String padding(int lines) => List.filled(lines, '// padding').join('\n');
 
-    // `Int` is on line 22 of int.doxa and line 8 of intBase.doxa. The
-    // exporter processes int.doxa first, so the prior declaration lives
-    // there and the diagnostic must cite int.doxa:22.
-    File(
-      '${stdlib.path}/int.doxa',
-    ).writeAsStringSync('${padding(21)}\ndata Int : Type {\n  pos : Int;\n}\n');
-    File(
-      '${stdlib.path}/intBase.doxa',
-    ).writeAsStringSync('${padding(7)}\ndata Int : Type {\n  pos : Int;\n}\n');
-    final intRoot =
-        File('${stdlib.path}/DupeInt/package.doxa')
+    // `Shared` is on line 22 of left.doxa and line 8 of right.doxa.
+    // The exporter processes left.doxa first, so the prior declaration
+    // lives there and the diagnostic must cite left.doxa:22.
+    File('${stdlib.path}/left.doxa').writeAsStringSync(
+      '${padding(21)}\ndata Shared : Type {\n  make : Shared;\n}\n',
+    );
+    File('${stdlib.path}/right.doxa').writeAsStringSync(
+      '${padding(7)}\ndata Shared : Type {\n  make : Shared;\n}\n',
+    );
+    final root =
+        File('${stdlib.path}/Dupe/package.doxa')
           ..createSync(recursive: true)
           ..writeAsStringSync(
-            'import "../int.doxa"\n\nimport "../intBase.doxa"\n\n'
-            'val probeInt := Type\n',
+            'import "../left.doxa"\n\nimport "../right.doxa"\n\n'
+            'val probe := Type\n',
           );
-
-    // `map` is on line 22 of list.doxa. The exporter processes
-    // list.doxa first, so the prior declaration lives there.
-    File('${stdlib.path}/list.doxa').writeAsStringSync(
-      '${padding(16)}\ndata List : Type {\n  nil : List;\n'
-      '  cons : List -> List;\n}\n\n'
-      'fun map(x : List) : List := x\n',
+    final source = SourceFile(
+      filename: root.path,
+      text: root.readAsStringSync(),
     );
-    File('${stdlib.path}/option.doxa').writeAsStringSync(
-      '${padding(4)}\ndata Option : Type {\n  none : Option;\n}\n\n'
-      'fun map(x : Option) : Option := x\n',
+    final out = Directory('${temp.path}/out')..createSync();
+    expect(
+      () => exportFragment(
+        root: source,
+        allowedModules: const <String>{},
+        fragmentName: 'dupe-v1',
+        outDir: out,
+      ),
+      throwsA(
+        isA<ExportError>()
+            .having((e) => e.kind, 'kind', 'ExportElaborationError')
+            .having((e) => e.message, 'message', contains('left.doxa:22:1')),
+      ),
     );
-    final mapRoot =
-        File('${stdlib.path}/DupeMap/package.doxa')
-          ..createSync(recursive: true)
-          ..writeAsStringSync(
-            'import "../list.doxa"\n\nimport "../option.doxa"\n\n'
-            'val probeMap := Type\n',
-          );
-
-    void expectsPriorAt(File root, String location) {
-      final source = SourceFile(
-        filename: root.path,
-        text: root.readAsStringSync(),
-      );
-      final out = Directory(
-        '${temp.path}/out-${root.parent.path.split('/').last}',
-      )..createSync();
-      expect(
-        () => exportFragment(
-          root: source,
-          allowedModules: const <String>{},
-          fragmentName: 'dupe-v1',
-          outDir: out,
-        ),
-        throwsA(
-          isA<ExportError>()
-              .having((e) => e.kind, 'kind', 'ExportElaborationError')
-              .having((e) => e.message, 'message', contains(location)),
-        ),
-      );
-    }
-
-    expectsPriorAt(intRoot, 'int.doxa:22:1');
-    expectsPriorAt(mapRoot, 'list.doxa:22:1');
   });
 
   test('the rational fragment exports selected counts and content', () {

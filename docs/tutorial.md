@@ -576,10 +576,10 @@ literal stage never rewrites or guesses a symbolic goal.
 import "package:doxa_stdlib/stdlib/natTheory.doxa"
 import "package:doxa_stdlib/stdlib/eqbInstances.doxa"
 
-val literal_checks : Eq Nat (plus two two) four := by { omega }
-val literal_lt : Lt two four := by { omega }
-val literal_leq : Eq Bool (two <= four) true_ := by { omega }
-val literal_eq : Eq Bool (two == two) true_ := by { omega }
+val literal_checks : Eq Nat (plus natTwo natTwo) natFour := by { omega }
+val literal_lt : Lt natTwo natFour := by { omega }
+val literal_leq : Eq Bool (natTwo <= natFour) true_ := by { omega }
+val literal_eq : Eq Bool (natTwo == natTwo) true_ := by { omega }
 ```
 
 The number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa`, in
@@ -601,8 +601,8 @@ and `sqrt2ParityZero`. The module is in the rational fragment.
 ```doxa
 import "package:doxa_stdlib/stdlib/numberTheory.doxa"
 
-val three_is_prime : Eq Bool (prime nThree) true_ := primeThree
-val three_divides_three : Eq Bool (divides nThree nThree) true_ :=
+val three_is_prime : Eq Bool (prime natThree) true_ := primeThree
+val three_divides_three : Eq Bool (divides natThree natThree) true_ :=
   dividesSelf (succ (succ zero))
 ```
 
