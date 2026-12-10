@@ -359,11 +359,16 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.writeln("${c.error('error')}: unresolved name");
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  no binding for "$name" in scope');
-    case DuplicateDeclaration(:final name, :final previousSpan, :final span):
+    case DuplicateDeclaration(
+      :final name,
+      :final previousSpan,
+      :final span,
+      :final previousSource,
+    ):
       sb.writeln("${c.error('error')}: duplicate declaration");
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  "$name" was previously declared here:');
-      sb.writeln('    ${source.formatStart(previousSpan)}');
+      sb.writeln('    ${(previousSource ?? source).formatStart(previousSpan)}');
     case AmbiguousClassMethod(
       :final methodName,
       :final candidates,

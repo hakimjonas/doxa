@@ -1164,12 +1164,25 @@ final class DuplicateDeclaration extends ElabError {
   /// The location of the first (original) declaration.
   final DoxaSpan previousSpan;
 
+  /// The source file that [previousSpan] indexes, when the first
+  /// declaration lives in a different file than the redeclaration.
+  ///
+  /// A [DoxaSpan] carries offsets only, so a cross-file diagnostic must
+  /// name the file the offsets belong to. Null means [previousSpan] is an
+  /// offset into the file being elaborated.
+  final SourceFile? previousSource;
+
   /// The location of the redeclaration.
   @override
   final DoxaSpan span;
 
   /// Creates a duplicate-declaration error.
-  const DuplicateDeclaration(this.name, this.previousSpan, this.span);
+  const DuplicateDeclaration(
+    this.name,
+    this.previousSpan,
+    this.span, {
+    this.previousSource,
+  });
 
   @override
   String toString() =>
@@ -6765,7 +6778,12 @@ DeclResult _elabTypeclass(
     final qualifiedName = '$name.${method.name}';
     final existing = topEnv.spanOf(qualifiedName);
     if (existing != null) {
-      throw DuplicateDeclaration(qualifiedName, existing, span);
+      throw DuplicateDeclaration(
+        qualifiedName,
+        existing,
+        span,
+        previousSource: _previousSource(topEnv, qualifiedName),
+      );
     }
     if (method.type == null) {
       throw TypeclassUnsupported(
@@ -7593,7 +7611,12 @@ DeclResult _elabImpl(
   }
   final existingSpan = topEnv.spanOf(instanceName);
   if (existingSpan != null) {
-    throw DuplicateDeclaration(instanceName, existingSpan, span);
+    throw DuplicateDeclaration(
+      instanceName,
+      existingSpan,
+      span,
+      previousSource: _previousSource(topEnv, instanceName),
+    );
   }
 
   final instanceInfo = InstanceInfo(
@@ -7874,7 +7897,12 @@ DeclResult _processImport(
       }
       final existing = topEnv.spanOf(b.name);
       if (existing != null) {
-        throw DuplicateDeclaration(b.name, existing, span);
+        throw DuplicateDeclaration(
+          b.name,
+          existing,
+          span,
+          previousSource: _previousSource(topEnv, b.name),
+        );
       }
     }
     for (final d in localDataDecls) {
@@ -7883,7 +7911,12 @@ DeclResult _processImport(
       }
       final existing = topEnv.spanOf(d.name);
       if (existing != null) {
-        throw DuplicateDeclaration(d.name, existing, span);
+        throw DuplicateDeclaration(
+          d.name,
+          existing,
+          span,
+          previousSource: _previousSource(topEnv, d.name),
+        );
       }
     }
 
@@ -8048,7 +8081,12 @@ TopBinding _elabFun(
     }
     final existing = topEnv.spanOf(f.name);
     if (existing != null) {
-      throw DuplicateDeclaration(f.name, existing, m.span);
+      throw DuplicateDeclaration(
+        f.name,
+        existing,
+        m.span,
+        previousSource: _previousSource(topEnv, f.name),
+      );
     }
     seen[f.name] = m.span;
   }
@@ -8573,10 +8611,28 @@ Term _buildFunType(
   return result;
 }
 
+/// The source file of the first declaration named [name], when it lives
+/// in a different file than the declaration being elaborated.
+///
+/// [DoxaSpan] carries offsets only, so a cross-file duplicate diagnostic
+/// needs the file those offsets index. [ImportState.definitionFiles]
+/// records the file of every imported declaration.
+SourceFile? _previousSource(TopEnv topEnv, String name) {
+  final state = topEnv.importState;
+  final path = state.definitionFiles[name];
+  if (path == null || path == state.currentImportPath) return null;
+  return state.sourceFiles[path];
+}
+
 void _checkDuplicate(TopEnv topEnv, SDecl decl) {
   final existing = topEnv.spanOf(decl.name);
   if (existing != null) {
-    throw DuplicateDeclaration(decl.name, existing, decl.span);
+    throw DuplicateDeclaration(
+      decl.name,
+      existing,
+      decl.span,
+      previousSource: _previousSource(topEnv, decl.name),
+    );
   }
 }
 
@@ -12688,7 +12744,12 @@ DataDecl _elabData(
     }
     final existing = topEnv.spanOf(c.name);
     if (existing != null) {
-      throw DuplicateDeclaration(c.name, existing, c.span);
+      throw DuplicateDeclaration(
+        c.name,
+        existing,
+        c.span,
+        previousSource: _previousSource(topEnv, c.name),
+      );
     }
     ctorSeen[c.name] = c.span;
   }
@@ -12759,7 +12820,12 @@ List<DataDecl> _elabDataBlock(
     }
     final existingData = topEnv.spanOf(d.name);
     if (existingData != null) {
-      throw DuplicateDeclaration(d.name, existingData, m.span);
+      throw DuplicateDeclaration(
+        d.name,
+        existingData,
+        m.span,
+        previousSource: _previousSource(topEnv, d.name),
+      );
     }
     blockDataNames[d.name] = m.span;
     for (final c in d.ctors) {
@@ -12769,7 +12835,12 @@ List<DataDecl> _elabDataBlock(
       }
       final existingCtor = topEnv.spanOf(c.name);
       if (existingCtor != null) {
-        throw DuplicateDeclaration(c.name, existingCtor, c.span);
+        throw DuplicateDeclaration(
+          c.name,
+          existingCtor,
+          c.span,
+          previousSource: _previousSource(topEnv, c.name),
+        );
       }
       // Ctor names also can't collide with any data name in the
       // block (unusual but check for completeness).

@@ -622,6 +622,20 @@ final class _ExportLoader {
         );
       }
     }
+    // Record file attribution so a cross-file duplicate diagnostic can
+    // format the prior declaration's span against the file it came from.
+    for (final b in _bindings.skip(startBindings)) {
+      importState.definitionFiles[b.name] = m.path;
+      importState.definitionSpans[b.name] = b.span;
+    }
+    for (final d in _dataDecls.skip(startData)) {
+      importState.definitionFiles[d.name] = m.path;
+      importState.definitionSpans[d.name] = d.span;
+      for (final c in d.ctors) {
+        importState.definitionFiles[c.name] = m.path;
+        importState.definitionSpans[c.name] = c.span;
+      }
+    }
     m.addedData.addAll(_dataDecls.skip(startData));
     m.addedBindings.addAll(_bindings.skip(startBindings));
     for (final b in m.addedBindings) {
@@ -1318,12 +1332,34 @@ String _moduleId(String path) {
       }
     }
   }
+  // Without a package config, qualify the stem by the file's path under
+  // its package source root. Every `package.doxa` would otherwise map to
+  // the bare stem `package`, and a graph with several domain-package
+  // facades would fail with ExportDuplicateModule.
+  final libRoot = _nearestLibRoot(abs);
+  if (libRoot != null && abs.startsWith('$libRoot/')) {
+    final rel = abs.substring(libRoot.length + 1);
+    return rel.endsWith('.doxa')
+        ? rel.substring(0, rel.length - '.doxa'.length)
+        : rel;
+  }
   final base = abs.split('/').last;
   final stem =
       base.endsWith('.doxa')
           ? base.substring(0, base.length - '.doxa'.length)
           : base;
   return stem;
+}
+
+/// The nearest ancestor directory named `lib` above [abs], or null.
+String? _nearestLibRoot(String abs) {
+  var dir = File(abs).absolute.parent;
+  while (true) {
+    if (dir.path.split('/').last == 'lib') return dir.path;
+    final parent = dir.parent;
+    if (parent.path == dir.path) return null;
+    dir = parent;
+  }
 }
 
 String? _findPackageConfig(String file) {

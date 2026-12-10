@@ -2,6 +2,7 @@ import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/env.dart';
 import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/source.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
@@ -163,6 +164,18 @@ void main() {
         () => elabProgram(pp('val x := Type val x := Type')),
         throwsA(isA<DuplicateDeclaration>()),
       );
+    });
+
+    test('duplicate declaration cites the first declaration span', () {
+      const text = 'val x := Type\nval x := Type\n';
+      final source = SourceFile(filename: 'dup.doxa', text: text);
+      try {
+        elabProgram(pp(text));
+        fail('expected DuplicateDeclaration');
+      } on DuplicateDeclaration catch (e) {
+        expect(source.positionAt(e.previousSpan.start), (line: 1, column: 1));
+        expect(source.positionAt(e.span.start), (line: 2, column: 1));
+      }
     });
 
     test('later declaration references earlier one', () {
