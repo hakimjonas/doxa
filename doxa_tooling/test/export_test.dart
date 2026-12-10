@@ -370,6 +370,135 @@ void main() {
     expect(_decodeTerms(core), greaterThan(0));
   });
 
+  test('a package-facade graph exports without a package config', () {
+    final temp = Directory.systemTemp.createTempSync('doxa-export-noconfig-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final stdlib = Directory('${temp.path}/lib/stdlib')
+      ..createSync(recursive: true);
+    const facades = [
+      'Bool',
+      'Eq',
+      'Eqb',
+      'Int',
+      'List',
+      'Nat',
+      'Option',
+      'Proofs',
+      'Prop',
+      'Sigma',
+    ];
+    for (final name in facades) {
+      final facadeDir = Directory('${stdlib.path}/$name')..createSync();
+      File('${stdlib.path}/$name.doxa').writeAsStringSync('// $name module\n');
+      File(
+        '${facadeDir.path}/package.doxa',
+      ).writeAsStringSync('import "../$name.doxa"\n');
+    }
+    final rootFile =
+        File('${stdlib.path}/Root/package.doxa')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(
+            [
+              for (final name in facades) 'import "../$name/package.doxa"',
+              'val rootValue := Type',
+            ].join('\n\n'),
+          );
+    final allowed = {
+      for (final file
+          in Directory(
+            '${temp.path}/lib',
+          ).listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.doxa')) moduleIdForPath(file.path),
+    };
+    final out = Directory('${temp.path}/out')..createSync();
+    final source = SourceFile(
+      filename: rootFile.path,
+      text: rootFile.readAsStringSync(),
+    );
+    final result = exportFragment(
+      root: source,
+      allowedModules: allowed,
+      fragmentName: 'noconfig-v1',
+      outDir: out,
+    );
+    final packageIds =
+        result.moduleHashes.keys
+            .where((id) => id.endsWith('/package'))
+            .toList();
+    expect(packageIds, hasLength(facades.length + 1));
+    expect(packageIds.toSet(), hasLength(facades.length + 1));
+  });
+
+  test('a duplicate declaration in an imported file cites the prior file', () {
+    final temp = Directory.systemTemp.createTempSync('doxa-export-dupe-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final stdlib = Directory('${temp.path}/lib/stdlib')
+      ..createSync(recursive: true);
+    String padding(int lines) => List.filled(lines, '// padding').join('\n');
+
+    // `Int` is on line 22 of int.doxa and line 8 of intBase.doxa. The
+    // exporter processes int.doxa first, so the prior declaration lives
+    // there and the diagnostic must cite int.doxa:22.
+    File(
+      '${stdlib.path}/int.doxa',
+    ).writeAsStringSync('${padding(21)}\ndata Int : Type {\n  pos : Int;\n}\n');
+    File(
+      '${stdlib.path}/intBase.doxa',
+    ).writeAsStringSync('${padding(7)}\ndata Int : Type {\n  pos : Int;\n}\n');
+    final intRoot =
+        File('${stdlib.path}/DupeInt/package.doxa')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(
+            'import "../int.doxa"\n\nimport "../intBase.doxa"\n\n'
+            'val probeInt := Type\n',
+          );
+
+    // `map` is on line 22 of list.doxa. The exporter processes
+    // list.doxa first, so the prior declaration lives there.
+    File('${stdlib.path}/list.doxa').writeAsStringSync(
+      '${padding(16)}\ndata List : Type {\n  nil : List;\n'
+      '  cons : List -> List;\n}\n\n'
+      'fun map(x : List) : List := x\n',
+    );
+    File('${stdlib.path}/option.doxa').writeAsStringSync(
+      '${padding(4)}\ndata Option : Type {\n  none : Option;\n}\n\n'
+      'fun map(x : Option) : Option := x\n',
+    );
+    final mapRoot =
+        File('${stdlib.path}/DupeMap/package.doxa')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(
+            'import "../list.doxa"\n\nimport "../option.doxa"\n\n'
+            'val probeMap := Type\n',
+          );
+
+    void expectsPriorAt(File root, String location) {
+      final source = SourceFile(
+        filename: root.path,
+        text: root.readAsStringSync(),
+      );
+      final out = Directory(
+        '${temp.path}/out-${root.parent.path.split('/').last}',
+      )..createSync();
+      expect(
+        () => exportFragment(
+          root: source,
+          allowedModules: const <String>{},
+          fragmentName: 'dupe-v1',
+          outDir: out,
+        ),
+        throwsA(
+          isA<ExportError>()
+              .having((e) => e.kind, 'kind', 'ExportElaborationError')
+              .having((e) => e.message, 'message', contains(location)),
+        ),
+      );
+    }
+
+    expectsPriorAt(intRoot, 'int.doxa:22:1');
+    expectsPriorAt(mapRoot, 'list.doxa:22:1');
+  });
+
   test('the rational fragment exports selected counts and content', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-rational-');
     addTearDown(() => dir.deleteSync(recursive: true));

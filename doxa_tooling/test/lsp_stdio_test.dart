@@ -5,6 +5,13 @@ import 'dart:io';
 import 'package:doxa_tooling/src/lsp/transport.dart';
 import 'package:test/test.dart';
 
+/// A generous budget for one real LSP process: Dart compilation, the
+/// handshake, and each individual message wait. The test runs on a host
+/// that may be compiling and checking other suites in parallel, so the
+/// budget is far above the single-suite latency.
+const Duration _lspBudget = Duration(minutes: 1);
+const Timeout _lspTestTimeout = Timeout(_lspBudget);
+
 void main() {
   group('doxa lsp stdio', () {
     test('continues after a malformed frame and exits on exit', () async {
@@ -25,7 +32,7 @@ void main() {
 
       server.send({'jsonrpc': '2.0', 'method': 'exit'});
       expect(await server.process.exitCode, 0);
-    });
+    }, timeout: _lspTestTimeout);
 
     test('publishes diagnostics and completes shutdown over stdio', () async {
       final server = await _LspServer.start();
@@ -64,7 +71,7 @@ void main() {
       });
       server.send({'jsonrpc': '2.0', 'method': 'exit'});
       expect(await server.process.exitCode, 0);
-    });
+    }, timeout: _lspTestTimeout);
 
     test(
       'publishes a concise diagnostic at an incomplete expression',
@@ -103,6 +110,7 @@ void main() {
         server.send({'jsonrpc': '2.0', 'method': 'exit'});
         expect(await server.process.exitCode, 0);
       },
+      timeout: _lspTestTimeout,
     );
 
     test(
@@ -143,6 +151,7 @@ void main() {
         server.send({'jsonrpc': '2.0', 'method': 'exit'});
         expect(await server.process.exitCode, 0);
       },
+      timeout: _lspTestTimeout,
     );
 
     test(
@@ -235,6 +244,7 @@ void main() {
         server.send({'jsonrpc': '2.0', 'method': 'exit'});
         expect(await server.process.exitCode, 0);
       },
+      timeout: _lspTestTimeout,
     );
   });
 }
@@ -266,7 +276,7 @@ final class _LspServer {
       'run',
       'bin/doxa.dart',
       'lsp',
-    ]);
+    ]).timeout(_lspBudget);
     final reader = LspReader();
     final messages = StreamIterator(
       process.stdout.asyncExpand(
@@ -296,9 +306,7 @@ final class _LspServer {
     bool Function(Map<String, dynamic>) predicate,
   ) async {
     while (true) {
-      final hasMessage = await _messages.moveNext().timeout(
-        const Duration(seconds: 10),
-      );
+      final hasMessage = await _messages.moveNext().timeout(_lspBudget);
       if (!hasMessage) throw StateError('LSP server closed stdout');
       if (predicate(_messages.current)) return _messages.current;
     }

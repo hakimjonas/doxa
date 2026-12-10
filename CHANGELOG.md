@@ -6,6 +6,34 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Correctness fixes**
+
+- The exporter's module-id fallback now qualifies a file by its path under the
+  nearest `lib/` when no `package_config.json` is found. Every
+  `package.doxa` previously mapped to the bare stem `package`, so a graph with
+  several domain-package facades failed with `ExportDuplicateModule`. The
+  fallback qualifies the stem with the file's directory path under `lib/`, so
+  the facades receive distinct ids; the package-config path is unchanged, so
+  the 551-declaration fragment still exports with file
+  hash `ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47` and
+  core hash
+  `c364caa5176673cd23124424f3386f16607faeca2337cac8016ccf832b80f07e`. The
+  regression in `doxa_tooling/test/export_test.dart` builds a config-free tree
+  with ten facades and asserts that the export succeeds with distinct module
+  ids.
+- A duplicate-declaration diagnostic now formats the prior declaration's span
+  against the file that declaration lives in. `DoxaSpan` carries offsets only,
+  so a cross-file previous span was previously read as an offset into the
+  redeclaration's file: the `intBase` and `option` collisions reported
+  `intBase.doxa:40` and `option.doxa:20`. `DuplicateDeclaration` carries an
+  optional `previousSource`, the exporter records file attribution per module,
+  and the diagnostic now cites `int.doxa:22` and `list.doxa:22`. The kernel
+  elaboration order and the duplicate checks are unchanged.
+- The LSP stdio test uses a one-minute budget for the test, the server process
+  startup, and each message wait. The real process is still exercised; the
+  budget only removes the timeout when the tooling suite runs beside the
+  stdlib and checker suites on a loaded host.
+
 **Trust pipeline**
 
 - The independent checker's stuck-recursor reduction no longer duplicates

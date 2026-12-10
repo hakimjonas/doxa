@@ -335,6 +335,20 @@ void main() {
       expect(out, contains('input.doxa:1:1'));
       expect(out, contains('input.doxa:1:14'));
     });
+
+    test('DuplicateDeclaration formats a cross-file previous span', () {
+      final src = _src('val x := Type\nval x := Type\n');
+      final previous = _src('val x := Type\n', 'earlier.doxa');
+      final err = DuplicateDeclaration(
+        'x',
+        const DoxaSpan(0, 12),
+        const DoxaSpan(14, 26),
+        previousSource: previous,
+      );
+      final out = reportElabError(src, err);
+      expect(out, contains('earlier.doxa:1:1'));
+      expect(out, contains('input.doxa:2:1'));
+    });
   });
 
   group('Parse error reports', () {
