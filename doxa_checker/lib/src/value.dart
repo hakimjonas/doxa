@@ -856,10 +856,10 @@ Value _forceRec(NRec head, List<Value> spine) {
     }
     return whnf(result);
   }
-  // Any non-canonical scrutinee leaves the eliminator stuck. A canonical
-  // constructor outside the branch set is the ill-typed case, handled
-  // above.
-  return VNeutral(head, [...spine, ...extra]);
+  // Any non-canonical scrutinee leaves the eliminator stuck. The input
+  // spine already contains the over-applied arguments; appending the extra
+  // slice again doubles the spine on every re-entry.
+  return VNeutral(head, spine);
 }
 
 CheckerError _iotaApplyError(
