@@ -44,20 +44,22 @@ tree-sitter grammar pin is checked against the IR hash and the corpus; the
 TextMate and JetBrains keyword mirrors are delivered, and a corpus
 tokenization harness remains a follow-up.
 
-The fragment onboarding measurement and the quick-start guide are separate
-usability items. The cycle-free fragment subset (the 11 base modules plus
-`natTheory`, `caseStudy`, `numberTheory`, `prop`, `algebraBool`, `listLemmas`,
-`measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`)
-exports 551 declarations in 22 modules and 33 groups with 13 audit entries,
-the 35-statement lock, and 551 checked declarations. The ten type package
-facades hit `ExportDuplicateModule` on module id `package` when the
-`doxa_stdlib` package config is unavailable; `algebraVec` fails the checker
-with an out-of-memory quote; `intBase` and `option` need a library cleanup; and
-`algebraIntRat` needs a root decision. The new declarations are unlocked. The
-quick-start guide is not delivered: there is no public `doxa_tooling` install,
-`doxa` 0.8.4 is retracted, there is no GitHub release, and the editor
-marketplaces are on hold. The owner chooses both scopes; the release and
-publish hold stands.
+The fragment onboarding and the quick-start guide are separate usability
+items. The cycle-free subset (the 11 base modules plus `natTheory`,
+`caseStudy`, `numberTheory`, `prop`, `algebraBool`, `listLemmas`,
+`measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`) is in
+the fragment and exports 551 declarations in 22 modules and 33 groups with 13
+audit entries, the 35-statement lock, and 551 checked declarations. The ten
+type package facades remain outside the fragment: they hit
+`ExportDuplicateModule` on module id `package` when the `doxa_stdlib` package
+config is unavailable. `algebraVec` fails the checker with an out-of-memory
+quote; `intBase` and `option` need a library cleanup; and `algebraIntRat` needs
+a root decision. The new declarations are exported and checker-verified but
+not in the headline registry, so the lock stays 35; extending the registry is
+a separate owner decision. The quick-start guide is not delivered: there is no
+public `doxa_tooling` install, `doxa` 0.8.4 is retracted, there is no GitHub
+release, and the editor marketplaces are on hold. The release and publish hold
+stands.
 
 ## What it is not
 
@@ -99,14 +101,15 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-09)
+## Current position (2026-12-10)
 
-Verified on 2026-12-09: kernel 923 tests, tooling 1008 tests, and stdlib 3 tests.
+Verified on 2026-12-10: kernel 923 tests, tooling 1008 tests, and stdlib 3 tests.
 The fragment export is
-`b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc`
-(420 declarations; core hash
-`94ee8b9a0babfe84a83b75e01260792244457e4d8019cc92ca2adda5ac8e24ee`), and the
-independent checker accepts 420 declarations.
+`ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47`
+(551 declarations, 22 modules, and 33 groups; core hash
+`c364caa5176673cd23124424f3386f16607faeca2337cac8016ccf832b80f07e`), and the
+independent checker accepts 551 declarations. The audit has 13 entries with no
+findings, and the statement lock is 35/35.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
 ### Correct
@@ -142,7 +145,7 @@ false literal fails with a named diagnostic (`omega: the literal Nat sides
 differ`, `omega: the literal Lt is false`). A goal with a free variable is
 outside the stage. A `calc` step may write `_` for an endpoint: a later left
 endpoint is inferred from the previous step, and the first left and last right
-endpoints from an equality goal. The non-fragment module
+endpoints from an equality goal. The fragment module
 `doxa_stdlib/lib/stdlib/listLemmas.doxa` supplies `reverseAppend` and
 `reverseReverse`.
 Six infix operators, `*`, `+`, `++`, `<=`, `==`, and `=`, spell `multiply`,
@@ -190,7 +193,7 @@ later increment (`doxa/test/match_family_test.dart`).
 The standard library covers arithmetic, `Nat`, `Bool`, `List`, `Vec`,
 `Option`, `Sigma`, `Int`, equality, the `sqrt2` case study, the algebra
 monoids, additive groups, and rings with their commutative forms. The
-non-fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
+fragment module `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies the
 parity, square, and quadratic-descent lemmas, `IsSquare`, and the small
 primality facts. The prime and divisibility layer is
 `doxa_stdlib/lib/stdlib/numberTheory.doxa`. It proves divisibility
@@ -207,7 +210,7 @@ and `Vec A n`; `AddCommMonoid` for `Nat` and `Int`; `Monoid` for `Nat`, `Bool`,
 and `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`
 (`doxa_stdlib/lib/stdlib/algebra.doxa:99-176`,
 `doxa_stdlib/lib/stdlib/rational.doxa:3000-3038`,
-`doxa_stdlib/lib/stdlib/algebraBool.doxa`). The non-fragment module
+`doxa_stdlib/lib/stdlib/algebraBool.doxa`). The fragment module
 `doxa_stdlib/lib/stdlib/algebraBool.doxa` declares the Boolean instances:
 `CommMonoid[Bool]` under `and`, `AddCommGroup[Bool]` under `xor`, and
 `CommRing[Bool]` with `add = xor` and `multiply = and`. Its law lemmas are
@@ -373,7 +376,7 @@ legs, not their order.
    `Int`, `Rat`, and `Vec A n` for `Monoid` and `CommMonoid`; `Int`, `Rat`,
    `Bool`, and `Vec A n` for `AddGroup` and `AddCommGroup`; and `Int`, `Rat`,
    `Bool`, and `Vec A n` for `Ring` and `CommRing`. `Bool` is the first small
-   non-fragment carrier and `Vec A n` is the first indexed carrier
+   extension carrier and `Vec A n` is the first indexed carrier
    (`doxa_stdlib/lib/stdlib/algebraVec.doxa`). The pointwise Vec additive and
    multiplicative instances and the Vec ring are delivered, with the generic
    pointwise laws. `doxa_stdlib/lib/stdlib/algebraIntRat.doxa` adds
@@ -384,16 +387,15 @@ legs, not their order.
    `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa`,
    `algebraBool.doxa`, `algebraVec.doxa`, and `algebraIntRat.doxa`, so one
    package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat`
-   instances, and `product`. The facade is non-fragment and covers the fragment
-   transitively (`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports
-   `rational.doxa`); the fragment's own export is unchanged because
-   `rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
-   `Rational`) stay type surfaces. The remaining library question is onboarding
-   the non-fragment modules into the trusted fragment, which would change the
-   declaration export and the statement lock; that is the owner's decision, and
-   the fragment is unchanged. The prime and divisibility layer is delivered in
-   `doxa_stdlib/lib/stdlib/numberTheory.doxa`; it is outside the fragment and
-   leaves the export and the statement lock unchanged. The refl
+   instances, and `product`. The facade remains outside the fragment and
+   covers the fragment transitively (`algebraVec.doxa` imports
+   `algebraIntRat.doxa`, which imports `rational.doxa`). The type facades
+   (`Bool`, `Vec`, `Rational`) stay type surfaces. The 22-module subset is
+   onboarded; the excluded modules (`algebraVec`, `intBase`, `option`,
+   `algebraIntRat`, the `Algebra` and `Rational` facades, and the ten type
+   package facades) remain outside for the reasons in the roadmap's onboarding
+   row. The prime and divisibility layer is delivered in
+   `doxa_stdlib/lib/stdlib/numberTheory.doxa` and is in the fragment. The refl
    equation-argument finding is delivered
    (`doxa/test/bare_refl_equation_test.dart`); an underdetermined equation is
    rejected. Profiling `algebraVec.doxa` with

@@ -14,8 +14,6 @@ val mulViaRingRat: (x: Rat) -> (y: Rat) -> Eq Rat (mulViaRing Rat x y) (ratMulti
 
 val oneViaRingRat: Eq Rat (oneViaRing Rat) ratOne := refl ratOne
 
-val two: Nat := succ (succ zero)
-
 val one: Nat := succ zero
 
 val three: Nat := succ (succ (succ zero))

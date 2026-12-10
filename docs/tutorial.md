@@ -377,12 +377,12 @@ val intProduct_eq : Eq Int intProduct (pos (succ (succ zero))) :=
   refl (pos (succ (succ zero)))
 ```
 
-The extension modules are outside the rational fragment, and the facade covers
-the fragment transitively: `algebraVec.doxa` imports `algebraIntRat.doxa`,
-which imports `rational.doxa`. The fragment's own export is unchanged because
-`rational.doxa` does not import the facade. The type facades (`Bool`, `Vec`,
-`Rational`) stay type surfaces; their algebra instances are reached through the
-algebra facade.
+The excluded extension modules (`algebraVec.doxa`, `algebraIntRat.doxa`) are
+outside the rational fragment, and the facade covers the fragment transitively:
+`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports `rational.doxa`.
+The facade remains outside; the type facades (`Bool`, `Vec`, `Rational`) stay
+type surfaces, and their algebra instances are reached through the algebra
+facade.
 
 ---
 
@@ -582,7 +582,7 @@ val literal_leq : Eq Bool (two <= four) true_ := by { omega }
 val literal_eq : Eq Bool (two == two) true_ := by { omega }
 ```
 
-The number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa`, outside
+The number-theory layer is `doxa_stdlib/lib/stdlib/natTheory.doxa`, in
 the rational fragment. It holds `even`, `squareNat`, `half`, `IsSquare`, the
 quadratic-descent lemmas, and the small primality facts. `caseStudy.doxa`
 imports it and keeps only the `sqrt2` statement and proof.
@@ -596,7 +596,7 @@ an existential divisibility witness (`dividesWitness`), and the small
 primality facts `primeThree`, `notPrimeFour`, and `primeFive`. The concrete
 evaluations include `primePositiveThree`, `dividesTransWitness`,
 `dividesWitnessSixTwo`, `bezoutTwoThree`, `intModSixThree`, `divAddModSixFour`,
-and `sqrt2ParityZero`. The module is outside the rational fragment.
+and `sqrt2ParityZero`. The module is in the rational fragment.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/numberTheory.doxa"
@@ -1400,7 +1400,7 @@ The three law values take their values from the instance fields; the two
 additive laws reduce at two and the multiply law at one. Default method bodies
 are not present.
 
-The Boolean carrier is a second small instance set outside the rational
+The Boolean carrier is a second small instance set in the rational
 fragment. `algebraBool.doxa` declares `CommMonoid[Bool]` under `and`,
 `AddCommGroup[Bool]` under `xor`, and `CommRing[Bool]` with `add = xor`,
 `multiply = and`, `zero = false`, and `one = true`. The Boolean ring is a
@@ -1416,8 +1416,7 @@ val boolSum: Eq Bool (sum Bool (cons true_ (cons true_ nil))) false_ := refl fal
 ```
 
 `xor` is the addition, so `sum` folds with it; `square` uses the ring
-multiplication. The module is non-fragment: `rational.doxa` does not import
-it.
+multiplication. The module is in the fragment: `rational.doxa` imports it.
 
 Vectors carry the same additive and multiplicative structure pointwise, at every
 length. `algebraVec.doxa` declares `AddMonoid`, `AddGroup`, and `AddCommGroup`
@@ -1429,14 +1428,14 @@ parameter, so instance search solves it from the vector argument:
 ```doxa
 import "package:doxa_stdlib/stdlib/algebraVec.doxa"
 
-val pair: Vec Nat (succ (succ zero)) :=
+val vecPair: Vec Nat (succ (succ zero)) :=
   vcons (succ zero) (succ zero) (vcons zero zero vnil)
-val pairAdd: Eq (Vec Nat (succ (succ zero))) (AddMonoid.add pair pair)
+val pairAdd: Eq (Vec Nat (succ (succ zero))) (AddMonoid.add vecPair vecPair)
   (vcons (succ zero) (succ (succ zero)) (vcons zero zero vnil)) :=
   refl (vcons (succ zero) (succ (succ zero)) (vcons zero zero vnil))
 val pairProduct: Eq (Vec Nat (succ (succ zero)))
-  (product (Vec Nat (succ (succ zero))) (cons pair (cons pair nil))) pair :=
-  refl pair
+  (product (Vec Nat (succ (succ zero))) (cons vecPair (cons vecPair nil))) vecPair :=
+  refl vecPair
 val intPair: Vec Int (succ (succ zero)) :=
   vcons (succ zero) (pos (succ zero)) (vcons zero (pos zero) vnil)
 val intPairSquare: Eq (Vec Int (succ (succ zero)))
@@ -1466,12 +1465,12 @@ shared `product` fold then runs at both carriers:
 ```doxa
 import "package:doxa_stdlib/stdlib/algebraIntRat.doxa"
 
-val two: Int := pos (succ (succ zero))
+val twoInt: Int := pos (succ (succ zero))
 val three: Int := pos (succ (succ (succ zero)))
-val twoTimesThree: Eq Int (Monoid.multiply two three)
+val twoTimesThree: Eq Int (Monoid.multiply twoInt three)
   (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
   refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
-val intProduct: Eq Int (product Int (cons two (cons three nil)))
+val intProduct: Eq Int (product Int (cons twoInt (cons three nil)))
   (pos (succ (succ (succ (succ (succ (succ zero))))))) :=
   refl (pos (succ (succ (succ (succ (succ (succ zero)))))))
 val ratUnit: Eq Rat (product Rat nil) ratOne := refl ratOne

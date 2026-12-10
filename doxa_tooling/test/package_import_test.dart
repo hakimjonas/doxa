@@ -81,8 +81,8 @@ val listSame : Bool := equals (cons zero nil) (cons zero nil)
           ..writeAsStringSync('''
 import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
 
-val two : Nat := sum Nat (cons (succ zero) (cons (succ zero) nil))
-val two_eq : Eq Nat two (succ (succ zero)) := refl two
+val sumTwo : Nat := sum Nat (cons (succ zero) (cons (succ zero) nil))
+val sumTwo_eq : Eq Nat sumTwo (succ (succ zero)) := refl sumTwo
 val viaComm : Nat := sumViaComm Nat (cons (succ zero) (cons (succ zero) nil))
 val viaComm_eq : Eq Nat viaComm (succ (succ zero)) := refl viaComm
 ''');
