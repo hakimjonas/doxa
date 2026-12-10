@@ -22,15 +22,24 @@ void main() {
     );
     for (final name in [
       'nat.doxa',
+      'natTheory.doxa',
+      'caseStudy.doxa',
       'numberTheory.doxa',
+      'prop.doxa',
       'bool.doxa',
       'proofs.doxa',
       'prelude.doxa',
       'eqb.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
+      'algebraBool.doxa',
       'algebraVec.doxa',
       'algebraIntRat.doxa',
+      'listLemmas.doxa',
+      'measureLemmas.doxa',
+      'descent.doxa',
+      'guardDescent.doxa',
+      'sigma.doxa',
       'rational.doxa',
     ]) {
       expect(
@@ -72,12 +81,20 @@ void main() {
     }
     for (final name in [
       'nat.doxa',
+      'natTheory.doxa',
+      'caseStudy.doxa',
       'numberTheory.doxa',
+      'prop.doxa',
       'eqbInstances.doxa',
       'algebra.doxa',
       'algebraBool.doxa',
       'algebraVec.doxa',
       'algebraIntRat.doxa',
+      'listLemmas.doxa',
+      'measureLemmas.doxa',
+      'descent.doxa',
+      'guardDescent.doxa',
+      'sigma.doxa',
       'Algebra/package.doxa',
       'rational.doxa',
       'Rational/package.doxa',
@@ -97,15 +114,13 @@ void main() {
             'stderr:\n${result.stderr}',
       );
     }
-    // Each target is a fresh CLI process. After the top-environment cache
-    // fix, `algebraVec.doxa` checks in about ten seconds and
-    // `Algebra/package.doxa` in about nine (both were about fifty before the
-    // fix), so the nine targets took about forty-five seconds here. The
-    // number-theory layer adds a tenth target, which imports `natTheory.doxa`
-    // and `int.doxa`. The budget stays at eight minutes for the slower CI
-    // runner; it was raised from four when the earlier nine checks needed more
-    // than four minutes there. The residual per-law elaboration was profiled
-    // and is inherent to the dependent `Vec.ind` statements
+    // Each target is a fresh CLI process. The list has 18 targets on
+    // 2026-12-10; `algebraVec.doxa` checks in about ten seconds and
+    // `Algebra/package.doxa` in about nine, and the full list took about
+    // seventy seconds here. The budget stays at eight minutes for the slower
+    // CI runner; it was raised from four when the earlier nine checks needed
+    // more than four minutes there. The residual per-law elaboration was
+    // profiled and is inherent to the dependent `Vec.ind` statements
     // (`docs/RELEASEWORTHY.md` item 6); no further change is pending here.
   }, timeout: const Timeout(Duration(minutes: 8)));
 }

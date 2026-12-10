@@ -8,6 +8,21 @@ project is ready.
 
 **Trust pipeline**
 
+- The rational fragment now includes 11 more modules: `natTheory.doxa`,
+  `caseStudy.doxa`, `numberTheory.doxa`, `prop.doxa`, `algebraBool.doxa`,
+  `listLemmas.doxa`, `measureLemmas.doxa`, `descent.doxa`, `guardDescent.doxa`,
+  `eqbInstances.doxa`, and `sigma.doxa`. The export is 551 declarations in 22
+  modules and 33 groups, file hash
+  `ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47`, core hash
+  `c364caa5176673cd23124424f3386f16607faeca2337cac8016ccf832b80f07e`; the audit
+  has 13 entries with no findings, the statement lock is 35/35, and the
+  independent checker accepts 551 declarations. `algebraVec.doxa` (checker
+  out-of-memory), `intBase.doxa` (duplicate `Int`), `option.doxa` (duplicate
+  `map`), `algebraIntRat.doxa` (imports `rational.doxa`; 25 declarations at a
+  checker near 36 s), the `Algebra` and `Rational` facades, and the ten type
+  package facades stay outside. The new declarations are exported and
+  checker-verified but not in the headline registry, so they are unlocked;
+  extending the registry is a separate owner decision.
 - The export manifest emits a corecursive group only when every member is an
   exported definition. A grouped function in a module outside the fragment no
   longer leaves an orphan group: the `wf_lex.doxa` export has 204 declarations,

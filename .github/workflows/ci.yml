@@ -382,7 +382,7 @@ jobs:
           /tmp/doxa export --out /tmp/doxa-export \
             doxa_stdlib/lib/stdlib/rational.doxa
 
-      - name: Check the rational-v1 fragment (420 declarations)
+      - name: Check the rational-v1 fragment (551 declarations)
         run: |
           if ! dart run doxa_checker/bin/doxa_checker.dart \
               --export /tmp/doxa-export/export.json --root . > /tmp/checker.log 2>&1; then
@@ -391,7 +391,7 @@ jobs:
           fi
           cat /tmp/checker.log
           grep -q '^doxa_checker: OK$' /tmp/checker.log
-          grep -q '^declarations: 420 ' /tmp/checker.log
+          grep -q '^declarations: 551 ' /tmp/checker.log
 
   # Preserve the branch-protection context while requiring every CI job.
   test:

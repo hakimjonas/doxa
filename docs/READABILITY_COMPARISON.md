@@ -16,8 +16,8 @@ the Doxa proof and its source, the source line count, the named
 intermediate steps, the tactic calls and their depth, the library lemmas
 used, a rubric score for each side, and the trust status. All seven are
 expressible in Doxa with the current library. Example 4 needed a new
-helper lemma (`reverseAppend`), now in the non-fragment module
-`listLemmas.doxa`; no kernel or fragment change was needed. The Rat and sqrt2
+helper lemma (`reverseAppend`), now in the fragment module
+`listLemmas.doxa`; the kernel was unchanged. The Rat and sqrt2
 proofs stay checked in their own modules for source clarity; the former
 top-level `square` collision is gone, because the Nat function is now
 `squareNat`, so the modules can share an import graph.
@@ -297,7 +297,7 @@ Trust: quoted, not re-checked.
 
 ### Doxa proof
 
-The proof is in `doxa_stdlib/lib/stdlib/listLemmas.doxa`, a module outside
+The proof is in `doxa_stdlib/lib/stdlib/listLemmas.doxa`, a module in
 the rational fragment. It defines `reverseAppend` and `reverseReverse` with
 the `calc` form and the implicit `sym` and `cong` composition lemmas. The
 comparison program imports the module and checks it.
@@ -331,8 +331,8 @@ val reverseReverse: (A: Type) -> (xs: List A) -> reverse (reverse xs) = xs :=
 ```
 
 Trust: checked by the comparison program (217 declarations). The module is
-not in the rational-v1 export fragment, so `reverseAppend` and
-`reverseReverse` are not exported.
+in the rational-v1 export fragment, so `reverseAppend` and `reverseReverse`
+are exported and independently checked by `doxa_checker`.
 
 ### Metrics
 
@@ -353,7 +353,7 @@ endpoints.
 ### Gap
 
 Doxa had no `reverseAppend` or `reverseReverse` in the library. The
-non-fragment module `listLemmas.doxa` adds them, and the comparison program
+fragment module `listLemmas.doxa` adds them, and the comparison program
 imports it. This was a lemma gap, not an elaboration gap. Delivered.
 
 ## Example 5: Nat.div_add_mod and divAddMod
@@ -565,7 +565,7 @@ Trust: quoted, not re-checked.
 ### Doxa proof
 
 Source: `doxa_stdlib/lib/stdlib/caseStudy.doxa:8-146`, 139 lines.
-The parity, square, and quadratic-descent helpers are in the non-fragment
+The parity, square, and quadratic-descent helpers are in the fragment
 module `doxa_stdlib/lib/stdlib/natTheory.doxa`, 655 lines. `caseStudy.doxa`
 imports it and keeps only the `sqrt2` statement and proof. The helper
 `ltTSuccK` names its arithmetic side conditions with `have` steps.
@@ -586,9 +586,9 @@ val sqrt2: (n: Nat) -> (m: Nat) -> squareNat n = two * squareNat m -> n = zero :
     })
 ```
 
-Trust: checked by the kernel and the CLI. `caseStudy.doxa` is not in
-the rational-v1 export fragment, so this proof is not independently
-checked by `doxa_checker`.
+Trust: checked by the kernel and the CLI. `caseStudy.doxa` is in the
+rational-v1 export fragment, so this proof is independently checked by
+`doxa_checker`.
 
 ### Metrics
 
@@ -632,10 +632,10 @@ Nat goals. The remaining difference is library breadth, not a missing layer.
 |---|---|---|---|---|
 | 1 | Term-level equational chains repeat endpoints and types | `plusComm` (`proofs.doxa:84`), `multiplyComm` (`proofs.doxa:167`), `divAddModStep` (`proofs.doxa:819`) | Delivered: a `calc` step writes `_` to infer its left endpoint from the previous step, or its first left / last right endpoint from the goal; the formatter prints the placeholder and the step's proof | notation, elaborator |
 | 2 | Implicit inference was measured as failing at composition sites, so proofs use `symE`/`transE`/`congE`; the measurement was wrong | `plusComm` (`proofs.doxa:84-96`); the implicit `sym`/`trans`/`cong` are in `eq.doxa:21-68` | The implicit variants already solve the `plusComm` and `multiplyComm` sites; the original claim was a measurement error. No fix was needed; the explicit `symE`/`transE`/`congE` remain | measurement |
-| 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the non-fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
+| 3 | The list library has no reverse lemmas | `reverseReverse` (`listLemmas.doxa`) needs `reverseAppend` (`listLemmas.doxa`); Lean core has `List.reverse_reverse` at `List/Lemmas.lean:2484` | Delivered: `reverseAppend` and `reverseReverse` are in the fragment module `doxa_stdlib/lib/stdlib/listLemmas.doxa`; the comparison program imports and checks it | lemma |
 | 4 | Surface notation is verbose for equality and lists | Statements wrote `Eq Nat x y` and `append`; Lean writes `x = y` and `++` | Delivered: `=` and `++` notation, and implicit binders render as `{...}`. The quoted stdlib excerpts keep their explicit `append`; the notation is additive | notation, pretty-printer |
 | 5 | Arithmetic side conditions require long explicit helper blocks | `divAddMod` (`proofs.doxa:919`) and its helpers (`748-918`); `sqrt2` (`caseStudy.doxa:8`) and `ltTSuccK` (`natTheory.doxa:522`, used at `caseStudy.doxa:107`) | Delivered: `omega` runs a Nat side-condition procedure, and the helpers name each solved `Lt`/`Leq` fact with a `have`. The procedure is a fixed lemma search, not a decision procedure; an unsupported shape names its diagnostic | tactic |
-| 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:8`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Delivered: `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies `IsSquare`, the parity and quadratic-descent lemmas, and the primality facts; the literal stage of `omega` closes closed Nat goals. The layer is outside the rational fragment | lemma, tactic |
+| 6 | The number-theory layer is thin, so a case study carries its own parity and algebra helpers | `sqrt2` (`caseStudy.doxa:8`); Lean calls `irrational_sqrt_natCast_iff` (`Irrational.lean:126`) | Delivered: `doxa_stdlib/lib/stdlib/natTheory.doxa` supplies `IsSquare`, the parity and quadratic-descent lemmas, and the primality facts; the literal stage of `omega` closes closed Nat goals. The layer is in the rational fragment | lemma, tactic |
 
 Ranks 1, 3, 4, 5, and 6 are delivered. Rank 2 was not a gap; the baseline check
 at fa6853e and

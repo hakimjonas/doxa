@@ -34,6 +34,28 @@ import "int.doxa"
 import "eqb.doxa"
 
 import "algebra.doxa"
+
+import "natTheory.doxa"
+
+import "caseStudy.doxa"
+
+import "numberTheory.doxa"
+
+import "prop.doxa"
+
+import "algebraBool.doxa"
+
+import "listLemmas.doxa"
+
+import "measureLemmas.doxa"
+
+import "descent.doxa"
+
+import "guardDescent.doxa"
+
+import "eqbInstances.doxa"
+
+import "sigma.doxa"
 // --- The type --------------------------------------------------------------
 
 data Rat: Type {

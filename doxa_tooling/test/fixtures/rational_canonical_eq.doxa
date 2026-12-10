@@ -2,11 +2,7 @@ import "../../../doxa_stdlib/lib/stdlib/rational.doxa"
 
 val one: Nat := succ zero
 
-val two: Nat := succ one
-
 val three: Nat := succ two
-
-val four: Nat := succ three
 
 val six: Nat := succ (succ (succ (succ (succ (succ zero)))))
 

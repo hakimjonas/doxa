@@ -225,9 +225,9 @@ void main() {
     );
     expect(
       sha256.convert(utf8.encode(result.text)).toString(),
-      'b950bb86f6272551a37458418733b8d01e9d35eed68024c1103bf1ee767398dc',
+      'ff234287e34215251b6b32e6c4b24f8d37c714e1bfeeba79fdf276deab4b5f47',
     );
-    expect(result.declarationCount, 420);
+    expect(result.declarationCount, 551);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('the review export is opt-in', () {

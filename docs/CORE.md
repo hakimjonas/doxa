@@ -847,7 +847,7 @@ The kernel tests that pin this rule are in `doxa/test/conv_test.dart`:
 ## 9. The first fragment
 
 The first fragment is the import closure of
-`doxa_stdlib/lib/stdlib/rational.doxa`, restricted to this allowlist:
+`doxa_stdlib/lib/stdlib/rational.doxa`, restricted to this 22-module allowlist:
 
 | Module id | Source |
 |---|---|
@@ -862,6 +862,17 @@ The first fragment is the import closure of
 | `doxa_stdlib/stdlib/eqb` | `doxa_stdlib/lib/stdlib/eqb.doxa` |
 | `doxa_stdlib/stdlib/algebra` | `doxa_stdlib/lib/stdlib/algebra.doxa` |
 | `doxa_stdlib/stdlib/rational` | `doxa_stdlib/lib/stdlib/rational.doxa` |
+| `doxa_stdlib/stdlib/natTheory` | `doxa_stdlib/lib/stdlib/natTheory.doxa` |
+| `doxa_stdlib/stdlib/caseStudy` | `doxa_stdlib/lib/stdlib/caseStudy.doxa` |
+| `doxa_stdlib/stdlib/numberTheory` | `doxa_stdlib/lib/stdlib/numberTheory.doxa` |
+| `doxa_stdlib/stdlib/prop` | `doxa_stdlib/lib/stdlib/prop.doxa` |
+| `doxa_stdlib/stdlib/algebraBool` | `doxa_stdlib/lib/stdlib/algebraBool.doxa` |
+| `doxa_stdlib/stdlib/listLemmas` | `doxa_stdlib/lib/stdlib/listLemmas.doxa` |
+| `doxa_stdlib/stdlib/measureLemmas` | `doxa_stdlib/lib/stdlib/measureLemmas.doxa` |
+| `doxa_stdlib/stdlib/descent` | `doxa_stdlib/lib/stdlib/descent.doxa` |
+| `doxa_stdlib/stdlib/guardDescent` | `doxa_stdlib/lib/stdlib/guardDescent.doxa` |
+| `doxa_stdlib/stdlib/eqbInstances` | `doxa_stdlib/lib/stdlib/eqbInstances.doxa` |
+| `doxa_stdlib/stdlib/sigma` | `doxa_stdlib/lib/stdlib/sigma.doxa` |
 
 The fragment contains no quotients and no `SProp`. A module in the import graph
 that is not in the allowlist is skipped and recorded with

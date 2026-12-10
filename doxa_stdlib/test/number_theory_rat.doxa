@@ -11,11 +11,7 @@ import "../lib/stdlib/natTheory.doxa"
 
 val nTwo: Nat := succ (succ zero)
 
-val nThree: Nat := succ (succ (succ zero))
-
 val nThreeSquare: Eq Nat (squareNat nThree) (nThree * nThree) := refl (nThree * nThree)
-
-val nSix: Nat := succ (succ (succ (succ (succ (succ zero)))))
 // `ratOfInt` stores the integer with denominator one.
 
 val ratOfIntSixNum: Eq Int (ratNum (ratOfInt (pos nSix))) (pos nSix) := refl (pos nSix)
