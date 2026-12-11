@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:doxa/doxa.dart';
+import 'package:doxa_tooling/src/core_term.dart';
 import 'package:doxa_tooling/src/export.dart';
 import 'package:test/test.dart';
 
@@ -40,10 +41,25 @@ bool _containsTag(Object? node, String tag) {
   return false;
 }
 
+Map<String, Object?> _resolvedCore(Map<String, Object?> artifact) {
+  final core = artifact['core'] as Map<String, Object?>;
+  final subterms = core['subterms'];
+  if (subterms == null) return core;
+  final resolver = CoreSubterms(subterms);
+  return {
+    ...core,
+    'declarations': [
+      for (final value in core['declarations'] as List<dynamic>)
+        resolveCoreDeclaration(
+          (value as Map).cast<String, Object?>(),
+          resolver,
+        ),
+    ],
+  };
+}
+
 Map<String, Object?> _decl(Map<String, Object?> artifact, String id) {
-  final decls =
-      (artifact['core'] as Map<String, Object?>)['declarations']
-          as List<dynamic>;
+  final decls = _resolvedCore(artifact)['declarations'] as List<dynamic>;
   return decls.cast<Map<String, Object?>>().firstWhere((d) => d['id'] == id);
 }
 
@@ -129,7 +145,7 @@ void main() {
   });
 
   test('manifest fields, modules, hashes, and graph', () {
-    expect(manifest['formatVersion'], 1);
+    expect(manifest['formatVersion'], 2);
     expect(manifest['compiler'], {
       'name': 'doxa',
       'version': File('../VERSION').readAsStringSync().trim(),
@@ -366,8 +382,52 @@ void main() {
   });
 
   test('the artifact decoder sees objects, never term strings', () {
+    expect(_decodeTerms(_resolvedCore(artifact)), greaterThan(0));
+  });
+
+  test('repeated subterms are serialized once and referenced', () {
+    final temp = Directory.systemTemp.createTempSync('doxa-export-share-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final file = File('${temp.path}/share.doxa')..writeAsStringSync(
+      'data T : Type {\n'
+      '  c : T;\n'
+      '}\n'
+      '\n'
+      'val first : T := c\n'
+      '\n'
+      'val second : T := c\n',
+    );
+    final result = exportFragment(
+      root: SourceFile(filename: file.path, text: file.readAsStringSync()),
+      allowedModules: {'share', preludeModuleId},
+      fragmentName: 'share-v1',
+      outDir: Directory('${temp.path}/out')..createSync(),
+      write: false,
+    );
+    final artifact = _json(result);
     final core = artifact['core'] as Map<String, Object?>;
-    expect(_decodeTerms(core), greaterThan(0));
+    final table =
+        (core['subterms'] as List<dynamic>).cast<List<dynamic>>().toList();
+    final ctorRefs = <int>[
+      for (var i = 0; i < table.length; i++)
+        if (table[i].length == 4 &&
+            table[i][0] == 8 &&
+            table[i][1] == 'share/T' &&
+            table[i][2] == 'c')
+          i,
+    ];
+    expect(ctorRefs, hasLength(1), reason: 'the ctor node is shared');
+
+    Map<String, Object?> raw(String id) =>
+        ((core['declarations'] as List<dynamic>)
+            .cast<Map<String, Object?>>()
+            .firstWhere((d) => d['id'] == id));
+    final first = raw('share/first');
+    final second = raw('share/second');
+    expect(first['body'], ctorRefs.single);
+    expect(second['body'], ctorRefs.single);
+    expect(first['type'], isA<int>());
+    expect(first['type'], second['type']);
   });
 
   test('a package-facade graph exports without a package config', () {

@@ -583,6 +583,8 @@ _LoadedSpec _loadSpec(String specPath, String fragment) {
     'the specification export',
   );
   final core = _asObject(artifact['core'], 'the specification core');
+  final subterms = core['subterms'];
+  final resolver = subterms == null ? null : CoreSubterms(subterms);
   final bindings = <String, TopBinding>{
     for (final binding in result.bindings) binding.name: binding,
   };
@@ -605,7 +607,11 @@ _LoadedSpec _loadSpec(String specPath, String fragment) {
     }
     final sort = _sortOf(binding.type, name);
     final body = binding.term;
-    final hash = _sha256(canonicalJson(record['body']));
+    final bodyJson =
+        resolver == null
+            ? record['body']
+            : resolver.resolveTerm(record['body']);
+    final hash = _sha256(canonicalJson(bodyJson));
     final declarationName = name.substring(
       0,
       name.length - '_statement'.length,
@@ -660,6 +666,8 @@ Map<String, Object?> _loadExportTypes(String path, _TrustData trust) {
     );
   }
   final core = _asObject(artifact['core'], 'the export core');
+  final subterms = core['subterms'];
+  final resolver = subterms == null ? null : CoreSubterms(subterms);
   final types = <String, Object?>{};
   for (final value in _asArray(
     core['declarations'],
@@ -673,7 +681,10 @@ Map<String, Object?> _loadExportTypes(String path, _TrustData trust) {
         'an export declaration has no id',
       );
     }
-    types[id] = record['type'];
+    types[id] =
+        resolver == null
+            ? record['type']
+            : resolver.resolveTerm(record['type']);
   }
   return types;
 }

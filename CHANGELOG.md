@@ -6,15 +6,34 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Export schema**
+
+- The core export is schema v2. `core.subterms` holds each distinct term node
+  once, and every term position in a declaration is an integer index into the
+  table; nodes are compact arrays and a node's children have lower indices.
+  The writer hash-conses structurally equal subterms, so the `vaddAssoc` and
+  `vaddMul` proof trees serialize once. The 638-declaration `algebraVec`
+  artifact falls from 33.3 MB to 1.23 MB (27x), and the 551-declaration
+  fragment from 5.53 MB to 1.05 MB. The 551 file hash is
+  `3be61cb92096b7229cdf6f98802f9079f7c421340f175a0ae86996082a727f34` with core
+  hash `3440eeac0367f77eeec9fee195776554eb36bb9c06c84dfa28084b0798359dc9`; the
+  638 core hash is
+  `53759340022a27390a564d70fec530b6e0ca7ba36c1cf0202a445681158028c6`. The
+  declaration set, types, audit (13 entries, no findings), statement lock
+  (35/35), and checker (551) are unchanged in meaning. Readers accept v1
+  artifacts, and the semantic layer keeps the inline term form. The checker
+  reads the new form in 0.87 s and 274 MB for the 551, 3.7 s and 274 MB for
+  the 638, and 0.35 s for the 13-declaration fixture.
+
 **Library cleanup**
 
 - Removed `intBase.doxa`; `int.doxa` is the single `Int` module. `option.doxa`
   declares `optionMap` instead of `map`, so the library has no duplicate
   top-level `map`. The small-constant aliases are content-based: `natTwo` and
   `natFour` in `natTheory.doxa`, `natThree` and `natSix` in `numberTheory.doxa`,
-  and `sigmaPair` for the `Sigma` constructor; `intTwo` keeps its name. The
-  fragment still exports 551 declarations in 22 modules and 33 groups, with
-  file hash
+  and `sigmaPair` for the `Sigma` constructor; `intTwo` keeps its name. At
+  that point the fragment exported 551 declarations in 22 modules and 33
+  groups, with file hash
   `87c1d560573ecced8813b158f439cc0b612f99b3d44eac7b2c3987e17a123a1a` and core
   hash `0b70fd9f0da8693789942a49badd235619da6d65656d6e329b93f29f5cc20c85`.
   The audit has 13 entries with no findings, the statement lock is 35/35, and

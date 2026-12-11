@@ -95,7 +95,7 @@ CheckSummary checkArtifact(Artifact artifact) {
   checker.checkDefinitions();
   watch.stop();
   return CheckSummary(
-    formatVersion: 1,
+    formatVersion: artifact.formatVersion,
     fragment: artifact.fragment,
     capabilities: artifact.capabilities,
     declarations: artifact.declarationCount,

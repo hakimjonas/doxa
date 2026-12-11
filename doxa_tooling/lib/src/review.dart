@@ -18,6 +18,7 @@ import 'package:doxa/doxa.dart';
 import 'package:rumil/rumil.dart';
 
 import 'audit.dart' show AuditError, auditArtifact;
+import 'core_term.dart';
 import 'export.dart'
     show
         ExportError,
@@ -209,19 +210,24 @@ _ExportView _decodeExport(String text, String label) {
   final semantic = _asObject(artifact['semantic'], '$label semantic');
 
   final format = manifest['formatVersion'];
-  if (format != 1) {
+  if (format != 1 && format != 2) {
     throw ReviewError(
       'ReviewExportFormat',
-      '$label has formatVersion $format; expected 1',
+      '$label has formatVersion $format; expected 1 or 2',
     );
   }
 
+  final subterms = core['subterms'];
+  final resolver = subterms == null ? null : CoreSubterms(subterms);
   final coreById = <String, Map<String, Object?>>{};
   for (final value in _asList(
     core['declarations'],
     '$label core.declarations',
   )) {
-    final record = _asObject(value, '$label core declaration');
+    final record = resolveCoreDeclaration(
+      _asObject(value, '$label core declaration'),
+      resolver,
+    );
     final id = _stringField(record, 'id', '$label core declaration');
     coreById[id] = record;
   }

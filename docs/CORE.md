@@ -438,11 +438,13 @@ references, and display strings such as the pretty-printed type and normal
 form. Class and instance records live here, with references to their core
 definitions. The semantic layer may change without changing the core.
 
-## 7. Schema v1
+## 7. Schema v2
 
 The export is one file, `DIR/export.json`, written by
 `doxa export --out DIR FILE`. The top-level object has three keys: `manifest`,
-`core`, and `semantic`.
+`core`, and `semantic`. Schema v2 adds a shared subterm table to `core`; the
+readers also accept v1 artifacts, which carry inline terms and no subterm
+table.
 
 ### 7.1 Manifest
 
@@ -450,7 +452,7 @@ The manifest object has these fields:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `formatVersion` | integer | `1` for this schema |
+| `formatVersion` | integer | `2` for this schema; readers accept `1` |
 | `compiler` | object | `{"name":"doxa","version":"<VERSION>"}` |
 | `fragment` | string | `rational-v1` for the first fragment |
 | `capabilities` | array of strings | sorted capability names |
@@ -506,7 +508,10 @@ and is kept.
 
 ### 7.2 Core declarations
 
-The `core.declarations` array is sorted by `id`. A declaration id is
+The `core` object has `declarations` and `subterms`. The `subterms` array is
+the shared term table described in section 7.3; every term position in a
+declaration is a `<term-ref>`, a non-negative integer index into it. The
+`core.declarations` array is sorted by `id`. A declaration id is
 `<module id>/<declaration name>`, for example
 `doxa_stdlib/stdlib/nat/plus`. Constructor names are local to their inductive
 and are not declaration ids.
@@ -517,8 +522,8 @@ A definition record is:
 {
   "id":"doxa_stdlib/stdlib/nat/plus",
   "kind":"definition",
-  "type": <term>,
-  "body": <term>,
+  "type": <term-ref>,
+  "body": <term-ref>,
   "opaque": false,
   "recursion": null
 }
@@ -546,10 +551,10 @@ An inductive record is:
   "params":[],
   "paramsCovariant":[],
   "indices":[],
-  "sort":{"tag":"type","level":{"tag":"const","value":0}},
+  "sort":<term-ref>,
   "constructors":[
-    {"name":"zero","type":<term>,"resultParams":[]},
-    {"name":"succ","type":<term>,"resultParams":[]}
+    {"name":"zero","type":<term-ref>,"resultParams":[]},
+    {"name":"succ","type":<term-ref>,"resultParams":[]}
   ]
 }
 ```
@@ -557,7 +562,8 @@ An inductive record is:
 The constructor `type` is the full Pi telescope, including the inductive's
 parameters, ending in `D p... i...`. Constructors appear in declaration order,
 because that order fixes the method order of the derived eliminator. The
-`params` and `indices` arrays are in declaration order. `paramsCovariant`
+`params` and `indices` entries carry a `<term-ref>` in `type`. The `params`
+and `indices` arrays are in declaration order. `paramsCovariant`
 matches `params`; a true entry marks a parameter that the positivity check
 treats as covariant. Each constructor record carries `resultParams`, the
 elaborated result parameters, and the checker verifies that they are the
@@ -566,7 +572,42 @@ record; no recursor declaration appears.
 
 ### 7.3 Term encoding
 
-A term is a JSON object whose `tag` selects the form. The forms are:
+A v2 core term position is a `<term-ref>`, a non-negative integer index into
+`core.subterms`. A table node is a JSON array whose first element is the tag:
+
+```text
+[0,<level>]                              type
+[1]                                      prop
+[2]                                      sprop
+[3,<index>]                              bound
+[4,<fn>,<arg>]                           app
+[5,<icit>,<domain>,<body>]               lam
+[6,<icit>,<domain>,<codomain>]           pi
+[7,"<inductive id>",[<arg>...]]          data
+[8,"<inductive id>","<ctor>",[<arg>...]] ctor
+[9,"<inductive id>",<sort or null>,[<ctor>...]] recursor
+[10,<scrutinee>,<motive or null>,[[<ctor or null>,<nBinders>,<body>]...]] match
+[11,<expr>,"<field>"]                    proj
+[12,<carrier>,<relation>]                quot
+[13,<arg>]                               quotMk
+[14,<fn>,<proof>]                        quotLift
+[15,<lhs>,<rhs>,<proof>]                 quotSound
+[16,"<declaration id>"]                  name
+```
+
+An `<arg>`, `<domain>`, `<body>`, and every other term-valued field is a
+`<term-ref>`. `<icit>` is `0` for explicit and `1` for implicit. A level is
+`[0,<integer>]` for a constant or `[1,"<name>"]` for a variable. A node's
+child indices are strictly lower than its own index, so the table is acyclic
+and a single pass decodes it. The writer assigns indices in the order it
+completes nodes while walking the declarations; the declarations are then
+sorted by `id`. Two structurally equal subterms have the same node and are
+emitted once.
+
+The semantic layer keeps the inline term object form below; `semantic`
+records are not part of the core hash. The same inline form is accepted when
+reading a v1 artifact. A term is a JSON object whose `tag` selects the form.
+The inline forms are:
 
 ```text
 {"tag":"type","level":<level>}
@@ -621,7 +662,8 @@ The `semantic.declarations` array is sorted by `id`. A record has:
 ```
 
 `kind` is the source kind. `class` is null for an ordinary declaration. For an
-instance it is `{"id":classId,"target":[<term>...]}`. For a class declaration
+instance it is `{"id":classId,"target":[<inline term>...]}`; the semantic layer
+uses the inline term form, not the core subterm table. For a class declaration
 it is `{"id":classId,"params":[...],"superclass":idOrNull,"methods":[...]}`.
 A class projection records `{"id":classId}`. `statementId` is null until a
 statement registry supplies one.
@@ -644,12 +686,15 @@ Two runs on the same inputs produce byte-identical output. The rules are:
   `(module, declaration or "", reason)`.
 - Graph keys and each edge list are sorted.
 - Constructors and parameters keep declaration order.
+- `core.subterms` is ordered by the writer's deterministic post-order first
+  completion; a node's child indices are lower than its own index.
 - Object keys are sorted in Unicode code point order. The canonical encoding is
   UTF-8 JSON with no insignificant whitespace.
 - No timestamps, absolute paths, host names, or run identifiers appear
   anywhere in the file. The core contains no paths or display strings.
 - Module hashes are SHA-256 over UTF-8 source bytes.
-- `coreSha256` is SHA-256 over the UTF-8 bytes of the canonical core encoding.
+- `coreSha256` is SHA-256 over the UTF-8 bytes of the canonical core
+  encoding, including `core.subterms`.
 
 ## 8. Conversion rules the checker must implement
 

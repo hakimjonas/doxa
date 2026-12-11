@@ -54,7 +54,7 @@ type package facades remain outside the fragment; the exporter's module-id
 fallback now gives them distinct ids when the `doxa_stdlib` package config is
 unavailable. `algebraVec`'s checker out-of-memory is fixed by the
 stuck-recursor spine change, and the quote memo and iterative application
-bring the 638-declaration artifact to 5.6 s and 909 MB; it remains outside
+bring the v1 638-declaration artifact to 5.6 s and 909 MB; it remains outside
 pending the owner's decision. `intBase` is removed and `option.doxa` declares
 `optionMap` instead of a bare `map`; `algebraIntRat` still needs a root
 decision. The new declarations are
@@ -104,13 +104,13 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-10)
+## Current position (2026-12-11)
 
-Verified on 2026-12-10: kernel 925 tests, tooling 1009 tests, and stdlib 3 tests.
+Verified on 2026-12-11: kernel 925 tests, tooling 1010 tests, and stdlib 3 tests.
 The fragment export is
-`87c1d560573ecced8813b158f439cc0b612f99b3d44eac7b2c3987e17a123a1a`
+`3be61cb92096b7229cdf6f98802f9079f7c421340f175a0ae86996082a727f34`
 (551 declarations, 22 modules, and 33 groups; core hash
-`0b70fd9f0da8693789942a49badd235619da6d65656d6e329b93f29f5cc20c85`), and the
+`3440eeac0367f77eeec9fee195776554eb36bb9c06c84dfa28084b0798359dc9`), and the
 independent checker accepts 551 declarations. The audit has 13 entries with no
 findings, and the statement lock is 35/35.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
@@ -143,16 +143,22 @@ level, so the shared value graph does not expand to a tree; the level in the
 key keeps a term from crossing a binder level. `_evalApp` flattens a
 left-nested application, evaluates the head once, and applies the arguments in
 source order, which removes one Dart stack frame per argument; the diagnostic
-origin is formatted only when an error needs it. On this host the
+origin is formatted only when an error needs it. On the v1 form the
 13-declaration fixture checks in 0.37 s and 270 MB, the 638-declaration
 `algebraVec` artifact in 5.6 s and 909 MB (from 44.2 s and 910 MB), and the
 551-declaration fragment in 1.14 s with peak memory essentially unchanged
 (319 MB to about 320 MB; from 3.14 s). The regressions are
-`doxa_checker/test/fixtures/stuck_recursor_spine.json` with
-its test in `checker_test.dart`, and `doxa_checker/test/value_test.dart` for
-the iterative application and the quote memo. `algebraVec` remains outside
-the fragment. Sharing identical declarations in the exporter is a separate
-artifact-size optimization and is not part of this change.
+`doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
+`checker_test.dart`, and `doxa_checker/test/value_test.dart` for the iterative
+application and the quote memo.
+
+The core export is now schema v2 with a shared subterm table. The
+638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x) and
+the 551-declaration fragment from 5.53 MB to 1.05 MB. On the v2 form the checker
+reads the 551 in 0.87 s and 274 MB and the 638 in 3.7 s and 274 MB.
+Readers still accept v1 artifacts, and the semantic layer keeps the inline
+term form. `algebraVec` remains outside the fragment. Sharing identical
+declarations across modules is a separate artifact-size optimization.
 
 ### Capable
 
