@@ -44,7 +44,7 @@ val sumLaw: Eq Rat sumResult threeHalves := refl sumResult
 
 val productResult: Rat := ratMultiply oneHalf oneHalf
 
-val product: Eq Rat productResult quarter := refl productResult
+val productLaw: Eq Rat productResult quarter := refl productResult
 
 val negHalfResult: Rat := ratNegate oneHalf
 

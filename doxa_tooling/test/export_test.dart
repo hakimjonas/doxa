@@ -552,12 +552,12 @@ void main() {
       fragmentName: 'rational-v1',
       outDir: second,
     );
-    expect(first.declarationCount, 551);
+    expect(first.declarationCount, 638);
     expect(first.text, again.text);
     expect(first.coreSha256, again.coreSha256);
     final json = _json(first);
     final manifest = json['manifest'] as Map<String, Object?>;
-    expect(manifest['modules'] as List<dynamic>, hasLength(22));
+    expect(manifest['modules'] as List<dynamic>, hasLength(24));
     expect(
       (manifest['skipped'] as List<dynamic>).where(
         (s) => (s as Map)['reason'] == 'derived-recursor',
@@ -595,7 +595,7 @@ void main() {
             )
             as Map;
     expect(natWfGroup['members'], ['natWf', 'natWfHelp']);
-    expect((manifest['groups'] as List<dynamic>), hasLength(33));
+    expect((manifest['groups'] as List<dynamic>), hasLength(35));
 
     final core = json['core'] as Map<String, Object?>;
     final coreDecls =

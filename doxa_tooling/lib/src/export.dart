@@ -17,7 +17,7 @@ import 'package:doxa/src/import_path.dart'
     show PackageImportError, resolveImportPath;
 import 'package:rumil/rumil.dart';
 
-/// The twenty-two modules of the first fragment, from CORE.md section 9.
+/// The twenty-four modules of the first fragment, from CORE.md section 9.
 const Set<String> rationalModules = {
   'doxa_stdlib/stdlib/prelude',
   'doxa_stdlib/stdlib/bool',
@@ -41,6 +41,8 @@ const Set<String> rationalModules = {
   'doxa_stdlib/stdlib/eqbInstances',
   'doxa_stdlib/stdlib/sigma',
   'doxa_stdlib/stdlib/rational',
+  'doxa_stdlib/stdlib/algebraInt',
+  'doxa_stdlib/stdlib/algebraVec',
 };
 
 /// The prelude module id.

@@ -358,8 +358,9 @@ path.
 
 The library also ships a domain facade per area. The algebra facade re-exports
 `algebra.doxa` together with the extension modules `algebraBool.doxa`,
-`algebraVec.doxa`, and `algebraIntRat.doxa`, so one import supplies the classes,
-the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and the `product` fold:
+`algebraVec.doxa`, and `algebraInt.doxa`, and `rational.doxa`, so one import
+supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and the
+`product` fold:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/Algebra/package.doxa"
@@ -377,12 +378,10 @@ val intProduct_eq : Eq Int intProduct (pos (succ (succ zero))) :=
   refl (pos (succ (succ zero)))
 ```
 
-The excluded extension modules (`algebraVec.doxa`, `algebraIntRat.doxa`) are
-outside the rational fragment, and the facade covers the fragment transitively:
-`algebraVec.doxa` imports `algebraIntRat.doxa`, which imports `rational.doxa`.
-The facade remains outside; the type facades (`Bool`, `Vec`, `Rational`) stay
-type surfaces, and their algebra instances are reached through the algebra
-facade.
+`algebraVec.doxa` and `algebraInt.doxa` are in the rational fragment, and the
+facade imports `rational.doxa`, the fragment root. The facade remains outside
+the fragment; the type facades (`Bool`, `Vec`, `Rational`) stay type surfaces,
+and their algebra instances are reached through the algebra facade.
 
 ---
 
@@ -1451,19 +1450,22 @@ and its law as parameters, because `Ring` declares its own `multiply` and `one`
 and is not a `Monoid`. A `CommRing` is a `Ring` and not an `AddCommGroup`, so
 the Vec addition's commutativity comes from the carrier's `CommRing.addComm`
 through `vaddCommRing`. `product` folds a list under a monoid, and it lives in
-`algebraIntRat.doxa`; every ring carrier in the library also has a monoid
-instance, so one fold covers them. The module is non-fragment: `rational.doxa`
-does not import it.
+`algebraInt.doxa`; every ring carrier in the library also has a monoid
+instance, so one fold covers them. Both modules are in the fragment:
+`rational.doxa` imports `algebraVec.doxa` and `algebraInt.doxa`.
 
 The integer and rational carriers take their multiplicative monoid dictionaries
-from their rings. `Monoid[Int]`, `CommMonoid[Int]`, `Monoid[Rat]`, and
-`CommMonoid[Rat]` are declared in `algebraIntRat.doxa` with `intMultiply` and
-`ratMultiply` and the unit laws each ring proves; the entries are separate from
-the ring dictionaries because `Monoid` and `Ring` are separate classes. The
-shared `product` fold then runs at both carriers:
+from their rings. `Monoid[Int]` and `CommMonoid[Int]` are declared in
+`algebraInt.doxa`, and `Monoid[Rat]` and `CommMonoid[Rat]` are declared in
+`rational.doxa`, with `intMultiply` and `ratMultiply` and the unit laws each
+ring proves; the entries are separate from the ring dictionaries because
+`Monoid` and `Ring` are separate classes. The shared `product` fold then runs
+at both carriers:
 
 ```doxa
-import "package:doxa_stdlib/stdlib/algebraIntRat.doxa"
+import "package:doxa_stdlib/stdlib/algebraInt.doxa"
+
+import "package:doxa_stdlib/stdlib/rational.doxa"
 
 val twoInt: Int := pos (succ (succ zero))
 val three: Int := pos (succ (succ (succ zero)))
