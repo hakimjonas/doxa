@@ -151,10 +151,11 @@ origin is formatted only when an error needs it. On the v1 form the
 independent checker read the 551-declaration fragment in 1.14 s with peak
 memory essentially unchanged (319 MB to about 320 MB; from 3.14 s). With
 `algebraVec` onboarded the fragment has 638 declarations and the independent
-checker reads it on the v2 form in 3.5 s and 271 MB. The decomposition is
-580 ms at 551, 1091 ms at 628, 1334 ms at 636, and 3375–3514 ms at 638. The
-two `Rat` product/sum evaluations cost about 2.0 s, and the `algebraVec`
-onboarding adds about 0.5–0.6 s. The regressions are
+checker reads it on the v2 form in 3.5 s and 271 MB. The decomposition over
+the diagnostic controls is 580 ms at 551, 1091 ms at 628 (the A-minimal
+control), 1334 ms at 636 (628 plus the other eight `Rat` declarations), and
+3375–3514 ms at 638. The two `Rat` product/sum evaluations cost about 2.0 s,
+and the `algebraVec` onboarding adds about 0.5–0.6 s. The regressions are
 `doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
 `checker_test.dart`, and `doxa_checker/test/value_test.dart` for the iterative
 application and the quote memo.
