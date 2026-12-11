@@ -298,7 +298,8 @@ the same core hash, `f77c6a00...`, and a different file hash because the
 manifest records the absolute paths. The core hash is path-independent.
 
 The handover's temp-root artifact is exported from a temp file that imports
-`rational.doxa` and `algebraVec.doxa`. The handover records:
+`rational.doxa` and `algebraVec.doxa`, with the allowlist
+`rationalModules ∪ {algebraVec, algebraIntRat}`. Reproduced measurement:
 
 | Item | Value |
 |---|---|
@@ -306,7 +307,13 @@ The handover's temp-root artifact is exported from a temp file that imports
 | Core SHA-256 | `53759340022a27390a564d70fec530b6e0ca7ba36c1cf0202a445681158028c6` |
 | File SHA-256 | `ff4f105a…` |
 | File size | 1,234,193 bytes |
+| Audit | 13 entries, no findings, max closure 294 |
+| Compare | 35/35, lock text identical |
 | Checker | 3.76 s, 274 MB |
+
+The handover records the core hash and 1.23 MB; the file SHA and exact size
+are from the reproduction. The audit and compare are over the same
+638-declaration export and registry as the algebraVec-root table.
 
 The `CHANGELOG.md:21` entry does not name the artifact's root. `53759340…` is
 the temp-root artifact; `f77c6a00…` is the algebraVec-root artifact. The
