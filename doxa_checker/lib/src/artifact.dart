@@ -38,6 +38,9 @@ final class Artifact {
   /// The sorted capability list.
   final List<String> capabilities;
 
+  /// The schema version.
+  final int formatVersion;
+
   /// The verified core hash.
   final String coreSha256;
 
@@ -53,6 +56,7 @@ final class Artifact {
   /// Creates an artifact.
   const Artifact({
     required this.fragment,
+    required this.formatVersion,
     required this.capabilities,
     required this.coreSha256,
     required this.globals,
@@ -82,12 +86,12 @@ Artifact loadArtifact(String path, {String? root}) {
   final core = _asMap(artifact['core'], 'core');
   final semantic = _asMap(artifact['semantic'], 'semantic');
 
-  final version = manifest['formatVersion'];
-  if (version != 1) {
+  final version = _asInt(manifest['formatVersion'], 'manifest.formatVersion');
+  if (version != 1 && version != 2) {
     throw CheckerError(
       'UnsupportedFormatVersion',
       'CORE 7.1',
-      'formatVersion is $version, expected 1',
+      'formatVersion is $version, expected 1 or 2',
     );
   }
   final fragment = _asString(manifest['fragment'], 'manifest.fragment');
@@ -214,6 +218,9 @@ Artifact loadArtifact(String path, {String? root}) {
     }
   }
 
+  final List<Term>? termTable =
+      version == 2 ? _decodeSubtermTable(core['subterms']) : null;
+
   final coreDeclarations = _asArray(core['declarations'], 'core.declarations');
   final data = <String, DataDecl>{};
   final defs = <String, TopDef>{};
@@ -228,10 +235,10 @@ Artifact loadArtifact(String path, {String? root}) {
 
   for (final record in records) {
     if (record['kind'] == 'inductive') {
-      final parsed = _parseInductive(record, fieldNames);
+      final parsed = _parseInductive(record, fieldNames, termTable);
       data[parsed.id] = parsed;
     } else if (record['kind'] == 'definition') {
-      final def = _parseDefinition(record);
+      final def = _parseDefinition(record, termTable);
       defs[def.id] = def;
     } else {
       throw CheckerError(
@@ -253,6 +260,7 @@ Artifact loadArtifact(String path, {String? root}) {
   setActiveGlobals(globals);
   return Artifact(
     fragment: fragment,
+    formatVersion: version,
     capabilities: capabilities,
     coreSha256: coreSha256,
     globals: globals,
@@ -264,12 +272,17 @@ Artifact loadArtifact(String path, {String? root}) {
 DataDecl _parseInductive(
   Map<String, Object?> record,
   Map<String, List<String>> fieldNames,
+  List<Term>? table,
 ) {
   final id = _asString(record['id'], 'inductive id');
   final module = id.substring(0, id.lastIndexOf('/'));
-  final params = _parseTelescope(record['params'], 'inductive.params');
-  final indices = _parseTelescope(record['indices'], 'inductive.indices');
-  final sort = decodeTerm(record['sort']);
+  final params = _parseTelescope(record['params'], 'inductive.params', table);
+  final indices = _parseTelescope(
+    record['indices'],
+    'inductive.indices',
+    table,
+  );
+  final sort = decodeTerm(record['sort'], table: table);
   final covariance = _asArray(record['paramsCovariant'], 'paramsCovariant');
   if (covariance.length != params.length) {
     throw CheckerError(
@@ -283,10 +296,10 @@ DataDecl _parseInductive(
   for (final value in _asArray(record['constructors'], 'constructors')) {
     final ctor = _asMap(value, 'a constructor');
     final name = _asString(ctor['name'], 'constructor name');
-    final type = decodeTerm(ctor['type']);
+    final type = decodeTerm(ctor['type'], table: table);
     final resultParams = [
       for (final arg in _asArray(ctor['resultParams'], 'resultParams'))
-        decodeTerm(arg),
+        decodeTerm(arg, table: table),
     ];
     final (piChain, base) = _peelPis(type);
     if (base is! TData || base.name != id) {
@@ -328,11 +341,11 @@ DataDecl _parseInductive(
   );
 }
 
-TopDef _parseDefinition(Map<String, Object?> record) {
+TopDef _parseDefinition(Map<String, Object?> record, List<Term>? table) {
   final id = _asString(record['id'], 'definition id');
   final module = id.substring(0, id.lastIndexOf('/'));
-  final type = decodeTerm(record['type']);
-  final body = decodeTerm(record['body']);
+  final type = decodeTerm(record['type'], table: table);
+  final body = decodeTerm(record['body'], table: table);
   final opaque = record['opaque'];
   if (opaque is! bool) {
     throw CheckerError(
@@ -366,7 +379,11 @@ TopDef _parseDefinition(Map<String, Object?> record) {
   );
 }
 
-List<TelescopeEntry> _parseTelescope(Object? value, String where) {
+List<TelescopeEntry> _parseTelescope(
+  Object? value,
+  String where,
+  List<Term>? table,
+) {
   final result = <TelescopeEntry>[];
   for (final entryValue in _asArray(value, where)) {
     final entry = _asMap(entryValue, where);
@@ -389,7 +406,7 @@ List<TelescopeEntry> _parseTelescope(Object? value, String where) {
     result.add(
       TelescopeEntry(
         name as String?,
-        decodeTerm(entry['type']),
+        decodeTerm(entry['type'], table: table),
         implicit: implicit == true,
       ),
     );
@@ -410,7 +427,21 @@ List<TelescopeEntry> _parseTelescope(Object? value, String where) {
 }
 
 /// Decodes one core term.
-Term decodeTerm(Object? value) {
+///
+/// In schema v1 the term is an object. In schema v2 every term position is an
+/// index into [table]; the table nodes themselves use the compact array form.
+Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
+  if (value is int) {
+    final bound = limit ?? table?.length;
+    if (table == null || bound == null || value < 0 || value >= bound) {
+      throw CheckerError(
+        'MalformedSubtermReference',
+        'CORE 7.3',
+        'subterm reference $value is outside the table',
+      );
+    }
+    return table[value];
+  }
   final map = _asMap(value, 'a core term');
   final tag = _asString(map['tag'], 'term tag');
   switch (tag) {
@@ -423,50 +454,59 @@ Term decodeTerm(Object? value) {
     case 'bound':
       return TBound(_asInt(map['index'], 'bound index'));
     case 'app':
-      return TApp(decodeTerm(map['fn']), decodeTerm(map['arg']));
+      return TApp(
+        decodeTerm(map['fn'], table: table),
+        decodeTerm(map['arg'], table: table),
+      );
     case 'lam':
       return TLam(
-        decodeTerm(map['domain']),
-        decodeTerm(map['body']),
+        decodeTerm(map['domain'], table: table),
+        decodeTerm(map['body'], table: table),
         implicit: map['icit'] == 'implicit',
       );
     case 'pi':
       return TPi(
-        decodeTerm(map['domain']),
-        decodeTerm(map['codomain']),
+        decodeTerm(map['domain'], table: table),
+        decodeTerm(map['codomain'], table: table),
         implicit: map['icit'] == 'implicit',
       );
     case 'name':
       return TTop(_asString(map['id'], 'name id'));
     case 'data':
       return TData(_asString(map['id'], 'data id'), [
-        for (final arg in _asArray(map['args'], 'data args')) decodeTerm(arg),
+        for (final arg in _asArray(map['args'], 'data args'))
+          decodeTerm(arg, table: table),
       ]);
     case 'ctor':
       return TConstr(
         _asString(map['data'], 'ctor data id'),
         _asString(map['name'], 'ctor name'),
-        [for (final arg in _asArray(map['args'], 'ctor args')) decodeTerm(arg)],
+        [
+          for (final arg in _asArray(map['args'], 'ctor args'))
+            decodeTerm(arg, table: table),
+        ],
       );
     case 'recursor':
       return TRec(
         _asString(map['inductive'], 'recursor inductive id'),
         motiveSort:
-            map['motiveSort'] == null ? null : decodeTerm(map['motiveSort']),
+            map['motiveSort'] == null
+                ? null
+                : decodeTerm(map['motiveSort'], table: table),
         branches: _asStringList(map['branches'], 'recursor branches'),
       );
     case 'match':
       return TMatch(
-        decodeTerm(map['scrutinee']),
-        map['motive'] == null ? null : decodeTerm(map['motive']),
+        decodeTerm(map['scrutinee'], table: table),
+        map['motive'] == null ? null : decodeTerm(map['motive'], table: table),
         [
           for (final caseValue in _asArray(map['cases'], 'match cases'))
-            _decodeMatchCase(caseValue),
+            _decodeMatchCase(caseValue, table),
         ],
       );
     case 'proj':
       return TProj(
-        decodeTerm(map['expr']),
+        decodeTerm(map['expr'], table: table),
         _asString(map['field'], 'projection field'),
       );
     case 'quot' || 'quotMk' || 'quotLift' || 'quotSound':
@@ -484,7 +524,158 @@ Term decodeTerm(Object? value) {
   }
 }
 
-MatchCase _decodeMatchCase(Object? value) {
+List<Term> _decodeSubtermTable(Object? value) {
+  final nodes = _asArray(value, 'core.subterms');
+  final table = <Term>[];
+  for (var i = 0; i < nodes.length; i++) {
+    table.add(_decodeSubtermNode(nodes[i], table, i));
+  }
+  return table;
+}
+
+Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
+  final node = _asArray(value, 'core.subterms[$index]');
+  if (node.isEmpty) {
+    throw CheckerError(
+      'MalformedSubterm',
+      'CORE 7.3',
+      'core.subterms[$index] is empty',
+    );
+  }
+  final tag = _asInt(node[0], 'subterm tag');
+  List<Object?> fixed(int length) =>
+      _asFixedArray(node, length, 'core.subterms[$index]');
+  Term child(Object? value) => _childRef(value, table, index);
+  switch (tag) {
+    case 0:
+      final entry = fixed(2);
+      return TType(_decodeLevelArray(entry[1]));
+    case 1:
+      fixed(1);
+      return const TProp();
+    case 2:
+      fixed(1);
+      return const TSProp();
+    case 3:
+      final entry = fixed(2);
+      return TBound(_asInt(entry[1], 'bound index'));
+    case 4:
+      final entry = fixed(3);
+      return TApp(child(entry[1]), child(entry[2]));
+    case 5:
+      final entry = fixed(4);
+      return TLam(
+        child(entry[2]),
+        child(entry[3]),
+        implicit: _asInt(entry[1], 'lam icit') == 1,
+      );
+    case 6:
+      final entry = fixed(4);
+      return TPi(
+        child(entry[2]),
+        child(entry[3]),
+        implicit: _asInt(entry[1], 'pi icit') == 1,
+      );
+    case 7:
+      final entry = fixed(3);
+      return TData(_asString(entry[1], 'data id'), [
+        for (final arg in _asArray(entry[2], 'data args')) child(arg),
+      ]);
+    case 8:
+      final entry = fixed(4);
+      return TConstr(
+        _asString(entry[1], 'ctor data id'),
+        _asString(entry[2], 'ctor name'),
+        [for (final arg in _asArray(entry[3], 'ctor args')) child(arg)],
+      );
+    case 9:
+      final entry = fixed(4);
+      return TRec(
+        _asString(entry[1], 'recursor inductive id'),
+        motiveSort: entry[2] == null ? null : child(entry[2]),
+        branches: _asStringList(entry[3], 'recursor branches'),
+      );
+    case 10:
+      final entry = fixed(4);
+      return TMatch(
+        child(entry[1]),
+        entry[2] == null ? null : child(entry[2]),
+        [
+          for (final caseValue in _asArray(entry[3], 'match cases'))
+            _decodeMatchCaseArray(caseValue, table, index),
+        ],
+      );
+    case 11:
+      final entry = fixed(3);
+      return TProj(child(entry[1]), _asString(entry[2], 'projection field'));
+    case 12 || 13 || 14 || 15:
+      throw CheckerError(
+        'UnsupportedTerm',
+        'CORE 5',
+        'the checker does not implement quotient subterm tag $tag',
+      );
+    case 16:
+      final entry = fixed(2);
+      return TTop(_asString(entry[1], 'name id'));
+    default:
+      throw CheckerError(
+        'UnknownTermTag',
+        'CORE 7.3',
+        'unknown subterm tag $tag',
+      );
+  }
+}
+
+Term _childRef(Object? value, List<Term> table, int limit) {
+  if (value is! int) {
+    throw const CheckerError(
+      'MalformedSubtermReference',
+      'CORE 7.3',
+      'a subterm reference is not an integer',
+    );
+  }
+  if (value < 0 || value >= limit) {
+    throw CheckerError(
+      'MalformedSubtermReference',
+      'CORE 7.3',
+      'subterm reference $value is not below $limit',
+    );
+  }
+  return table[value];
+}
+
+MatchCase _decodeMatchCaseArray(Object? value, List<Term> table, int limit) {
+  final node = _asFixedArray(value, 3, 'a match case');
+  final ctor = node[0];
+  if (ctor != null && ctor is! String) {
+    throw const CheckerError(
+      'MalformedMatch',
+      'CORE 7.3',
+      'a match case constructor is neither null nor a string',
+    );
+  }
+  return MatchCase(
+    ctor as String?,
+    _asInt(node[1], 'match nBinders'),
+    _childRef(node[2], table, limit),
+  );
+}
+
+int _decodeLevelArray(Object? value) {
+  final level = _asFixedArray(value, 2, 'a universe level');
+  final tag = _asInt(level[0], 'level tag');
+  if (tag == 0) return _asInt(level[1], 'level value');
+  if (tag == 1) {
+    throw const CheckerError(
+      'UnsupportedLevel',
+      'CORE 3',
+      'the checker does not implement level variables',
+    );
+  }
+  throw CheckerError('UnknownLevelTag', 'CORE 3', 'unknown level tag $tag');
+}
+
+MatchCase _decodeMatchCase(Object? value, List<Term>? table) {
   final map = _asMap(value, 'a match case');
   final ctor = map['ctor'];
   if (ctor != null && ctor is! String) {
@@ -497,7 +688,7 @@ MatchCase _decodeMatchCase(Object? value) {
   return MatchCase(
     ctor as String?,
     _asInt(map['nBinders'], 'match nBinders'),
-    decodeTerm(map['body']),
+    decodeTerm(map['body'], table: table),
   );
 }
 
@@ -532,6 +723,18 @@ Map<String, Object?> _asMap(Object? value, String where) {
     'CORE 7',
     '$where is not a JSON object',
   );
+}
+
+List<Object?> _asFixedArray(Object? value, int length, String where) {
+  final list = _asArray(value, where);
+  if (list.length != length) {
+    throw CheckerError(
+      'MalformedSubterm',
+      'CORE 7.3',
+      '$where has ${list.length} fields, expected $length',
+    );
+  }
+  return list;
 }
 
 List<Object?> _asArray(Object? value, String where) {

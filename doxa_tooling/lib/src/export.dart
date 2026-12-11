@@ -378,6 +378,9 @@ final class _ExportLoader {
     required String fragmentName,
     required String compilerVersion,
   }) {
+    _subterms.clear();
+    _subtermIds.clear();
+    _declarationTerms.clear();
     // Attribute the prelude first.
     _attributePrelude();
     var bindings = [...preludeBindings];
@@ -431,7 +434,9 @@ final class _ExportLoader {
     final edgeMap = <String, Object?>{};
     for (final d in declarations) {
       final out = <String>{};
-      _walkIds(d, out);
+      for (final term in _declarationTerms[d['id']] ?? const <Term>[]) {
+        _walkTermIds(term, out);
+      }
       edgeMap[d['id'] as String] = out.toList()..sort();
     }
     final exportedDefinitionIds = {
@@ -447,7 +452,10 @@ final class _ExportLoader {
         if (_groupIsExported(entry.key, entry.value, exportedDefinitionIds))
           {'id': entry.key, 'members': (entry.value.toList()..sort())},
     ];
-    final core = <String, Object?>{'declarations': declarations};
+    final core = <String, Object?>{
+      'declarations': declarations,
+      'subterms': _subterms,
+    };
     final coreText = canonicalJson(core);
     final coreHash = sha256.convert(utf8.encode(coreText)).toString();
 
@@ -484,7 +492,7 @@ final class _ExportLoader {
     });
 
     final manifest = <String, Object?>{
-      'formatVersion': 1,
+      'formatVersion': 2,
       'compiler': {'name': 'doxa', 'version': compilerVersion},
       'fragment': fragmentName,
       'capabilities': [
@@ -523,6 +531,15 @@ final class _ExportLoader {
   late List<DataDecl> _dataDecls;
   late Map<String, ClassInfo> _classRegistry;
   late Map<String, Set<String>> _namespaceBindings;
+
+  /// The shared subterm table for one core export.
+  ///
+  /// Nodes are emitted once and referenced by index. Children are emitted
+  /// before their parent, so every reference points to a lower index and the
+  /// table is acyclic. The table lives for one export run.
+  final List<List<Object?>> _subterms = [];
+  final Map<String, int> _subtermIds = {};
+  final Map<String, List<Term>> _declarationTerms = {};
 
   void _attributePrelude() {
     for (final d in preludeDataDecls) {
@@ -832,30 +849,90 @@ final class _ExportLoader {
   String _hashJson(Object? json) =>
       sha256.convert(utf8.encode(canonicalJson(json))).toString();
 
-  void _walkIds(Object? node, Set<String> out) {
-    if (node is Map) {
-      switch (node['tag']) {
-        case 'name':
-          final id = node['id'];
-          if (id is String) out.add(id);
-        case 'data':
-          final id = node['id'];
-          if (id is String) out.add(id);
-        case 'ctor':
-          final id = node['data'];
-          if (id is String) out.add(id);
-        case 'recursor':
-          final id = node['inductive'];
-          if (id is String) out.add(id);
-      }
-      for (final value in node.values) {
-        _walkIds(value, out);
-      }
-    } else if (node is List) {
-      for (final value in node) {
-        _walkIds(value, out);
+  void _walkTermIds(Term term, Set<String> out) {
+    final stack = <Term>[term];
+    while (stack.isNotEmpty) {
+      final current = stack.removeLast();
+      switch (current) {
+        case TType() || TProp() || TSProp() || TBound():
+          break;
+        case TApp(:final fn, :final arg):
+          stack.add(fn);
+          stack.add(arg);
+        case TLam(:final domain, :final body):
+          stack.add(domain);
+          stack.add(body);
+        case TPi(:final domain, :final codomain):
+          stack.add(domain);
+          stack.add(codomain);
+        case TData(:final name, :final args):
+          out.add(_dataId(name));
+          stack.addAll(args);
+        case TConstr(:final dataName, :final args):
+          out.add(_dataId(dataName));
+          stack.addAll(args);
+        case TRec(:final dataName, :final motiveSort):
+          out.add(_recursorId(dataName));
+          if (motiveSort != null) stack.add(motiveSort);
+        case TTop(:final name):
+          out.add(_topEdgeId(name));
+        case TLet(:final domain, :final bound, :final body):
+          stack.add(domain);
+          stack.add(bound);
+          stack.add(body);
+        case TMatch(:final scrutinee, :final motive, :final cases):
+          stack.add(scrutinee);
+          if (motive != null) stack.add(motive);
+          for (final c in cases) {
+            stack.add(c.body);
+          }
+        case TProj(:final expr):
+          stack.add(expr);
+        case TQuot(:final carrier, :final relation):
+          stack.add(carrier);
+          stack.add(relation);
+        case TQuotMk(:final arg):
+          stack.add(arg);
+        case TQuotLift(:final fn, :final proof):
+          stack.add(fn);
+          stack.add(proof);
+        case TQuotSound(:final lhs, :final rhs, :final proof):
+          stack.add(lhs);
+          stack.add(rhs);
+          stack.add(proof);
+        case TQuotInd():
+          throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'the quotient eliminator has no reserved export tag',
+          );
+        case TMeta(:final id):
+          throw ExportError('ExportErasedTerm', 'unexpected meta $id');
+        case TUnknown():
+          throw const ExportError('ExportErasedTerm', 'unexpected unknown');
+        case TFree(:final name):
+          throw ExportError('ExportErasedTerm', 'unexpected free "$name"');
       }
     }
+  }
+
+  String _topEdgeId(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot > 0) {
+      final suffix = name.substring(dot + 1);
+      final data = name.substring(0, dot);
+      if ((suffix == 'rec' || suffix == 'ind' || suffix == 'rect') &&
+          dataNames.contains(data)) {
+        return _recursorId(data);
+      }
+    }
+    final module = bindingModule[name];
+    if (module == null) {
+      throw ExportError(
+        'ExportUnresolvedName',
+        'no declaration id for "$name"',
+      );
+    }
+    return '$module/$name';
   }
 
   void _recordSemantic(
@@ -965,37 +1042,48 @@ final class _ExportLoader {
         dataNames.contains(name.substring(0, dot));
   }
 
-  Map<String, Object?> _inductiveRecord(_LoadedModule m, DataDecl d) => {
-    'id': '${m.id}/${d.name}',
-    'kind': 'inductive',
-    'params': [
-      for (final p in d.params) {'name': p.name, 'type': _term(p.type, d.name)},
-    ],
-    'paramsCovariant': d.paramsCovariant,
-    'indices': [
-      for (final i in d.indices)
-        {'name': i.name, 'type': _term(i.type, d.name)},
-    ],
-    'sort': _term(d.sort, d.name),
-    'constructors': [
-      for (final c in d.ctors)
-        {
-          'name': c.name,
-          'type': _term(c.type, '${d.name}.${c.name}'),
-          'resultParams': [
-            for (final t in c.resultParams) _term(t, '${d.name}.${c.name}'),
-          ],
-        },
-    ],
-  };
+  Map<String, Object?> _inductiveRecord(_LoadedModule m, DataDecl d) {
+    _declarationTerms['${m.id}/${d.name}'] = [
+      d.sort,
+      for (final p in d.params) p.type,
+      for (final i in d.indices) i.type,
+      for (final c in d.ctors) ...[c.type, ...c.resultParams],
+    ];
+    return {
+      'id': '${m.id}/${d.name}',
+      'kind': 'inductive',
+      'params': [
+        for (final p in d.params)
+          {'name': p.name, 'type': _termRef(p.type, d.name)},
+      ],
+      'paramsCovariant': d.paramsCovariant,
+      'indices': [
+        for (final i in d.indices)
+          {'name': i.name, 'type': _termRef(i.type, d.name)},
+      ],
+      'sort': _termRef(d.sort, d.name),
+      'constructors': [
+        for (final c in d.ctors)
+          {
+            'name': c.name,
+            'type': _termRef(c.type, '${d.name}.${c.name}'),
+            'resultParams': [
+              for (final t in c.resultParams)
+                _termRef(t, '${d.name}.${c.name}'),
+            ],
+          },
+      ],
+    };
+  }
 
   Map<String, Object?> _definitionRecord(_LoadedModule m, TopBinding b) {
     final decreasing = b.recDecreasingArg;
+    _declarationTerms['${m.id}/${b.name}'] = [b.type, b.term];
     return {
       'id': '${m.id}/${b.name}',
       'kind': 'definition',
-      'type': _term(b.type, b.name),
-      'body': _term(b.term, b.name),
+      'type': _termRef(b.type, b.name),
+      'body': _termRef(b.term, b.name),
       'opaque': b.isOpaque,
       'recursion':
           decreasing == null
@@ -1006,6 +1094,237 @@ final class _ExportLoader {
                 'arity': b.recArity,
               },
     };
+  }
+
+  int _termRef(Term t, String where) => _subtermRef(t, where);
+
+  /// Interns [node] under [key] and returns its table index.
+  ///
+  /// The key carries the node's tag, scalar payload, and child indices. A
+  /// structurally identical node has the same key, so a repeated subterm is
+  /// emitted once. Children are interned before their parent, so every
+  /// reference points to a lower index.
+  int _internSubterm(List<Object?> key, List<Object?> node) {
+    final encoded = jsonEncode(key);
+    final existing = _subtermIds[encoded];
+    if (existing != null) return existing;
+    final id = _subterms.length;
+    _subtermIds[encoded] = id;
+    _subterms.add(node);
+    return id;
+  }
+
+  int _subtermRef(Term t, String where) {
+    switch (t) {
+      case TType(:final level):
+        final levelJson = _levelArray(level, where);
+        return _internSubterm(['type', levelJson], [0, levelJson]);
+      case TProp():
+        return _internSubterm(const ['prop'], const [1]);
+      case TSProp():
+        if (!allowReservedTerms) {
+          throw const ExportError(
+            'ExportSPropOutOfFragment',
+            'SProp is outside the first fragment',
+          );
+        }
+        return _internSubterm(const ['sprop'], const [2]);
+      case TBound(:final index):
+        return _internSubterm(['bound', index], [3, index]);
+      case TApp(:final fn, :final arg):
+        final fnId = _subtermRef(fn, where);
+        final argId = _subtermRef(arg, where);
+        return _internSubterm(['app', fnId, argId], [4, fnId, argId]);
+      case TLam(:final domain, :final body, :final icit):
+        final domainId = _subtermRef(domain, where);
+        final bodyId = _subtermRef(body, where);
+        final icitCode = icit == Icit.implicit ? 1 : 0;
+        return _internSubterm(
+          ['lam', icitCode, domainId, bodyId],
+          [5, icitCode, domainId, bodyId],
+        );
+      case TPi(:final domain, :final codomain, :final icit):
+        final domainId = _subtermRef(domain, where);
+        final codomainId = _subtermRef(codomain, where);
+        final icitCode = icit == Icit.implicit ? 1 : 0;
+        return _internSubterm(
+          ['pi', icitCode, domainId, codomainId],
+          [6, icitCode, domainId, codomainId],
+        );
+      case TData(:final name, :final args):
+        final id = _dataId(name);
+        final argIds = [for (final arg in args) _subtermRef(arg, where)];
+        return _internSubterm(['data', id, argIds], [7, id, argIds]);
+      case TConstr(:final dataName, :final ctorName, :final args):
+        final id = _dataId(dataName);
+        final argIds = [for (final arg in args) _subtermRef(arg, where)];
+        return _internSubterm(
+          ['ctor', id, ctorName, argIds],
+          [8, id, ctorName, argIds],
+        );
+      case TRec(:final dataName, :final motiveSort):
+        final id = _recursorId(dataName);
+        final sortId = motiveSort == null ? null : _sortRef(motiveSort, where);
+        final branches = _recursorBranches(dataName);
+        return _internSubterm(
+          ['recursor', id, sortId, branches],
+          [9, id, sortId, branches],
+        );
+      case TTop(:final name):
+        return _subtermTop(name, where);
+      case TLet(:final domain, :final bound, :final body, :final isRec):
+        if (isRec) {
+          throw const ExportError(
+            'ExportRecursiveLet',
+            'recursive let is outside the first fragment',
+          );
+        }
+        return _subtermRef(TApp(TLam(domain, body), bound), where);
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        final scrutineeId = _subtermRef(scrutinee, where);
+        final motiveId = motive == null ? null : _subtermRef(motive, where);
+        final caseKeys = <Object?>[];
+        final caseNodes = <Object?>[];
+        for (final c in cases) {
+          final bodyId = _subtermRef(c.body, where);
+          final ctor = c.isWildcard ? null : c.ctorName;
+          caseKeys.add([ctor, c.nBinders, bodyId]);
+          caseNodes.add([ctor, c.nBinders, bodyId]);
+        }
+        return _internSubterm(
+          ['match', scrutineeId, motiveId, caseKeys],
+          [10, scrutineeId, motiveId, caseNodes],
+        );
+      case TProj(:final expr, :final fieldName):
+        final exprId = _subtermRef(expr, where);
+        return _internSubterm(
+          ['proj', exprId, fieldName],
+          [11, exprId, fieldName],
+        );
+      case TMeta(:final id):
+        throw ExportError('ExportErasedTerm', 'unexpected meta $id in $where');
+      case TUnknown():
+        throw ExportError('ExportErasedTerm', 'unexpected unknown in $where');
+      case TFree(:final name):
+        throw ExportError(
+          'ExportErasedTerm',
+          'unexpected free variable "$name" in $where',
+        );
+      case TQuot(:final carrier, :final relation):
+        if (!allowReservedTerms) {
+          throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient formation is outside the first fragment',
+          );
+        }
+        final carrierId = _subtermRef(carrier, where);
+        final relationId = _subtermRef(relation, where);
+        return _internSubterm(
+          ['quot', carrierId, relationId],
+          [12, carrierId, relationId],
+        );
+      case TQuotMk(:final arg):
+        if (!allowReservedTerms) {
+          throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient injection is outside the first fragment',
+          );
+        }
+        final argId = _subtermRef(arg, where);
+        return _internSubterm(['quotMk', argId], [13, argId]);
+      case TQuotLift(:final fn, :final proof):
+        if (!allowReservedTerms) {
+          throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient lift is outside the first fragment',
+          );
+        }
+        final fnId = _subtermRef(fn, where);
+        final proofId = _subtermRef(proof, where);
+        return _internSubterm(['quotLift', fnId, proofId], [14, fnId, proofId]);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        if (!allowReservedTerms) {
+          throw const ExportError(
+            'ExportQuotientOutOfFragment',
+            'quotient soundness is outside the first fragment',
+          );
+        }
+        final lhsId = _subtermRef(lhs, where);
+        final rhsId = _subtermRef(rhs, where);
+        final proofId = _subtermRef(proof, where);
+        return _internSubterm(
+          ['quotSound', lhsId, rhsId, proofId],
+          [15, lhsId, rhsId, proofId],
+        );
+      case TQuotInd():
+        throw const ExportError(
+          'ExportQuotientOutOfFragment',
+          'the quotient eliminator has no reserved export tag',
+        );
+    }
+  }
+
+  int _sortRef(Term t, String where) {
+    switch (t) {
+      case TType(:final level):
+        final levelJson = _levelArray(level, where);
+        return _internSubterm(['type', levelJson], [0, levelJson]);
+      case TProp():
+        return _internSubterm(const ['prop'], const [1]);
+      case TSProp():
+        if (!allowReservedTerms) {
+          throw const ExportError(
+            'ExportSPropOutOfFragment',
+            'SProp is outside the first fragment',
+          );
+        }
+        return _internSubterm(const ['sprop'], const [2]);
+      default:
+        throw ExportError(
+          'ExportUnsupportedTerm',
+          'recursor motive sort is not a sort in $where',
+        );
+    }
+  }
+
+  int _subtermTop(String name, String where) {
+    final dot = name.lastIndexOf('.');
+    if (dot > 0) {
+      final suffix = name.substring(dot + 1);
+      final data = name.substring(0, dot);
+      if ((suffix == 'rec' || suffix == 'ind' || suffix == 'rect') &&
+          dataNames.contains(data)) {
+        final id = _recursorId(data);
+        final branches = _recursorBranches(data);
+        final sortId = switch (suffix) {
+          'rec' => null,
+          'ind' => _internSubterm(const ['prop'], const [1]),
+          _ => _internSubterm(
+            [
+              'type',
+              <Object?>[0, 0],
+            ],
+            [
+              0,
+              <Object?>[0, 0],
+            ],
+          ),
+        };
+        return _internSubterm(
+          ['recursor', id, sortId, branches],
+          [9, id, sortId, branches],
+        );
+      }
+    }
+    final module = bindingModule[name];
+    if (module == null) {
+      throw ExportError(
+        'ExportUnresolvedName',
+        'no declaration id for "$name"',
+      );
+    }
+    final id = '$module/$name';
+    return _internSubterm(['name', id], [16, id]);
   }
 
   Map<String, Object?> _term(Term t, String where) => switch (t) {
@@ -1167,7 +1486,14 @@ final class _ExportLoader {
     String dataName,
     Map<String, Object?>? motiveSort,
     String where,
-  ) {
+  ) => {
+    'tag': 'recursor',
+    'inductive': _recursorId(dataName),
+    'motiveSort': motiveSort,
+    'branches': _recursorBranches(dataName),
+  };
+
+  String _recursorId(String dataName) {
     final module = dataModule[dataName];
     final data = dataDeclsByName[dataName];
     if (module == null || data == null) {
@@ -1176,12 +1502,18 @@ final class _ExportLoader {
         'no inductive declaration for "$dataName"',
       );
     }
-    return {
-      'tag': 'recursor',
-      'inductive': '$module/$dataName',
-      'motiveSort': motiveSort,
-      'branches': [for (final c in data.ctors) c.name],
-    };
+    return '$module/$dataName';
+  }
+
+  List<String> _recursorBranches(String dataName) {
+    final data = dataDeclsByName[dataName];
+    if (data == null) {
+      throw ExportError(
+        'ExportUnresolvedName',
+        'no inductive declaration for "$dataName"',
+      );
+    }
+    return [for (final c in data.ctors) c.name];
   }
 
   Map<String, DataDecl> get dataDeclsByName => {
@@ -1212,6 +1544,16 @@ final class _ExportLoader {
     throw ExportError(
       'ExportUnsupportedTerm',
       'recursor motive sort is not a sort in $where',
+    );
+  }
+
+  List<Object?> _levelArray(Level level, String where) {
+    final concrete = _concreteLevel(level);
+    if (concrete != null) return [0, concrete];
+    if (level is LVar) return [1, level.name];
+    throw ExportError(
+      'ExportUnsupportedLevel',
+      'universe level $level is not a constant or variable in $where',
     );
   }
 

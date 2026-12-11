@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'core_term.dart';
 import 'export.dart' show canonicalJson;
 
 /// The trust-manifest format version.
@@ -603,10 +604,15 @@ _ExportData _loadExport(Map<String, Object?> artifact) {
   final core = _asObject(artifact['core'], 'the export core');
   final semantic = _asObject(artifact['semantic'], 'the export semantic layer');
 
+  final subterms = core['subterms'];
+  final resolver = subterms == null ? null : CoreSubterms(subterms);
   final coreById = <String, Map<String, Object?>>{};
   final coreIdsByName = <String, List<String>>{};
   for (final value in _asArray(core['declarations'], 'core.declarations')) {
-    final record = _asObject(value, 'a core declaration');
+    final record = resolveCoreDeclaration(
+      _asObject(value, 'a core declaration'),
+      resolver,
+    );
     final id = _requireString(record, 'id', 'a core declaration');
     if (coreById.containsKey(id)) {
       throw AuditError(
