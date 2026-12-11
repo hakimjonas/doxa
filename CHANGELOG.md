@@ -16,9 +16,13 @@ project is ready.
   findings, the statement lock is 35/35, and the independent checker accepts
   638 declarations. The file hash is
   `4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8` with core
-  `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`. The new
-  declarations are unlocked, and extending the registry is a separate owner
-  decision.
+  `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`. The
+  independent checker reads the 638 fragment in about 3.5 s and 271 MB; the
+  decomposition is 580 ms at 551, 1091 ms at 628, 1334 ms at 636, and
+  3375–3514 ms at 638. The two `Rat` product/sum evaluations cost about 2.0 s,
+  and the `algebraVec` onboarding adds about 0.5–0.6 s. The checker cost is not
+  the `algebraVec` path. The new declarations are unlocked, and extending the
+  registry is a separate owner decision.
 
 **Export schema**
 

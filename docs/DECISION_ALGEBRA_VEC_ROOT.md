@@ -233,6 +233,19 @@ text would emit.
 | Checker | OK, 638 declarations (27 inductives, 611 definitions), 35 groups, 3342 ms reported, 3.63 s wall, 274.1 MB maximum resident set |
 | Export cost | 10.56 s wall, 420.5 MB maximum resident set (includes VM startup) |
 
+The checker row is the independent checker on the 638 fragment. A repeat
+measurement on the full-A tree decomposes it as 580 ms at 551, 1091 ms at 628
+(the `algebraVec` and `algebraInt` additions), 1334 ms at 636 (the other eight
+`Rat` declarations), and 3375–3514 ms at 638 (adding `ratMonoidProduct` and
+`ratMonoidSum`). The two `Rat` product/sum evaluations cost about 2.0 s. The
+`algebraVec` onboarding adds about 0.5–0.6 s, and the 628 artifact checks in
+about 1.1 s. The split is not the cause: the 638 reference with the old
+placement checks in 3375 ms. The independent checker evaluates the `Rat.mk`
+proof fields (`ratNormRawDenPos`, `ratNormRawCoprime`) eagerly in `TConstr`
+(`doxa_checker/lib/src/value.dart:489`) even though conversion skips
+`Prop`-sorted fields (`checker.dart:745`). The optimization is a separate
+increment.
+
 The file hash and size are provisional until the final split text is formatted
 and exported. The core hash and the 35/35 lock are the stable evidence.
 
@@ -468,11 +481,17 @@ would refute it.
 - The restructured artifact fails a gate. Falsifier: export, audit, compare,
   or checker fails. All pass (section 5.2).
 - The fragment check becomes slower. Measured: the fragment checker reported
-  elapsed rises from 566 ms to 3342 ms, while maximum resident set stays about
-  274 MB. This is the `algebraVec` path already measured in the 638 reference.
-  The export wall time, measured with `/usr/bin/time -v` for both, rises from
-  5.03 s (the `doxa export` CLI) to 10.56 s (the harness); both figures include
-  Dart VM startup.
+  elapsed rises from 580 ms at 551 to 1091 ms at 628, 1334 ms at 636, and
+  3375–3514 ms at 638, while maximum resident set stays about 274 MB. The two
+  `Rat` product/sum evaluations cost about 2.0 s; the `algebraVec` onboarding
+  adds about 0.5–0.6 s. The split is not the cause: the 638 reference with the
+  old placement checks in 3375 ms. The independent checker evaluates the
+  `Rat.mk` proof fields (`ratNormRawDenPos`, `ratNormRawCoprime`) eagerly in
+  `TConstr` (`doxa_checker/lib/src/value.dart:489`) even though conversion
+  skips `Prop`-sorted fields (`checker.dart:745`). The optimization is a
+  separate increment. The export wall time, measured with `/usr/bin/time -v`
+  for both, rises from 5.03 s (the `doxa export` CLI) to 10.56 s (the
+  harness); both figures include Dart VM startup.
 - The file hash is layout-dependent. The file hash includes source spans and
   each module's file hash, so it changes with formatting and comment
   placement. The value in section 9 is for the fmt-clean layout in section

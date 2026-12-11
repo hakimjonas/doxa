@@ -148,10 +148,13 @@ source order, which removes one Dart stack frame per argument; the diagnostic
 origin is formatted only when an error needs it. On the v1 form the
 13-declaration fixture checks in 0.37 s and 270 MB, the 638-declaration
 `algebraVec` artifact in 5.6 s and 909 MB (from 44.2 s and 910 MB). The
-551-declaration fragment then checked in 1.14 s with peak memory essentially
-unchanged (319 MB to about 320 MB; from 3.14 s). With `algebraVec` onboarded
-the fragment has 638 declarations and checks on the v2 form in 3.5 s and
-271 MB. The regressions are
+independent checker read the 551-declaration fragment in 1.14 s with peak
+memory essentially unchanged (319 MB to about 320 MB; from 3.14 s). With
+`algebraVec` onboarded the fragment has 638 declarations and the independent
+checker reads it on the v2 form in 3.5 s and 271 MB. The decomposition is
+580 ms at 551, 1091 ms at 628, 1334 ms at 636, and 3375–3514 ms at 638. The
+two `Rat` product/sum evaluations cost about 2.0 s, and the `algebraVec`
+onboarding adds about 0.5–0.6 s. The regressions are
 `doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
 `checker_test.dart`, and `doxa_checker/test/value_test.dart` for the iterative
 application and the quote memo.
@@ -159,9 +162,11 @@ application and the quote memo.
 The core export is now schema v2 with a shared subterm table. The
 638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
 551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
-the 638-declaration fragment is 1.23 MB. On the v2 form the checker reads the
-638-declaration fragment in 3.5 s and 271 MB and the 638-declaration
-`algebraVec` artifact in 3.7 s and 274 MB. Readers still accept v1 artifacts,
+the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
+reads the 638-declaration fragment in 3.5 s and 271 MB and the 638-declaration
+`algebraVec` artifact in 3.7 s and 274 MB. The two `Rat` evaluations account
+for about 2.0 s of the fragment figure; the `algebraVec` onboarding adds about
+0.5–0.6 s. Readers still accept v1 artifacts,
 and the semantic layer keeps the inline term form. Sharing identical
 declarations across modules is a separate artifact-size optimization.
 
@@ -435,8 +440,9 @@ legs, not their order.
    equation-argument finding is delivered
    (`doxa/test/bare_refl_equation_test.dart`); an underdetermined equation is
    rejected. Profiling `algebraVec.doxa` with
-   `tool/algebravec_profile.dart` found that the check cost was not in the
-   `Vec.ind` terms: `TopEnv.toCtx` re-evaluated the whole environment once per
+   `tool/algebravec_profile.dart` found that the `doxa check` cost (the
+   elaborator, not the independent checker) was not in the `Vec.ind` terms:
+   `TopEnv.toCtx` re-evaluated the whole environment once per
    `fun` declaration, because the elaborator caches a scratch environment that
    pre-binds the declaration under check and the check then looked up the same
    environment without that binding, which missed the single-slot entries cache
