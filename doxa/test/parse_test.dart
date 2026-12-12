@@ -15,6 +15,17 @@ void expectParseError(Result<ParseError, Object?> r) {
   expect(r, isA<Failure<ParseError, Object?>>());
 }
 
+/// Assert that a program parse rejected [input] and recovered no declarations.
+///
+/// A rejected declaration leaves a [Partial] with the accumulated errors and
+/// whatever declarations parsed around it; a wholly malformed program has an
+/// empty declaration list.
+void expectProgramError(Result<ParseError, SProgram> r) {
+  expect(r, isNot(isA<Success<ParseError, SProgram>>()));
+  expect(r.errors, isNotEmpty);
+  expect(r.valueOrNull?.decls ?? const <SDecl>[], isEmpty);
+}
+
 /// Strip spans from an SExpr (recursively) for shape-only comparison.
 SExprKind shape(SExpr e) {
   final k = e.kind;
@@ -387,10 +398,10 @@ void main() {
     });
 
     test('the legacy val/fun/theorem definition separator is rejected', () {
-      expectParseError(parseProgram('val x: Type = Type'));
-      expectParseError(parseProgram('val x = Type'));
-      expectParseError(parseProgram('fun id(x: A): A = x'));
-      expectParseError(parseProgram('theorem t : Type = Type'));
+      expectProgramError(parseProgram('val x: Type = Type'));
+      expectProgramError(parseProgram('val x = Type'));
+      expectProgramError(parseProgram('fun id(x: A): A = x'));
+      expectProgramError(parseProgram('theorem t : Type = Type'));
       expectParseError(parseExpr('{ val x: Type = Type; x }'));
       // `have h : P = p` is not the old separator: with `=` as equality it
       // is a `have` of type `P = p` with no proof. The migrated spelling is
@@ -455,13 +466,40 @@ void main() {
     test('missing declaration body reports one expression expectation', () {
       final result = parseProgram('val value : Type :=\n');
 
-      expect(result, isA<Failure<ParseError, SProgram>>());
-      final failure = result as Failure<ParseError, SProgram>;
-      expect(failure.furthest.offset, 'val value : Type :=\n'.length);
+      expect(result, isA<Partial<ParseError, SProgram>>());
+      expect(result.valueOrNull!.decls, isEmpty);
       expect(
-        failure.errors.whereType<CustomError>().map((error) => error.message),
+        result.errors.whereType<CustomError>().map((error) => error.message),
         contains('expected an expression'),
       );
+    });
+
+    test('a malformed declaration keeps the declarations around it', () {
+      final result = parseProgram(
+        'val good : Type := Type\n'
+        'val bad : Type :=\n'
+        'val after : Type := Type\n',
+      );
+
+      expect(result, isA<Partial<ParseError, SProgram>>());
+      final decls = result.valueOrNull!.decls;
+      expect(decls, hasLength(2));
+      expect((decls[0].kind as SValKind).name, 'good');
+      expect((decls[1].kind as SValKind).name, 'after');
+      expect(result.errors, isNotEmpty);
+    });
+
+    test('recovery resumes at another declaration start', () {
+      final result = parseProgram(
+        'val bad : Type :=\n'
+        'fun identity(x: Type): Type := x\n',
+      );
+
+      expect(result, isA<Partial<ParseError, SProgram>>());
+      final decls = result.valueOrNull!.decls;
+      expect(decls, hasLength(1));
+      expect((decls.single.kind as SFunKind).name, 'identity');
+      expect(result.errors, isNotEmpty);
     });
 
     test('reads leading imports before a later incomplete declaration', () {

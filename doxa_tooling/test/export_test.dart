@@ -750,4 +750,53 @@ val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
       ),
     );
   });
+
+  test('a parse error in the root file is refused', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-parse-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final source = SourceFile(
+      filename: '${dir.path}/broken.doxa',
+      text: 'data D : Type { d : D; }\nval bad : D :=\n',
+    );
+
+    expect(
+      () => exportFragment(
+        root: source,
+        allowedModules: const <String>{},
+        fragmentName: 'broken-v1',
+        outDir: Directory('${dir.path}/out'),
+        write: false,
+      ),
+      throwsA(
+        isA<ExportError>()
+            .having((e) => e.kind, 'kind', 'ExportParseError')
+            .having((e) => e.message, 'message', contains('parse error')),
+      ),
+    );
+  });
+
+  test('a parse error in an imported file is refused', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-parse-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File(
+      '${dir.path}/broken.doxa',
+    ).writeAsStringSync('data D : Type { d : D; }\nval bad : D :=\n');
+    final rootPath = '${dir.path}/root.doxa';
+    File(rootPath).writeAsStringSync('import "broken.doxa"\nval ok := Type\n');
+
+    expect(
+      () => exportFragment(
+        root: _source(rootPath),
+        allowedModules: const <String>{},
+        fragmentName: 'broken-v1',
+        outDir: Directory('${dir.path}/out'),
+        write: false,
+      ),
+      throwsA(
+        isA<ExportError>()
+            .having((e) => e.kind, 'kind', 'ExportParseError')
+            .having((e) => e.message, 'message', contains('parse error')),
+      ),
+    );
+  });
 }

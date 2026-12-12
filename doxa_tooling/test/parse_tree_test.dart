@@ -1,6 +1,8 @@
 import 'package:doxa_tooling/src/cst.dart'
     show parseProgramCst, nodeAt, reparse;
-import 'package:doxa_tooling/src/parse_tree.dart' show parseProgramTree;
+import 'package:doxa_tooling/src/parse_tree.dart'
+    show ParseTreeResult, parseProgramTree;
+import 'package:doxa_tooling/src/syntax.dart' show DoxaSyntax, DoxaToken;
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
 
@@ -27,6 +29,34 @@ void main() {
       final pt = r.valueOrNull;
       expect(pt, isNotNull);
       expect(pt!.ast.decls, hasLength(2));
+    });
+
+    test('a valid file has no unexpected-region node', () {
+      const src = 'val a := b\n// note\nval c := d\n';
+      final r = parseProgramTree(src);
+      final tree = r.valueOrNull!.tree as GreenTree<DoxaToken, DoxaSyntax>;
+      expect(
+        tree.children.whereType<GreenUnexpected<DoxaToken, DoxaSyntax>>(),
+        isEmpty,
+      );
+    });
+
+    test('a malformed declaration leaves an unexpected-region node', () {
+      const src =
+          'val good : Type := Type\n'
+          'val bad : Type :=\n'
+          'val after : Type := Type\n';
+      final r = parseProgramTree(src);
+
+      expect(r, isA<Partial<ParseError, ParseTreeResult>>());
+      final pt = r.valueOrNull!;
+      expect(pt.ast.decls, hasLength(2));
+      final tree = pt.tree as GreenTree<DoxaToken, DoxaSyntax>;
+      final gaps =
+          tree.children.whereType<GreenUnexpected<DoxaToken, DoxaSyntax>>();
+      expect(gaps, hasLength(1));
+      expect(gaps.single.toSource(), 'val bad : Type :=\n');
+      expect(tree.toSource(), src);
     });
   });
 

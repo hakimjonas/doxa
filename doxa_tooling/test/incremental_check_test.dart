@@ -67,7 +67,7 @@ val third : Bool := Type
     test('parse failure retains records for a later repair', () {
       final session = IncrementalCheckSession(filename: 'incremental.doxa');
       session.update(initial);
-      const broken = 'val first : Bool := true_\n)';
+      const broken = ')';
 
       expect(session.update(broken), isA<CheckFailure>());
       expect(session.lastFallbackReason, 'parse_failure');
@@ -246,7 +246,7 @@ val first : Bool := true_
       }
     });
 
-    test('parse and import-resolution failures carry no imports cache', () {
+    test('parse recovery keeps imports; import failures carry no cache', () {
       final directory = Directory.systemTemp.createTempSync(
         'doxa_incremental_',
       );
@@ -262,11 +262,16 @@ val first : Bool := true_
           isA<CheckSuccess>(),
         );
 
-        final parseFailure = session.update(
+        final recovered = session.update(
           'import "dependency.doxa"\nval good : One :=\n',
         );
-        expect(parseFailure, isA<CheckFailure>());
-        expect((parseFailure as CheckFailure).imports, isNull);
+        expect(recovered, isA<CheckFailure>());
+        expect((recovered as CheckFailure).errors, isNotEmpty);
+        expect(
+          recovered.imports,
+          isNotNull,
+          reason: 'the recovered import still resolves',
+        );
 
         final resolutionFailure = session.update(
           'import "missing.doxa"\nval good : One := one\n',

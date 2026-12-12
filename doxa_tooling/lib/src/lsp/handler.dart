@@ -2207,12 +2207,28 @@ final class LspHandler {
   String _unqualifiedName(String name) =>
       name.contains('.') ? name.substring(name.lastIndexOf('.') + 1) : name;
 
+  /// The recovered declarations plus any leading import that recovery skipped.
+  ///
+  /// Imports are structural and stay parsable when a later declaration is
+  /// incomplete. When recovery does not include a leading import, prepend it
+  /// so go-to-definition on an import path still resolves. Declarations are
+  /// deduplicated by source span.
+  List<SDecl> _withLeadingImports(List<SDecl> recovered) {
+    final seen = <(int, int)>{};
+    return [
+      for (final decl in [...parseLeadingImports(_documentText), ...recovered])
+        if (seen.add((decl.span.start, decl.span.end))) decl,
+    ];
+  }
+
   LspLocation? _importDefinitionAt(int offset) {
     if (!_documentUri.startsWith('file:')) return null;
     final parsed = parseProgram(_documentText);
     final declarations = switch (parsed) {
-      Success<ParseError, SProgram>(:final value) ||
-      Partial<ParseError, SProgram>(:final value) => value.decls,
+      Success<ParseError, SProgram>(:final value) => value.decls,
+      Partial<ParseError, SProgram>(:final value) => _withLeadingImports(
+        value.decls,
+      ),
       Failure<ParseError, SProgram>() => parseLeadingImports(_documentText),
     };
     for (final declaration in declarations) {
@@ -2323,6 +2339,12 @@ final class LspHandler {
     return null;
   }
 
+  /// The declarations of the current document.
+  ///
+  /// A malformed declaration yields a [Partial] whose value holds the
+  /// declarations parsed around it, so hover and definition keep working on
+  /// the valid parts of a broken file. A failed or wholly unrecoverable parse
+  /// yields none.
   List<SDecl> _parsedDecls() => switch (parseProgram(_documentText)) {
     Success<ParseError, SProgram>(:final value) ||
     Partial<ParseError, SProgram>(:final value) => value.decls,

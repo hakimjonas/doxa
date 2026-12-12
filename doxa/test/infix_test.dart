@@ -170,8 +170,8 @@ void expectSameTerm(SExpr a, SExpr b) => expect(_shape(a), equals(_shape(b)));
 /// The parse errors of a failing input.
 List<String> _parseErrorMessages(String input) {
   final r = parseProgram('val _x := $input\n');
-  expect(r, isA<Failure<ParseError, SProgram>>(), reason: 'expected a failure');
-  return [for (final e in (r as Failure<ParseError, SProgram>).errors) '$e'];
+  expect(r.errors, isNotEmpty, reason: 'expected a parse error');
+  return [for (final e in r.errors) '$e'];
 }
 
 void main() {
@@ -285,9 +285,11 @@ void main() {
     test('the diagnostic is located at the second operator', () {
       const source = 'val _x := a <= b <= c\n';
       final r = parseProgram(source);
-      expect(r, isA<Failure<ParseError, SProgram>>());
-      final failure = r as Failure<ParseError, SProgram>;
-      expect(failure.furthest.offset, source.lastIndexOf('<='));
+      expect(r.errors, isNotEmpty);
+      expect(
+        r.errors.map((error) => error.location.offset),
+        contains(source.lastIndexOf('<=')),
+      );
     });
 
     test('a parenthesized left operand parses', () {
