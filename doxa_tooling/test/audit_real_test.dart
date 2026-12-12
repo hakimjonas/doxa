@@ -32,9 +32,9 @@ void main() {
 
     expect(result.findings, isEmpty);
     expect(result.entryCount, 13);
-    expect(result.surface['declarations'], 551);
-    expect(result.surface['modules'], 22);
-    expect(result.surface['groups'], 33);
+    expect(result.surface['declarations'], 638);
+    expect(result.surface['modules'], 24);
+    expect(result.surface['groups'], 35);
     expect(result.surface['derivedRecursors'], 51);
     expect(result.surface['opaque'], 0);
     expect(result.surface['quotient'], 0);

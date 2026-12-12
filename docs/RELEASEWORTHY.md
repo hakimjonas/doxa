@@ -47,17 +47,19 @@ tokenization harness remains a follow-up.
 The fragment onboarding and the quick-start guide are separate usability
 items. The cycle-free subset (the 11 base modules plus `natTheory`,
 `caseStudy`, `numberTheory`, `prop`, `algebraBool`, `listLemmas`,
-`measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`) is in
-the fragment and exports 551 declarations in 22 modules and 33 groups with 13
-audit entries, the 35-statement lock, and 551 checked declarations. The ten
-type package facades remain outside the fragment; the exporter's module-id
-fallback now gives them distinct ids when the `doxa_stdlib` package config is
-unavailable. `algebraVec`'s checker out-of-memory is fixed by the
-stuck-recursor spine change, and the quote memo and iterative application
-bring the v1 638-declaration artifact to 5.6 s and 909 MB; it remains outside
-pending the owner's decision. `intBase` is removed and `option.doxa` declares
-`optionMap` instead of a bare `map`; `algebraIntRat` still needs a root
-decision. The new declarations are
+`measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`,
+together with `algebraInt` and `algebraVec`) is in the fragment and exports
+638 declarations in 24 modules and 35 groups with 13 audit entries, the
+35-statement lock, and 638 checked declarations. The ten type package facades
+remain outside the fragment; the exporter's module-id fallback now gives them
+distinct ids when the `doxa_stdlib` package config is unavailable.
+`algebraVec`'s checker out-of-memory is fixed by the stuck-recursor spine
+change, and the quote memo and iterative application bring the v1
+638-declaration artifact to 5.6 s and 909 MB. `intBase` is removed and
+`option.doxa` declares `optionMap` instead of a bare `map`. `algebraIntRat` is
+split: `product` and the `Int` monoid are in `algebraInt.doxa`, the `Rat`
+monoids are in `rational.doxa`, and `algebraVec` imports `algebraInt`, so the
+import cycle through `rational.doxa` is gone. The new declarations are
 exported and checker-verified but not in the headline registry, so the lock
 stays 35; extending the registry is a separate owner decision. The quick-start
 guide is not delivered: there is no public `doxa_tooling` install, `doxa` 0.8.4
@@ -108,10 +110,10 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 Verified on 2026-12-11: kernel 925 tests, tooling 1010 tests, and stdlib 3 tests.
 The fragment export is
-`3be61cb92096b7229cdf6f98802f9079f7c421340f175a0ae86996082a727f34`
-(551 declarations, 22 modules, and 33 groups; core hash
-`3440eeac0367f77eeec9fee195776554eb36bb9c06c84dfa28084b0798359dc9`), and the
-independent checker accepts 551 declarations. The audit has 13 entries with no
+`4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8`
+(638 declarations, 24 modules, and 35 groups; core hash
+`4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`), and the
+independent checker accepts 638 declarations. The audit has 13 entries with no
 findings, and the statement lock is 35/35.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
 
@@ -145,19 +147,28 @@ left-nested application, evaluates the head once, and applies the arguments in
 source order, which removes one Dart stack frame per argument; the diagnostic
 origin is formatted only when an error needs it. On the v1 form the
 13-declaration fixture checks in 0.37 s and 270 MB, the 638-declaration
-`algebraVec` artifact in 5.6 s and 909 MB (from 44.2 s and 910 MB), and the
-551-declaration fragment in 1.14 s with peak memory essentially unchanged
-(319 MB to about 320 MB; from 3.14 s). The regressions are
+`algebraVec` artifact in 5.6 s and 909 MB (from 44.2 s and 910 MB). The
+independent checker read the 551-declaration fragment in 1.14 s with peak
+memory essentially unchanged (319 MB to about 320 MB; from 3.14 s). With
+`algebraVec` onboarded the fragment has 638 declarations and the independent
+checker reads it on the v2 form in 3.5 s and 271 MB. The decomposition over
+the diagnostic controls is 580 ms at 551, 1091 ms at 628 (the A-minimal
+control), 1334 ms at 636 (628 plus the other eight `Rat` declarations), and
+3375–3514 ms at 638. The two `Rat` product/sum evaluations cost about 2.0 s,
+and the `algebraVec` onboarding adds about 0.5–0.6 s. The regressions are
 `doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
 `checker_test.dart`, and `doxa_checker/test/value_test.dart` for the iterative
 application and the quote memo.
 
 The core export is now schema v2 with a shared subterm table. The
-638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x) and
-the 551-declaration fragment from 5.53 MB to 1.05 MB. On the v2 form the checker
-reads the 551 in 0.87 s and 274 MB and the 638 in 3.7 s and 274 MB.
-Readers still accept v1 artifacts, and the semantic layer keeps the inline
-term form. `algebraVec` remains outside the fragment. Sharing identical
+638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
+551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
+the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
+reads the 638-declaration fragment in 3.5 s and 271 MB and the 638-declaration
+`algebraVec` artifact in 3.7 s and 274 MB. The two `Rat` evaluations account
+for about 2.0 s of the fragment figure; the `algebraVec` onboarding adds about
+0.5–0.6 s. Readers still accept v1 artifacts,
+and the semantic layer keeps the inline term form. Sharing identical
 declarations across modules is a separate artifact-size optimization.
 
 ### Capable
@@ -276,7 +287,7 @@ is not a `Monoid`, so one generic statement serves the monoid and ring instances
 fields, since `Ring` declares none. `vaddCommRing` proves the Vec addition
 commutative from `CommRing.addComm`, because a `CommRing` is a `Ring` and not an
 `AddCommGroup`. `product` is the monoid list product, the counterpart of `sum`,
-and it lives in `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`; every ring carrier
+and it lives in `doxa_stdlib/lib/stdlib/algebraInt.doxa`; every ring carrier
 in the library has a monoid instance, so one fold covers them. The concrete
 evaluations cover `add`, `negate`, and `addComm` at
 `Vec Nat (succ (succ zero))`, `Vec Int (succ (succ zero))`, and
@@ -284,16 +295,17 @@ evaluations cover `add`, `negate`, and `addComm` at
 `Vec Int`, and `Vec Bool`; and `square` at `Vec Int` and `Vec Bool`. `Nat` has
 no ring, so `Vec Nat` has no `square`; the integer carrier now has a monoid
 instance, so its Vec fold is the same `product`.
-`doxa_stdlib/lib/stdlib/algebraIntRat.doxa` declares `Monoid[Int]` and
-`CommMonoid[Int]` from `intMultiply` and `pos (succ zero)`, and `Monoid[Rat]`
-and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`, using the multiplicative
-laws each ring already proves. The entries are separate from the ring
-dictionaries because `Monoid` and `Ring` are separate classes: a `Ring` embeds
-an `AddGroup` and declares its own `multiply` and `one`, so a class has one
-superclass and no `Monoid` dictionary projects out of a `Ring` dictionary. The
-module also holds `product`, and its concrete evaluations exercise the unit
-through `product`, `Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`,
-`square`, and `Ring.multiply` at `Int` and `Rat`.
+`doxa_stdlib/lib/stdlib/algebraInt.doxa` declares `Monoid[Int]` and
+`CommMonoid[Int]` from `intMultiply` and `pos (succ zero)`, and `rational.doxa`
+declares `Monoid[Rat]` and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`,
+using the multiplicative laws each ring already proves. The entries are
+separate from the ring dictionaries because `Monoid` and `Ring` are separate
+classes: a `Ring` embeds an `AddGroup` and declares its own `multiply` and
+`one`, so a class has one superclass and no `Monoid` dictionary projects out of
+a `Ring` dictionary. `product` lives in `algebraInt.doxa`, and the concrete
+evaluations in the two modules exercise the unit through `product`,
+`Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`, `square`, and
+`Ring.multiply` at `Int` and `Rat`.
 `Rat` is a proof-carrying normalized pair: the constructor stores
 a positive denominator and a coprimality proof, so every `Rat` is canonical.
 The surface has `ratNorm`, `ratZero`, `ratOne`, `ratOfInt`, `ratAdd`,
@@ -410,28 +422,28 @@ legs, not their order.
    extension carrier and `Vec A n` is the first indexed carrier
    (`doxa_stdlib/lib/stdlib/algebraVec.doxa`). The pointwise Vec additive and
    multiplicative instances and the Vec ring are delivered, with the generic
-   pointwise laws. `doxa_stdlib/lib/stdlib/algebraIntRat.doxa` adds
-   `Monoid[Int]`, `CommMonoid[Int]`, `Monoid[Rat]`, and `CommMonoid[Rat]` from
-   the ring operations, so every ring carrier in the library also has a monoid
-   instance and the shared `product` fold covers them; the Vec-local
-   `productRing` is gone. The package surface is delivered: the algebra facade
+   pointwise laws. `doxa_stdlib/lib/stdlib/algebraInt.doxa` adds
+   `Monoid[Int]` and `CommMonoid[Int]`, and `rational.doxa` adds
+   `Monoid[Rat]` and `CommMonoid[Rat]`, all from the ring operations, so every
+   ring carrier in the library also has a monoid instance and the shared
+   `product` fold covers them; the Vec-local `productRing` is gone. The
+   package surface is delivered: the algebra facade
    `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa`,
-   `algebraBool.doxa`, `algebraVec.doxa`, and `algebraIntRat.doxa`, so one
-   package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat`
-   instances, and `product`. The facade remains outside the fragment and
-   covers the fragment transitively (`algebraVec.doxa` imports
-   `algebraIntRat.doxa`, which imports `rational.doxa`). The type facades
-   (`Bool`, `Vec`, `Rational`) stay type surfaces. The 22-module subset is
-   onboarded; the excluded modules (`algebraVec`, `option`,
-   `algebraIntRat`, the `Algebra` and `Rational` facades, and the ten type
-   package facades) remain outside for the reasons in the roadmap's onboarding
-   row. The prime and divisibility layer is delivered in
+   `algebraBool.doxa`, `algebraVec.doxa`, `algebraInt.doxa`, and
+   `rational.doxa`, so one package import supplies the classes, the `Bool`,
+   `Vec A n`, and `Int`/`Rat` instances, and `product`. The facade remains
+   outside the fragment; it imports `rational.doxa`, the fragment root. The
+   type facades (`Bool`, `Vec`, `Rational`) stay type surfaces. The 24-module
+   subset is onboarded; the excluded modules (`option`, the `Algebra` and
+   `Rational` facades, and the ten type package facades) remain outside for
+   the reasons in the roadmap's onboarding row. The prime and divisibility layer is delivered in
    `doxa_stdlib/lib/stdlib/numberTheory.doxa` and is in the fragment. The refl
    equation-argument finding is delivered
    (`doxa/test/bare_refl_equation_test.dart`); an underdetermined equation is
    rejected. Profiling `algebraVec.doxa` with
-   `tool/algebravec_profile.dart` found that the check cost was not in the
-   `Vec.ind` terms: `TopEnv.toCtx` re-evaluated the whole environment once per
+   `tool/algebravec_profile.dart` found that the `doxa check` cost (the
+   elaborator, not the independent checker) was not in the `Vec.ind` terms:
+   `TopEnv.toCtx` re-evaluated the whole environment once per
    `fun` declaration, because the elaborator caches a scratch environment that
    pre-binds the declaration under check and the check then looked up the same
    environment without that binding, which missed the single-slot entries cache
@@ -463,7 +475,7 @@ legs, not their order.
    `docs/RELEASEWORTHY.md` "Useful", `doxa_stdlib/lib/stdlib/algebra.doxa`,
    `doxa_stdlib/lib/stdlib/algebraBool.doxa`,
    `doxa_stdlib/lib/stdlib/algebraVec.doxa`,
-   `doxa_stdlib/lib/stdlib/algebraIntRat.doxa`,
+   `doxa_stdlib/lib/stdlib/algebraInt.doxa`,
    `doxa_stdlib/lib/stdlib/Algebra/package.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
 7. **Release track, then the deferred GUI/book pass and further LSP/editor

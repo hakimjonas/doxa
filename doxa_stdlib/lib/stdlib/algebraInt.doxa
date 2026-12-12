@@ -1,0 +1,81 @@
+// The multiplicative monoid of `Int` and the shared list product.
+//
+// `Monoid` and `Ring` are separate classes: `Ring` embeds an `AddGroup` and
+// declares its own `multiply` and `one`, and a class has one superclass, so a
+// `Monoid` dictionary cannot be projected from a `Ring` dictionary. The `Int`
+// instance is declared from the ring operations and the ring's multiplication
+// laws, as the `Int` and `Bool` ring dictionaries are declared separately.
+//
+// `product` is the list fold over a monoid, the multiplicative counterpart of
+// `sum`. `sum` is in `algebra.doxa`. Every ring carrier in the library also has
+// a monoid instance (`Int` here, `Rat` in `rational.doxa`, `Bool`, and
+// `Vec A n`), so one fold covers them, and the `Vec` module uses this `product`
+// instead of a ring-specific fold.
+//
+// This module is in the rational fragment: `rational.doxa` imports it, and
+// `algebraVec.doxa` imports it for the `product` evaluations.
+import "algebra.doxa"
+
+import "int.doxa"
+// `Int` is a monoid under `intMultiply` with `pos (succ zero)` as the unit. The
+// laws are the ring's multiplicative fields, which hold without the additive
+// part.
+
+impl Monoid[Int] {
+  fun multiply(x: Int, y: Int): Int := intMultiply x y;
+  fun one(): Int := pos (succ zero);
+  fun multiplyAssoc(x: Int, y: Int, z: Int): Eq
+    Int
+    (intMultiply (intMultiply x y) z)
+    (intMultiply x (intMultiply y z)) := intMultiplyAssoc x y z;
+  fun multiplyOneLeft(x: Int): Eq Int (intMultiply (pos (succ zero)) x) x := intMultiplyOneLeft x;
+  fun multiplyOneRight(x: Int): Eq Int (intMultiply x (pos (succ zero))) x := intMultiplyOneRight x;
+}
+// `intMultiply` is commutative.
+
+impl CommMonoid[Int] {
+  fun multiplyComm(x: Int, y: Int): Eq Int (intMultiply x y) (intMultiply y x) :=
+    intMultiplyComm x y;
+}
+// The list product under a monoid: `product nil` is the unit and `product (cons
+// x rest)` multiplies the head into the tail's product. The class parameter is
+// pinned from the list argument, which is the form the zero-argument projection
+// `one` needs.
+
+fun product[A: Monoid](xs: List A): A := match xs {
+  case nil => one
+  case cons x rest => x * product A rest
+}
+// Concrete evaluations. `intTwo` and the other numerals are the positive `Int`
+// values the folds are applied to.
+
+val intTwo: Int := pos (succ (succ zero))
+
+val intThree: Int := pos (succ (succ (succ zero)))
+
+val intFour: Int := pos (succ (succ (succ (succ zero))))
+
+val intFive: Int := pos (succ (succ (succ (succ (succ zero)))))
+
+val intSix: Int := pos (succ (succ (succ (succ (succ (succ zero))))))
+// The unit of `Monoid[Int]`, reached through `product`, which projects `one`
+// from the instance.
+
+val intMonoidOne: Eq Int (product Int nil) (pos (succ zero)) := refl (pos (succ zero))
+// Pointwise multiplication at `Int`, through the `Monoid` and `CommMonoid`
+// dictionaries.
+
+val intMonoidMul: Eq Int (Monoid.multiply intTwo intThree) intSix := refl intSix
+
+val intCommMonoidMul: Eq Int (CommMonoid.multiply intTwo intThree) intSix := refl intSix
+// The monoid fold at `Int`, and the additive fold for comparison.
+
+val intMonoidProduct: Eq Int (product Int (cons intTwo (cons intThree nil))) intSix := refl intSix
+
+val intMonoidSum: Eq Int (sum Int (cons intTwo (cons intThree nil))) intFive := refl intFive
+// `square` reads the `Ring[Int]` multiplication, and `Ring.multiply` is the
+// same operation through the ring dictionary.
+
+val intSquare: Eq Int (square Int intTwo) intFour := refl intFour
+
+val intRingMul: Eq Int (Ring.multiply intTwo intThree) intSix := refl intSix

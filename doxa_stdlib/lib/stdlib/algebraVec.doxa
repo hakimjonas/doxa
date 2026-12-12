@@ -37,18 +37,17 @@
 // carrier laws from the two distributive fields and additive cancellation
 // (`addCancelLeft`), which the additive-group fields supply.
 //
-// This module is outside the rational fragment: `rational.doxa` does not import
-// it, so the declaration export, the statement lock, and the independent
-// checker are unchanged. Onboarding it into the fragment is a separate
-// decision. `algebraBool.doxa` is imported for the `Vec Bool` evaluations at the
-// end of the module; the instances and the laws do not depend on it.
+// This module is in the rational fragment: `rational.doxa` imports it. The
+// module imports `algebraInt.doxa` for `product`, and `algebraBool.doxa` for
+// the `Vec Bool` evaluations at the end; the instances and the laws do not
+// depend on `algebraBool`.
 import "vec.doxa"
 
 import "algebra.doxa"
 
 import "algebraBool.doxa"
 
-import "algebraIntRat.doxa"
+import "algebraInt.doxa"
 // Map a function over a vector, preserving the length. Recursion is on the
 // length; the successor case reads the head and the tail of the vector.
 
@@ -741,7 +740,7 @@ val vecNatProduct: Eq
   (vcons (succ zero) zero (vcons zero zero vnil)) :=
   refl (vcons (succ zero) zero (vcons zero zero vnil))
 // The unit vector at `Vec Int (succ (succ zero))`, through `product`. `Int` is a
-// monoid under multiplication (`algebraIntRat.doxa`), so the monoid fold covers
+// monoid under multiplication (`algebraInt.doxa`), so the monoid fold covers
 // the integer carrier.
 
 val vecIntProductNil: Eq

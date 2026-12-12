@@ -6,6 +6,26 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Fragment onboarding**
+
+- `algebraVec` joins the rational-rooted fragment. `algebraIntRat.doxa` is
+  split: `product` and the `Int` monoids move to `algebraInt.doxa`, the `Rat`
+  monoids move into `rational.doxa`, and `algebraVec` imports `algebraInt`, so
+  the import cycle through `rational.doxa` is gone. The fragment exports 638
+  declarations in 24 modules and 35 groups; the audit has 13 entries with no
+  findings, the statement lock is 35/35, and the independent checker accepts
+  638 declarations. The file hash is
+  `4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8` with core
+  `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`. The
+  independent checker reads the 638 fragment in about 3.5 s and 271 MB; the
+  decomposition over the diagnostic controls is 580 ms at 551, 1091 ms at 628
+  (the A-minimal control), 1334 ms at 636 (628 plus the other eight `Rat`
+  declarations), and 3375–3514 ms at 638. The two `Rat` product/sum
+  evaluations cost about 2.0 s, and the `algebraVec` onboarding adds about
+  0.5–0.6 s. The checker cost is not the `algebraVec` path. The new
+  declarations are unlocked, and extending the registry is a separate owner
+  decision.
+
 **Export schema**
 
 - The core export is schema v2. `core.subterms` holds each distinct term node
