@@ -381,6 +381,11 @@ legs, not their order.
    - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
      `docs/RELEASE_NOTES.md` known limitations);
    - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
+   - a `match` arm spelled `mk` with more than one product-form record
+     resolves through the first registered constructor, so matching the second
+     record's value uses the first record's field types
+     (`docs/SPEC_COVERAGE.md` "Gaps" 3; qualified construction plus projection
+     is the supported path);
    - the remaining non-indexed dependent-motive forms: the explicit family
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general

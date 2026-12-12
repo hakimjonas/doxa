@@ -25,11 +25,15 @@ project is ready.
   declaration generates its own `mk` constructor, scoped to the record, so
   `Point.mk` and `Pair.mk` resolve to distinct declarations. The surface is
   unchanged: qualified construction, dotted field projection, and the named
-  constructor-argument form still work. `docs/SPEC_COVERAGE.md` Gap 3 is
-  closed. `doxa/test/record_surface_test.dart` checks two records in one
-  module, and `doxa_tooling/test/import_test.dart` checks an imported module
-  with two records. The fragment export, audit entries, statement lock, and
-  hashes are unchanged.
+  constructor-argument form still work. The duplicate-constructor exemption is
+  narrowed to a prior generated constructor, so a user-declared `mk` (a `val`,
+  `fun`, or sum-form constructor) still reports a duplicate declaration in
+  either order. `doxa/test/record_surface_test.dart` checks two records in one
+  module and in a mutual `data` block, plus the three `mk` collision orders;
+  `doxa_tooling/test/import_test.dart` checks an imported module with two
+  records. A `match` arm spelled `mk` still resolves through the first
+  registered constructor, recorded in `docs/SPEC_COVERAGE.md` "Gaps" 3.
+  The fragment export, audit entries, statement lock, and hashes are unchanged.
 
 **Fragment onboarding**
 

@@ -88,6 +88,21 @@ without a direct test. None prevents the test suite from passing.
    `data` block produces one recursor per member; a call from one member's
    recursor to a sibling's is not wired as an ι-reduction. A `mutual fun`
    block with `match` covers the same use case.
+3. **Inductive types and matching, match arm on a repeated generated `mk`**.
+   With two product-form records, a match arm spelled `mk` resolves through
+   the first registered constructor (`_lookupCtorAnywhere`), so matching the
+   second record's value uses the first record's field types. Qualified
+   construction plus projection is the supported path. The check below
+   reports a type mismatch at `a` because `mk` resolves to `Point`:
+
+   ```doxa
+   data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+   data Bool : Type { true_ : Bool; false_ : Bool; }
+   data Point : Type { x : Nat; y : Nat; }
+   data Pair : Type { fst : Bool; snd : Bool; }
+   val q : Pair := Pair.mk true_ false_
+   val out : Bool := match q { case mk a b => a }
+   ```
 
 ## Closed gaps
 
@@ -112,8 +127,11 @@ forms remain on the `TMatch` path.
 
 The one-product-form-record gap is closed. Each product-form declaration
 generates its own `mk` constructor, scoped to the record, so two records in one
-module both construct through their qualified constructor and both project.
-`doxa/test/record_surface_test.dart` checks the two-record module, and
+module, or in a mutual `data` block, both construct through their qualified
+constructor and both project. The exemption covers only a prior generated
+constructor, so a user-declared `mk` still reports a duplicate declaration.
+`doxa/test/record_surface_test.dart` checks the two-record module, the mutual
+block, and the three `mk` collision orders, and
 `doxa_tooling/test/import_test.dart` checks an imported module with two
 product-form records. The fragment export, audit entries, statement lock, and
 hashes are unchanged.

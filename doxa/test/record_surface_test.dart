@@ -120,6 +120,67 @@ val qs : Nat := q.snd
     expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
   });
 
+  test('a val mk before a product record reports a duplicate', () {
+    expect(
+      () => checkProgram(
+        _pp('''
+$_prelude
+val mk : Nat := zero
+data Point : Type { x : Nat; y : Nat; }
+'''),
+      ),
+      throwsA(isA<DuplicateDeclaration>()),
+    );
+  });
+
+  test('a fun mk before a product record reports a duplicate', () {
+    expect(
+      () => checkProgram(
+        _pp('''
+$_prelude
+fun mk(n : Nat) : Nat := n
+data Point : Type { x : Nat; y : Nat; }
+'''),
+      ),
+      throwsA(isA<DuplicateDeclaration>()),
+    );
+  });
+
+  test('a val mk after a product record reports a duplicate', () {
+    expect(
+      () => checkProgram(
+        _pp('''
+$_prelude
+data Point : Type { x : Nat; y : Nat; }
+val mk : Nat := zero
+'''),
+      ),
+      throwsA(isA<DuplicateDeclaration>()),
+    );
+  });
+
+  test('two product-form records in a mutual data block coexist', () {
+    final env = _check('''
+data Point : Type { x : Nat; y : Nat; } and data Pair : Type { fst : Nat; snd : Nat; }
+val p : Point := Point.mk zero (succ zero)
+val q : Pair := Pair.mk (succ zero) zero
+val px : Nat := p.x
+val py : Nat := p.y
+val qf : Nat := q.fst
+val qs : Nat := q.snd
+''');
+
+    final p = _evalBinding(env, 'p');
+    final q = _evalBinding(env, 'q');
+    expect((p as VConstr).dataName, 'Point');
+    expect((q as VConstr).dataName, 'Pair');
+
+    expect(_ctorName(_evalBinding(env, 'px')), 'zero');
+    expect(_ctorName(_evalBinding(env, 'py')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qf')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
+  });
+
   test('a nested record projects through', () {
     final env = _check('''
 data Point : Type { x : Nat; y : Nat; }
