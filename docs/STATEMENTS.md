@@ -150,3 +150,25 @@ declaration not listed here is not a headline result.
 | Depends on | `Rat`, `ratMultiply`, `ratAdd`, `ratOne`, `ratNorm`, `ratNormInvariant`, `ratNormCanonical`, `ratMultiplyNormLeft`, `ratMultiplyNormRight`, `ratNormScale`, `ratAddNormSame`, `intMultiplyAssoc`, `intMultiplyComm`, `intMultiplyOneLeft`, `intMultiplyOneRight`, `intMultiplyAdd`, `intAddMultiply`, `intMul4Interchange`, `multiplyPositive`, `multiplyOne`, `multiplyOneLeft`, `multiplyAssoc`, `multiplyComm`, `congE`, `transE`. |
 | Trust notes | The constructor equalities close by `ratNormInvariant`, `ratCanonicalEqAt`, and `ratMkEq`, whose proof fields close by definitional proof irrelevance. No axiom. |
 | Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Rational row; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
+
+## 14. Vec algebra
+
+| Field | Content |
+|---|---|
+| Declaration | `_impl_AddMonoid_Vec`, `_impl_AddGroup_Vec`, `_impl_AddCommGroup_Vec`, `_impl_Monoid_Vec`, `_impl_CommMonoid_Vec`, `_impl_Ring_Vec`, `_impl_CommRing_Vec`, `vzeroAdd`, `vaddZero`, `vaddAssoc`, `voneMul`, `vmulOne`, `vmulAssoc`, `vmulComm`, `vaddMul`, `vmulAdd` |
+| Source | Pointwise algebra on length-indexed vectors; the instance and law shapes follow the carrier classes in `algebra.doxa`. |
+| Human statement | When `A` is an `AddMonoid`, `AddGroup`, `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, or `CommRing`, so is `Vec A n` at every length, with the carrier operation applied at each position. The pointwise identity, associativity, commutativity, and distributivity laws hold entry by entry. |
+| Depends on | `Vec`, `vadd`, `vzipWith`, `vreplicate`, `vconsCong`, `AddMonoid`, `AddGroup`, `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, `CommRing`, `AddMonoid.add`, `AddMonoid.addZero`, `Monoid.multiply`, `Monoid.one`, `Ring.multiplyAdd`, `Ring.addMultiply`, `AddGroup.negate`. |
+| Trust notes | The proofs recurse by `Vec.ind` on one vector; the step case closes with `vconsCong` and the carrier law at the head. Four standalone superclass-projection lemmas stay unlocked: `vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, and `vaddCommRing`. Their exported types contain the `_super` projection, which the comparator's pure-type-expression guard rejects. The class instances are still locked through the seven dictionaries above. |
+| Docs entry | [`tutorial.md`](tutorial.md), "The algebra library"; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |
+
+## 15. Int and Rat monoid dictionaries
+
+| Field | Content |
+|---|---|
+| Declaration | `_impl_Monoid_Int`, `_impl_CommMonoid_Int`, `_impl_Monoid_Rat`, `_impl_CommMonoid_Rat` |
+| Source | The multiplicative monoids of `Int` and `Rat`; the instances are declared from the ring operations and the ring multiplication laws, as in `algebraInt.doxa` and `rational.doxa`. |
+| Human statement | `Int` under `intMultiply` with `pos (succ zero)` is a monoid and a commutative monoid. `Rat` under `ratMultiply` with `ratOne` is a monoid and a commutative monoid. The fields are the multiplicative ring laws. |
+| Depends on | `Int`, `Rat`, `intMultiply`, `ratMultiply`, `ratOne`, `intMultiplyAssoc`, `intMultiplyOneLeft`, `intMultiplyOneRight`, `intMultiplyComm`, `ratMultiplyAssoc`, `ratMultiplyOneLeft`, `ratMultiplyOneRight`, `ratMultiplyComm`, `Monoid`, `CommMonoid`. |
+| Trust notes | None. The dictionary fields reuse the ring multiplication laws. |
+| Docs entry | [`../doxa_stdlib/README.md`](../doxa_stdlib/README.md), the Int and Rational rows; [`RELEASEWORTHY.md`](RELEASEWORTHY.md), "Useful". |

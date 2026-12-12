@@ -49,8 +49,8 @@ items. The cycle-free subset (the 11 base modules plus `natTheory`,
 `caseStudy`, `numberTheory`, `prop`, `algebraBool`, `listLemmas`,
 `measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`,
 together with `algebraInt` and `algebraVec`) is in the fragment and exports
-638 declarations in 24 modules and 35 groups with 13 audit entries, the
-35-statement lock, and 638 checked declarations. The ten type package facades
+638 declarations in 24 modules and 35 groups with 15 audit entries, the
+55-statement lock, and 638 checked declarations. The ten type package facades
 remain outside the fragment; the exporter's module-id fallback now gives them
 distinct ids when the `doxa_stdlib` package config is unavailable.
 `algebraVec`'s checker out-of-memory is fixed by the stuck-recursor spine
@@ -59,9 +59,13 @@ change, and the quote memo and iterative application bring the v1
 `option.doxa` declares `optionMap` instead of a bare `map`. `algebraIntRat` is
 split: `product` and the `Int` monoid are in `algebraInt.doxa`, the `Rat`
 monoids are in `rational.doxa`, and `algebraVec` imports `algebraInt`, so the
-import cycle through `rational.doxa` is gone. The new declarations are
-exported and checker-verified but not in the headline registry, so the lock
-stays 35; extending the registry is a separate owner decision. The quick-start
+import cycle through `rational.doxa` is gone. The registry locks the seven
+`Vec` class dictionaries, the nine projection-free pointwise laws, and the four
+`Int`/`Rat` monoid dictionaries (15 entries, 55 locked). Four standalone
+superclass-projection lemmas (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`,
+`vaddCommRing`) stay unlocked: their exported types contain the `_super`
+projection, which the comparator's pure-type-expression guard rejects. The
+quick-start
 guide is not delivered: there is no public `doxa_tooling` install, `doxa` 0.8.4
 is retracted, there is no GitHub release, and the editor marketplaces are on
 hold. The release and publish hold stands.
