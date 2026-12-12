@@ -112,7 +112,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-11)
 
-Verified on 2026-12-12: kernel 926 tests, tooling 1013 tests, and stdlib 3 tests.
+Verified on 2026-12-12: kernel 928 tests, tooling 1016 tests, and stdlib 3 tests.
 The fragment export is
 `4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8`
 (638 declarations, 24 modules, and 35 groups; core hash
@@ -125,7 +125,9 @@ Parser recovery keeps a malformed declaration from hiding its neighbours:
 marks the skipped text with an unexpected-region node, and the LSP resolves
 hover and definition on the valid parts
 (`doxa_tooling/test/parse_tree_test.dart`,
-`doxa_tooling/test/lsp_handler_test.dart`).
+`doxa_tooling/test/lsp_handler_test.dart`). Consumers that need a complete
+program, the exporter, the review command, and the import resolver, refuse a
+`Partial` whose errors are non-empty; the checker and the LSP use it.
 
 ### Correct
 

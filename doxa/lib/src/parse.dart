@@ -42,6 +42,11 @@ import 'term.dart' show Icit;
 /// `Failure`: the result is a `Partial` whose value holds the declarations
 /// that parsed before and after the malformed one, and whose `errors` hold the
 /// parse errors for diagnostic output.
+///
+/// `doxa check` and the language server consume the recovered declarations and
+/// report the errors. Consumers that need a complete program, the exporter, the
+/// review command, and the import resolver, refuse a `Partial` whose `errors`
+/// are non-empty.
 Result<ParseError, SProgram> parseProgram(String input) => _program.run(input);
 
 /// Parse a single expression. Useful for tests and REPL-style use.

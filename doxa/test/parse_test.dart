@@ -489,6 +489,19 @@ void main() {
       expect(result.errors, isNotEmpty);
     });
 
+    test('recovery resumes at another declaration start', () {
+      final result = parseProgram(
+        'val bad : Type :=\n'
+        'fun identity(x: Type): Type := x\n',
+      );
+
+      expect(result, isA<Partial<ParseError, SProgram>>());
+      final decls = result.valueOrNull!.decls;
+      expect(decls, hasLength(1));
+      expect((decls.single.kind as SFunKind).name, 'identity');
+      expect(result.errors, isNotEmpty);
+    });
+
     test('reads leading imports before a later incomplete declaration', () {
       final imports = parseLeadingImports(
         'import "dependency.doxa"\nval value : Type :=\n',

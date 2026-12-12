@@ -225,6 +225,41 @@ final class _LoadedModule {
   });
 }
 
+/// Parse [text] and return a complete program, or throw [ExportError].
+///
+/// The exporter needs every declaration. The parser recovers from a malformed
+/// declaration and returns the surrounding declarations in a [Partial] for the
+/// editor; an export of that recovered program would be partial, so a
+/// [Partial] carrying parse errors is reported like a [Failure]. A [Partial]
+/// with no errors is accepted and behaves exactly like a [Success].
+SProgram _parseProgramOrThrow(String text, String filename) {
+  final result = parseProgram(text);
+  if (result is Success<ParseError, SProgram>) return result.value;
+  if (result is Partial<ParseError, SProgram> && result.errors.isEmpty) {
+    return result.value;
+  }
+  throw ExportError(
+    'ExportParseError',
+    reportParseFailure(
+      SourceFile(filename: filename, text: text),
+      _failureFor(result),
+      color: const AnsiColor(false),
+    ),
+  );
+}
+
+/// A [Failure] view of a rejected parse for [reportParseFailure].
+///
+/// A [Partial] has no `furthest`, so the deepest error location supplies it.
+Failure<ParseError, Object?> _failureFor(Result<ParseError, SProgram> result) {
+  if (result is Failure<ParseError, SProgram>) return result;
+  final errors = result.errors;
+  final furthest = errors
+      .map((error) => error.location)
+      .reduce((a, b) => a.offset >= b.offset ? a : b);
+  return Failure<ParseError, Object?>.eager(errors, furthest);
+}
+
 final class _ExportLoader {
   final ImportState importState;
   final SourceFile root;
@@ -341,27 +376,8 @@ final class _ExportLoader {
       filename: path,
       text: File(path).readAsStringSync(),
     );
-    final program = _parse(sourceFile.text, path);
+    final program = _parseProgramOrThrow(sourceFile.text, path);
     return _loadFile(path, sourceFile, program);
-  }
-
-  SProgram _parse(String text, String path) {
-    final result = parseProgram(text);
-    switch (result) {
-      case Success<ParseError, SProgram>(:final value):
-        return value;
-      case Partial<ParseError, SProgram>(:final value):
-        return value;
-      case Failure<ParseError, SProgram>():
-        throw ExportError(
-          'ExportParseError',
-          reportParseFailure(
-            SourceFile(filename: path, text: text),
-            result as Failure<ParseError, Object?>,
-            color: const AnsiColor(false),
-          ),
-        );
-    }
   }
 
   String _resolve(String spec, String current) {
@@ -1598,24 +1614,7 @@ final class _ExportLoader {
 // ---------------------------------------------------------------------------
 
 extension on SourceFile {
-  SProgram programText() {
-    final result = parseProgram(text);
-    switch (result) {
-      case Success<ParseError, SProgram>(:final value):
-        return value;
-      case Partial<ParseError, SProgram>(:final value):
-        return value;
-      case Failure<ParseError, SProgram>():
-        throw ExportError(
-          'ExportParseError',
-          reportParseFailure(
-            this,
-            result as Failure<ParseError, Object?>,
-            color: const AnsiColor(false),
-          ),
-        );
-    }
-  }
+  SProgram programText() => _parseProgramOrThrow(text, filename);
 }
 
 String _canonicalPath(String path) {

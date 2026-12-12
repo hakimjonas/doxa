@@ -843,8 +843,16 @@ String _statementHash(Map<String, Object?> semantic, String id, String label) {
 SProgram _parseSource(String sourceText, String path) {
   final result = parseProgram(sourceText);
   if (result is Success<ParseError, SProgram>) return result.value;
-  if (result is Partial<ParseError, SProgram>) return result.value;
-  throw ReviewError('ReviewParseFailed', 'cannot parse $path');
+  if (result is Partial<ParseError, SProgram> && result.errors.isEmpty) {
+    return result.value;
+  }
+  final errors = result.errors;
+  throw ReviewError(
+    'ReviewParseFailed',
+    errors.isEmpty
+        ? 'cannot parse $path'
+        : 'cannot parse $path: ${errors.map((error) => '$error').join('; ')}',
+  );
 }
 
 Map<String, Object?> _decodeObject(String text, String label) {

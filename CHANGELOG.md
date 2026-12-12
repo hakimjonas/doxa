@@ -14,7 +14,10 @@ project is ready.
   unexpected-region node, so it stays lossless and position-indexable. The LSP
   resolves hover, definition, and diagnostics on the valid declarations of a
   broken file. `doxa check` reports the parse errors and checks the recovered
-  declarations; the formatter still refuses a file with parse errors.
+  declarations; the formatter still refuses a file with parse errors. The
+  exporter, the review command, and the import resolver refuse a recovered
+  program whose parse errors are non-empty, since each needs a complete
+  declaration set.
 
 **Fragment onboarding**
 

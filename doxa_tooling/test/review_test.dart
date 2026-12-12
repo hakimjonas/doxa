@@ -247,6 +247,26 @@ void main() {
     );
   });
 
+  test('a parse error in the reviewed file is refused', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-review-parse-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/broken.doxa';
+    File(path).writeAsStringSync('data D : Type { d : D; }\nval bad : D :=\n');
+
+    expect(
+      () => reviewFile(path: path),
+      throwsA(
+        isA<ReviewError>()
+            .having((e) => e.kind, 'kind', 'ReviewParseFailed')
+            .having(
+              (e) => e.message,
+              'message',
+              contains('expected an expression'),
+            ),
+      ),
+    );
+  });
+
   test('the CLI emits the review JSON', () async {
     final result = await Process.run(Platform.resolvedExecutable, [
       'run',

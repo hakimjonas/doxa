@@ -176,6 +176,12 @@ final class ImportResolver {
       );
 
       final r = parseProgram(contents);
+      if (r is Partial<ParseError, SProgram> && r.errors.isNotEmpty) {
+        throw StateError(
+          'Failed to parse import: $path '
+          '(${r.errors.map((error) => '$error').join('; ')})',
+        );
+      }
       final prog = switch (r) {
         Success<ParseError, SProgram>(:final value) => value,
         Partial<ParseError, SProgram>(:final value) => value,
