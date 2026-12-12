@@ -696,6 +696,7 @@ bool conv(Ctx ctx, Value a, Value b) {
   if (left is VType && right is VType) return left.level == right.level;
   if (left is VProp && right is VProp) return true;
   if (left is VSProp && right is VSProp) return true;
+  if (left is VProof && right is VProof) return true;
   if (left is VPi && right is VPi) {
     if (left.implicit != right.implicit) return false;
     if (!conv(ctx, left.domain, right.domain)) return false;
@@ -853,6 +854,7 @@ bool _valueEquals(Value a, Value b) {
   if (a is VType && b is VType) return a.level == b.level;
   if (a is VProp && b is VProp) return true;
   if (a is VSProp && b is VSProp) return true;
+  if (a is VProof && b is VProof) return true;
   if (a is VNeutral && b is VNeutral) {
     return _neutralEquals(a.head, b.head) && _valueListsEqual(a.args, b.args);
   }
@@ -930,6 +932,7 @@ Value? inferValueType(Ctx ctx, Value value) => switch (value) {
   VSProp() => const VType(1),
   VData(:final name) => _sortOfData(ctx, name),
   VConstr(:final dataName, :final args) => _dataType(ctx, dataName, args),
+  VProof(:final type) => type,
   VPi(:final codomain) => _inferPiType(ctx, codomain),
   _ => null,
 };
@@ -956,27 +959,17 @@ Value? _dataType(Ctx ctx, String dataName, List<Value> args) {
 }
 
 /// True when [type] is a Prop-sorted type.
-bool isPropSorted(Ctx ctx, Value type) => switch (whnf(type)) {
-  VProp() => false,
-  VType() || VSProp() => false,
-  VData(:final name) => ctx.globals.data[name]?.sort is TProp,
-  VPi(:final codomain) => isPropSorted(
-    ctx,
-    codomain.apply(VNeutral(NVar(ctx.level), const <Value>[])),
-  ),
-  _ => false,
-};
+///
+/// The constructor-argument mask and the proof-irrelevance fallback use this
+/// predicate only. `isSPropSorted` is used for sort inference; extending the
+/// constructor mask to `SProp` would accept more conversions than the checker
+/// currently accepts, so `SProp` remains a scoped gap.
+bool isPropSorted(Ctx ctx, Value type) =>
+    proofSortOf(ctx.globals, ctx.level, type) == ProofSort.prop;
 
 /// True when [type] is an SProp-sorted type.
-bool isSPropSorted(Ctx ctx, Value type) => switch (whnf(type)) {
-  VSProp() => true,
-  VData(:final name) => ctx.globals.data[name]?.sort is TSProp,
-  VPi(:final codomain) => isSPropSorted(
-    ctx,
-    codomain.apply(VNeutral(NVar(ctx.level), const <Value>[])),
-  ),
-  _ => false,
-};
+bool isSPropSorted(Ctx ctx, Value type) =>
+    proofSortOf(ctx.globals, ctx.level, type) == ProofSort.sprop;
 
 // ---------------------------------------------------------------------------
 // Inference.
@@ -1357,6 +1350,9 @@ bool _containsLevelWhere(
         args.any((arg) => _containsLevelWhere(arg, test)),
   VData(:final args) ||
   VConstr(:final args) => args.any((arg) => _containsLevelWhere(arg, test)),
+  VProof(:final type, :final env) =>
+    _containsLevelWhere(type, test) ||
+        env.locals.any((arg) => _containsLevelWhere(arg, test)),
   VFun(:final spine) => spine.any((arg) => _containsLevelWhere(arg, test)),
   VMatch(:final scrutinee, :final cases, :final spine) =>
     _containsLevelWhere(scrutinee, test) ||
@@ -1745,6 +1741,8 @@ bool _mayReadLevel(Value value, int target, Set<Object> seen) {
   switch (value) {
     case VType() || VProp() || VSProp():
       return false;
+    case VProof():
+      return true;
     case VNeutral(:final head, :final args):
       for (final arg in args) {
         if (_mayReadLevel(arg, target, seen)) return true;
@@ -1950,6 +1948,15 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         for (final arg in args)
           _substLevel(arg, targetLevel, replacement, level),
       ]);
+    case VProof(:final type, :final term, :final env):
+      return VProof(
+        _substLevel(type, targetLevel, replacement, level),
+        term,
+        Env([
+          for (final value in env.locals)
+            _substLevel(value, targetLevel, replacement, level),
+        ], env.globals),
+      );
     case VFun(:final def, :final spine):
       return VFun(def, [
         for (final arg in spine)

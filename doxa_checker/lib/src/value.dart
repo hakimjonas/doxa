@@ -152,6 +152,66 @@ final class VConstr extends Value {
   const VConstr(this.dataName, this.ctorName, this.args);
 }
 
+/// A constructor field whose declared type is `Prop` sorted.
+///
+/// The field is a proof, so its term is not evaluated when the constructor
+/// value is built. The term and environment are kept so a quote that needs
+/// the field can evaluate it later. Conversion skips the field by proof
+/// irrelevance, so the normal checking path never forces it. A function-typed
+/// proof field is forced when it is applied, because a proof of a Pi type is
+/// still a function.
+final class VProof extends Value {
+  /// The declared type of the field.
+  final Value type;
+
+  /// The field term.
+  final Term term;
+
+  /// The environment captured at the constructor site.
+  final Env env;
+
+  /// Creates an unevaluated proof field.
+  const VProof(this.type, this.term, this.env);
+}
+
+/// The sort of a constructor field's declared type.
+enum ProofSort {
+  /// Not a proof type.
+  none,
+
+  /// A `Prop`-sorted proof type.
+  prop,
+
+  /// An `SProp`-sorted proof type.
+  sprop,
+}
+
+/// Classifies [type] for the constructor-argument proof mask.
+///
+/// The result follows the same `whnf` walk as conversion. [level] is the
+/// current context level, used for the fresh variable that opens a `Pi`
+/// codomain. A data type whose sort is `Prop` or `SProp` is a proof type; the
+/// `Prop` sort itself is not, while the `SProp` sort is kept for sort
+/// inference.
+ProofSort proofSortOf(Globals globals, int level, Value type) {
+  final head = whnf(type);
+  return switch (head) {
+    VProp() || VType() => ProofSort.none,
+    VSProp() => ProofSort.sprop,
+    VData(:final name) => switch (globals.data[name]?.sort) {
+      TProp() => ProofSort.prop,
+      TSProp() => ProofSort.sprop,
+      _ => ProofSort.none,
+    },
+    VPi(:final codomain) => proofSortOf(
+      globals,
+      level,
+      codomain.apply(VNeutral(NVar(level), const <Value>[])),
+    ),
+    _ => ProofSort.none,
+  };
+}
+
 /// A stuck recursive definition.
 final class VFun extends Value {
   /// The definition.
@@ -230,6 +290,11 @@ Value shiftLevels(Value value, int delta) {
       ctorName,
       [for (final arg in args) shiftLevels(arg, delta)],
     ),
+    VProof(:final type, :final term, :final env) => VProof(
+      shiftLevels(type, delta),
+      term,
+      shiftEnv(env, delta),
+    ),
     VFun(:final def, :final spine) => VFun(def, [
       for (final arg in spine) shiftLevels(arg, delta),
     ]),
@@ -304,6 +369,11 @@ Value reliftValue(Value value, int level) => switch (value) {
     dataName,
     ctorName,
     [for (final arg in args) reliftValue(arg, level)],
+  ),
+  VProof(:final type, :final term, :final env) => VProof(
+    reliftValue(type, level),
+    term,
+    padEnvToLevel(env, level),
   ),
   VFun(:final def, :final spine) => VFun(def, [
     for (final arg in spine) reliftValue(arg, level),
@@ -486,10 +556,11 @@ Value eval(Term term, Env env) => switch (term) {
   TData(:final name, :final args) => VData(name, [
     for (final arg in args) eval(arg, env),
   ]),
-  TConstr(:final dataName, :final ctorName, :final args) => VConstr(
+  TConstr(:final dataName, :final ctorName, :final args) => _evalConstr(
     dataName,
     ctorName,
-    [for (final arg in args) eval(arg, env)],
+    args,
+    env,
   ),
   TRec(:final dataName, :final motiveSort, :final branches) => VNeutral(
     NRec(dataName, motiveSort, branches),
@@ -506,6 +577,57 @@ Value eval(Term term, Env env) => switch (term) {
     const <Value>[],
   ),
 };
+
+VConstr _evalConstr(
+  String dataName,
+  String ctorName,
+  List<Term> args,
+  Env env,
+) {
+  final values = <Value>[];
+  for (var i = 0; i < args.length; i++) {
+    final proofType = _ctorProofType(
+      env.globals,
+      dataName,
+      ctorName,
+      i,
+      values,
+    );
+    values.add(
+      proofType == null ? eval(args[i], env) : VProof(proofType, args[i], env),
+    );
+  }
+  return VConstr(dataName, ctorName, values);
+}
+
+/// The declared type of constructor argument [index] when that type is
+/// `Prop` sorted, or null for an ordinary field.
+Value? _ctorProofType(
+  Globals globals,
+  String dataName,
+  String ctorName,
+  int index,
+  List<Value> values,
+) {
+  final data = globals.data[dataName];
+  final ctor = globals.ctor(dataName, ctorName);
+  if (data == null || ctor == null) return null;
+  final p = data.paramCount;
+  if (index < p) return null;
+  final j = index - p;
+  if (j >= ctor.args.length) return null;
+  final argEnv = Env([
+    ...values.sublist(0, p),
+    ...values.sublist(p, index),
+  ], globals);
+  final type = eval(ctor.args[j].type, argEnv);
+  // Only Prop becomes a VProof. The constructor-argument mask and the
+  // proof-irrelevance fallback are Prop-only, so SProp stays on the eager
+  // path rather than creating a value that conversion would not skip.
+  return proofSortOf(globals, argEnv.locals.length, type) == ProofSort.prop
+      ? type
+      : null;
+}
 
 /// The application whose evaluation is in progress, for diagnostics.
 ///
@@ -572,6 +694,7 @@ String describeValue(Value value) => switch (value) {
   VData(:final name) => 'VData($name)',
   VConstr(:final dataName, :final ctorName, :final args) =>
     'VConstr($dataName.$ctorName, ${args.length} args)',
+  VProof() => 'VProof',
   VFun(:final def, :final spine) => 'VFun(${def.id}, ${spine.length} args)',
   VMatch(:final level, :final spine) =>
     'VMatch(level $level, ${spine.length} args)',
@@ -600,6 +723,7 @@ Value apply(Value fn, Value arg) {
       ),
       _ => VNeutral(head, [...args, arg]),
     },
+    VProof(:final term, :final env) => apply(eval(term, env), arg),
     _ =>
       throw CheckerError(
         'NotAFunction',
@@ -1159,6 +1283,7 @@ final class _QuoteMemo {
       ctorName,
       [for (final arg in args) quote(arg, level)],
     ),
+    VProof(:final term, :final env) => quote(eval(term, env), level),
     VFun(:final def, :final spine) => _applyTerm(TTop(def.id), [
       for (final arg in spine) quote(arg, level),
     ]),
