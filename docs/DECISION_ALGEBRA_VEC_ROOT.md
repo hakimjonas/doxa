@@ -246,7 +246,8 @@ independent checker evaluating the `Rat.mk` proof fields
 (`ratNormRawDenPos`, `ratNormRawCoprime`) eagerly in `TConstr`
 (`doxa_checker/lib/src/value.dart:489`) even though conversion skips
 `Prop`-sorted fields (`checker.dart:745`); the 2.0 s attribution is the
-isolation plus this code reading. The optimization is a separate increment.
+isolation plus this code reading. The optimization is a separate increment;
+it landed after this decision (see `CHANGELOG.md`).
 
 The file hash and size are provisional until the final split text is formatted
 and exported. The core hash and the 35/35 lock are the stable evidence.
@@ -494,8 +495,9 @@ would refute it.
   `ratNormRawCoprime`) eagerly in `TConstr`
   (`doxa_checker/lib/src/value.dart:489`) even though conversion skips
   `Prop`-sorted fields (`checker.dart:745`); the 2.0 s attribution is the
-  isolation plus this code reading. The optimization is a separate increment.
-  The export wall time, measured with `/usr/bin/time -v` for both, rises from
+  isolation plus this code reading. The optimization is a separate increment;
+  it landed after this decision (see `CHANGELOG.md`). The export wall time,
+  measured with `/usr/bin/time -v` for both, rises from
   5.03 s (the `doxa export` CLI) to 10.56 s (the harness); both figures include
   Dart VM startup.
 - The file hash is layout-dependent. The file hash includes source spans and

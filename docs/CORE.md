@@ -879,6 +879,13 @@ This is the constructor-argument mask added in #73. `SProp` has strict
 irrelevance: any two `SProp` values are equal, and the same argument mask
 applies. The first fragment uses `Prop` and not `SProp`.
 
+Evaluation follows the same mask for a `Prop`-sorted field. A `Prop`-sorted
+constructor field is a proof, so the checker keeps it as an unevaluated proof
+value and forces the field term only when a rule applies it.
+The usual checking path never forces the field because conversion skips it.
+The regression test is the `Prop`-sorted constructor-field test in
+`doxa_checker/test/value_test.dart`.
+
 The kernel tests that pin this rule are in `doxa/test/conv_test.dart`:
 
 - the group `Prop definitional proof irrelevance`, including the tests that

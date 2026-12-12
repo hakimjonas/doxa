@@ -150,12 +150,15 @@ origin is formatted only when an error needs it. On the v1 form the
 `algebraVec` artifact in 5.6 s and 909 MB (from 44.2 s and 910 MB). The
 independent checker read the 551-declaration fragment in 1.14 s with peak
 memory essentially unchanged (319 MB to about 320 MB; from 3.14 s). With
-`algebraVec` onboarded the fragment has 638 declarations and the independent
-checker reads it on the v2 form in 3.5 s and 271 MB. The decomposition over
-the diagnostic controls is 580 ms at 551, 1091 ms at 628 (the A-minimal
+`algebraVec` onboarded the fragment has 638 declarations. Before the
+proof-field fix the independent checker read it on the v2 form in 3.5 s and
+271 MB, with the decomposition 580 ms at 551, 1091 ms at 628 (the A-minimal
 control), 1334 ms at 636 (628 plus the other eight `Rat` declarations), and
-3375–3514 ms at 638. The two `Rat` product/sum evaluations cost about 2.0 s,
-and the `algebraVec` onboarding adds about 0.5–0.6 s. The regressions are
+3375–3514 ms at 638. The two `Rat` product/sum evaluations cost about 2.0 s.
+The checker now keeps a `Prop`-sorted constructor field as an unevaluated
+proof and forces it only when a rule applies it. After the fix the controls
+are 569 ms at 551, 1118 ms at 628, 1132 ms at 636, and 1342 ms at 638. The
+regressions are
 `doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
 `checker_test.dart`, and `doxa_checker/test/value_test.dart` for the iterative
 application and the quote memo.
@@ -164,12 +167,13 @@ The core export is now schema v2 with a shared subterm table. The
 638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
 551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
 the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
-reads the 638-declaration fragment in 3.5 s and 271 MB and the 638-declaration
-`algebraVec` artifact in 3.7 s and 274 MB. The two `Rat` evaluations account
-for about 2.0 s of the fragment figure; the `algebraVec` onboarding adds about
-0.5–0.6 s. Readers still accept v1 artifacts,
-and the semantic layer keeps the inline term form. Sharing identical
-declarations across modules is a separate artifact-size optimization.
+reads the 638-declaration fragment in 1.3 s and 273 MB and the 638-declaration
+`algebraVec` artifact in 1.3–1.5 s and 275 MB. Before the proof-field fix the
+fragment took 3.5 s and the `algebraVec` artifact 3.7 s; the two `Rat`
+evaluations accounted for about 2.0 s, which the fix recovers. Readers still
+accept v1 artifacts, and the semantic layer keeps the inline term form.
+Sharing identical declarations across modules is a separate artifact-size
+optimization.
 
 ### Capable
 

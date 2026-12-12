@@ -930,6 +930,7 @@ Value? inferValueType(Ctx ctx, Value value) => switch (value) {
   VSProp() => const VType(1),
   VData(:final name) => _sortOfData(ctx, name),
   VConstr(:final dataName, :final args) => _dataType(ctx, dataName, args),
+  VProof(:final type) => type,
   VPi(:final codomain) => _inferPiType(ctx, codomain),
   _ => null,
 };
@@ -1357,6 +1358,9 @@ bool _containsLevelWhere(
         args.any((arg) => _containsLevelWhere(arg, test)),
   VData(:final args) ||
   VConstr(:final args) => args.any((arg) => _containsLevelWhere(arg, test)),
+  VProof(:final type, :final env) =>
+    _containsLevelWhere(type, test) ||
+        env.locals.any((arg) => _containsLevelWhere(arg, test)),
   VFun(:final spine) => spine.any((arg) => _containsLevelWhere(arg, test)),
   VMatch(:final scrutinee, :final cases, :final spine) =>
     _containsLevelWhere(scrutinee, test) ||
@@ -1745,6 +1749,8 @@ bool _mayReadLevel(Value value, int target, Set<Object> seen) {
   switch (value) {
     case VType() || VProp() || VSProp():
       return false;
+    case VProof():
+      return true;
     case VNeutral(:final head, :final args):
       for (final arg in args) {
         if (_mayReadLevel(arg, target, seen)) return true;
@@ -1950,6 +1956,15 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         for (final arg in args)
           _substLevel(arg, targetLevel, replacement, level),
       ]);
+    case VProof(:final type, :final term, :final env):
+      return VProof(
+        _substLevel(type, targetLevel, replacement, level),
+        term,
+        Env([
+          for (final value in env.locals)
+            _substLevel(value, targetLevel, replacement, level),
+        ], env.globals),
+      );
     case VFun(:final def, :final spine):
       return VFun(def, [
         for (final arg in spine)

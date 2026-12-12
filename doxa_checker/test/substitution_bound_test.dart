@@ -252,6 +252,15 @@ Value _eagerSubstitute(
         for (final arg in args)
           _eagerSubstitute(arg, targetLevel, replacement, level),
       ]);
+    case VProof(:final type, :final term, :final env):
+      return VProof(
+        _eagerSubstitute(type, targetLevel, replacement, level),
+        term,
+        Env([
+          for (final value in env.locals)
+            _eagerSubstitute(value, targetLevel, replacement, level),
+        ], env.globals),
+      );
     case VFun(:final def, :final spine):
       return VFun(def, [
         for (final arg in spine)
