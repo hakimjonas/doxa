@@ -2,9 +2,10 @@
 //
 // Each declaration is the type of the corresponding library declaration.
 // The body is the statement identity; the annotation is the body's sort.
-// The 33 proof statements are Prop-valued; the two impl statements are
-// Type-valued. `doxa compare --update` writes the statement lock from this
-// file, and CI compares the export type with each body by the kernel's
+// The 42 proof statements are Prop-valued. Of the thirteen impl statements,
+// the seven Vec instance statements are Type 1 and the six closed dictionary
+// statements are Type. `doxa compare --update` writes the statement lock from
+// this file, and CI compares the export type with each body by the kernel's
 // conversion.
 import "../stdlib/rational.doxa"
 // For `Lt zero n`, `div m n * n + mod m n = m` and `Lt (mod m n) n`.
@@ -203,3 +204,148 @@ val ratMultiplyOneLeft_statement: Prop := (_a: Rat) -> Eq Rat (ratMultiply ratOn
 // `ratMultiply ratOne x = x`, `ratMultiply x ratOne = x`, `ratMultiply x y = ratMultiply y x`, `ratMultiply (ratMultiply x y) z = ratMultiply x (ratMultiply y z)`, `ratMultiply (ratAdd x y) z = ratAdd (ratMultiply x z) (ratMultiply y z)`, and `ratMultiply x (ratAdd y z) = ratAdd (ratMultiply x y) (ratMultiply x z)`. These are the `Ring` and `CommRing` fields.
 
 val ratMultiplyOneRight_statement: Prop := (_a: Rat) -> Eq Rat (ratMultiply _a ratOne) _a
+// The vectors under pointwise addition form an additive monoid at every length,
+// when the element type is an additive monoid.
+
+val _impl_AddMonoid_Vec_statement: Type 1 :=
+  (_a: Type) -> (_b: Nat) -> AddMonoid _a -> AddMonoid (Vec _a _b)
+// The vectors under pointwise addition and negation form an additive group at
+// every length, when the element type is an additive group.
+
+val _impl_AddGroup_Vec_statement: Type 1 :=
+  (_a: Type) -> (_b: Nat) -> AddGroup _a -> AddGroup (Vec _a _b)
+// The vectors under pointwise addition form an additive commutative group at
+// every length, when the element type is an additive commutative group.
+
+val _impl_AddCommGroup_Vec_statement: Type 1 :=
+  (_a: Type) -> (_b: Nat) -> AddCommGroup _a -> AddCommGroup (Vec _a _b)
+// The vectors under pointwise multiplication form a monoid at every length,
+// when the element type is one.
+
+val _impl_Monoid_Vec_statement: Type 1 := (_a: Type) -> (_b: Nat) -> Monoid _a -> Monoid (Vec _a _b)
+// The vectors under pointwise multiplication form a commutative monoid at every
+// length, when the element type is one.
+
+val _impl_CommMonoid_Vec_statement: Type 1 :=
+  (_a: Type) -> (_b: Nat) -> CommMonoid _a -> CommMonoid (Vec _a _b)
+// The vectors under the pointwise operations form a ring at every length, when
+// the element type is a ring.
+
+val _impl_Ring_Vec_statement: Type 1 := (_a: Type) -> (_b: Nat) -> Ring _a -> Ring (Vec _a _b)
+// The vectors under the pointwise operations form a commutative ring at every
+// length, when the element type is one.
+
+val _impl_CommRing_Vec_statement: Type 1 :=
+  (_a: Type) -> (_b: Nat) -> CommRing _a -> CommRing (Vec _a _b)
+// The replicate of `addZero` is a left identity of pointwise addition.
+
+val vzeroAdd_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> {_d: AddMonoid _a} -> Eq (Vec _a _b) (vadd _a _b (vreplicate _b addZero) _c) _c
+// The replicate of `addZero` is a right identity of pointwise addition.
+
+val vaddZero_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> {_d: AddMonoid _a} -> Eq (Vec _a _b) (vadd _a _b _c (vreplicate _b addZero)) _c
+// Pointwise addition is associative at every position.
+
+val vaddAssoc_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> (_d: Vec _a _b)
+        -> (_e: Vec _a _b)
+          -> {_f: AddMonoid _a}
+            -> Eq (Vec _a _b) (vadd _a _b (vadd _a _b _c _d) _e) (vadd _a _b _c (vadd _a _b _d _e))
+// The replicate of the carrier unit is a left identity of the pointwise
+// operation.
+
+val voneMul_statement: Prop :=
+  {_a: Type}
+  -> (_b: Nat)
+    -> (_c: _a -> _a -> _a)
+      -> (_d: _a)
+        -> (_e: (_f: _a) -> Eq _a (_c _d _f) _f)
+          -> (_g: Vec _a _b) -> Eq (Vec _a _b) (vzipWith _b _c (vreplicate _b _d) _g) _g
+// The replicate of the carrier unit is a right identity.
+
+val vmulOne_statement: Prop :=
+  {_a: Type}
+  -> (_b: Nat)
+    -> (_c: _a -> _a -> _a)
+      -> (_d: _a)
+        -> (_e: (_f: _a) -> Eq _a (_c _f _d) _f)
+          -> (_g: Vec _a _b) -> Eq (Vec _a _b) (vzipWith _b _c _g (vreplicate _b _d)) _g
+// A carrier operation that is associative makes the pointwise operation
+// associative.
+
+val vmulAssoc_statement: Prop :=
+  {_a: Type}
+  -> (_b: Nat)
+    -> (_c: _a -> _a -> _a)
+      -> (_d: (_e: _a) -> (_f: _a) -> (_g: _a) -> Eq _a (_c (_c _e _f) _g) (_c _e (_c _f _g)))
+        -> (_h: Vec _a _b)
+          -> (_i: Vec _a _b)
+            -> (_j: Vec _a _b)
+              -> Eq
+                  (Vec _a _b)
+                  (vzipWith _b _c (vzipWith _b _c _h _i) _j)
+                  (vzipWith _b _c _h (vzipWith _b _c _i _j))
+// A carrier operation that is commutative makes the pointwise operation
+// commutative.
+
+val vmulComm_statement: Prop :=
+  {_a: Type}
+  -> (_b: Nat)
+    -> (_c: _a -> _a -> _a)
+      -> (_d: (_e: _a) -> (_f: _a) -> Eq _a (_c _e _f) (_c _f _e))
+        -> (_g: Vec _a _b)
+          -> (_h: Vec _a _b) -> Eq (Vec _a _b) (vzipWith _b _c _g _h) (vzipWith _b _c _h _g)
+// Left distributivity of `f` over `g` at every position.
+
+val vaddMul_statement: Prop :=
+  {_a: Type}
+  -> (_b: Nat)
+    -> (_c: _a -> _a -> _a)
+      -> (_d: _a -> _a -> _a)
+        -> (_e: (_f: _a)
+          -> (_g: _a) -> (_h: _a) -> Eq _a (_c (_d _f _g) _h) (_d (_c _f _h) (_c _g _h)))
+          -> (_i: Vec _a _b)
+            -> (_j: Vec _a _b)
+              -> (_k: Vec _a _b)
+                -> Eq
+                    (Vec _a _b)
+                    (vzipWith _b _c (vzipWith _b _d _i _j) _k)
+                    (vzipWith _b _d (vzipWith _b _c _i _k) (vzipWith _b _c _j _k))
+// Right distributivity of `f` over `g` at every position.
+
+val vmulAdd_statement: Prop :=
+  {_a: Type}
+  -> (_b: Nat)
+    -> (_c: _a -> _a -> _a)
+      -> (_d: _a -> _a -> _a)
+        -> (_e: (_f: _a)
+          -> (_g: _a) -> (_h: _a) -> Eq _a (_c _f (_d _g _h)) (_d (_c _f _g) (_c _f _h)))
+          -> (_i: Vec _a _b)
+            -> (_j: Vec _a _b)
+              -> (_k: Vec _a _b)
+                -> Eq
+                    (Vec _a _b)
+                    (vzipWith _b _c _i (vzipWith _b _d _j _k))
+                    (vzipWith _b _d (vzipWith _b _c _i _j) (vzipWith _b _c _i _k))
+// `Int` is a monoid under `intMultiply` with `pos (succ zero)` as the unit.
+
+val _impl_Monoid_Int_statement: Type := Monoid Int
+// `intMultiply` is commutative.
+
+val _impl_CommMonoid_Int_statement: Type := CommMonoid Int
+// `Rat` is a monoid under `ratMultiply` with `ratOne` as the unit.
+
+val _impl_Monoid_Rat_statement: Type := Monoid Rat
+// `ratMultiply` is commutative.
+
+val _impl_CommMonoid_Rat_statement: Type := CommMonoid Rat

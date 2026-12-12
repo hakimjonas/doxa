@@ -22,9 +22,19 @@ project is ready.
   628 (the A-minimal control), 1334 ms at 636 (628 plus the other eight `Rat`
   declarations), and 3375–3514 ms at 638. The two `Rat` product/sum
   evaluations cost about 2.0 s, and the `algebraVec` onboarding adds about
-  0.5–0.6 s. The checker cost was not the `algebraVec` path. The new
-  declarations are unlocked, and extending the registry is a separate owner
-  decision.
+  0.5–0.6 s. The checker cost was not the `algebraVec` path.
+
+**Statement registry**
+
+- The registry grows from 13 to 15 headline entries and from 35 to 55 locked
+  statements. The new entries are the seven `Vec` class dictionaries with the
+  nine projection-free pointwise laws, and the four `Int`/`Rat` monoid
+  dictionaries. Four standalone superclass-projection lemmas
+  (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`) stay
+  unlocked because their exported types contain the `_super` projection, which
+  the comparator's pure-type-expression guard rejects; the class instances are
+  locked through the seven dictionaries. The 638-declaration artifact, core,
+  and fragment are unchanged.
 
 **Checker**
 

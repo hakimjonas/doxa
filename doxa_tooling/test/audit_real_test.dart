@@ -31,7 +31,7 @@ void main() {
     );
 
     expect(result.findings, isEmpty);
-    expect(result.entryCount, 13);
+    expect(result.entryCount, 15);
     expect(result.surface['declarations'], 638);
     expect(result.surface['modules'], 24);
     expect(result.surface['groups'], 35);
