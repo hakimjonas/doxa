@@ -6,6 +6,16 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Parser recovery**
+
+- A malformed declaration no longer fails the whole parse. `parseProgram`
+  returns a `Partial` with the declarations parsed before and after the
+  malformed one, plus the parse errors. The CST marks the skipped text with an
+  unexpected-region node, so it stays lossless and position-indexable. The LSP
+  resolves hover, definition, and diagnostics on the valid declarations of a
+  broken file. `doxa check` reports the parse errors and checks the recovered
+  declarations; the formatter still refuses a file with parse errors.
+
 **Fragment onboarding**
 
 - `algebraVec` joins the rational-rooted fragment. `algebraIntRat.doxa` is

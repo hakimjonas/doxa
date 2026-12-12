@@ -363,17 +363,20 @@ val example : Nat := zero
   group('data declaration: does not accept malformed', () {
     test('missing colon after data name', () {
       final r = parseProgram('data Nat { zero : Nat; }');
-      expect(r, isA<Failure<ParseError, SProgram>>());
+      expect(r, isNot(isA<Success<ParseError, SProgram>>()));
+      expect(r.errors, isNotEmpty);
     });
 
     test('missing braces', () {
       final r = parseProgram('data Nat : Type');
-      expect(r, isA<Failure<ParseError, SProgram>>());
+      expect(r, isNot(isA<Success<ParseError, SProgram>>()));
+      expect(r.errors, isNotEmpty);
     });
 
     test('ctor without type annotation', () {
       final r = parseProgram('data Nat : Type { zero ; succ : Nat -> Nat; }');
-      expect(r, isA<Failure<ParseError, SProgram>>());
+      expect(r, isNot(isA<Success<ParseError, SProgram>>()));
+      expect(r.errors, isNotEmpty);
     });
   });
 }

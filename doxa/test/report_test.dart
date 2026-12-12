@@ -355,8 +355,12 @@ void main() {
     test('reportParseFailure formats a Rumil Failure', () {
       final src = _src('val x := )\n');
       final r = parseProgram(src.text);
-      expect(r, isA<Failure<ParseError, Object?>>());
-      final out = reportParseFailure(src, r as Failure<ParseError, Object?>);
+      expect(r.errors, isNotEmpty);
+      final failure = Failure<ParseError, Object?>(
+        () => r.errors,
+        r.errors.first.location,
+      );
+      final out = reportParseFailure(src, failure);
       expect(out, contains('error: parse error'));
       expect(out, contains('input.doxa:'));
     });

@@ -212,10 +212,9 @@ void main() {
     test('a fun declaration always states its return type', () {
       // `fun` requires `: T`, so the unannotated-inference path exists only
       // for `val` and `type`.
-      expect(
-        parseProgram('fun f(x: Nat) := x\n'),
-        isA<Failure<ParseError, SProgram>>(),
-      );
+      final rejected = parseProgram('fun f(x: Nat) := x\n');
+      expect(rejected, isNot(isA<Success<ParseError, SProgram>>()));
+      expect(rejected.errors, isNotEmpty);
       expect(
         parseProgram('fun f(x: Nat): Nat := x\n'),
         isA<Success<ParseError, SProgram>>(),

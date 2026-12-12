@@ -671,6 +671,31 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
     return 1;
   }
 
+  // A wholly malformed file has no recovered declaration to check. Render it
+  // through the same single parse-failure path as before recovery.
+  if (program.decls.isEmpty && parseResult.errors.isNotEmpty) {
+    final errors = parseResult.errors;
+    final furthest = errors
+        .map((error) => error.location)
+        .reduce((a, b) => a.offset >= b.offset ? a : b);
+    stderrSink.write(
+      reportParseFailure(
+        source,
+        Failure<ParseError, Object?>.eager(errors, furthest),
+        color: color,
+      ),
+    );
+    return 1;
+  }
+
+  // A file with a malformed declaration still parses the declarations around
+  // it. Report those parse errors, then check the recovered declarations so a
+  // valid declaration is not hidden by a broken neighbour.
+  final parseDiagnostics = [
+    for (final error in parseResult.errors)
+      reportParseError(source, error, color: color),
+  ];
+
   // Seed bindings + dataDecls from the prelude so user code can
   // reference `Eq`, `Acc`, and any other ambient names without
   // redeclaring them.
@@ -835,8 +860,9 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
     }
   }
 
-  if (diagnostics.isNotEmpty) {
-    stderrSink.write(diagnostics.join('\n'));
+  final allDiagnostics = [...parseDiagnostics, ...diagnostics];
+  if (allDiagnostics.isNotEmpty) {
+    stderrSink.write(allDiagnostics.join('\n'));
     return 1;
   }
 

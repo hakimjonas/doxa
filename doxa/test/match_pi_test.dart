@@ -75,7 +75,8 @@ val k: Nat := match zero returning (Nat -> Nat) {
   case succ m_ => (x: Nat) => x
 } zero
 ''');
-      expect(r, isA<Failure<ParseError, SProgram>>());
+      expect(r, isNot(isA<Success<ParseError, SProgram>>()));
+      expect(r.errors, isNotEmpty);
     });
   });
 }

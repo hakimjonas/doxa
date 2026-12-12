@@ -5,7 +5,9 @@
 /// duplicating the 800-line parser while still producing a position-
 /// indexable, source-reconstructable CST.
 ///
-/// The existing `parse.dart` and `parseProgram`/`parseExpr` are unchanged.
+/// The tree follows the AST that `parse.dart` produces. When the parser
+/// recovers from a malformed declaration, the tokens the AST does not cover
+/// become an unexpected-region node, so the tree stays lossless.
 library;
 
 import 'package:rumil/rumil.dart';
@@ -50,18 +52,23 @@ final class ParseTreeResult {
 
 /// Parse [source] into both an AST and a GreenNode CST.
 ///
-/// The existing callers of [parseProgram] are unchanged — this is an
-/// additive entry point.
+/// A malformed declaration yields a [Partial]: the AST holds the declarations
+/// that parsed around it, and the tree holds those declaration nodes plus an
+/// unexpected-region node for the tokens the AST does not cover.
 Result<ParseError, ParseTreeResult> parseProgramTree(String source) {
   final r = parseProgram(source);
   if (r case Success<ParseError, SProgram>(:final value)) {
     return Success(ParseTreeResult(value, _buildTree(source, value)), 0);
   }
-  if (r case Partial<ParseError, SProgram>(:final value)) {
+  if (r case Partial<ParseError, SProgram>(
+    :final value,
+    :final errorThunk,
+    :final consumed,
+  )) {
     return Partial(
       ParseTreeResult(value, _buildTree(source, value)),
-      () => const [],
-      0,
+      errorThunk,
+      consumed,
     );
   }
   final fallback = GreenTree<DoxaToken, DoxaSyntax>(
@@ -70,7 +77,7 @@ Result<ParseError, ParseTreeResult> parseProgramTree(String source) {
   );
   return Partial(
     ParseTreeResult(const SProgram([]), fallback),
-    () => const [],
+    () => r.errors,
     0,
   );
 }
@@ -100,6 +107,12 @@ Result<ParseError, ParseTreeResult> parseExprTree(String source) {
 
 /// Build a [DoxaGreen] tree from [source] by grouping tokenization spans
 /// according to the AST's declaration structure.
+///
+/// Tokens outside every declaration span are emitted in order. A run that
+/// carries more than whitespace and comments is a recovery gap: the AST does
+/// not cover it, so it is wrapped in [GreenUnexpected]. This keeps the tree
+/// lossless and position-indexable while marking the text the parser could not
+/// turn into a declaration.
 DoxaGreen _buildTree(String source, SProgram program) {
   final tokens = tokenizeDoxaSpans(source);
   if (source.isEmpty) {
@@ -110,32 +123,56 @@ DoxaGreen _buildTree(String source, SProgram program) {
   var ti = 0;
 
   for (final decl in program.decls) {
-    ti = _emitLeading(tokens, ti, decl.span.start, declNodes);
+    ti = _emitGap(tokens, ti, decl.span.start, declNodes);
     final (node, nextTi) = _buildDeclNode(tokens, ti, decl);
     declNodes.add(node);
     ti = nextTi;
   }
 
+  final trailing = <DoxaGreen>[];
   while (ti < tokens.length) {
-    declNodes.add(tokenToGreen(tokens[ti]));
+    trailing.add(tokenToGreen(tokens[ti]));
     ti++;
   }
+  _appendGap(trailing, declNodes);
 
   return GreenTree<DoxaToken, DoxaSyntax>(DoxaSyntax.sourceFile, declNodes);
 }
 
-int _emitLeading(
+/// Emit the tokens that end at or before [start] as a gap, and return the
+/// index of the first token at or after [start].
+int _emitGap(
   List<Spanned<Token>> tokens,
   int ti,
   int start,
   List<DoxaGreen> out,
 ) {
+  final gap = <DoxaGreen>[];
   while (ti < tokens.length && tokens[ti].end <= start) {
-    out.add(tokenToGreen(tokens[ti]));
+    gap.add(tokenToGreen(tokens[ti]));
     ti++;
   }
+  _appendGap(gap, out);
   return ti;
 }
+
+/// Append [gap] to [out], wrapping it when it contains non-trivia tokens.
+///
+/// Whitespace and comment runs keep their flat token form so a valid file's
+/// tree is unchanged.
+void _appendGap(List<DoxaGreen> gap, List<DoxaGreen> out) {
+  if (gap.isEmpty) return;
+  if (gap.any((node) => !_isTrivia(node))) {
+    out.add(GreenUnexpected<DoxaToken, DoxaSyntax>(List.unmodifiable(gap)));
+  } else {
+    out.addAll(gap);
+  }
+}
+
+/// Whether [node] is whitespace or a comment.
+bool _isTrivia(DoxaGreen node) =>
+    node is GreenToken<DoxaToken, DoxaSyntax> &&
+    (node.kind == DoxaToken.whitespace || node.kind == DoxaToken.comment);
 
 (DoxaGreen, int) _buildDeclNode(
   List<Spanned<Token>> tokens,

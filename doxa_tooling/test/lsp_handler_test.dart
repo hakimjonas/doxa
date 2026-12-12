@@ -1777,6 +1777,56 @@ val bad : Status := missing
       expect(definition!['result'], isNull);
     });
 
+    test('recovered declarations stay navigable after a parse error', () {
+      final handler = LspHandler();
+      final notifications = <Map<String, dynamic>>[];
+      handler.onNotification = notifications.add;
+      const uri = 'file:///workspace/recovered.doxa';
+      const source = '''
+data Status : Type {
+  ready : Status;
+  blocked : Status;
+}
+
+val good : Status := ready
+val broken : Status :=
+val after : Status := good
+''';
+      handler.handle(_didOpen(uri, source));
+
+      final diagnostics = _lastDiagnostics(notifications);
+      expect(diagnostics, isNotEmpty);
+      expect(
+        diagnostics.any(
+          (diagnostic) =>
+              ((diagnostic as Map<String, dynamic>)['message'] as String)
+                  .contains('expected an expression'),
+        ),
+        isTrue,
+        reason: diagnostics.toString(),
+      );
+
+      final good = _sourcePosition(source, 'val good : Status := ready');
+      final goodUse = good.character + 'val good : Status := '.length;
+      final hover = handler.handle(
+        _linePositionRequest(1, 'textDocument/hover', uri, good.line, goodUse),
+      );
+      expect(hover!['result'], isNotNull);
+
+      final after = _sourcePosition(source, 'val after : Status := good');
+      final afterUse = after.character + 'val after : Status := '.length;
+      final definition = handler.handle(
+        _linePositionRequest(
+          2,
+          'textDocument/definition',
+          uri,
+          after.line,
+          afterUse,
+        ),
+      );
+      expect(definition!['result'], isNotNull);
+    });
+
     test('repairing the failing declaration restores full results', () {
       final handler = LspHandler();
       final notifications = <Map<String, dynamic>>[];

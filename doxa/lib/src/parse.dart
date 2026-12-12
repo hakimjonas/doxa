@@ -38,8 +38,10 @@ import 'term.dart' show Icit;
 /// Parse a Doxa program from source text.
 ///
 /// Returns a Rumil `Result`. On success the `SProgram` carries spans on
-/// every node; on failure the `ParseError` list carries source locations
-/// for diagnostic output.
+/// every node. A malformed declaration is recovered rather than returned as a
+/// `Failure`: the result is a `Partial` whose value holds the declarations
+/// that parsed before and after the malformed one, and whose `errors` hold the
+/// parse errors for diagnostic output.
 Result<ParseError, SProgram> parseProgram(String input) => _program.run(input);
 
 /// Parse a single expression. Useful for tests and REPL-style use.
@@ -1903,15 +1905,87 @@ final Parser<ParseError, SDecl> _decl =
     _typeDecl |
     _funDecl;
 
-/// Parse zero or more declarations until EOF, preserving the furthest parse
-/// position from failed declarations. Unlike [_decl.many], when a declaration
-/// fails partway through the [_decl] parser (e.g. due to an invalid character),
-/// the failure's [Location] is kept by the [_or] combinator's position
-/// comparison so diagnostics cite the actual problem rather than the start of
-/// the declaration.
+/// A declaration-start keyword, matched exactly, without trailing whitespace.
+///
+/// The word must end at a non-identifier character, mirroring [_keyword], so
+/// `type` does not match `typeclass` and `import` does not match an identifier
+/// that starts with the same letters. The callers use it behind `lookAhead`.
+Parser<ParseError, void> _keywordAhead(String word) => string(
+  word,
+).thenSkip((alphaNum() | char('_')).notFollowedBy).as<void>(null);
+
+/// The keywords that can begin a top-level declaration.
+///
+/// `opaque` begins an `opaque val` or `opaque fun` declaration. The modifier is
+/// consumed inside [_valDecl] and [_funDecl], but a malformed opaque
+/// declaration restores to the `opaque` keyword, so recovery must treat
+/// `opaque` as a start token as well.
+final Parser<ParseError, void> _declStartKeyword =
+    _keywordAhead('typeclass') |
+    _keywordAhead('impl') |
+    _keywordAhead('import') |
+    _keywordAhead('data') |
+    _keywordAhead('theorem') |
+    _keywordAhead('val') |
+    _keywordAhead('type') |
+    _keywordAhead('fun') |
+    _keywordAhead('opaque');
+
+/// Succeeds just after a newline when a declaration keyword follows it.
+///
+/// Recovery resumes at a top-level declaration, so the keyword must follow a
+/// newline. The `fun` members of an `impl` or `typeclass` body are indented
+/// and are not declaration boundaries.
+final Parser<ParseError, void> _declStartAfterNewline = char(
+  '\n',
+).skipThen(_declStartKeyword.lookAhead);
+
+/// Consume input up to the next top-level declaration boundary.
+///
+/// Steps over every character that does not sit at a newline followed by a
+/// declaration keyword, then consumes that newline and stops. The keyword
+/// itself is left for the declaration parser. End of input also ends the scan.
+/// The caller has already consumed the first character of the malformed
+/// declaration, so every call makes progress.
+final Parser<ParseError, void> _skipToNextDeclStart = _declStartAfterNewline
+    .notFollowedBy
+    .skipThen(anyChar())
+    .many
+    .thenSkip(_declStartAfterNewline.optional.as<void>(null));
+
+/// Consume one malformed declaration.
+///
+/// The first character is consumed unconditionally: a malformed declaration
+/// can itself begin with a declaration keyword (for example `val x : T :=`
+/// with no body), and stopping there would make no progress.
+final Parser<ParseError, void> _recoverDecl = anyChar().thenSkip(
+  _skipToNextDeclStart,
+);
+
+/// A declaration, or `null` after skipping a malformed one.
+///
+/// [Parser.recover] turns a [_decl] failure into a [Partial] carrying the
+/// failure's errors, then runs [_recoverDecl] from the same position. The
+/// declaration list that [_programDecls] builds therefore keeps every
+/// declaration before and after the malformed one, while the errors stay on
+/// the result.
+final Parser<ParseError, SDecl?> _declOrRecover = _decl
+    .map<SDecl?>((decl) => decl)
+    .recover(_recoverDecl.map((_) => null));
+
+/// Parse zero or more declarations until EOF.
+///
+/// A malformed declaration does not fail the whole program. [_declOrRecover]
+/// skips it, records its parse errors, and parsing continues at the next
+/// top-level declaration, so the result is a [Partial] carrying the recovered
+/// declarations plus the errors. Trailing whitespace still ends the program
+/// through the [_ws] and `eof` branch.
 final Parser<ParseError, List<SDecl>> _programDecls = defer(
-  () => _decl
-      .flatMap((first) => _programDecls.map((rest) => [first, ...rest]))
+  () => _declOrRecover
+      .flatMap(
+        (decl) =>
+            _programDecls.map((rest) => decl == null ? rest : [decl, ...rest]),
+      )
       .or(_ws.skipThen(eof()).map((_) => <SDecl>[])),
 );
 

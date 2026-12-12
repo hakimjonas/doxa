@@ -112,7 +112,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-11)
 
-Verified on 2026-12-11: kernel 925 tests, tooling 1010 tests, and stdlib 3 tests.
+Verified on 2026-12-12: kernel 926 tests, tooling 1013 tests, and stdlib 3 tests.
 The fragment export is
 `4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8`
 (638 declarations, 24 modules, and 35 groups; core hash
@@ -120,6 +120,12 @@ The fragment export is
 independent checker accepts 638 declarations. The audit has 13 entries with no
 findings, and the statement lock is 35/35.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:855`).
+Parser recovery keeps a malformed declaration from hiding its neighbours:
+`parseProgram` returns the recovered declarations with the parse errors, the CST
+marks the skipped text with an unexpected-region node, and the LSP resolves
+hover and definition on the valid parts
+(`doxa_tooling/test/parse_tree_test.dart`,
+`doxa_tooling/test/lsp_handler_test.dart`).
 
 ### Correct
 

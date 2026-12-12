@@ -88,6 +88,16 @@ final class IncrementalCheckSession {
       return parsed.failure!;
     }
     final program = parsed.program!;
+    if (program.decls.isEmpty && parsed.parseErrors.isNotEmpty) {
+      // No declaration survived recovery. Keep the last complete records and
+      // import baseline for a later repair, matching the pre-recovery
+      // parse-failure path.
+      lastRecheckStart = -1;
+      lastReusedDeclarationCount = 0;
+      lastRecheckedDeclarationCount = 0;
+      lastFallbackReason = 'parse_failure';
+      return CheckFailure(errors: parsed.parseErrors);
+    }
     final importSlices = _rootImportSlices(program, source);
     final importsChanged =
         _rootImportDeclarationSlices != null &&
@@ -106,7 +116,7 @@ final class IncrementalCheckSession {
         lastRecheckStart = 0;
         lastReusedDeclarationCount = 0;
         lastRecheckedDeclarationCount = 0;
-        return resolved.failure!;
+        return _withParseErrors(resolved.failure!, parsed.parseErrors);
       }
       _imports = resolved.cache!;
     } else {
@@ -137,7 +147,7 @@ final class IncrementalCheckSession {
     );
     lastCheckMilliseconds = checkWatch.elapsedMilliseconds;
     _records = result.records;
-    return result.output;
+    return _withParseErrors(result.output, parsed.parseErrors);
   }
 }
 
@@ -219,25 +229,92 @@ CheckOutput _run({
   final file = SourceFile(filename: filename, text: src);
   final parsed = _parse(file);
   if (parsed.program == null) return parsed.failure!;
+  if (parsed.program!.decls.isEmpty && parsed.parseErrors.isNotEmpty) {
+    return CheckFailure(errors: parsed.parseErrors);
+  }
   final resolved =
       cachedImports == null ? _resolveImports(file, parsed.program!) : null;
-  if (resolved?.failure != null) return resolved!.failure!;
-  return _checkDeclarations(
-    file: file,
-    program: parsed.program!,
-    imports: cachedImports ?? resolved!.cache!,
-  ).output;
+  if (resolved?.failure != null) {
+    return _withParseErrors(resolved!.failure!, parsed.parseErrors);
+  }
+  final checked =
+      _checkDeclarations(
+        file: file,
+        program: parsed.program!,
+        imports: cachedImports ?? resolved!.cache!,
+      ).output;
+  return _withParseErrors(checked, parsed.parseErrors);
 }
 
-({SProgram? program, CheckFailure? failure}) _parse(SourceFile file) {
+/// Add the recovered parse errors to a check result.
+///
+/// A recovered file still checks its valid declarations, so the parse errors
+/// join whatever diagnostics the checked declarations produced. The declared
+/// declarations and semantic metadata are carried through, keeping hover and
+/// definition available on the recovered prefix.
+CheckOutput _withParseErrors(CheckOutput output, List<CheckError> parseErrors) {
+  if (parseErrors.isEmpty) return output;
+  return switch (output) {
+    CheckSuccess(
+      :final declarations,
+      :final count,
+      :final semInfo,
+      :final proofState,
+      :final imports,
+    ) =>
+      CheckFailure(
+        errors: parseErrors,
+        declarations: declarations,
+        semInfo: semInfo,
+        proofState: proofState,
+        checkedCount: count,
+        imports: imports,
+      ),
+    CheckFailure(
+      :final errors,
+      :final proofState,
+      :final declarations,
+      :final semInfo,
+      :final checkedCount,
+      :final imports,
+    ) =>
+      CheckFailure(
+        errors: [...parseErrors, ...errors],
+        declarations: declarations,
+        semInfo: semInfo,
+        proofState: proofState,
+        checkedCount: checkedCount,
+        imports: imports,
+      ),
+  };
+}
+
+({SProgram? program, List<CheckError> parseErrors, CheckFailure? failure})
+_parse(SourceFile file) {
   final result = parseProgram(file.text);
   return switch (result) {
-    Success<ParseError, SProgram>(:final value) ||
-    Partial<ParseError, SProgram>(
-      :final value,
-    ) => (program: value, failure: null),
+    Success<ParseError, SProgram>(:final value) => (
+      program: value,
+      parseErrors: const <CheckError>[],
+      failure: null,
+    ),
+    Partial<ParseError, SProgram>(:final value) => (
+      program: value,
+      parseErrors: [
+        for (final error in result.errors)
+          CheckError(
+            kind: 'parse_error',
+            line: error.location.line,
+            column: error.location.column,
+            message: error is CustomError ? error.message : '$error',
+            span: DoxaSpan(error.location.offset, error.location.offset),
+          ),
+      ],
+      failure: null,
+    ),
     Failure<ParseError, SProgram>(:final furthest) => (
       program: null,
+      parseErrors: const <CheckError>[],
       failure: CheckFailure(
         errors: [
           CheckError(
