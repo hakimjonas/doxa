@@ -155,9 +155,12 @@ proof-field fix the independent checker read it on the v2 form in 3.5 s and
 271 MB, with the decomposition 580 ms at 551, 1091 ms at 628 (the A-minimal
 control), 1334 ms at 636 (628 plus the other eight `Rat` declarations), and
 3375–3514 ms at 638. The two `Rat` product/sum evaluations cost about 2.0 s.
-The checker now keeps a `Prop`-sorted constructor field as an unevaluated
-proof and forces it only when a rule applies it. The mask is `Prop`-only;
-`SProp` remains outside it. After the fix the controls are about 0.57-0.64 s
+The checker now keeps a `Prop`- or `SProp`-sorted constructor field as an
+unevaluated proof and forces it only when a rule applies it. The
+proof-irrelevance fallback fires only when both values are `Prop`-sorted or
+both are `SProp`-sorted, so a `Prop`/`SProp` pair stays unequal. This accepts
+more `SProp` conversions than the checker accepted before, though the fragment
+contains no `SProp`. After the fix the controls are about 0.57-0.64 s
 at 551, 1.09-1.21 s at 628, 1.13-1.26 s at 636, and 1.27-1.42 s at 638. The
 regressions are
 `doxa_checker/test/fixtures/stuck_recursor_spine.json` with its test in
