@@ -31,8 +31,7 @@ project is ready.
 - The independent checker no longer evaluates `Prop`-sorted constructor fields
   eagerly. A proof field is kept as an unevaluated `VProof` value and forced
   only when a rule applies it; conversion already skipped the field by proof
-  irrelevance. The mask is `Prop`-only; `SProp` remains on the eager path and
-  is a scoped gap. On the 638 fragment the checker falls from about 3.5 s to
+  irrelevance. On the 638 fragment the checker falls from about 3.5 s to
   1.3 s and 273 MB; the 551 and 628 controls are not regressed. The pre-fix
   decomposition was 580 ms at 551, 1091 ms at 628, 1334 ms at 636, and
   3375–3514 ms at 638, with the two `Rat` product/sum evaluations accounting
@@ -40,6 +39,15 @@ project is ready.
   deterministic guard is the `Prop`-sorted constructor-field test in
   `doxa_checker/test/value_test.dart`; `tool/checker_bench.dart` rebuilds the
   controls.
+- The checker's constructor-argument mask and evaluation skip now cover
+  `SProp` as well as `Prop`. A constructor field whose declared type is
+  `SProp`-sorted is kept as an unevaluated proof, and the constructor mask
+  skips it. The proof-irrelevance fallback fires when both values are
+  `Prop`-sorted or both are `SProp`-sorted; a `Prop`/`SProp` pair stays
+  unequal. This matches the kernel's strict `SProp` irrelevance. It is an
+  accepted-language change: the checker accepts more `SProp` conversions than
+  before. The first fragment still contains no `SProp`, and the 638/551
+  artifacts and the statement lock are unchanged.
 
 **Export schema**
 

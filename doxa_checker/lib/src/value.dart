@@ -152,14 +152,15 @@ final class VConstr extends Value {
   const VConstr(this.dataName, this.ctorName, this.args);
 }
 
-/// A constructor field whose declared type is `Prop` sorted.
+/// A constructor field whose declared type is `Prop` or `SProp` sorted.
 ///
 /// The field is a proof, so its term is not evaluated when the constructor
 /// value is built. The term and environment are kept so a quote that needs
 /// the field can evaluate it later. Conversion skips the field by proof
-/// irrelevance, so the normal checking path never forces it. A function-typed
-/// proof field is forced when it is applied, because a proof of a Pi type is
-/// still a function.
+/// irrelevance, so the normal checking path never forces it. `Prop` uses
+/// definitional proof irrelevance and `SProp` uses strict irrelevance; both
+/// make any two field proofs equal. A function-typed proof field is forced
+/// when it is applied, because a proof of a Pi type is still a function.
 final class VProof extends Value {
   /// The declared type of the field.
   final Value type;
@@ -601,7 +602,7 @@ VConstr _evalConstr(
 }
 
 /// The declared type of constructor argument [index] when that type is
-/// `Prop` sorted, or null for an ordinary field.
+/// `Prop` or `SProp` sorted, or null for an ordinary field.
 Value? _ctorProofType(
   Globals globals,
   String dataName,
@@ -621,12 +622,10 @@ Value? _ctorProofType(
     ...values.sublist(p, index),
   ], globals);
   final type = eval(ctor.args[j].type, argEnv);
-  // Only Prop becomes a VProof. The constructor-argument mask and the
-  // proof-irrelevance fallback are Prop-only, so SProp stays on the eager
-  // path rather than creating a value that conversion would not skip.
-  return proofSortOf(globals, argEnv.locals.length, type) == ProofSort.prop
-      ? type
-      : null;
+  // A Prop- or SProp-sorted field is a proof. Keep it as a VProof so the term
+  // is not evaluated; conversion skips the field by irrelevance.
+  final sort = proofSortOf(globals, argEnv.locals.length, type);
+  return sort == ProofSort.prop || sort == ProofSort.sprop ? type : null;
 }
 
 /// The application whose evaluation is in progress, for diagnostics.
