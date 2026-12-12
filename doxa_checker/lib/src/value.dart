@@ -190,7 +190,9 @@ enum ProofSort {
 ///
 /// The result follows the same `whnf` walk as conversion. [level] is the
 /// current context level, used for the fresh variable that opens a `Pi`
-/// codomain. A `Prop` or `SProp` sort is a proof; the sort itself is not.
+/// codomain. A data type whose sort is `Prop` or `SProp` is a proof type; the
+/// `Prop` sort itself is not, while the `SProp` sort is kept for sort
+/// inference.
 ProofSort proofSortOf(Globals globals, int level, Value type) {
   final head = whnf(type);
   return switch (head) {
