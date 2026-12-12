@@ -91,6 +91,35 @@ fun getB(d : Dep) : Eq Nat d.a d.a := d.b
     expect(env.bindings.any((b) => b.name == 'getB'), isTrue);
   });
 
+  test('two product-form records coexist and both construct and project', () {
+    final env = _check('''
+data Point : Type { x : Nat; y : Nat; }
+data Pair : Type { fst : Nat; snd : Nat; }
+val p : Point := Point.mk zero (succ zero)
+val q : Pair := Pair.mk (succ zero) zero
+val px : Nat := p.x
+val py : Nat := p.y
+val qf : Nat := q.fst
+val qs : Nat := q.snd
+''');
+
+    // Each record keeps its own generated `mk`, scoped to the record.
+    expect(env.lookupData('Point')!.ctors.single.name, 'mk');
+    expect(env.lookupData('Pair')!.ctors.single.name, 'mk');
+
+    // The qualifier selects the constructor: the two values belong to
+    // different data types even though both constructors are named `mk`.
+    final p = _evalBinding(env, 'p');
+    final q = _evalBinding(env, 'q');
+    expect((p as VConstr).dataName, 'Point');
+    expect((q as VConstr).dataName, 'Pair');
+
+    expect(_ctorName(_evalBinding(env, 'px')), 'zero');
+    expect(_ctorName(_evalBinding(env, 'py')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qf')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
+  });
+
   test('a nested record projects through', () {
     final env = _check('''
 data Point : Type { x : Nat; y : Nat; }

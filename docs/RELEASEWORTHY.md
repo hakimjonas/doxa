@@ -381,8 +381,6 @@ legs, not their order.
    - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
      `docs/RELEASE_NOTES.md` known limitations);
    - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
-   - one product-form record per module (`doxa/test/record_surface_test.dart`,
-     `doxa/test/record_test.dart`);
    - the remaining non-indexed dependent-motive forms: the explicit family
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general

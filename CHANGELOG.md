@@ -19,6 +19,18 @@ project is ready.
   program whose parse errors are non-empty, since each needs a complete
   declaration set.
 
+**Records**
+
+- A module can declare more than one product-form record. Each product-form
+  declaration generates its own `mk` constructor, scoped to the record, so
+  `Point.mk` and `Pair.mk` resolve to distinct declarations. The surface is
+  unchanged: qualified construction, dotted field projection, and the named
+  constructor-argument form still work. `docs/SPEC_COVERAGE.md` Gap 3 is
+  closed. `doxa/test/record_surface_test.dart` checks two records in one
+  module, and `doxa_tooling/test/import_test.dart` checks an imported module
+  with two records. The fragment export, audit entries, statement lock, and
+  hashes are unchanged.
+
 **Fragment onboarding**
 
 - `algebraVec` joins the rational-rooted fragment. `algebraIntRat.doxa` is

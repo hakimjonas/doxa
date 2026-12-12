@@ -40,7 +40,7 @@ the reason is noted in the gaps section.
 | Declarations — Structural recursion | An unapplied recursive reference is rejected | `doxa_tooling/test/structural_recursion_walker_test.dart` | "unapplied reference (passing function as value) rejected" | Yes |
 | Inductive types and matching | `data` signatures give indices then the target sort; constructor separators | `doxa_tooling/test/inductive_parse_test.dart` | "data Nat with zero and succ", "trailing semicolon after last ctor is accepted", "data Vec[A: Type] : Nat -> Type" | Yes |
 | Inductive types and matching | Constructor result shapes and positivity | `doxa_tooling/test/positivity_test.dart`, `positivity_violation.doxa` | "Nat", "Vec[A] : Nat -> Type", "the canonical Bad: (Bad -> Bad) -> Bad", negative program | Yes |
-| Inductive types and matching | Product-form declarations desugar to one `mk` constructor; every field projects with dotted syntax | `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart` | "Point with two fields constructs and projects both", "a parameterised record projects both fields at Pair Nat", "a third field projects", "a dependent field type mentions the first projection", "a nested record projects through"; "TProj projects \"fst\" from VConstr(Pair, mk)" | Yes |
+| Inductive types and matching | Each product-form declaration desugars to its own `mk` constructor, scoped to the record; every field projects with dotted syntax | `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart`, `doxa_tooling/test/import_test.dart` | "Point with two fields constructs and projects both", "a parameterised record projects both fields at Pair Nat", "a third field projects", "a dependent field type mentions the first projection", "two product-form records coexist and both construct and project", "a nested record projects through", "an imported module with two product-form records constructs each through its own qualified constructor"; "TProj projects \"fst\" from VConstr(Pair, mk)" | Yes |
 | Inductive types and matching | Match arms, constructor binders, wildcard, and `returning` | `doxa_tooling/test/match_parse_test.dart` | "two arms: no separator between them", "ctor with multiple binders", "explicit motive attaches" | Yes |
 | Inductive types and matching | Duplicate arms and coverage | `non_exhaustive_match.doxa`, `doxa_tooling/test/match_step5_unreachability_test.dart` | "Vec[A] n: must cover both vnil and vcons", "duplicate_case.doxa" negative program | Yes |
 | Inductive types and matching | Indexed-family motive and reachability checks | `doxa/test/indexed_induction_test.dart`, `doxa_tooling/test/vmatch_roundtrip_test.dart` | "a Vec induction uses the refined length index and the IH", "a wrong compound-index arm still fails" | Yes |
@@ -88,10 +88,6 @@ without a direct test. None prevents the test suite from passing.
    `data` block produces one recursor per member; a call from one member's
    recursor to a sibling's is not wired as an ι-reduction. A `mutual fun`
    block with `match` covers the same use case.
-3. **Inductive types and matching — one product-form record per module** —
-   every product-form declaration desugars to `mk`; a second one in the same
-   module reports `duplicate declaration "mk"`. Named constructor arguments
-   are the workaround.
 
 ## Closed gaps
 
@@ -113,3 +109,11 @@ carried into an arm, computation on both constructors, the same value written
 with `Nat.rec`, and the rejection of a wrong domain, a wrong result type, a
 wildcard arm, and an indexed scrutinee. The constant type and Pi `returning`
 forms remain on the `TMatch` path.
+
+The one-product-form-record gap is closed. Each product-form declaration
+generates its own `mk` constructor, scoped to the record, so two records in one
+module both construct through their qualified constructor and both project.
+`doxa/test/record_surface_test.dart` checks the two-record module, and
+`doxa_tooling/test/import_test.dart` checks an imported module with two
+product-form records. The fragment export, audit entries, statement lock, and
+hashes are unchanged.

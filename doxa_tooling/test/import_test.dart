@@ -123,6 +123,29 @@ val xs : List[Nat] := nil
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
+    test('an imported module with two product-form records constructs '
+        'each through its own qualified constructor', () {
+      final directory = Directory.systemTemp.createTempSync('doxa-records-');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      File('${directory.path}/records.doxa').writeAsStringSync('''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+data Point : Type { x : Nat; y : Nat; }
+data Pair : Type { fst : Bool; snd : Bool; }
+''');
+      final main = File('${directory.path}/main.doxa')..writeAsStringSync('''
+import "records.doxa"
+val p : Point := Point.mk zero (succ zero)
+val q : Pair := Pair.mk true_ false_
+val px : Nat := p.x
+val qf : Bool := q.fst
+''');
+
+      final result = runFile(main);
+
+      expect(result.code, 0, reason: 'stderr: ${result.stderr}');
+    });
+
     test('stdlib nat.doxa type-checks via CLI', () {
       if (!stdlibDir.existsSync()) {
         fail('expected doxa_stdlib/lib/stdlib/ to exist');
