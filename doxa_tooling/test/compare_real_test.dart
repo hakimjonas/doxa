@@ -74,17 +74,17 @@ void main() {
       hashesPath: '../docs/statement-hashes.json',
     );
     expect(compared.findings, isEmpty);
-    expect(compared.counts['declarations'], 35);
-    expect(compared.counts['statements'], 35);
-    expect(compared.counts['matched'], 35);
+    expect(compared.counts['declarations'], 55);
+    expect(compared.counts['statements'], 55);
+    expect(compared.counts['matched'], 55);
     expect(compared.counts['mismatched'], 0);
     expect(compared.counts['stale'], 0);
     expect(compared.counts['extra'], 0);
     expect(compared.counts['missingStatements'], 0);
 
     final specText = File(specPath).readAsStringSync();
-    expect(RegExp(r'_statement: Prop').allMatches(specText), hasLength(33));
-    expect(RegExp(r'_statement: Type').allMatches(specText), hasLength(2));
+    expect(RegExp(r'_statement: Prop').allMatches(specText), hasLength(42));
+    expect(RegExp(r'_statement: Type').allMatches(specText), hasLength(13));
     expect(specText, isNot(contains('bezoutPair_statement')));
   }, timeout: const Timeout(Duration(minutes: 3)));
 
@@ -112,7 +112,7 @@ void main() {
         hashesPath: '../docs/statement-hashes.json',
       );
       expect(fromManifest.findings, isEmpty);
-      expect(fromManifest.counts['matched'], 35);
+      expect(fromManifest.counts['matched'], 55);
 
       final cli = await Process.run(Platform.resolvedExecutable, [
         'run',
@@ -127,7 +127,7 @@ void main() {
         '--strict',
       ]);
       expect(cli.exitCode, 0, reason: cli.stderr as String);
-      expect(cli.stdout, contains('matched 35'));
+      expect(cli.stdout, contains('matched 55'));
 
       export['path'] = '${trustDir.path}/missing.json';
       trust['export'] = export;
@@ -154,7 +154,7 @@ void main() {
         exportPath: exportCopy.path,
       );
       expect(overridden.findings, isEmpty);
-      expect(overridden.counts['matched'], 35);
+      expect(overridden.counts['matched'], 55);
 
       export.remove('path');
       trust['export'] = export;
@@ -168,7 +168,7 @@ void main() {
         hashesPath: '../docs/statement-hashes.json',
       );
       expect(sibling.findings, isEmpty);
-      expect(sibling.counts['matched'], 35);
+      expect(sibling.counts['matched'], 55);
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
@@ -200,7 +200,7 @@ void main() {
       '--strict',
     ]);
     expect(clean.exitCode, 0, reason: clean.stderr as String);
-    expect(clean.stdout, contains('matched 35'));
+    expect(clean.stdout, contains('matched 55'));
 
     final reportOnly = await Process.run(Platform.resolvedExecutable, [
       'run',
