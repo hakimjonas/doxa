@@ -2,9 +2,10 @@
 //
 // Each declaration is the type of the corresponding library declaration.
 // The body is the statement identity; the annotation is the body's sort.
-// The 42 proof statements are Prop-valued; the thirteen impl statements are
-// Type-valued. `doxa compare --update` writes the statement lock from this
-// file, and CI compares the export type with each body by the kernel's
+// The 42 proof statements are Prop-valued. Of the thirteen impl statements,
+// the seven Vec instance statements are Type 1 and the six closed dictionary
+// statements are Type. `doxa compare --update` writes the statement lock from
+// this file, and CI compares the export type with each body by the kernel's
 // conversion.
 import "../stdlib/rational.doxa"
 // For `Lt zero n`, `div m n * n + mod m n = m` and `Lt (mod m n) n`.
