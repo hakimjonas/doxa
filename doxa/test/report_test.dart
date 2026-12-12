@@ -349,6 +349,18 @@ void main() {
       expect(out, contains('earlier.doxa:1:1'));
       expect(out, contains('input.doxa:2:1'));
     });
+
+    test('ReservedDeclarationName format names the quotient reservation', () {
+      final src = _src('val mk : Nat := zero\n');
+      const err = ReservedDeclarationName('mk', DoxaSpan(0, 20));
+      final out = reportElabError(src, err);
+      expect(out, contains('error: reserved declaration name'));
+      expect(out, contains('input.doxa:1:1'));
+      expect(
+        out,
+        contains('"mk" is reserved for quotient construction (`mk value`)'),
+      );
+    });
   });
 
   group('Parse error reports', () {

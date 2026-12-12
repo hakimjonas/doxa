@@ -120,42 +120,89 @@ val qs : Nat := q.snd
     expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
   });
 
-  test('a val mk before a product record reports a duplicate', () {
+  /// Assert that [body] is rejected with a reserved declaration name.
+  void expectReserved(String body) {
     expect(
-      () => checkProgram(
-        _pp('''
-$_prelude
-val mk : Nat := zero
-data Point : Type { x : Nat; y : Nat; }
-'''),
-      ),
+      () => checkProgram(_pp('$_prelude\n$body')),
+      throwsA(isA<ReservedDeclarationName>()),
+    );
+  }
+
+  /// Assert that [body] is rejected as a duplicate declaration.
+  void expectDuplicate(String body) {
+    expect(
+      () => checkProgram(_pp('$_prelude\n$body')),
       throwsA(isA<DuplicateDeclaration>()),
     );
+  }
+
+  test('a top-level val named mk is rejected', () {
+    expectReserved('val mk : Nat := zero');
   });
 
-  test('a fun mk before a product record reports a duplicate', () {
-    expect(
-      () => checkProgram(
-        _pp('''
-$_prelude
+  test('a top-level fun named mk is rejected', () {
+    expectReserved('fun mk(n : Nat) : Nat := n');
+  });
+
+  test('an opaque fun named mk is rejected', () {
+    expectReserved('opaque fun mk(n : Nat) : Nat := n');
+  });
+
+  test('a type alias named mk is rejected', () {
+    expectReserved('type mk = Nat');
+  });
+
+  test('a data type named mk is rejected', () {
+    expectReserved('data mk : Type { c : mk }');
+  });
+
+  test('a theorem named mk is rejected', () {
+    expectReserved('theorem mk : Eq Nat zero zero := by { exact refl zero }');
+  });
+
+  test('a mutual fun block member named mk is rejected', () {
+    expectReserved('''
+fun f(n : Nat) : Nat := n
+and mk(n : Nat) : Nat := n
+''');
+  });
+
+  test('a mutual data block member named mk is rejected', () {
+    expectReserved('data A : Type { a : A } and data mk : Type { c : mk }');
+  });
+
+  test('a val mk before a product record is rejected', () {
+    expectReserved('''
+val mk : Nat := zero
+data Point : Type { x : Nat; y : Nat; }
+''');
+  });
+
+  test('a fun mk before a product record is rejected', () {
+    expectReserved('''
 fun mk(n : Nat) : Nat := n
 data Point : Type { x : Nat; y : Nat; }
-'''),
-      ),
-      throwsA(isA<DuplicateDeclaration>()),
+''');
+  });
+
+  test('a val mk after a product record is rejected', () {
+    expectReserved('''
+data Point : Type { x : Nat; y : Nat; }
+val mk : Nat := zero
+''');
+  });
+
+  test('a sum-form mk before a product record in a mutual block is a '
+      'duplicate', () {
+    expectDuplicate(
+      'data A : Type { mk : A } and data Point : Type { x : Nat; y : Nat; }',
     );
   });
 
-  test('a val mk after a product record reports a duplicate', () {
-    expect(
-      () => checkProgram(
-        _pp('''
-$_prelude
-data Point : Type { x : Nat; y : Nat; }
-val mk : Nat := zero
-'''),
-      ),
-      throwsA(isA<DuplicateDeclaration>()),
+  test('a product record before a sum-form mk in a mutual block is a '
+      'duplicate', () {
+    expectDuplicate(
+      'data Point : Type { x : Nat; y : Nat; } and data A : Type { mk : A }',
     );
   });
 

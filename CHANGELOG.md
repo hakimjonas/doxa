@@ -26,10 +26,15 @@ project is ready.
   `Point.mk` and `Pair.mk` resolve to distinct declarations. The surface is
   unchanged: qualified construction, dotted field projection, and the named
   constructor-argument form still work. The duplicate-constructor exemption is
-  narrowed to a prior generated constructor, so a user-declared `mk` (a `val`,
-  `fun`, or sum-form constructor) still reports a duplicate declaration in
-  either order. `doxa/test/record_surface_test.dart` checks two records in one
-  module and in a mutual `data` block, plus the three `mk` collision orders;
+  narrowed to a prior generated constructor, so a sum-form constructor named
+  `mk` in the same mutual block still reports a duplicate declaration. A
+  top-level declaration named `mk` (a `val`, `fun`, `type`, `theorem`, `data`,
+  or `typeclass`, or a member of a mutual `fun` or `data` block) is rejected
+  with `ReservedDeclarationName`, because `mk` in application position is the
+  quotient injection; constructors and class methods named `mk` stay legal and
+  are reached qualified. `doxa/test/record_surface_test.dart` checks two
+  records in one module and in a mutual `data` block, the reserved names across
+  the declaration kinds, and the sum-form `mk` collision in both block orders;
   `doxa_tooling/test/import_test.dart` checks an imported module with two
   records. A `match` arm spelled `mk` still resolves through the first
   registered constructor, recorded in `docs/SPEC_COVERAGE.md` "Gaps" 3.

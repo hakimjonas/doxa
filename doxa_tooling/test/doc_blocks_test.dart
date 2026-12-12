@@ -7,6 +7,10 @@
 /// skipped. Fragments use metavariables, need an expected type, or need
 /// surrounding context, so they cannot be checked standalone. The marker is
 /// documented in `AGENTS.md`.
+///
+/// A fence whose preceding non-blank line is `<!-- doxa: reproducer -->` is
+/// also skipped. A reproducer is an example that intentionally fails, used to
+/// pin an implemented limitation; checking it standalone would fail the gate.
 library;
 
 import 'dart:convert';
@@ -25,10 +29,14 @@ const _documents = [
   '../docs/tutorial.md',
   '../docs/proof-guide.md',
   '../docs/arithmetic.md',
+  '../docs/SPEC_COVERAGE.md',
 ];
 
 /// Marks a fence as a fragment that cannot be checked standalone.
 const _fragmentMarker = '<!-- doxa: fragment -->';
+
+/// Marks a fence as a failure reproducer that is checked by a test elsewhere.
+const _reproducerMarker = '<!-- doxa: reproducer -->';
 
 void main() {
   final stdlibRoot = Directory('../doxa_stdlib').absolute.path;
@@ -69,8 +77,13 @@ dev_dependencies:
     final failures = <String>[];
     var checked = 0;
     var skipped = 0;
+    var reproducers = 0;
 
     for (final block in blocks) {
+      if (block.reproducer) {
+        reproducers++;
+        continue;
+      }
       if (block.fragment) {
         skipped++;
         continue;
@@ -93,7 +106,10 @@ dev_dependencies:
       }
     }
 
-    print('doc blocks: $checked checked, $skipped fragments skipped');
+    print(
+      'doc blocks: $checked checked, $skipped fragments skipped, '
+      '$reproducers reproducers skipped',
+    );
     expect(
       failures,
       isEmpty,
@@ -109,6 +125,7 @@ final class _Block {
     required this.line,
     required this.source,
     required this.fragment,
+    required this.reproducer,
     required this.ordinal,
   });
 
@@ -124,6 +141,9 @@ final class _Block {
   /// Whether the marker skipped this block.
   final bool fragment;
 
+  /// Whether the reproducer marker skipped this block.
+  final bool reproducer;
+
   /// Position in the combined block list, used for unique temporary names.
   final int ordinal;
 
@@ -138,6 +158,7 @@ List<_Block> _extract(File file) {
   var inFence = false;
   var collect = false;
   var fragment = false;
+  var reproducer = false;
   var fenceLine = 0;
   var lastNonBlank = '';
 
@@ -151,6 +172,7 @@ List<_Block> _extract(File file) {
         inFence = true;
         collect = _language(trimmed) == 'doxa';
         fragment = lastNonBlank == _fragmentMarker;
+        reproducer = lastNonBlank == _reproducerMarker;
         fenceLine = i + 1;
         buffer.clear();
       } else if (trimmed.isNotEmpty) {
@@ -168,6 +190,7 @@ List<_Block> _extract(File file) {
             line: fenceLine,
             source: buffer.join('\n'),
             fragment: fragment,
+            reproducer: reproducer,
             ordinal: blocks.length,
           ),
         );

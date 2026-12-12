@@ -223,7 +223,10 @@ omitted instance method and may reference a superclass method and methods
 declared earlier in the class. The forward-reference check scans `by` blocks.
 Quotients have
 `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
-property of an arbitrary quotient element is provable. The termination surface
+property of an arbitrary quotient element is provable. A top-level declaration
+named `mk` is rejected with `ReservedDeclarationName`, because `mk` in
+application position is the quotient injection; constructors and class methods
+named `mk` stay legal and are reached qualified. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
 `decreasing_by` block, a proof-parameter side condition for a general
 `sub m n` measure, a guard match on a Type-sorted decision, and a nested

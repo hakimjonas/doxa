@@ -40,7 +40,7 @@ the reason is noted in the gaps section.
 | Declarations — Structural recursion | An unapplied recursive reference is rejected | `doxa_tooling/test/structural_recursion_walker_test.dart` | "unapplied reference (passing function as value) rejected" | Yes |
 | Inductive types and matching | `data` signatures give indices then the target sort; constructor separators | `doxa_tooling/test/inductive_parse_test.dart` | "data Nat with zero and succ", "trailing semicolon after last ctor is accepted", "data Vec[A: Type] : Nat -> Type" | Yes |
 | Inductive types and matching | Constructor result shapes and positivity | `doxa_tooling/test/positivity_test.dart`, `positivity_violation.doxa` | "Nat", "Vec[A] : Nat -> Type", "the canonical Bad: (Bad -> Bad) -> Bad", negative program | Yes |
-| Inductive types and matching | Each product-form declaration desugars to its own `mk` constructor, scoped to the record; every field projects with dotted syntax | `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart`, `doxa_tooling/test/import_test.dart` | "Point with two fields constructs and projects both", "a parameterised record projects both fields at Pair Nat", "a third field projects", "a dependent field type mentions the first projection", "two product-form records coexist and both construct and project", "a nested record projects through", "an imported module with two product-form records constructs each through its own qualified constructor"; "TProj projects \"fst\" from VConstr(Pair, mk)" | Yes |
+| Inductive types and matching | Each product-form declaration desugars to its own `mk` constructor, scoped to the record; every field projects with dotted syntax; a top-level declaration named `mk` is rejected with `ReservedDeclarationName` | `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart`, `doxa_tooling/test/import_test.dart` | "Point with two fields constructs and projects both", "a parameterised record projects both fields at Pair Nat", "a third field projects", "a dependent field type mentions the first projection", "two product-form records coexist and both construct and project", "a nested record projects through", "a top-level val named mk is rejected", "a mutual fun block member named mk is rejected", "a sum-form mk before a product record in a mutual block is a duplicate", "an imported module with two product-form records constructs each through its own qualified constructor"; "TProj projects \"fst\" from VConstr(Pair, mk)" | Yes |
 | Inductive types and matching | Match arms, constructor binders, wildcard, and `returning` | `doxa_tooling/test/match_parse_test.dart` | "two arms: no separator between them", "ctor with multiple binders", "explicit motive attaches" | Yes |
 | Inductive types and matching | Duplicate arms and coverage | `non_exhaustive_match.doxa`, `doxa_tooling/test/match_step5_unreachability_test.dart` | "Vec[A] n: must cover both vnil and vcons", "duplicate_case.doxa" negative program | Yes |
 | Inductive types and matching | Indexed-family motive and reachability checks | `doxa/test/indexed_induction_test.dart`, `doxa_tooling/test/vmatch_roundtrip_test.dart` | "a Vec induction uses the refined length index and the IH", "a wrong compound-index arm still fails" | Yes |
@@ -95,6 +95,7 @@ without a direct test. None prevents the test suite from passing.
    construction plus projection is the supported path. The check below
    reports a type mismatch at `a` because `mk` resolves to `Point`:
 
+   <!-- doxa: reproducer -->
    ```doxa
    data Nat : Type { zero : Nat; succ : Nat -> Nat; }
    data Bool : Type { true_ : Bool; false_ : Bool; }
@@ -129,9 +130,13 @@ The one-product-form-record gap is closed. Each product-form declaration
 generates its own `mk` constructor, scoped to the record, so two records in one
 module, or in a mutual `data` block, both construct through their qualified
 constructor and both project. The exemption covers only a prior generated
-constructor, so a user-declared `mk` still reports a duplicate declaration.
-`doxa/test/record_surface_test.dart` checks the two-record module, the mutual
-block, and the three `mk` collision orders, and
-`doxa_tooling/test/import_test.dart` checks an imported module with two
+constructor, so a sum-form constructor named `mk` in the same mutual block
+still reports a duplicate declaration. A top-level declaration named `mk` is
+rejected with `ReservedDeclarationName`, because `mk` in application position
+is the quotient injection; constructors and class methods named `mk` stay
+legal and are reached qualified. `doxa/test/record_surface_test.dart` checks
+the two-record module, the mutual block, the reserved declaration names across
+the declaration kinds, and the sum-form `mk` collision in both block orders,
+and `doxa_tooling/test/import_test.dart` checks an imported module with two
 product-form records. The fragment export, audit entries, statement lock, and
 hashes are unchanged.

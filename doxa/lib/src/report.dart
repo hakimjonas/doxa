@@ -369,6 +369,13 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  "$name" was previously declared here:');
       sb.writeln('    ${(previousSource ?? source).formatStart(previousSpan)}');
+    case ReservedDeclarationName(:final name, :final span):
+      sb.writeln("${c.error('error')}: reserved declaration name");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  "$name" is reserved for quotient construction (`mk value`); '
+        'choose another name.',
+      );
     case AmbiguousClassMethod(
       :final methodName,
       :final candidates,

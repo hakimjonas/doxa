@@ -594,7 +594,7 @@ data Point[A: Type]: Type {
 }
 ```
 
-Construct values with the qualified constructor name, as in `Point.mk x y`. The unqualified `mk` is reserved for quotient construction and is rejected for a product-form declaration. Every field projects with dotted syntax:
+Construct values with the qualified constructor name, as in `Point.mk x y`. The unqualified `mk` is reserved for quotient construction (`mk value`): a top-level declaration may not be named `mk`, and the elaborator rejects one with `ReservedDeclarationName`. A constructor named `mk` stays legal and is reached qualified, as in `Point.mk` and `A.mk`. Every field projects with dotted syntax:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
@@ -647,6 +647,12 @@ Quotient expressions have five surface forms: `Quot(A, R)` for the type
 former, `mk value` for the injection, `lift(function, compatibilityProof)`
 for the constant elimination, `Quot.sound proof` for the soundness proof, and
 `Quot.ind proof` for the propositional elimination.
+
+`mk` is reserved at the top level. A `val`, `fun`, `type`, `theorem`, `data`,
+or `typeclass` declaration, or a member of a mutual `fun` or `data` block, may
+not be named `mk`; the elaborator rejects such a declaration with
+`ReservedDeclarationName`. A data constructor or class method named `mk` is
+legal and is reached qualified, as in `A.mk` or `C.mk`.
 
 `Quot(A, R)` forms a type when `A` is a type and `R` inhabits
 `(x: A) -> (y: A) -> Prop`; the relation is checked, so a non-relation is

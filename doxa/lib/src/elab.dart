@@ -1189,6 +1189,27 @@ final class DuplicateDeclaration extends ElabError {
       'DuplicateDeclaration($name, previous: $previousSpan, redeclared: $span)';
 }
 
+/// A top-level declaration used a name that is reserved for a surface form.
+///
+/// `mk` in application position is the quotient injection (`mk value`), so
+/// a top-level binding with that name could not be referenced unqualified.
+/// Constructors and class methods named `mk` are not top-level bindings and
+/// stay legal; they are reached qualified.
+final class ReservedDeclarationName extends ElabError {
+  /// The reserved name.
+  final String name;
+
+  /// The location of the offending declaration.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a reserved-declaration-name error.
+  const ReservedDeclarationName(this.name, this.span);
+
+  @override
+  String toString() => 'ReservedDeclarationName($name @ $span)';
+}
+
 /// A `import` statement references a file that has already been
 /// imported (directly or transitively) in the current chain.
 final class CyclicImport extends ElabError {
@@ -6397,8 +6418,9 @@ Term _inferredTypeTerm(
 /// Elaborate a single declaration, producing a [TopBinding] to be added
 /// to the running environment.
 ///
-/// Raises [DuplicateDeclaration] if the name already exists in
-/// [topEnv]; raises [UnresolvedName] on any free identifier in the
+/// Raises [ReservedDeclarationName] when a top-level binding uses the
+/// reserved name `mk`; raises [DuplicateDeclaration] if the name already
+/// exists in [topEnv]; raises [UnresolvedName] on any free identifier in the
 /// declaration's body that is neither locally bound nor a name defined
 /// earlier in [topEnv].
 DeclResult _elabDecl(
@@ -6406,6 +6428,7 @@ DeclResult _elabDecl(
   SDecl decl, {
   List<ProofStateBlock>? proofStateSink,
 }) {
+  _checkReservedNames(decl);
   _checkDuplicate(topEnv, decl);
   final kind = decl.kind;
   // Per-declaration MetaContext, fresh per call: `insert'` and
@@ -8639,6 +8662,43 @@ SourceFile? _previousSource(TopEnv topEnv, String name) {
   final path = state.definitionFiles[name];
   if (path == null || path == state.currentImportPath) return null;
   return state.sourceFiles[path];
+}
+
+/// The names a declaration introduces at the top level.
+///
+/// Constructors and class methods are not top-level bindings: a data type's
+/// `mk` constructor and a class method are reached qualified, so they are
+/// not listed here. An `import` and an `impl` introduce no top-level name.
+Set<String> _topLevelBindingNames(SDecl decl) {
+  switch (decl.kind) {
+    case SValKind(:final name) ||
+        STypeAliasKind(:final name) ||
+        SFunKind(:final name) ||
+        SDataKind(:final name) ||
+        STypeclassKind(:final name):
+      return {name};
+    case SFunBlockKind(:final members):
+      return {for (final m in members) m.fun.name};
+    case SDataBlockKind(:final members):
+      return {for (final m in members) m.data.name};
+    case SImportKind():
+    case SImplKind():
+      return const {};
+  }
+}
+
+/// Reject a top-level declaration named `mk`.
+///
+/// `mk` in application position is the quotient injection (`mk value`), so
+/// a top-level binding with that name would be shadowed by the parser's
+/// injection form. Constructors and class methods named `mk` stay legal.
+void _checkReservedNames(SDecl decl) {
+  const reserved = 'mk';
+  for (final name in _topLevelBindingNames(decl)) {
+    if (name == reserved) {
+      throw ReservedDeclarationName(name, decl.span);
+    }
+  }
 }
 
 void _checkDuplicate(TopEnv topEnv, SDecl decl) {

@@ -866,6 +866,7 @@ String _checkErrorKind(DoxaCheckError error) => switch (error) {
 String _elabErrorKind(ElabError error) => switch (error) {
   UnresolvedName _ => 'unresolved_name',
   DuplicateDeclaration _ => 'duplicate_declaration',
+  ReservedDeclarationName _ => 'reserved_declaration_name',
   AmbiguousClassMethod _ => 'ambiguous_class_method',
   LambdaRequiresAnnotation _ => 'lambda_requires_annotation',
   NonStructuralRecursion _ => 'non_structural_recursion',

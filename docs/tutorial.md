@@ -1025,6 +1025,12 @@ written with named constructor arguments, as in
 `data Segment: Type { seg: (start: Point) -> (end: Point) -> Segment; }`;
 `Segment.seg` projects through `start` and `end`.
 
+A top-level declaration may not be named `mk`, because `mk` in application
+position is the quotient injection (`mk value`). The elaborator rejects a
+`val`, `fun`, `type`, `theorem`, `data`, or `typeclass` named `mk` with
+`ReservedDeclarationName`. Constructors and class methods named `mk` stay
+legal and are reached qualified, as in `Point.mk` or `C.mk`.
+
 Record types support definitional eta: a record converts to the constructor
 applied to its projections. Field projection via dot notation is available
 for a non-indexed data type with one constructor.
