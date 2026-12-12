@@ -1,6 +1,7 @@
-/// Evaluation and quoting regressions for the checker's term encoding.
+/// Evaluation, proof-field, conversion, and quoting regressions.
 library;
 
+import 'package:doxa_checker/src/checker.dart';
 import 'package:doxa_checker/src/env.dart';
 import 'package:doxa_checker/src/term.dart';
 import 'package:doxa_checker/src/value.dart';
@@ -29,109 +30,7 @@ void main() {
   });
 
   test('a Prop-sorted constructor field is lazy', () {
-    const nat = DataDecl(
-      id: 'test/Nat',
-      module: 'test',
-      params: <TelescopeEntry>[],
-      indices: <TelescopeEntry>[],
-      sort: TType(0),
-      ctors: [
-        CtorDecl(
-          dataName: 'test/Nat',
-          name: 'zero',
-          args: <TelescopeEntry>[],
-          resultIndices: <Term>[],
-          resultParams: <Term>[],
-          type: TData('test/Nat', <Term>[]),
-        ),
-      ],
-      paramsCovariant: <bool>[],
-      fieldNames: <String>[],
-    );
-    const eq = DataDecl(
-      id: 'test/Eq',
-      module: 'test',
-      params: <TelescopeEntry>[TelescopeEntry('A', TType(0))],
-      indices: <TelescopeEntry>[
-        TelescopeEntry(null, TBound(0)),
-        TelescopeEntry(null, TBound(0)),
-      ],
-      sort: TProp(),
-      ctors: <CtorDecl>[],
-      paramsCovariant: <bool>[true],
-      fieldNames: <String>[],
-    );
-    const eqType = TData('test/Eq', <Term>[
-      TData('test/Nat', <Term>[]),
-      TData('test/Nat', <Term>[]),
-      TData('test/Nat', <Term>[]),
-    ]);
-    const box = DataDecl(
-      id: 'test/Box',
-      module: 'test',
-      params: <TelescopeEntry>[],
-      indices: <TelescopeEntry>[],
-      sort: TType(0),
-      ctors: [
-        CtorDecl(
-          dataName: 'test/Box',
-          name: 'mk',
-          args: <TelescopeEntry>[
-            TelescopeEntry('n', TData('test/Nat', <Term>[])),
-            TelescopeEntry('p', eqType),
-          ],
-          resultIndices: <Term>[],
-          resultParams: <Term>[],
-          type: TData('test/Box', <Term>[]),
-        ),
-      ],
-      paramsCovariant: <bool>[],
-      fieldNames: <String>['n', 'p'],
-    );
-    const fnType = TPi(
-      TData('test/Nat', <Term>[]),
-      TData('test/Eq', <Term>[
-        TData('test/Nat', <Term>[]),
-        TBound(0),
-        TBound(0),
-      ]),
-      implicit: false,
-    );
-    const fnBox = DataDecl(
-      id: 'test/FnBox',
-      module: 'test',
-      params: <TelescopeEntry>[],
-      indices: <TelescopeEntry>[],
-      sort: TType(0),
-      ctors: [
-        CtorDecl(
-          dataName: 'test/FnBox',
-          name: 'mk',
-          args: <TelescopeEntry>[TelescopeEntry('f', fnType)],
-          resultIndices: <Term>[],
-          resultParams: <Term>[],
-          type: TData('test/FnBox', <Term>[]),
-        ),
-      ],
-      paramsCovariant: <bool>[],
-      fieldNames: <String>['f'],
-    );
-    final globals = Globals(
-      defs: const <String, TopDef>{},
-      data: {
-        'test/Nat': nat,
-        'test/Eq': eq,
-        'test/Box': box,
-        'test/FnBox': fnBox,
-      },
-      ctors: {
-        'test/Nat': {'zero': nat.ctors.single},
-        'test/Box': {'mk': box.ctors.single},
-        'test/FnBox': {'mk': fnBox.ctors.single},
-      },
-      groups: const <String, Group>{},
-    );
-
+    final globals = _proofGlobals();
     final value =
         eval(
               const TConstr('test/Box', 'mk', <Term>[
@@ -167,6 +66,29 @@ void main() {
     expect(applied, isA<VConstr>());
   });
 
+  test('proof fields are irrelevant to conversion', () {
+    final globals = _proofGlobals();
+    final env = Env(const <Value>[], globals);
+    VConstr box(Term proof, {bool other = false}) {
+      final n =
+          other
+              ? const TConstr('test/Nat', 'succ', <Term>[
+                TConstr('test/Nat', 'zero', <Term>[]),
+              ])
+              : const TConstr('test/Nat', 'zero', <Term>[]);
+      return eval(TConstr('test/Box', 'mk', <Term>[n, proof]), env) as VConstr;
+    }
+
+    final a = box(const TTop('proofA'));
+    final b = box(const TTop('proofB'));
+    expect(a.args[1], isA<VProof>());
+    expect(b.args[1], isA<VProof>());
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    expect(conv(ctx, a.args[1], b.args[1]), isTrue);
+    expect(conv(ctx, a, b), isTrue);
+    expect(conv(ctx, a, box(const TTop('proofA'), other: true)), isFalse);
+  });
+
   test('quote shares repeated values and keeps the level', () {
     const shared = VNeutral(NVar(0), <Value>[]);
     const graph = VNeutral(NVar(1), <Value>[shared, shared]);
@@ -177,4 +99,105 @@ void main() {
     expect(quote(shared, 2), const TBound(1));
     expect(quote(shared, 3), const TBound(2));
   });
+}
+
+Globals _proofGlobals() {
+  const nat = DataDecl(
+    id: 'test/Nat',
+    module: 'test',
+    params: <TelescopeEntry>[],
+    indices: <TelescopeEntry>[],
+    sort: TType(0),
+    ctors: [
+      CtorDecl(
+        dataName: 'test/Nat',
+        name: 'zero',
+        args: <TelescopeEntry>[],
+        resultIndices: <Term>[],
+        resultParams: <Term>[],
+        type: TData('test/Nat', <Term>[]),
+      ),
+    ],
+    paramsCovariant: <bool>[],
+    fieldNames: <String>[],
+  );
+  const eq = DataDecl(
+    id: 'test/Eq',
+    module: 'test',
+    params: <TelescopeEntry>[TelescopeEntry('A', TType(0))],
+    indices: <TelescopeEntry>[
+      TelescopeEntry(null, TBound(0)),
+      TelescopeEntry(null, TBound(0)),
+    ],
+    sort: TProp(),
+    ctors: <CtorDecl>[],
+    paramsCovariant: <bool>[true],
+    fieldNames: <String>[],
+  );
+  const eqType = TData('test/Eq', <Term>[
+    TData('test/Nat', <Term>[]),
+    TData('test/Nat', <Term>[]),
+    TData('test/Nat', <Term>[]),
+  ]);
+  const box = DataDecl(
+    id: 'test/Box',
+    module: 'test',
+    params: <TelescopeEntry>[],
+    indices: <TelescopeEntry>[],
+    sort: TType(0),
+    ctors: [
+      CtorDecl(
+        dataName: 'test/Box',
+        name: 'mk',
+        args: <TelescopeEntry>[
+          TelescopeEntry('n', TData('test/Nat', <Term>[])),
+          TelescopeEntry('p', eqType),
+        ],
+        resultIndices: <Term>[],
+        resultParams: <Term>[],
+        type: TData('test/Box', <Term>[]),
+      ),
+    ],
+    paramsCovariant: <bool>[],
+    fieldNames: <String>['n', 'p'],
+  );
+  const fnType = TPi(
+    TData('test/Nat', <Term>[]),
+    TData('test/Eq', <Term>[TData('test/Nat', <Term>[]), TBound(0), TBound(0)]),
+    implicit: false,
+  );
+  const fnBox = DataDecl(
+    id: 'test/FnBox',
+    module: 'test',
+    params: <TelescopeEntry>[],
+    indices: <TelescopeEntry>[],
+    sort: TType(0),
+    ctors: [
+      CtorDecl(
+        dataName: 'test/FnBox',
+        name: 'mk',
+        args: <TelescopeEntry>[TelescopeEntry('f', fnType)],
+        resultIndices: <Term>[],
+        resultParams: <Term>[],
+        type: TData('test/FnBox', <Term>[]),
+      ),
+    ],
+    paramsCovariant: <bool>[],
+    fieldNames: <String>['f'],
+  );
+  return Globals(
+    defs: const <String, TopDef>{},
+    data: {
+      'test/Nat': nat,
+      'test/Eq': eq,
+      'test/Box': box,
+      'test/FnBox': fnBox,
+    },
+    ctors: {
+      'test/Nat': {'zero': nat.ctors.single},
+      'test/Box': {'mk': box.ctors.single},
+      'test/FnBox': {'mk': fnBox.ctors.single},
+    },
+    groups: const <String, Group>{},
+  );
 }

@@ -696,6 +696,7 @@ bool conv(Ctx ctx, Value a, Value b) {
   if (left is VType && right is VType) return left.level == right.level;
   if (left is VProp && right is VProp) return true;
   if (left is VSProp && right is VSProp) return true;
+  if (left is VProof && right is VProof) return true;
   if (left is VPi && right is VPi) {
     if (left.implicit != right.implicit) return false;
     if (!conv(ctx, left.domain, right.domain)) return false;
@@ -853,6 +854,7 @@ bool _valueEquals(Value a, Value b) {
   if (a is VType && b is VType) return a.level == b.level;
   if (a is VProp && b is VProp) return true;
   if (a is VSProp && b is VSProp) return true;
+  if (a is VProof && b is VProof) return true;
   if (a is VNeutral && b is VNeutral) {
     return _neutralEquals(a.head, b.head) && _valueListsEqual(a.args, b.args);
   }
@@ -957,27 +959,17 @@ Value? _dataType(Ctx ctx, String dataName, List<Value> args) {
 }
 
 /// True when [type] is a Prop-sorted type.
-bool isPropSorted(Ctx ctx, Value type) => switch (whnf(type)) {
-  VProp() => false,
-  VType() || VSProp() => false,
-  VData(:final name) => ctx.globals.data[name]?.sort is TProp,
-  VPi(:final codomain) => isPropSorted(
-    ctx,
-    codomain.apply(VNeutral(NVar(ctx.level), const <Value>[])),
-  ),
-  _ => false,
-};
+///
+/// The constructor-argument mask and the proof-irrelevance fallback use this
+/// predicate only. `isSPropSorted` is used for sort inference; extending the
+/// constructor mask to `SProp` would accept more conversions than the checker
+/// currently accepts, so `SProp` remains a scoped gap.
+bool isPropSorted(Ctx ctx, Value type) =>
+    proofSortOf(ctx.globals, ctx.level, type) == ProofSort.prop;
 
 /// True when [type] is an SProp-sorted type.
-bool isSPropSorted(Ctx ctx, Value type) => switch (whnf(type)) {
-  VSProp() => true,
-  VData(:final name) => ctx.globals.data[name]?.sort is TSProp,
-  VPi(:final codomain) => isSPropSorted(
-    ctx,
-    codomain.apply(VNeutral(NVar(ctx.level), const <Value>[])),
-  ),
-  _ => false,
-};
+bool isSPropSorted(Ctx ctx, Value type) =>
+    proofSortOf(ctx.globals, ctx.level, type) == ProofSort.sprop;
 
 // ---------------------------------------------------------------------------
 // Inference.

@@ -7,14 +7,20 @@
 /// generated from the current `rational.doxa` by removing the appended Rat
 /// declarations.
 ///
+/// The script measures both checkers: the current tree after the proof-field
+/// fix, and the pre-fix checker at `7d8d2be` extracted into the temp
+/// workspace. The before checker is run from its own temporary package, so the
+/// repository is not modified.
+///
 /// Run from the repository root:
 ///
 /// ```sh
 /// dart run tool/checker_bench.dart
 /// ```
 ///
-/// The script writes its temporary trees and artifacts under the system
-/// temporary directory. It does not modify the repository.
+/// Pass `--before=none` to measure only the current checker. The script writes
+/// its temporary trees, checker, and artifacts under the system temporary
+/// directory and removes them unless `--keep` is passed.
 library;
 
 import 'dart:convert';
@@ -23,6 +29,10 @@ import 'dart:io';
 /// The commit before the full-A merge. Its `rational.doxa` is the 551 source.
 const String _baselineCommit = '6d050c0';
 
+/// The pre-fix checker source. This is the merge of full A, before the
+/// proof-field fix.
+const String _beforeCommit = '7d8d2be';
+
 const String _ratSection = '// --- The multiplicative monoid';
 const String _productComment = '// The monoid fold at `Rat`.';
 const String _sumComment = '// The additive fold at `Rat`';
@@ -30,48 +40,82 @@ const String _squareComment =
     '// `square` reads the `Ring[Rat]` multiplication';
 
 void main(List<String> arguments) {
+  var before = _beforeCommit;
+  var keep = false;
+  for (final argument in arguments) {
+    if (argument == '--keep') {
+      keep = true;
+    } else if (argument.startsWith('--before=')) {
+      before = argument.substring('--before='.length);
+    }
+  }
   final workspace = Directory.systemTemp.createTempSync('doxa-checker-bench-');
   stdout.writeln('workspace: ${workspace.path}');
   try {
-    _run(workspace);
+    _run(workspace, before: before == 'none' ? null : before);
   } finally {
-    if (!arguments.contains('--keep')) {
-      workspace.deleteSync(recursive: true);
-    }
+    if (!keep) workspace.deleteSync(recursive: true);
   }
 }
 
-void _run(Directory workspace) {
+void _run(Directory workspace, {String? before}) {
   final repo = Directory.current.absolute.path;
   final trees = Directory('${workspace.path}/trees')..createSync();
-  final results = <_Result>[];
 
+  final cases = <_Case>[];
   final currentStdlib = Directory('$repo/doxa_stdlib');
   for (final name in ['638', '636', '637a', '637b', '628']) {
     final tree = _copyStdlib(currentStdlib, '${trees.path}/$name');
     _editRational(tree, name);
-    results.add(_measure(repo, workspace, name, tree));
+    cases.add(_export(repo, workspace, name, tree));
   }
+  cases.add(_export(repo, workspace, '551', _baselineTree(workspace, repo)));
 
-  final baselineTree = _baselineTree(workspace, repo);
-  results.add(_measure(repo, workspace, '551', baselineTree));
+  final beforeChecker =
+      before == null ? null : _beforeChecker(workspace, repo, before);
+  final results = [
+    for (final control in cases)
+      _Result(
+        control: control,
+        after: _runTimed(
+          repo,
+          'doxa_checker/bin/doxa_checker.dart',
+          control.artifact,
+        ),
+        before:
+            beforeChecker == null
+                ? null
+                : _runTimed(
+                  beforeChecker,
+                  'bin/doxa_checker.dart',
+                  control.artifact,
+                ),
+      ),
+  ];
 
   stdout.writeln('');
   stdout.writeln(
     'name  declarations  core                                                       '
-    'checker  wall    rss',
+    'before              after',
   );
   for (final result in results) {
+    final control = result.control;
     stdout.writeln(
-      '${result.name.padRight(4)}  '
-      '${result.declarations.toString().padRight(12)}  '
-      '${result.core}  '
-      '${result.elapsedMs.toString().padLeft(6)}ms  '
-      '${result.wallSeconds.toStringAsFixed(2)}s  '
-      '${result.maxRssMb.toStringAsFixed(0)}MB',
+      '${control.name.padRight(4)}  '
+      '${control.declarations.toString().padRight(12)}  '
+      '${control.core}  '
+      '${_timing(result.before).padRight(18)}  '
+      '${_timing(result.after)}',
     );
   }
 }
+
+String _timing(_Timing? timing) =>
+    timing == null
+        ? 'not run'
+        : '${timing.elapsedMs}ms '
+            '${timing.wallSeconds.toStringAsFixed(2)}s '
+            '${timing.maxRssMb.toStringAsFixed(0)}MB';
 
 String _copyStdlib(Directory source, String destination) {
   final target = Directory('$destination/doxa_stdlib')
@@ -112,6 +156,44 @@ String _baselineTree(Directory workspace, String repo) {
   archive.deleteSync();
   _writePackageConfig(Directory('${tree.path}/doxa_stdlib'));
   return tree.path;
+}
+
+String _beforeChecker(Directory workspace, String repo, String commit) {
+  final root = Directory('${workspace.path}/before')..createSync();
+  final archive = File('${root.path}/checker.tar');
+  final archiveResult = Process.runSync(
+    'git',
+    ['archive', '--format=tar', commit, 'doxa_checker'],
+    workingDirectory: repo,
+    stdoutEncoding: null,
+  );
+  if (archiveResult.exitCode != 0) {
+    stderr.writeln(archiveResult.stderr);
+    exit(1);
+  }
+  archive.writeAsBytesSync(archiveResult.stdout as List<int>);
+  final extract = Process.runSync('tar', [
+    '-xf',
+    archive.path,
+    '-C',
+    root.path,
+  ]);
+  if (extract.exitCode != 0) {
+    stderr.writeln(extract.stderr);
+    exit(1);
+  }
+  archive.deleteSync();
+  final checker = '${root.path}/doxa_checker';
+  final pub = Process.runSync(Platform.resolvedExecutable, [
+    'pub',
+    'get',
+  ], workingDirectory: checker);
+  if (pub.exitCode != 0) {
+    stderr.writeln(pub.stdout);
+    stderr.writeln(pub.stderr);
+    exit(1);
+  }
+  return checker;
 }
 
 void _copyDirectory(Directory source, Directory destination) {
@@ -167,7 +249,7 @@ String _remove(String source, String start, String? end) {
   return source.substring(0, from) + source.substring(to);
 }
 
-_Result _measure(String repo, Directory workspace, String name, String tree) {
+_Case _export(String repo, Directory workspace, String name, String tree) {
   final out = Directory('${workspace.path}/artifacts/$name')
     ..createSync(recursive: true);
   final export = Process.runSync(Platform.resolvedExecutable, [
@@ -188,20 +270,16 @@ _Result _measure(String repo, Directory workspace, String name, String tree) {
       jsonDecode(File('${out.path}/export.json').readAsStringSync())
           as Map<String, Object?>;
   final manifest = artifact['manifest']! as Map<String, Object?>;
-  final measures = _runTimed(repo, '${out.path}/export.json');
-
   final core = artifact['core']! as Map<String, Object?>;
-  return _Result(
+  return _Case(
     name: name,
     declarations: (core['declarations']! as List<Object?>).length,
     core: manifest['coreSha256']! as String,
-    elapsedMs: measures.elapsedMs,
-    wallSeconds: measures.wallSeconds,
-    maxRssMb: measures.maxRssMb,
+    artifact: '${out.path}/export.json',
   );
 }
 
-_Timing _runTimed(String repo, String artifact) {
+_Timing _runTimed(String workingDirectory, String script, String artifact) {
   final time = File('/usr/bin/time');
   if (!time.existsSync()) {
     stderr.writeln('this benchmark needs /usr/bin/time -v');
@@ -211,12 +289,12 @@ _Timing _runTimed(String repo, String artifact) {
     '-v',
     Platform.resolvedExecutable,
     'run',
-    'doxa_checker/bin/doxa_checker.dart',
+    script,
     '--export',
     artifact,
     '--root',
     '/',
-  ], workingDirectory: repo);
+  ], workingDirectory: workingDirectory);
   if (result.exitCode != 0) {
     stderr.writeln(result.stdout);
     stderr.writeln(result.stderr);
@@ -249,21 +327,29 @@ _Timing _runTimed(String repo, String artifact) {
   );
 }
 
-final class _Result {
+final class _Case {
   final String name;
   final int declarations;
   final String core;
-  final int elapsedMs;
-  final double wallSeconds;
-  final double maxRssMb;
+  final String artifact;
 
-  const _Result({
+  const _Case({
     required this.name,
     required this.declarations,
     required this.core,
-    required this.elapsedMs,
-    required this.wallSeconds,
-    required this.maxRssMb,
+    required this.artifact,
+  });
+}
+
+final class _Result {
+  final _Case control;
+  final _Timing? before;
+  final _Timing after;
+
+  const _Result({
+    required this.control,
+    required this.before,
+    required this.after,
   });
 }
 

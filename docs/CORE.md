@@ -886,6 +886,12 @@ The usual checking path never forces the field because conversion skips it.
 The regression test is the `Prop`-sorted constructor-field test in
 `doxa_checker/test/value_test.dart`.
 
+The independent checker's constructor-argument mask and evaluation skip are
+`Prop`-only in this increment. The `SProp` rule above is specified, but the
+checker does not yet apply the same mask for `SProp`, and the first fragment
+contains no `SProp`. Extending the mask is a separate decision because it would
+accept more `SProp` conversions than the checker currently accepts.
+
 The kernel tests that pin this rule are in `doxa/test/conv_test.dart`:
 
 - the group `Prop definitional proof irrelevance`, including the tests that

@@ -174,6 +174,42 @@ final class VProof extends Value {
   const VProof(this.type, this.term, this.env);
 }
 
+/// The sort of a constructor field's declared type.
+enum ProofSort {
+  /// Not a proof type.
+  none,
+
+  /// A `Prop`-sorted proof type.
+  prop,
+
+  /// An `SProp`-sorted proof type.
+  sprop,
+}
+
+/// Classifies [type] for the constructor-argument proof mask.
+///
+/// The result follows the same `whnf` walk as conversion. [level] is the
+/// current context level, used for the fresh variable that opens a `Pi`
+/// codomain. A `Prop` or `SProp` sort is a proof; the sort itself is not.
+ProofSort proofSortOf(Globals globals, int level, Value type) {
+  final head = whnf(type);
+  return switch (head) {
+    VProp() || VType() => ProofSort.none,
+    VSProp() => ProofSort.sprop,
+    VData(:final name) => switch (globals.data[name]?.sort) {
+      TProp() => ProofSort.prop,
+      TSProp() => ProofSort.sprop,
+      _ => ProofSort.none,
+    },
+    VPi(:final codomain) => proofSortOf(
+      globals,
+      level,
+      codomain.apply(VNeutral(NVar(level), const <Value>[])),
+    ),
+    _ => ProofSort.none,
+  };
+}
+
 /// A stuck recursive definition.
 final class VFun extends Value {
   /// The definition.
@@ -583,18 +619,13 @@ Value? _ctorProofType(
     ...values.sublist(p, index),
   ], globals);
   final type = eval(ctor.args[j].type, argEnv);
-  return _isProofSort(globals, type) ? type : null;
+  // Only Prop becomes a VProof. The constructor-argument mask and the
+  // proof-irrelevance fallback are Prop-only, so SProp stays on the eager
+  // path rather than creating a value that conversion would not skip.
+  return proofSortOf(globals, argEnv.locals.length, type) == ProofSort.prop
+      ? type
+      : null;
 }
-
-bool _isProofSort(Globals globals, Value type) => switch (whnf(type)) {
-  VProp() || VType() || VSProp() => false,
-  VData(:final name) => globals.data[name]?.sort is TProp,
-  VPi(:final codomain) => _isProofSort(
-    globals,
-    codomain.apply(const VNeutral(NVar(1000000), <Value>[])),
-  ),
-  _ => false,
-};
 
 /// The application whose evaluation is in progress, for diagnostics.
 ///
