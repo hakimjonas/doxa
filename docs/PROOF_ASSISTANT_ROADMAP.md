@@ -47,9 +47,12 @@ The 1.3 s is the independent checker on the 638 fragment after the proof-field
 fix. Before the fix it was 3.5 s, and the two `Rat` product/sum evaluations
 cost about 2.0 s. The post-fix controls are about 0.57-0.64 s at 551,
 1.09-1.21 s at 628 (the A-minimal control), 1.13-1.26 s at 636 (628 plus the
-other eight `Rat` declarations), and 1.27-1.42 s at 638. A `Prop`-sorted
-constructor field is kept as an unevaluated proof and forced only when a rule
-applies it. The mask is `Prop`-only; `SProp` remains outside it.
+other eight `Rat` declarations), and 1.27-1.42 s at 638. A `Prop`- or
+`SProp`-sorted constructor field is kept as an unevaluated proof and forced
+only when a rule applies it. The proof-irrelevance fallback fires only when
+both values are `Prop`-sorted or both are `SProp`-sorted; a `Prop`/`SProp`
+pair stays unequal. The change accepts more `SProp` conversions than before,
+though the fragment contains no `SProp`.
 
 ### Termination surface
 

@@ -743,7 +743,7 @@ bool conv(Ctx ctx, Value a, Value b) {
         ...left.args.sublist(p, p + j),
       ], ctx.globals);
       final argType = eval(ctor.args[j].type, env);
-      if (isPropSorted(ctx, argType)) continue;
+      if (isPropSorted(ctx, argType) || isSPropSorted(ctx, argType)) continue;
       if (!conv(ctx, left.args[i], right.args[i])) return false;
     }
     return true;
@@ -920,9 +920,11 @@ bool _listEquals<T>(List<T> a, List<T> b) {
 
 bool _irrelevance(Ctx ctx, Value a, Value b) {
   final typeA = inferValueType(ctx, a);
-  if (typeA == null || !isPropSorted(ctx, typeA)) return false;
+  if (typeA == null) return false;
+  final sortA = proofSortOf(ctx.globals, ctx.level, typeA);
+  if (sortA == ProofSort.none) return false;
   final typeB = inferValueType(ctx, b);
-  return typeB != null && isPropSorted(ctx, typeB);
+  return typeB != null && proofSortOf(ctx.globals, ctx.level, typeB) == sortA;
 }
 
 /// Infers enough of a value's type to classify its sort.
@@ -960,10 +962,10 @@ Value? _dataType(Ctx ctx, String dataName, List<Value> args) {
 
 /// True when [type] is a Prop-sorted type.
 ///
-/// The constructor-argument mask and the proof-irrelevance fallback use this
-/// predicate only. `isSPropSorted` is used for sort inference; extending the
-/// constructor mask to `SProp` would accept more conversions than the checker
-/// currently accepts, so `SProp` remains a scoped gap.
+/// The constructor-argument mask uses this predicate together with
+/// `isSPropSorted`; a field is skipped when its declared type is `Prop`- or
+/// `SProp`-sorted. The proof-irrelevance fallback compares the two proof sorts
+/// and fires only when they match, so a `Prop`/`SProp` pair stays unequal.
 bool isPropSorted(Ctx ctx, Value type) =>
     proofSortOf(ctx.globals, ctx.level, type) == ProofSort.prop;
 

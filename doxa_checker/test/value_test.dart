@@ -89,6 +89,93 @@ void main() {
     expect(conv(ctx, a, box(const TTop('proofA'), other: true)), isFalse);
   });
 
+  test('an SProp-sorted constructor field is lazy', () {
+    final globals = _proofGlobals();
+    final value =
+        eval(
+              const TConstr('test/SBox', 'mkS', <Term>[TTop('missing')]),
+              Env(const <Value>[], globals),
+            )
+            as VConstr;
+    expect(value.args[0], isA<VProof>());
+  });
+
+  test('a Pi with an SProp codomain is SProp-sorted', () {
+    final globals = _proofGlobals();
+    final env = Env(const <Value>[], globals);
+    final value = eval(
+      const TPi(
+        TData('test/Nat', <Term>[]),
+        TData('test/ProofS', <Term>[]),
+        implicit: false,
+      ),
+      env,
+    );
+    expect(proofSortOf(globals, 0, value), ProofSort.sprop);
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    expect(inferValueType(ctx, value), isA<VSProp>());
+  });
+
+  test('two SProp proof values convert under strict irrelevance', () {
+    final globals = _proofGlobals();
+    final env = Env(const <Value>[], globals);
+    final a =
+        eval(const TConstr('test/ProofS', 'proofS', <Term>[]), env) as VConstr;
+    final b =
+        eval(const TConstr('test/ProofS', 'otherS', <Term>[]), env) as VConstr;
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    expect(conv(ctx, a, b), isTrue);
+  });
+
+  test('a Prop proof and an SProp proof do not convert', () {
+    final globals = _proofGlobals();
+    final env = Env(const <Value>[], globals);
+    final prop =
+        eval(
+              const TConstr('test/Eq', 'refl', <Term>[
+                TData('test/Nat', <Term>[]),
+                TConstr('test/Nat', 'zero', <Term>[]),
+                TConstr('test/Nat', 'zero', <Term>[]),
+              ]),
+              env,
+            )
+            as VConstr;
+    final sprop =
+        eval(const TConstr('test/ProofS', 'proofS', <Term>[]), env) as VConstr;
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    expect(inferValueType(ctx, prop), isA<VData>());
+    expect(proofSortOf(globals, 0, inferValueType(ctx, prop)!), ProofSort.prop);
+    expect(
+      proofSortOf(globals, 0, inferValueType(ctx, sprop)!),
+      ProofSort.sprop,
+    );
+    expect(conv(ctx, prop, sprop), isFalse);
+    expect(conv(ctx, sprop, prop), isFalse);
+  });
+
+  test('the constructor mask skips an SProp-sorted field', () {
+    final globals = _proofGlobals();
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    const a = VConstr('test/SBox', 'mkS', <Value>[
+      VNeutral(NTop('a'), <Value>[]),
+    ]);
+    const b = VConstr('test/SBox', 'mkS', <Value>[
+      VNeutral(NTop('b'), <Value>[]),
+    ]);
+    expect(conv(ctx, a, b), isTrue);
+
+    // Control: a Type-sorted field is still compared.
+    const c = VConstr('test/Box', 'mk', <Value>[
+      VNeutral(NTop('a'), <Value>[]),
+      VNeutral(NTop('p'), <Value>[]),
+    ]);
+    const d = VConstr('test/Box', 'mk', <Value>[
+      VNeutral(NTop('b'), <Value>[]),
+      VNeutral(NTop('p'), <Value>[]),
+    ]);
+    expect(conv(ctx, c, d), isFalse);
+  });
+
   test('quote shares repeated values and keeps the level', () {
     const shared = VNeutral(NVar(0), <Value>[]);
     const graph = VNeutral(NVar(1), <Value>[shared, shared]);
@@ -185,6 +272,54 @@ Globals _proofGlobals() {
     paramsCovariant: <bool>[],
     fieldNames: <String>['f'],
   );
+  const proofSort = DataDecl(
+    id: 'test/ProofS',
+    module: 'test',
+    params: <TelescopeEntry>[],
+    indices: <TelescopeEntry>[],
+    sort: TSProp(),
+    ctors: [
+      CtorDecl(
+        dataName: 'test/ProofS',
+        name: 'proofS',
+        args: <TelescopeEntry>[],
+        resultIndices: <Term>[],
+        resultParams: <Term>[],
+        type: TData('test/ProofS', <Term>[]),
+      ),
+      CtorDecl(
+        dataName: 'test/ProofS',
+        name: 'otherS',
+        args: <TelescopeEntry>[],
+        resultIndices: <Term>[],
+        resultParams: <Term>[],
+        type: TData('test/ProofS', <Term>[]),
+      ),
+    ],
+    paramsCovariant: <bool>[],
+    fieldNames: <String>[],
+  );
+  const sbox = DataDecl(
+    id: 'test/SBox',
+    module: 'test',
+    params: <TelescopeEntry>[],
+    indices: <TelescopeEntry>[],
+    sort: TType(0),
+    ctors: [
+      CtorDecl(
+        dataName: 'test/SBox',
+        name: 'mkS',
+        args: <TelescopeEntry>[
+          TelescopeEntry('p', TData('test/ProofS', <Term>[])),
+        ],
+        resultIndices: <Term>[],
+        resultParams: <Term>[],
+        type: TData('test/SBox', <Term>[]),
+      ),
+    ],
+    paramsCovariant: <bool>[],
+    fieldNames: <String>['p'],
+  );
   return Globals(
     defs: const <String, TopDef>{},
     data: {
@@ -192,11 +327,18 @@ Globals _proofGlobals() {
       'test/Eq': eq,
       'test/Box': box,
       'test/FnBox': fnBox,
+      'test/ProofS': proofSort,
+      'test/SBox': sbox,
     },
     ctors: {
       'test/Nat': {'zero': nat.ctors.single},
       'test/Box': {'mk': box.ctors.single},
       'test/FnBox': {'mk': fnBox.ctors.single},
+      'test/ProofS': {
+        'proofS': proofSort.ctors[0],
+        'otherS': proofSort.ctors[1],
+      },
+      'test/SBox': {'mkS': sbox.ctors.single},
     },
     groups: const <String, Group>{},
   );

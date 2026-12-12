@@ -879,18 +879,21 @@ This is the constructor-argument mask added in #73. `SProp` has strict
 irrelevance: any two `SProp` values are equal, and the same argument mask
 applies. The first fragment uses `Prop` and not `SProp`.
 
-Evaluation follows the same mask for a `Prop`-sorted field. A `Prop`-sorted
-constructor field is a proof, so the checker keeps it as an unevaluated proof
-value and forces the field term only when a rule applies it.
-The usual checking path never forces the field because conversion skips it.
-The regression test is the `Prop`-sorted constructor-field test in
+Evaluation follows the same mask for a `Prop`- or `SProp`-sorted field. A proof
+field is a proof, so the checker keeps it as an unevaluated proof value and
+forces the field term only when a rule applies it. The usual checking path
+never forces the field because conversion skips it. The regression tests are
+the `Prop`- and `SProp`-sorted constructor-field tests in
 `doxa_checker/test/value_test.dart`.
 
-The independent checker's constructor-argument mask and evaluation skip are
-`Prop`-only in this increment. The `SProp` rule above is specified, but the
-checker does not yet apply the same mask for `SProp`, and the first fragment
-contains no `SProp`. Extending the mask is a separate decision because it would
-accept more `SProp` conversions than the checker currently accepts.
+The independent checker applies the mask to both `Prop` and `SProp`. The
+constructor-argument skip fires when the declared field type is `Prop`- or
+`SProp`-sorted, and the proof-irrelevance fallback fires only when both values
+are `Prop`-sorted or both are `SProp`-sorted; a `Prop`/`SProp` pair stays
+unequal. This matches the kernel, which has strict `SProp` irrelevance and the
+same field mask. The change accepts more `SProp` conversions than the checker
+accepted before, though the first fragment still contains no `SProp` and the
+638- and 551-declaration artifacts are unchanged.
 
 The kernel tests that pin this rule are in `doxa/test/conv_test.dart`:
 
