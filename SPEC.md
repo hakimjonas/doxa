@@ -613,6 +613,57 @@ There is no `record` keyword.
 
 Each product-form declaration generates its own `mk` constructor, scoped to that record, so a module can declare more than one product-form record. The qualified constructor selects the record, so `Point.mk` and `Pair.mk` name distinct constructors even though both are spelled `mk`. A record can also be written with named constructor arguments, as in `data Segment: Type { seg: (start: Point) -> (end: Point) -> Segment; }`. The qualified constructor `Segment.seg` projects through `start` and `end`.
 
+### Mutual block recursors
+
+A mutual block of two members with no parameters and no indices also emits a
+combined recursor for each member. For members `M0` and `M1` in declaration
+order, the head that eliminates `M0` is `M0.M1.rec` and the head that
+eliminates `M1` is `M1.M0.rec`. The same rule names a three-member block's
+heads (`A.B.C.rec`, `B.A.C.rec`, `C.A.B.rec`), which a later increment emits.
+
+Each head takes one motive per member in block order, then one method per
+constructor of every member in block order, then the scrutinee. A method takes
+its constructor's arguments and one induction hypothesis per recursive
+argument. The hypothesis uses the argument's own member, so the `esucc` method
+of `Even` receives a `Q` hypothesis for its `Odd` argument. A function-typed
+recursive argument repeats its Pi chain in the hypothesis.
+
+```doxa
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data Even : Type {
+  ezero : Even;
+  esucc : Odd -> Even;
+}
+and data Odd : Type {
+  osucc : Even -> Odd;
+}
+
+val evenToNat : (e: Even) -> Nat :=
+  Even.Odd.rec ((e: Even) => Nat) ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+```
+
+The `.ind` variant uses `Prop` for every motive and is emitted when every
+member is `Type`-sorted. The `.rect` variant uses `Type 0` for every motive and
+is emitted when every member is `Prop`-sorted and admits singleton elimination.
+A mixed block emits only the variants valid for every member, so a `Type`/`Prop`
+block emits `.rec` only; the per-member heads cover the rest.
+
+The block heads are ordinary flat top-level names. A dotted reference such as
+`Even.Odd.rec` resolves by flattening the dotted name and looking it up in the
+top-level bindings; no namespace entry is added. The first slice accepts
+exactly two members with empty parameter and index telescopes. A block with a
+parameterized or indexed member, or with three or more members, keeps only its
+per-member recursors. A family `match` over a mutual member also keeps the
+per-member recursor, because its arms cover the scrutinee's constructors only.
+The export and independent checker encode the block heads in a later increment;
+until then they export and check the per-member heads.
+
 `match` examines an inductive value. A constructor arm introduces one binder per constructor argument; a constructor pattern is a constructor name followed by zero or more binders. `case _ => body` is a wildcard arm. Arms do not need a separator. `returning` is optional when the arms determine the result type: the scrutinee is non-indexed and the first arm's body type does not mention the arm's binders. It is required when the result type depends on the scrutinee or its indices, and for an indexed scrutinee or an empty match. A match on a local variable refines the goal and the types of local hypotheses that mention the scrutinee in each arm. The refinement covers function codomains, data and constructor arguments, quotient types, neutral applications, the arm bodies of a stuck match, and the spine of a stuck function; a Pi nested in a stuck function or match value is not traversed. When `returning` is a function type, its body is refined at the arm's binder. A match used as an application argument must be parenthesized, as in `(match n returning T { ... }) x`.
 
 ```doxa

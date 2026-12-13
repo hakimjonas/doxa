@@ -1,0 +1,111 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Even: Type {
+  ezero: Even;
+  esucc: Odd -> Even;
+} and data Odd: Type {
+  osucc: Even -> Odd;
+}
+
+val evenToNat: (e: Even) -> Nat :=
+  Even.Odd.rec
+    ((e: Even) => Nat)
+    ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+
+val oddToNat: (o: Odd) -> Nat :=
+  Odd.Even.rec
+    ((e: Even) => Nat)
+    ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+
+val evenCount: Eq Nat (evenToNat (esucc (osucc ezero))) (succ (succ zero)) :=
+  refl (succ (succ zero))
+
+val oddCount: Eq Nat (oddToNat (osucc (esucc (osucc ezero)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+
+val evenSelf: (e: Even) -> Eq Even e e :=
+  Even.Odd.ind
+    ((e: Even) => Eq Even e e)
+    ((o: Odd) => Eq Odd o o)
+    (refl ezero)
+    ((o: Odd) => (ih: Eq Odd o o) => refl (esucc o))
+    ((e: Even) => (ih: Eq Even e e) => refl (osucc e))
+
+val evenSelfAt: Eq Even (esucc (osucc ezero)) (esucc (osucc ezero)) :=
+  evenSelf (esucc (osucc ezero))
+
+data Tree: Type {
+  leaf: Tree;
+  node: Forest -> Forest -> Tree;
+} and data Forest: Type {
+  fnil: Forest;
+  fcons: Tree -> Forest -> Forest;
+}
+
+val treeSize: (t: Tree) -> Nat :=
+  Tree.Forest.rec
+    ((t: Tree) => Nat)
+    ((f: Forest) => Nat)
+    zero
+    ((f1: Forest) => (f2: Forest) => (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree) => (f: Forest) => (iht: Nat) => (ihf: Nat) => succ iht)
+
+val forestSize: (f: Forest) -> Nat :=
+  Forest.Tree.rec
+    ((t: Tree) => Nat)
+    ((f: Forest) => Nat)
+    zero
+    ((f1: Forest) => (f2: Forest) => (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree) => (f: Forest) => (iht: Nat) => (ihf: Nat) => succ iht)
+
+val treeIota: Eq Nat (treeSize (node (fcons leaf fnil) fnil)) (succ (succ zero)) :=
+  refl (succ (succ zero))
+
+val forestIota: Eq Nat (forestSize (fcons leaf fnil)) (succ zero) := refl (succ zero)
+
+data D: Type {
+  dmk: ((y: Nat) -> E) -> D;
+} and data E: Type {
+  emk: Nat -> E;
+}
+
+val dCount: (d: D) -> Nat :=
+  D.E.rec
+    ((d: D) => Nat)
+    ((e: E) => Nat)
+    ((f: (y: Nat) -> E) => (ih: (y: Nat) -> Nat) => succ (ih zero))
+    ((n: Nat) => n)
+
+val dIota: Eq Nat (dCount (dmk ((y: Nat) => emk (succ y)))) (succ (succ zero)) :=
+  refl (succ (succ zero))
+
+data A: Type {
+  ca: A;
+} and data B: Prop {
+  cb: B;
+}
+
+val aElim: (a: A) -> Nat := A.B.rec ((a: A) => Nat) ((b: B) => B) zero cb
+
+val aIota: Eq Nat (aElim ca) zero := refl zero
+
+data P: Prop {
+  cp: P;
+} and data Q: Prop {
+  cq: Q;
+}
+
+val pElim: (p: P) -> Nat := P.Q.rect ((p: P) => Nat) ((q: Q) => Nat) zero zero
+
+val pIota: Eq Nat (pElim cp) zero := refl zero
