@@ -88,7 +88,8 @@ These can let an unsound program type-check. They are ordered by severity.
    recovery. Documented as a non-goal, but it bounds what inference can do.
 2. **Indexed recursor type synthesis is partial.** Correct for the uniform
    pattern where each constructor's result indices are `TBound` references to
-   its arguments; general index expressions are deferred.
+   its arguments; general index expressions are deferred. See Resolution
+   status for the tested shapes that refute this boundary.
 3. **Singleton-elimination determinism is first-order.** `_collectHeadBounds`
    counts any reachable `TBound`, not only head positions.
 4. **`TType(0)` is used as a sentinel** for mutual pre-bindings, and `_shimState`
@@ -200,3 +201,14 @@ Meta-solution handling is summarised in
 declaration-site evaluation are closed; the deeper-inlining gap and its
 design constraint are recorded there, along with the checked
 `checkProgram` entry point.
+
+**Indexed recursor type synthesis (2026-12-13).** The section 4.2 item 2
+boundary does not reproduce. The kernel's `synthRecursorType` and
+`_synthMethodType` (`doxa/lib/src/eval.dart`) remap general result indices,
+and `doxa check` accepts `D.rec` and `D.ind` at `plus n m`, at
+`plus (succ n) m`, at a two-index `E n (plus n n)`, at a constant result
+index with arguments, and at a Prop `D.ind`. The indexed family match
+exercises `Vec A (succ n)` (`doxa/test/match_family_test.dart`), and
+`doxa_stdlib/lib/stdlib/vec.doxa` declares the `succ n` result index. No
+narrower failing shape is known; `docs/PROOF_ASSISTANT_ROADMAP.md` no longer
+lists the limit.

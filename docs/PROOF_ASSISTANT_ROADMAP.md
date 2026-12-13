@@ -25,22 +25,22 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-10)
+## Current position (2026-12-13)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 925 | `cd doxa && dart test` |
-| Tooling tests | 1010 | `cd doxa_tooling && dart test` |
+| Kernel tests | 959 | `cd doxa && dart test` |
+| Tooling tests | 1021 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 3 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 72 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 72 checked, 23 fragments skipped, 0 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 638 declarations, 1.23 MB; file SHA-256 `4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 638 declarations (27 inductives, 611 definitions, 35 groups; 51 derived recursors); 1.3 s reported | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
-| Audit | 13 entries, no findings | `doxa audit --strict` |
-| Statement lock | 35/35 | `doxa compare --strict` |
+| Audit | 15 entries, no findings | `doxa audit --strict` |
+| Statement lock | 55/55 | `doxa compare --strict` |
 | Version | 0.8.4 | `VERSION` |
 
 The 1.3 s is the independent checker on the 638 fragment after the proof-field
@@ -151,10 +151,9 @@ express keeps the guarded recursive path.
 Typeclasses were implemented after the audit (#14, #15, #19); Phase 29.5 is
 complete.
 
-Remaining audit items:
+Remaining audit item:
 
-- General pattern unification and indexed recursors beyond the current
-  first-order refinement.
+- General pattern unification beyond the first-order fragment.
 
 The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 #7 replaced the `TType(0)` sentinel with an explicit unknown marker.
@@ -350,19 +349,17 @@ Each entry is a documented limit or a next-track item. A documented limit is
 implemented behavior that `SPEC.md`, a test, or a named file records. A
 next-track item is planned work with a named anchor.
 
-The SPEC coverage limits are four. Three are the section "Gaps" of
-`docs/SPEC_COVERAGE.md`; the fourth is the remaining non-indexed form recorded
-in that file's "Closed gaps" note.
+The SPEC coverage limits are two. One is the section "Gaps" of
+`docs/SPEC_COVERAGE.md`; the other is the remaining constant-type and Pi
+`returning` forms recorded in that file's "Closed gaps" note.
 
 | Gap | Kind | Anchor |
 |---|---|---|
-| Mutual-data header independence: a header cannot refer to a sibling in the same block. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 1; `docs/RELEASE_NOTES.md` known limitations |
-| Cross-recursor ι-reductions: a sibling recursor call is not wired as an ι-reduction. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 2; `doxa_tooling/test/mutual_data_test.dart` |
-| Non-indexed dependent-motive inference: the explicit family `returning` form lowers to the recursor; the constant type and Pi forms remain on `TMatch`; the indexed case is not general. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
-| Family-motive match with a Pi-typed recursive constructor argument: the method would need a Pi-chain induction hypothesis, which the slice does not bind. | Documented limit | `doxa/lib/src/elab.dart` (`MatchFamilyRecursiveArgUnsupported`); `doxa/test/match_family_test.dart` |
-| One product-form record per module: every product declaration desugars to `mk`. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 3; `doxa/test/record_surface_test.dart`, `doxa/test/record_test.dart` |
+| Cross-recursor ι-reductions: a sibling recursor call is not wired as an ι-reduction. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 1; `doxa_tooling/test/mutual_data_test.dart` |
+| Constant-type and Pi `returning` forms: the family form lowers non-indexed and indexed data to the recursor; the constant type and Pi forms remain on `TMatch`; the constant form substitutes the scrutinee in the expected type only for non-indexed data. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
+| Family-motive match with a Pi-typed recursive constructor argument: the method would need a Pi-chain induction hypothesis, which the match does not bind. | Documented limit | `doxa/lib/src/elab.dart` (`MatchFamilyRecursiveArgUnsupported`); `doxa/test/match_family_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
-| Indexed recursors beyond the current first-order refinement. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.2 |
+| Class projection whose only arguments are implicit: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the class parameter and the dictionary implicitly, so instance search runs before the expected type solves the parameter and reports `No instance of typeclass "..." found for type "_"`. | Documented limit | `docs/RELEASEWORTHY.md` "Next" 1; `doxa_stdlib/lib/stdlib/algebraVec.doxa` (`sum`, `product`) |
 | Automated lexicographic tuple encoding beyond the plain two-parameter form: a tuple with a block, a compound or reordered measure, or a call shape the builder does not express keeps the guarded path. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`); `doxa/test/wf_lex_test.dart` |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |

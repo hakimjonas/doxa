@@ -78,13 +78,10 @@ the reason is noted in the gaps section.
 
 ## Gaps
 
-The following limitations are implemented behavior that the SPEC records
-without a direct test. None prevents the test suite from passing.
+The following limitation is implemented behavior that the SPEC records
+without a direct test. It does not prevent the test suite from passing.
 
-1. **Inductive types and matching — mutual-data header independence** — a
-   data declaration's header cannot refer to a sibling member of the same
-   mutual block; such a reference fails with `UnresolvedName`.
-2. **Inductive types and matching — cross-recursor ι-reductions** — a mutual
+1. **Inductive types and matching — cross-recursor ι-reductions** — a mutual
    `data` block produces one recursor per member; a call from one member's
    recursor to a sibling's is not wired as an ι-reduction. A `mutual fun`
    block with `match` covers the same use case.
@@ -118,6 +115,16 @@ the hypothesis count with `MatchArmArityMismatch`.
 match proof have the same type. The constant type and Pi `returning` forms
 remain on the `TMatch` path; the constant form substitutes the scrutinee in the
 expected type only for non-indexed data.
+
+The mutual-data header independence gap is closed. A mutual block's headers
+elaborate in topological order of their header dependencies, so a header may
+reference a sibling declared after it, as in `data A: B -> Type ... and data
+B: Type ...`. A dependency cycle has no finite order and is rejected with
+`MutualHeaderCycle`.
+`doxa_tooling/test/programs/positive/mutual_data_forward_header.doxa` checks
+the forward reference (`OK: 8 declarations checked`), and
+`doxa_tooling/test/mutual_data_test.dart` checks the forward header and the
+cycle rejection.
 
 The one-product-form-record gap is closed. Each product-form declaration
 generates its own `mk` constructor, scoped to the record, so two records in one
