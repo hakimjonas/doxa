@@ -167,5 +167,29 @@ val bad : (A: Type) -> (x: A) -> (y: A) -> (h: Eq A x y) -> Eq A x y :=
         throwsA(isA<TacticFailed>()),
       );
     });
+
+    test('the match proof and the tactic proof share the same type', () {
+      final env = _elabAndCheck('''
+$_vec
+val vlengthIndexTactic : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
+  by {
+    intro A;
+    intro n;
+    intro v;
+    induction v;
+    refl;
+    rewrite ih;
+    refl
+  }
+val vlengthIndexMatch : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) =>
+    match v returning (m: Nat) => (w: Vec A m) => Eq Nat (vlength w) m {
+      case vnil => by { refl }
+      case vcons n a rest ih => by { rewrite ih; refl }
+    }
+''');
+      expect(_binding(env, 'vlengthIndexTactic').name, 'vlengthIndexTactic');
+      expect(_binding(env, 'vlengthIndexMatch').name, 'vlengthIndexMatch');
+    });
   });
 }

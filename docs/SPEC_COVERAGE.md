@@ -44,7 +44,7 @@ the reason is noted in the gaps section.
 | Inductive types and matching | Match arms, constructor binders, wildcard, and `returning` | `doxa_tooling/test/match_parse_test.dart` | "two arms: no separator between them", "ctor with multiple binders", "explicit motive attaches" | Yes |
 | Inductive types and matching | Duplicate arms and coverage | `non_exhaustive_match.doxa`, `doxa_tooling/test/match_step5_unreachability_test.dart` | "Vec[A] n: must cover both vnil and vcons", "duplicate_case.doxa" negative program | Yes |
 | Inductive types and matching | Indexed-family motive and reachability checks | `doxa/test/indexed_induction_test.dart`, `doxa_tooling/test/vmatch_roundtrip_test.dart` | "a Vec induction uses the refined length index and the IH", "a wrong compound-index arm still fails" | Yes |
-| Inductive types and matching | A non-indexed family motive lowers to `T.rec`/`T.ind` | `doxa/test/match_family_test.dart` | "the equation-carrying family lowers to Nat.rec", "a Prop family lowers to Nat.ind", "the family computes on each constructor", "the same value written with Nat.rec checks", "a family domain that is not the scrutinee type is rejected", "a family result that is not the expected type is rejected", "a wildcard arm is rejected", "an indexed scrutinee is rejected" | Yes |
+| Inductive types and matching | A family motive lowers to `T.rec`/`T.ind`, including the indexed telescope | `doxa/test/match_family_test.dart`, `doxa/test/indexed_induction_test.dart` | "the equation-carrying family lowers to Nat.rec", "a Prop family lowers to Nat.ind", "the family computes on each constructor", "the same value written with Nat.rec checks", "a family domain that is not the scrutinee type is rejected", "a family result that is not the expected type is rejected", "a wildcard arm is rejected", "an indexed family without the index telescope is rejected", "the index telescope lowers vlengthIndex to the vector recursor", "the named hypothesis is the family at the recursive arg index", "a compound scrutinee index closes at the constructor indices", "an append law at a compound index needs no transport", "a two-index family peels both index binders", "the match proof and the tactic proof share the same type" | Yes |
 | Local bindings and quotients | Block bindings, `val rec`, optional local types, parenthesized argument position | `doxa/test/let_test.dart` | "block with one annotated binding parses to SLetKind", "elab infers an unannotated binding from the bound expr", "block checked against expected type (success)", "a checked block tail takes its motive from the result type", "a checked let body takes the motive from the expected type", "an ill-typed checked let body still throws", "10,000-deep checked binding completes without blowing stack" | Yes |
 | Local bindings and quotients | `Quot(A, R)` formation checks the relation against `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are check-mode rules; the elimination computes by ι; the equality `Quot.sound` gives is propositional; the carrier and a lift result are `Type 0` | `doxa/test/quotient_test.dart`, `doxa_tooling/test/quotient_surface_test.dart` | "TQuotMk checks against a quotient type", "TQuotLift checks against a function from a quotient", "TQuotSound checks against an equality of injections", "Quot.ind checks against a propositional family and computes", "lift applies to an injection by ι-reduction", "a lift function that does not respect the relation is rejected", "infer TQuot rejects a relation that is not a relation", "VQuotMk equal args compare structurally, not by identity", "the acceptance module checks through the CLI" | Yes |
 | Typeclasses | A class elaborates to a dictionary and a projection | `doxa/test/typeclass_elab_test.dart` | "elaborates to a dictionary type and a projection" | Yes |
@@ -103,12 +103,21 @@ fixture checks `AddCommMonoid[Int]`, `AddCommGroup[Int]`, and `CommRing[Int]`,
 their derived parents, and the `addComm`/`multiplyComm` reductions through the
 CLI.
 
-The non-indexed dependent-motive gap is closed. `doxa/test/match_family_test.dart`
-checks a family motive that lowers to `Nat.rec` and to `Nat.ind`, the equation
-carried into an arm, computation on both constructors, the same value written
-with `Nat.rec`, and the rejection of a wrong domain, a wrong result type, a
-wildcard arm, and an indexed scrutinee. The constant type and Pi `returning`
-forms remain on the `TMatch` path.
+The dependent-motive gap is closed for non-indexed and indexed data.
+`doxa/test/match_family_test.dart` checks a family motive that lowers to
+`Nat.rec` and to `Nat.ind`, the equation carried into an arm, computation on
+both constructors, the same value written with `Nat.rec`, and the rejection of
+a wrong domain, a wrong result type, and a wildcard arm. It also checks the
+indexed form: the family abstracts the index telescope and the scrutinee, the
+`vcons` arm names its induction hypothesis, and a `Vec A (succ n)` scrutinee
+and an append law at a compound index close without a transport. A family
+without the index telescope is rejected with `MatchFamilyDomainMismatch`, and
+an arm whose binder count is neither the constructor arity nor that arity plus
+the hypothesis count with `MatchArmArityMismatch`.
+`doxa/test/indexed_induction_test.dart` checks that the tactic proof and the
+match proof have the same type. The constant type and Pi `returning` forms
+remain on the `TMatch` path; the constant form substitutes the scrutinee in the
+expected type only for non-indexed data.
 
 The one-product-form-record gap is closed. Each product-form declaration
 generates its own `mk` constructor, scoped to the record, so two records in one

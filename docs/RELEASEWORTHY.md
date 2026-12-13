@@ -388,13 +388,15 @@ legs, not their order.
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general
      (`doxa/test/match_family_test.dart`);
-   - an indexed match cannot refine a goal that mentions the scrutinee. The
-     constant form substitutes the scrutinee in the expected type only for
-     non-indexed data, and the `returning` family form rejects a scrutinee with
-     indices, so decomposing a vector at a compound index while the goal mentions
-     it needs a transport rather than a match.
-     `doxa_stdlib/lib/stdlib/algebraVec.doxa` avoids this by recursing on the
-     length with `Nat.rec` and eliminating one vector with `Vec.ind`;
+   - an indexed match with a constant `returning` type cannot refine a goal
+     that mentions the scrutinee. The constant form substitutes the scrutinee
+     in the expected type only for non-indexed data. The `returning` family
+     form now abstracts the index telescope and lowers to the recursor, so a
+     vector can be decomposed at a compound index without a transport
+     (`doxa/test/match_family_test.dart`); a goal that needs the constant form
+     still takes the recursor directly.
+     `doxa_stdlib/lib/stdlib/algebraVec.doxa` states its laws through
+     `Vec.ind`;
    - a class projection whose only arguments are implicit cannot be applied
      standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the
      class parameter and the dictionary implicitly, and elaboration runs
