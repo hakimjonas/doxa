@@ -46,10 +46,11 @@ project is ready.
   type. A match on the second product-form record with `case mk a b` uses the
   second record's `mk` and field types instead of the first registered `mk`.
   A `Nat` with `Bool` or vector arms reports `CtorMismatchInMatch`; the
-  check-time `ScrutineeTypeMismatchesArm` remains the backstop for a scrutinee
-  type determined after elaboration. A wildcard-only match on a known data
-  type now checks; a wildcard-only match on a type-parameter or stuck
-  scrutinee with no motive still reports `MatchIndeterminateType`.
+  check-time `ScrutineeTypeMismatchesArm` remains the kernel invariant for a
+  TMatch whose arms do not belong to the scrutinee's data type. A
+  wildcard-only match on a known data type now checks; a wildcard-only match
+  on a type-parameter or stuck scrutinee with no motive still reports
+  `MatchIndeterminateType`.
   `docs/SPEC_COVERAGE.md` no longer lists the `mk` arm as a gap.
 
 **Fragment onboarding**

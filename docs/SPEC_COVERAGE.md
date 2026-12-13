@@ -132,8 +132,8 @@ product-form record with `case mk a b` uses the second record's `mk` and field
 types, a `Nat` with `Bool` or vector arms reports `CtorMismatchInMatch`, and a
 wildcard-only match on a known data type checks. A wildcard-only match on a
 type-parameter scrutinee with no motive still reports
-`MatchIndeterminateType`. `ScrutineeTypeMismatchesArm` remains the check-time
-backstop for a scrutinee type determined after elaboration.
+`MatchIndeterminateType`. `ScrutineeTypeMismatchesArm` remains the kernel
+invariant for a TMatch whose arms do not belong to the scrutinee's data type.
 `doxa/test/record_surface_test.dart` checks the two-record and sum-form `mk`
 matches, `doxa_tooling/test/match_elab_test.dart` checks the Nat/Bool and
 Nat/vector mismatches and the wildcard cases, and

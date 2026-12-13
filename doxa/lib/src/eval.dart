@@ -4464,13 +4464,11 @@ Object _drive(
             if (scrutineeData == null) {
               throw UnknownDataOrCtor(value.name);
             }
-            // Verify: every ctor arm in the elaborated TMatch belongs
-            // to this data type. The elaborator selects the data type
-            // from the scrutinee's inferred type when that type is a
-            // VData, and rejects a monomorphic disagreement earlier as
-            // CtorMismatchInMatch. This check is the backstop for a
-            // scrutinee type that is only determined after elaboration
-            // (for example a metavariable solved during checking): if
+            // Invariant: every ctor arm in an elaborated TMatch belongs
+            // to the scrutinee's data type. `_elabMatch` rejects the
+            // monomorphic disagreement earlier as CtorMismatchInMatch.
+            // This check covers a TMatch built outside `_elabMatch`, or
+            // by a future path that does not perform that rejection: if
             // an arm does not belong to the scrutinee's data type, we
             // raise ScrutineeTypeMismatchesArm so callers can render a
             // crisp diagnostic pointing at the offending arm.
