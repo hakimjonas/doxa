@@ -727,22 +727,6 @@ final class NonExhaustiveMatch extends ElabError {
       'NonExhaustiveMatch($dataName, missing: $missingCtors @ $span)';
 }
 
-/// A family-motive `match` names an indexed data type. The first slice
-/// lowers only non-indexed families to the data type's recursor.
-final class MatchFamilyIndexed extends ElabError {
-  /// The scrutinee's data type.
-  final String dataName;
-
-  @override
-  final DoxaSpan span;
-
-  /// Creates the error.
-  const MatchFamilyIndexed(this.dataName, this.span);
-
-  @override
-  String toString() => 'MatchFamilyIndexed($dataName @ $span)';
-}
-
 /// A family-motive `match` binds a scrutinee whose type differs from the
 /// family's domain.
 ///

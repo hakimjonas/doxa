@@ -885,7 +885,6 @@ String _elabErrorKind(ElabError error) => switch (error) {
   MatchArmArityMismatch _ => 'match_arm_arity_mismatch',
   DuplicateMatchCase _ => 'duplicate_match_case',
   NonExhaustiveMatch _ => 'nonexhaustive_match',
-  MatchFamilyIndexed _ => 'match_family_indexed',
   MatchFamilyDomainMismatch _ => 'match_family_domain_mismatch',
   MatchFamilyNotFunction _ => 'match_family_not_function',
   MatchFamilyResultMismatch _ => 'match_family_result_mismatch',

@@ -583,14 +583,6 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '${missingCtors.join(', ')}.',
       );
       sb.writeln('  Add explicit arms or a wildcard `case _ => ...`.');
-    case MatchFamilyIndexed(:final dataName, :final span):
-      sb.writeln(
-        "${c.error('error')}: a family motive cannot lower an indexed match",
-      );
-      sb.write(source.formatContext(span, color: c));
-      sb.writeln('  $dataName is an indexed data type. A `returning` lambda');
-      sb.writeln('  lowers to the non-indexed recursor; write the recursor');
-      sb.writeln('  application directly for an indexed family.');
     case MatchFamilyDomainMismatch(
       :final dataName,
       :final indexCount,
