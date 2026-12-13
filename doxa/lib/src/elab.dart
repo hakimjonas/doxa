@@ -864,39 +864,6 @@ final class MatchFamilyScrutineeType extends ElabError {
   String toString() => 'MatchFamilyScrutineeType($dataName @ $span)';
 }
 
-/// A family-motive `match` has a constructor argument that is both
-/// recursive and function-typed.
-///
-/// The recursor's step method then expects a Pi-chain induction
-/// hypothesis, `(n: A) -> P (f n)`, not the single `P (f neutral)` this
-/// slice binds. The Pi-chain IH is a later increment.
-final class MatchFamilyRecursiveArgUnsupported extends ElabError {
-  /// The constructor's data type.
-  final String dataName;
-
-  /// The constructor name.
-  final String ctorName;
-
-  /// The recursive argument's source name, or `_` when it is unnamed.
-  final String argName;
-
-  @override
-  final DoxaSpan span;
-
-  /// Creates the error.
-  const MatchFamilyRecursiveArgUnsupported(
-    this.dataName,
-    this.ctorName,
-    this.argName,
-    this.span,
-  );
-
-  @override
-  String toString() =>
-      'MatchFamilyRecursiveArgUnsupported('
-      '$dataName.$ctorName $argName @ $span)';
-}
-
 /// Thrown when an unannotated lambda `(x) => body` appears in a position
 /// where its parameter type cannot be inferred (infer mode). Such a
 /// lambda only elaborates in check mode against an explicit `Pi`, whose
@@ -6271,30 +6238,38 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
             if (!_isRecursiveCtorArg(scrutineeData.name, arg.type)) {
               continue;
             }
-            // A recursive argument whose type is a function needs a
-            // Pi-chain induction hypothesis, not the single
-            // `P (f neutral)` this slice binds. Reject it with a named
-            // diagnostic instead of letting the method type mismatch.
-            if (arg.type is TPi) {
-              throw MatchFamilyRecursiveArgUnsupported(
-                scrutineeData.name,
-                ctor.name,
-                arg.name ?? '_',
-                arg.span,
-              );
-            }
             // The hypothesis is the family at the recursive argument's
             // own indices and the argument itself. A direct recursive
             // argument evaluates to the data type applied to its
-            // parameters and indices.
+            // parameters and indices. A function-typed recursive
+            // argument takes the Pi-chain hypothesis the kernel's
+            // method type requires: the same Pi chain with codomain
+            // `P (codomain indices) (f x1 ... xk)`.
             final argTypeV = ctorArgTypesV[j];
-            var ihTypeV = familyV;
-            if (argTypeV is VData && argTypeV.name == scrutineeData.name) {
-              for (final idx in argTypeV.args.sublist(paramCount)) {
-                ihTypeV = apply(ihTypeV, idx);
+            final Value ihTypeV;
+            final piIh =
+                argTypeV is VPi
+                    ? piChainIhType(
+                      argTypeV,
+                      motive: familyV,
+                      arg: familyArgNeutrals[j],
+                      dataName: scrutineeData.name,
+                      paramCount: paramCount,
+                      level: armState.ctx.level,
+                      env: armState.ctx.env,
+                    )
+                    : null;
+            if (piIh != null) {
+              ihTypeV = normalizeFamily(piIh);
+            } else {
+              var directV = familyV;
+              if (argTypeV is VData && argTypeV.name == scrutineeData.name) {
+                for (final idx in argTypeV.args.sublist(paramCount)) {
+                  directV = apply(directV, idx);
+                }
               }
+              ihTypeV = normalizeFamily(apply(directV, familyArgNeutrals[j]));
             }
-            ihTypeV = normalizeFamily(apply(ihTypeV, familyArgNeutrals[j]));
             final String ihBinder;
             final String? ihLamName;
             if (namedIh) {

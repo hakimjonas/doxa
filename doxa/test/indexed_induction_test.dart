@@ -192,4 +192,63 @@ val vlengthIndexMatch : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength
       expect(_binding(env, 'vlengthIndexMatch').name, 'vlengthIndexMatch');
     });
   });
+
+  group('Pi-chain induction hypotheses', () {
+    test(
+      'induction on a function-typed recursive argument binds the chain',
+      () {
+        // The constructor argument `f : Nat -> W` takes the hypothesis
+        // `(n: Nat) -> Nat`; the arm applies it.
+        final env = _elabAndCheck('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data W: Type { w: (f: Nat -> W) -> W; }
+val wInd : (x: W) -> Nat := by {
+  intro x;
+  induction x;
+  exact ih zero
+}
+''');
+        expect(_binding(env, 'wInd').name, 'wInd');
+      },
+    );
+
+    test('a two-binder Pi chain is bound in the induction arm', () {
+      final env = _elabAndCheck('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data W2: Type { w2: (f: Nat -> Nat -> W2) -> W2; }
+val w2Ind : (x: W2) -> Nat := by {
+  intro x;
+  induction x;
+  exact ih zero zero
+}
+''');
+      expect(_binding(env, 'w2Ind').name, 'w2Ind');
+    });
+
+    test('cases binds the hidden hypothesis at the kernel type', () {
+      // `cases` keeps the induction hypothesis unnamed, so the arm only
+      // sees the goal. The method lambda must still carry the Pi-chain
+      // type the recursor demands; otherwise declaration checking fails
+      // with a solution mismatch, as it did before the change.
+      final env = _elabAndCheck('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data W: Type { w: (f: Nat -> W) -> W; }
+val wCases : (x: W) -> Nat := by {
+  intro x;
+  cases x;
+  exact zero
+}
+''');
+      expect(_binding(env, 'wCases').name, 'wCases');
+    });
+  });
 }
