@@ -263,7 +263,11 @@ val bad : (n: Nat) -> Bool :=
     case succ k => false_
   }
 '''),
-        throwsA(isA<MatchFamilyDomainMismatch>()),
+        throwsA(
+          isA<MatchFamilyDomainMismatch>()
+              .having((error) => error.dataName, 'dataName', 'Nat')
+              .having((error) => error.indexCount, 'indexCount', 0),
+        ),
       );
     });
 
@@ -308,7 +312,11 @@ val bad : (v: Vec Nat zero) -> Nat :=
     case vcons n a rest => zero
   }
 '''),
-        throwsA(isA<MatchFamilyDomainMismatch>()),
+        throwsA(
+          isA<MatchFamilyDomainMismatch>()
+              .having((error) => error.dataName, 'dataName', 'Vec')
+              .having((error) => error.indexCount, 'indexCount', 1),
+        ),
       );
     });
   });
@@ -490,7 +498,8 @@ val bad : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
         throwsA(
           isA<MatchArmArityMismatch>()
               .having((error) => error.gotBinders, 'gotBinders', 1)
-              .having((error) => error.expectedBinders, 'expectedBinders', 3),
+              .having((error) => error.expectedBinders, 'expectedBinders', 3)
+              .having((error) => error.ihCount, 'ihCount', 1),
         ),
       );
     });

@@ -665,6 +665,10 @@ final class MatchArmArityMismatch extends ElabError {
   /// The ctor's expected non-param arg count.
   final int expectedBinders;
 
+  /// The number of optional induction-hypothesis binders an arm may add
+  /// after the constructor arguments. Zero for a non-family match.
+  final int ihCount;
+
   @override
   final DoxaSpan span;
 
@@ -673,13 +677,15 @@ final class MatchArmArityMismatch extends ElabError {
     this.ctorName,
     this.gotBinders,
     this.expectedBinders,
-    this.span,
-  );
+    this.span, {
+    this.ihCount = 0,
+  });
 
   @override
   String toString() =>
       'MatchArmArityMismatch($ctorName: got $gotBinders binders, '
-      'expected $expectedBinders @ $span)';
+      'expected $expectedBinders'
+      '${ihCount == 0 ? '' : ' or ${expectedBinders + ihCount}'} @ $span)';
 }
 
 /// A `match` expression had two arms for the same constructor.
@@ -745,14 +751,24 @@ final class MatchFamilyDomainMismatch extends ElabError {
   /// The name of the data type the scrutinee belongs to.
   final String dataName;
 
+  /// The number of leading index binders the family must abstract before
+  /// the scrutinee binder. Zero for a non-indexed data type.
+  final int indexCount;
+
   @override
   final DoxaSpan span;
 
   /// Creates the error.
-  const MatchFamilyDomainMismatch(this.dataName, this.span);
+  const MatchFamilyDomainMismatch(
+    this.dataName,
+    this.span, {
+    this.indexCount = 0,
+  });
 
   @override
-  String toString() => 'MatchFamilyDomainMismatch($dataName @ $span)';
+  String toString() =>
+      'MatchFamilyDomainMismatch($dataName, '
+      'indexCount: $indexCount @ $span)';
 }
 
 /// A family-motive `match` has a `returning` expression that is not a
@@ -5902,7 +5918,11 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
     Value curType = ftv;
     for (var t = 0; t < indexCount; t++) {
       if (curType is! VPi) {
-        throw MatchFamilyDomainMismatch(scrutineeData.name, expr.span);
+        throw MatchFamilyDomainMismatch(
+          scrutineeData.name,
+          expr.span,
+          indexCount: indexCount,
+        );
       }
       final indexDomainV = eval(scrutineeData.indices[t].type, indexEnv);
       final indexConv = conv(
@@ -5914,7 +5934,11 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
         topBindings: state.ctx.env.topBindings,
       );
       if (indexConv is ConvMismatch) {
-        throw MatchFamilyDomainMismatch(scrutineeData.name, expr.span);
+        throw MatchFamilyDomainMismatch(
+          scrutineeData.name,
+          expr.span,
+          indexCount: indexCount,
+        );
       }
       indexEnv = indexEnv.extend(VNeutral(NVar(level + t)));
       curType = eval(
@@ -5923,7 +5947,11 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
       );
     }
     if (curType is! VPi) {
-      throw MatchFamilyDomainMismatch(scrutineeData.name, expr.span);
+      throw MatchFamilyDomainMismatch(
+        scrutineeData.name,
+        expr.span,
+        indexCount: indexCount,
+      );
     }
     final scrutineeDomainV =
         indexCount == 0
@@ -5941,7 +5969,11 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
       topBindings: state.ctx.env.topBindings,
     );
     if (domConv is ConvMismatch) {
-      throw MatchFamilyDomainMismatch(scrutineeData.name, expr.span);
+      throw MatchFamilyDomainMismatch(
+        scrutineeData.name,
+        expr.span,
+        indexCount: indexCount,
+      );
     }
     // The lambda's innermost codomain holds the body's sort. Open it at
     // a fresh neutral for the scrutinee binder; the sort does not
@@ -6032,6 +6064,7 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
             arm.binders.length,
             argCount,
             arm.span,
+            ihCount: familyMode ? ihPositions.length : 0,
           );
         }
         if (seenCtors.containsKey(arm.ctor)) {

@@ -551,15 +551,21 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       :final ctorName,
       :final gotBinders,
       :final expectedBinders,
+      :final ihCount,
       :final span,
     ):
       sb.writeln(
         "${c.error('error')}: match arm pattern has the wrong number of binders",
       );
       sb.write(source.formatContext(span, color: c));
+      final ihOption =
+          ihCount == 0
+              ? ''
+              : ' or ${expectedBinders + ihCount} with one induction '
+                  'hypothesis per recursive argument';
       sb.writeln(
         '  "$ctorName" takes $expectedBinders argument'
-        '${expectedBinders == 1 ? '' : 's'}, but the pattern binds '
+        '${expectedBinders == 1 ? '' : 's'}$ihOption, but the pattern binds '
         '$gotBinders.',
       );
     case DuplicateMatchCase(:final ctorName, :final firstSpan, :final span):
@@ -585,13 +591,27 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.writeln('  $dataName is an indexed data type. A `returning` lambda');
       sb.writeln('  lowers to the non-indexed recursor; write the recursor');
       sb.writeln('  application directly for an indexed family.');
-    case MatchFamilyDomainMismatch(:final dataName, :final span):
+    case MatchFamilyDomainMismatch(
+      :final dataName,
+      :final indexCount,
+      :final span,
+    ):
       sb.writeln(
         "${c.error('error')}: family motive domain does not match the scrutinee",
       );
       sb.write(source.formatContext(span, color: c));
-      sb.writeln('  The scrutinee has data type $dataName, which the');
-      sb.writeln('  `returning` lambda must take as its binder type.');
+      if (indexCount == 0) {
+        sb.writeln('  The scrutinee has data type $dataName, which the');
+        sb.writeln('  `returning` lambda must take as its binder type.');
+      } else {
+        final domains =
+            indexCount == 1 ? 'one index domain' : '$indexCount index domains';
+        sb.writeln(
+          '  The scrutinee has data type $dataName. An indexed family',
+        );
+        sb.writeln('  binds $domains first, then the scrutinee type at');
+        sb.writeln('  those index binders.');
+      }
     case MatchFamilyNotFunction(:final span):
       sb.writeln("${c.error('error')}: family motive is not a function");
       sb.write(source.formatContext(span, color: c));
@@ -642,8 +662,8 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         'scrutinee type',
       );
       sb.write(source.formatContext(span, color: c));
-      sb.writeln('  $dataName\'s parameters are not determined by the');
-      sb.writeln('  scrutinee type in this position.');
+      sb.writeln('  $dataName\'s parameters and indices are not determined');
+      sb.writeln('  by the scrutinee type in this position.');
     case MatchFamilyRecursiveArgUnsupported(
       :final dataName,
       :final ctorName,
