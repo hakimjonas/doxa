@@ -651,8 +651,18 @@ val evenToNat : (e: Even) -> Nat :=
 The `.ind` variant uses `Prop` for every motive and is emitted when every
 member is `Type`-sorted. The `.rect` variant uses `Type 0` for every motive and
 is emitted when every member is `Prop`-sorted and admits singleton elimination.
-A mixed block emits only the variants valid for every member, so a `Type`/`Prop`
-block emits `.rec` only; the per-member heads cover the rest.
+An `SProp`-sorted block emits `.rec` only, with each motive at the member's
+declared `SProp` sort. A mixed block emits only the variants valid for every
+member, so a `Type`/`Prop` block emits `.rec` only; the per-member heads cover
+the rest.
+
+A `Prop` block whose constructor takes a sibling-typed argument, as in
+`data P : Prop { cp : Q -> P; } and data Q : Prop { cq : P -> Q; }`, fails
+during elaboration before the combined heads are considered. The per-member
+binding path evaluates singleton elimination with only the current member
+registered, so the sibling type is unresolved. The fix is to evaluate that
+check in the whole-block context; until then this shape is outside the emitted
+slice.
 
 The block heads are ordinary flat top-level names. A dotted reference such as
 `Even.Odd.rec` resolves by flattening the dotted name and looking it up in the
@@ -661,8 +671,12 @@ exactly two members with empty parameter and index telescopes. A block with a
 parameterized or indexed member, or with three or more members, keeps only its
 per-member recursors. A family `match` over a mutual member also keeps the
 per-member recursor, because its arms cover the scrutinee's constructors only.
-The export and independent checker encode the block heads in a later increment;
-until then they export and check the per-member heads.
+The export and independent checker do not encode the block heads until a later
+increment. A module whose export includes a first-slice mutual block cannot be
+exported: the block head bindings, and any definition that uses one, contain
+`TMutualRec`, which has no export tag, so the export rejects them with
+`ExportMutualRecursorOutOfFragment` rather than falling back to the per-member
+head.
 
 `match` examines an inductive value. A constructor arm introduces one binder per constructor argument; a constructor pattern is a constructor name followed by zero or more binders. `case _ => body` is a wildcard arm. Arms do not need a separator. `returning` is optional when the arms determine the result type: the scrutinee is non-indexed and the first arm's body type does not mention the arm's binders. It is required when the result type depends on the scrutinee or its indices, and for an indexed scrutinee or an empty match. A match on a local variable refines the goal and the types of local hypotheses that mention the scrutinee in each arm. The refinement covers function codomains, data and constructor arguments, quotient types, neutral applications, the arm bodies of a stuck match, and the spine of a stuck function; a Pi nested in a stuck function or match value is not traversed. When `returning` is a function type, its body is refined at the arm's binder. A match used as an application argument must be parenthesized, as in `(match n returning T { ... }) x`.
 

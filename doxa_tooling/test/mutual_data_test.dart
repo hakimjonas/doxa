@@ -683,6 +683,19 @@ and data Q : Prop { cq : Q; }
         'Q.P.rect',
       ]);
     });
+
+    test('a two-member SProp block emits only .rec', () {
+      final env = _elab('''
+data P : SProp { cp : P; }
+and data Q : SProp { cq : Q; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'P.rec',
+        'Q.rec',
+        'P.Q.rec',
+        'Q.P.rec',
+      ]);
+    });
   });
 
   group('combined block heads: definitions check', () {
@@ -807,6 +820,16 @@ and data Q : Prop { cq : Q; }
 val pElim : (p: P) -> Nat :=
   P.Q.rect ((p: P) => Nat) ((q: Q) => Nat) zero zero
 val pIota : Eq Nat (pElim cp) zero := refl zero
+''');
+    });
+
+    test('an SProp block head checks through its .rec variant', () {
+      _checkProgram('''
+data P : SProp { cp : P; }
+and data Q : SProp { cq : Q; }
+val pId : (p: P) -> P :=
+  P.Q.rec ((p: P) => P) ((q: Q) => Q) cp cq
+val pUse : P := pId cp
 ''');
     });
   });
