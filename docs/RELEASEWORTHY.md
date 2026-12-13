@@ -248,9 +248,10 @@ decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
 a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
 data type binds one induction hypothesis per direct recursive constructor
-argument. A recursive argument whose type is a function is rejected with
-`MatchFamilyRecursiveArgUnsupported`; the Pi-chain induction hypothesis is a
-later increment (`doxa/test/match_family_test.dart`).
+argument. A recursive argument whose type is a function binds the Pi-chain
+induction hypothesis, `(n: A) -> P (f n)`, which mirrors the kernel's method
+type; the `induction` and `cases` tactics build the same hypothesis
+(`doxa/test/match_family_test.dart`, `doxa/test/indexed_induction_test.dart`).
 
 ### Useful
 

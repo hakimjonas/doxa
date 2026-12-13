@@ -44,7 +44,9 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 - Wildcard arms with constructor-at-a-time coverage
 - A family motive lowers to the data type's `T.rec` or `T.ind` for non-indexed
   and indexed data; an indexed family abstracts the index telescope, and an arm
-  may name its induction hypotheses
+  may name its induction hypotheses. A recursive constructor argument whose
+  type is a function binds the Pi-chain hypothesis, `(n: A) -> P (f n)`, and the
+  `induction` and `cases` tactics bind the same hypothesis.
 
 **Metavariables and unification**
 - Miller's pattern unification (decidable fragment)

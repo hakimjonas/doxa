@@ -74,6 +74,23 @@ project is ready.
   `doxa/test/match_family_test.dart` and
   `doxa/test/indexed_induction_test.dart` cover the surface.
 
+**Function-typed recursive arguments**
+
+- A family-motive `match` and the `induction` and `cases` tactics now bind the
+  Pi-chain induction hypothesis for a recursive constructor argument whose type
+  is a function. For `data W: Type { w: (f: Nat -> W) -> W; }` the hypothesis
+  is `(n: Nat) -> Nat`; a two-binder argument takes a two-argument hypothesis,
+  and an indexed recursive occurrence applies the family at the codomain's
+  indices rather than the constructor's result index. The construction mirrors
+  the kernel's method type, which already synthesized the chain: a direct
+  `W.rec` application with the same method checks before and after the change.
+  The dead `MatchFamilyRecursiveArgUnsupported` diagnostic is removed, so the
+  match on `W` no longer rejects. Non-Pi recursive arguments, the non-indexed
+  and indexed family terms, and the constant type and Pi `returning` forms are
+  unchanged. `doxa/test/match_family_test.dart` covers the match, the two-binder
+  and indexed shapes, and the direct recursor cross-checks;
+  `doxa/test/indexed_induction_test.dart` covers `induction` and `cases`.
+
 **Fragment onboarding**
 
 - `algebraVec` joins the rational-rooted fragment. `algebraIntRat.doxa` is

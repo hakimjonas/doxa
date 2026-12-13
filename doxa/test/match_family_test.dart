@@ -322,21 +322,50 @@ val bad : (v: Vec Nat zero) -> Nat :=
   });
 
   group('family-motive match on other data types', () {
-    test('a Pi-typed recursive argument is rejected', () {
-      expect(
-        () => _elabAndCheck('''
+    test('a Pi-typed recursive argument binds the Pi-chain hypothesis', () {
+      // The method for `w` takes `f` and the Pi-chain hypothesis
+      // `(n: Nat) -> Nat`; the arm names it and applies it.
+      final env = _elabAndCheck('''
 $_prelude
 data W: Type { w: (f: Nat -> W) -> W; }
 val wF : (x: W) -> Nat :=
-  (x: W) => match x returning (k: W) => Nat { case w f => zero }
-'''),
-        throwsA(
-          isA<MatchFamilyRecursiveArgUnsupported>()
-              .having((error) => error.dataName, 'dataName', 'W')
-              .having((error) => error.ctorName, 'ctorName', 'w')
-              .having((error) => error.argName, 'argName', 'f'),
-        ),
-      );
+  (x: W) => match x returning (k: W) => Nat {
+    case w f ih => succ (ih zero)
+  }
+''');
+      final term = _binding(env, 'wF').term;
+      expect(_mentionsTop(term, 'W.rec'), isTrue);
+      expect(_mentionsMatch(term), isFalse);
+    });
+
+    test('a two-binder Pi chain binds a two-argument hypothesis', () {
+      final env = _elabAndCheck('''
+$_prelude
+data W2: Type { w2: (f: Nat -> Nat -> W2) -> W2; }
+val w2F : (x: W2) -> Nat :=
+  (x: W2) => match x returning (k: W2) => Nat {
+    case w2 f ih => succ (ih zero zero)
+  }
+''');
+      final term = _binding(env, 'w2F').term;
+      expect(_mentionsTop(term, 'W2.rec'), isTrue);
+      expect(_mentionsMatch(term), isFalse);
+    });
+
+    test('the Pi-chain match agrees with a direct W.rec application', () {
+      final env = _elabAndCheck('''
+$_prelude
+data W: Type { w: (f: Nat -> W) -> W; }
+val wFMatch : (x: W) -> Nat :=
+  (x: W) => match x returning (k: W) => Nat {
+    case w f ih => succ (ih zero)
+  }
+val wFRec : (x: W) -> Nat :=
+  W.rec ((k: W) => Nat)
+    ((f: Nat -> W) => (ih: (n: Nat) -> Nat) => succ (ih zero))
+''');
+      expect(_binding(env, 'wFMatch').name, 'wFMatch');
+      expect(_binding(env, 'wFRec').name, 'wFRec');
     });
 
     test('a direct recursive List A argument still checks', () {
@@ -445,6 +474,51 @@ val vlengthAppendVnil : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
       );
       expect(_mentionsMatch(term), isFalse);
     });
+
+    test('an indexed Pi-typed argument binds the hypothesis at its index', () {
+      // The constructor's result index is `succ n`; the recursive
+      // argument's codomain index is `n`. The family mentions only `n`,
+      // so the named hypothesis is `(j: Nat) -> Eq Nat n n`. Applying
+      // the hypothesis at the result index would not fit the arm goal.
+      final env = _elabAndCheck('''
+$_prelude
+data WI: Nat -> Type {
+  wi: (n: Nat) -> (f: Nat -> WI n) -> WI (succ n);
+}
+val wiF : (n: Nat) -> (x: WI (succ n)) -> Eq Nat n n :=
+  (n: Nat) => (x: WI (succ n)) =>
+    match x returning (m: Nat) => (k: WI m) => Eq Nat n n {
+      case wi n f ih => ih zero
+    }
+''');
+      final term = _binding(env, 'wiF').term;
+      expect(_mentionsTop(term, 'WI.ind'), isTrue);
+      expect(_mentionsMatch(term), isFalse);
+    });
+
+    test(
+      'the indexed Pi-chain match agrees with a direct WI.ind application',
+      () {
+        final env = _elabAndCheck('''
+$_prelude
+data WI: Nat -> Type {
+  wi: (n: Nat) -> (f: Nat -> WI n) -> WI (succ n);
+}
+val wiFMatch : (n: Nat) -> (x: WI (succ n)) -> Eq Nat n n :=
+  (n: Nat) => (x: WI (succ n)) =>
+    match x returning (m: Nat) => (k: WI m) => Eq Nat n n {
+      case wi n f ih => ih zero
+    }
+val wiFInd : (n: Nat) -> (x: WI (succ n)) -> Eq Nat n n :=
+  (n: Nat) =>
+    WI.ind ((m: Nat) => (k: WI m) => Eq Nat n n) (succ n)
+      ((m: Nat) => (f: Nat -> WI m) =>
+        (ih: (j: Nat) -> Eq Nat n n) => ih zero)
+''');
+        expect(_binding(env, 'wiFMatch').name, 'wiFMatch');
+        expect(_binding(env, 'wiFInd').name, 'wiFInd');
+      },
+    );
 
     test('a two-index family peels both index binders', () {
       final env = _elabAndCheck('''

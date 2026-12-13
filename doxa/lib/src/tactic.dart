@@ -976,7 +976,7 @@ TacticFn Function(int) _inductionAt =
         ];
         final recArgPositions = <int>[
           for (var j = 0; j < ctor.args.length; j++)
-            if (_typeMentionsData(argTypes[j], dataName)) j,
+            if (_isRecursiveCtorArg(dataName, ctor.args[j].type)) j,
         ];
         final ihNames = <String>[
           for (var i = 0; i < recArgPositions.length; i++) _ihName(i),
@@ -1007,14 +1007,26 @@ TacticFn Function(int) _inductionAt =
 
         // The induction hypotheses sit after all argument binders in the
         // method's type. Each is the motive at the recursive argument's
-        // own indices and the argument itself.
-        final ihTypes = <Value>[
-          for (final j in recArgPositions)
-            _applyMotive(motiveV, [
-              ..._subIndices(argTypes[j], dataName, paramCount),
-              ctorArgs[j],
-            ]),
-        ];
+        // own indices and the argument itself; a function-typed argument
+        // takes the Pi-chain hypothesis the kernel's method expects.
+        // Hypothesis i is quoted in the scope of the arguments plus the
+        // preceding hypotheses, hence its level.
+        final ihTypes = <Value>[];
+        for (var i = 0; i < recArgPositions.length; i++) {
+          final j = recArgPositions[i];
+          final ihLevel = level + argTypes.length + i;
+          ihTypes.add(
+            _recursiveArgIhType(
+              argType: argTypes[j],
+              motive: motiveV,
+              arg: ctorArgs[j],
+              dataName: dataName,
+              paramCount: paramCount,
+              level: ihLevel,
+              env: _envAt(s.ctx, ihLevel),
+            ),
+          );
+        }
 
         var methodCtx = armCtx;
         for (final t in ihTypes) {
@@ -1150,6 +1162,110 @@ List<Value> _subIndices(Value type, String dataName, int paramCount) {
   return type.args.sublist(paramCount);
 }
 
+/// Build the Pi-chain induction hypothesis for a recursive constructor
+/// argument whose type is a function.
+///
+/// The kernel's method type (`_synthMethodType` in `eval.dart`) gives a
+/// recursive argument of type `(x1: A1) -> ... -> (xk: Ak) -> T ps is`
+/// the hypothesis `(x1: A1) -> ... -> (xk: Ak) -> P is (f x1 ... xk)`.
+/// This returns that value for [argType], the argument's declared type
+/// quoted at [level] in [env], with [motive] the family and [arg] the
+/// argument's neutral. The codomain's indices after the first
+/// [paramCount] arguments supply the family's indices; the Pi binders
+/// supply the application's arguments.
+///
+/// Returns null when [argType] is not a Pi chain ending in
+/// `TData(dataName, ...)`, so the caller can keep the direct
+/// `P is f` hypothesis for a non-function argument.
+///
+/// The elaborator's family-motive match and the `induction`/`cases`
+/// tactics share this construction; `_synthMethodType` is its reference.
+Value? piChainIhType(
+  Value argType, {
+  required Value motive,
+  required Value arg,
+  required String dataName,
+  required int paramCount,
+  required int level,
+  required Env env,
+}) {
+  final quoted = quote(level, argType);
+  final chain = <(String?, Term)>[];
+  var base = quoted;
+  while (base is TPi) {
+    chain.add((base.name, base.domain));
+    base = base.codomain;
+  }
+  if (base is! TData || base.name != dataName) return null;
+  if (base.args.length < paramCount) return null;
+  final n = chain.length;
+
+  // At the innermost point (under all [chain] binders), the family and
+  // the recursive argument are quoted one level per binder deeper.
+  Term body = quote(level + n, motive);
+  for (final idx in base.args.sublist(paramCount)) {
+    body = TApp(body, idx);
+  }
+  Term applied = quote(level + n, arg);
+  for (var i = 0; i < n; i++) {
+    // The outermost binder is TBound(n - 1), the innermost TBound(0).
+    applied = TApp(applied, TBound(n - 1 - i));
+  }
+  body = TApp(body, applied);
+
+  // Rebuild the chain outermost-first. Each domain was quoted under the
+  // binders before it, so it stays valid at its own wrap point.
+  Term result = body;
+  for (var i = n - 1; i >= 0; i--) {
+    final (name, domain) = chain[i];
+    result = TPi(domain, result, name: name);
+  }
+  return eval(result, env);
+}
+
+/// Build the induction-hypothesis type for a recursive constructor
+/// argument at method level [level].
+///
+/// A function-typed argument takes the Pi-chain hypothesis from
+/// [piChainIhType]; any other recursive argument keeps the direct
+/// `P is a` hypothesis.
+Value _recursiveArgIhType({
+  required Value argType,
+  required Value motive,
+  required Value arg,
+  required String dataName,
+  required int paramCount,
+  required int level,
+  required Env env,
+}) {
+  if (argType is VPi) {
+    final piIh = piChainIhType(
+      argType,
+      motive: motive,
+      arg: arg,
+      dataName: dataName,
+      paramCount: paramCount,
+      level: level,
+      env: env,
+    );
+    if (piIh != null) return piIh;
+  }
+  return _applyMotive(motive, [
+    ..._subIndices(argType, dataName, paramCount),
+    arg,
+  ]);
+}
+
+/// The environment at context level [level], extending [ctx] with
+/// identity neutrals for the binders above it.
+Env _envAt(Ctx ctx, int level) {
+  var env = ctx.env;
+  for (var l = ctx.level; l < level; l++) {
+    env = env.extend(VNeutral(NVar(l)));
+  }
+  return env;
+}
+
 /// The motive-sort override for the recursor that matches [goalType]'s
 /// sort: Prop goals use `T.ind`, SProp goals `T.indS`, Type goals the
 /// large-elimination variant. The recursor's motive has the goal's sort,
@@ -1168,24 +1284,16 @@ Term? _motiveSortFor(Ctx ctx, Value goalType) {
   return null;
 }
 
-/// True if [v] is or contains a reference to the inductive type [dataName].
-/// Used by [induction] to identify recursive constructor arguments.
-bool _typeMentionsData(Value v, String dataName) {
-  if (v is VData && v.name == dataName) return true;
-  // Descend into function types.
-  if (v is VPi) return _typeMentionsData(v.domain, dataName);
-  // Descend into neutral applications (e.g. List A).
-  if (v is VNeutral) {
-    var cur = v.neutral;
-    while (cur is NApp) {
-      cur = cur.fn;
-    }
-    if (cur is NVar || cur is NTop) {
-      // Check if this could be the target data type through args.
-    }
-    return false;
+/// True iff [type] is a recursive occurrence of [dataName], mirroring
+/// the kernel's recursor-method test: peel the Pi chain and inspect the
+/// codomain head. Used by [induction] and [cases] to identify recursive
+/// constructor arguments, including function-typed ones.
+bool _isRecursiveCtorArg(String dataName, Term type) {
+  var t = type;
+  while (t is TPi) {
+    t = t.codomain;
   }
-  return false;
+  return t is TData && t.name == dataName;
 }
 
 /// `trivial`: tries `refl` followed by simple context lookups.
@@ -2480,17 +2588,28 @@ TacticFn Function(String) tacticCases =
         // an induction hypothesis. `cases` does not hand it to the user;
         // it is bound under an unusable `_` name so the arm goal, which
         // does not mention it, is the only thing the next step sees.
+        // A function-typed argument still needs the Pi-chain hypothesis
+        // the kernel's method expects.
         final recArgPositions = <int>[
           for (var j = 0; j < ctor.args.length; j++)
-            if (_typeMentionsData(argTypes[j], dataName)) j,
+            if (_isRecursiveCtorArg(dataName, ctor.args[j].type)) j,
         ];
-        final ihTypes = <Value>[
-          for (final j in recArgPositions)
-            _applyMotive(motiveV, [
-              ..._subIndices(argTypes[j], dataName, paramCount),
-              ctorArgs[j],
-            ]),
-        ];
+        final ihTypes = <Value>[];
+        for (var i = 0; i < recArgPositions.length; i++) {
+          final j = recArgPositions[i];
+          final ihLevel = level + argTypes.length + i;
+          ihTypes.add(
+            _recursiveArgIhType(
+              argType: argTypes[j],
+              motive: motiveV,
+              arg: ctorArgs[j],
+              dataName: dataName,
+              paramCount: paramCount,
+              level: ihLevel,
+              env: _envAt(s.ctx, ihLevel),
+            ),
+          );
+        }
 
         // The arm's context carries the constructor arguments, so their
         // neutrals are in scope when the user solves the arm. Binder
