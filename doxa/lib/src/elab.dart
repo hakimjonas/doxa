@@ -8664,26 +8664,29 @@ SourceFile? _previousSource(TopEnv topEnv, String name) {
   return state.sourceFiles[path];
 }
 
-/// The names a declaration introduces at the top level.
+/// The top-level binding names a declaration introduces, each with the
+/// span to blame for that name.
 ///
+/// A block member's span is the member's own span, so a reserved name in a
+/// mutual block points at the member rather than the block start.
 /// Constructors and class methods are not top-level bindings: a data type's
 /// `mk` constructor and a class method are reached qualified, so they are
 /// not listed here. An `import` and an `impl` introduce no top-level name.
-Set<String> _topLevelBindingNames(SDecl decl) {
+List<(String, DoxaSpan)> _topLevelBindings(SDecl decl) {
   switch (decl.kind) {
     case SValKind(:final name) ||
         STypeAliasKind(:final name) ||
         SFunKind(:final name) ||
         SDataKind(:final name) ||
         STypeclassKind(:final name):
-      return {name};
+      return [(name, decl.span)];
     case SFunBlockKind(:final members):
-      return {for (final m in members) m.fun.name};
+      return [for (final m in members) (m.fun.name, m.span)];
     case SDataBlockKind(:final members):
-      return {for (final m in members) m.data.name};
+      return [for (final m in members) (m.data.name, m.span)];
     case SImportKind():
     case SImplKind():
-      return const {};
+      return const [];
   }
 }
 
@@ -8694,9 +8697,9 @@ Set<String> _topLevelBindingNames(SDecl decl) {
 /// injection form. Constructors and class methods named `mk` stay legal.
 void _checkReservedNames(SDecl decl) {
   const reserved = 'mk';
-  for (final name in _topLevelBindingNames(decl)) {
+  for (final (name, span) in _topLevelBindings(decl)) {
     if (name == reserved) {
-      throw ReservedDeclarationName(name, decl.span);
+      throw ReservedDeclarationName(name, span);
     }
   }
 }

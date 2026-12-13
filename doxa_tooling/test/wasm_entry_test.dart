@@ -2,6 +2,7 @@
 /// WasmGC browser entry, natively (no browser/Node runtime needed).
 library;
 
+import 'package:doxa_tooling/src/output.dart';
 import 'package:doxa_tooling/src/web_check.dart';
 import 'package:test/test.dart';
 
@@ -46,6 +47,23 @@ val oops : Bool := zero
       final result = checkSourceString(src);
       expect(result, contains('error: type mismatch'));
       expect(result, contains('expected Bool, found Nat'));
+    });
+
+    test('reserved declaration name -> reserved_declaration_name kind', () {
+      const src = '''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val mk : Nat := zero
+''';
+      final output = checkSourceOutput(src);
+      expect(output, isA<CheckFailure>());
+      final errors = (output as CheckFailure).errors;
+      expect(errors, hasLength(1));
+      expect(errors.single.kind, 'reserved_declaration_name');
+      expect(errors.single.message, contains('reserved declaration name'));
     });
   });
 }

@@ -128,6 +128,19 @@ val qs : Nat := q.snd
     );
   }
 
+  /// Assert that [body] is rejected at the member that names `mk`, not at
+  /// the block start.
+  void expectReservedAt(String body) {
+    final src = '$_prelude\n$body';
+    try {
+      checkProgram(_pp(src));
+      fail('expected ReservedDeclarationName');
+    } on ReservedDeclarationName catch (e) {
+      expect(e.name, 'mk');
+      expect(e.span.start, src.indexOf('mk'));
+    }
+  }
+
   /// Assert that [body] is rejected as a duplicate declaration.
   void expectDuplicate(String body) {
     expect(
@@ -156,19 +169,23 @@ val qs : Nat := q.snd
     expectReserved('data mk : Type { c : mk }');
   });
 
+  test('a typeclass named mk is rejected', () {
+    expectReserved('typeclass mk[A : Type] { fun f(x : A) : A }');
+  });
+
   test('a theorem named mk is rejected', () {
     expectReserved('theorem mk : Eq Nat zero zero := by { exact refl zero }');
   });
 
-  test('a mutual fun block member named mk is rejected', () {
-    expectReserved('''
+  test('a mutual fun block member named mk is rejected at the member', () {
+    expectReservedAt('''
 fun f(n : Nat) : Nat := n
 and mk(n : Nat) : Nat := n
 ''');
   });
 
-  test('a mutual data block member named mk is rejected', () {
-    expectReserved('data A : Type { a : A } and data mk : Type { c : mk }');
+  test('a mutual data block member named mk is rejected at the member', () {
+    expectReservedAt('data A : Type { a : A } and data mk : Type { c : mk }');
   });
 
   test('a val mk before a product record is rejected', () {
