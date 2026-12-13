@@ -276,11 +276,13 @@ per-member names. Even/Odd gives `Even.Odd.rec`, `Odd.Even.rec`,
 `A.B.C.rec`, `B.A.C.rec`, and `C.A.B.rec`.
 
 The rule is deterministic and each name starts with the member it
-eliminates. The first component is a data name, so the binding joins that
-member's namespace. The `.ind` variant is emitted when every member is
-Type-sorted; the `.rect` variant when every member is Prop-sorted and
-admits singleton elimination. A mixed-sort block emits only the variants
-valid for every member; the per-member heads cover the rest.
+eliminates. The first component is a data name, so the name reads under
+that member; the binding itself is a flat top-level name, not a namespace
+entry (see "The bindings and resolution"). The `.ind` variant is emitted
+when every member is Type-sorted; the `.rect` variant when every member
+is Prop-sorted and admits singleton elimination. A mixed-sort block emits
+only the variants valid for every member; the per-member heads cover the
+rest.
 
 The head's arity for the first slice is
 
@@ -493,9 +495,12 @@ On a saturated block head with a canonical scrutinee
 
 For Even/Odd, reducing `Even.Odd.rec P Q mZero mEsucc mOsucc (esucc o)`
 applies `mEsucc` to `o` and to
-`Even.Odd.rec P Q mZero mEsucc mOsucc o`, which is the block head at the
+`Odd.Even.rec P Q mZero mEsucc mOsucc o`, which is the block head at the
 `Odd` member and has type `Q o`. That value is the cross member IH. The
-`Tree.Forest` rule is the same with two `Q` hypotheses for `node`.
+`Tree.Forest` rule is the same: the two `node` hypotheses are
+`Forest.Tree.rec P Q ... f1` and `... f2`, and the `fcons` hypotheses are
+the corresponding `Tree.Forest.rec` and `Forest.Tree.rec` values at `t`
+and `f`.
 
 ### Stack safety
 
@@ -519,7 +524,7 @@ until then the two paths coexist.
 
 ## Elaborator synthesis
 
-### The bindings and namespaces
+### The bindings and resolution
 
 The `SDataBlockKind` path in `_elabDecl` currently emits
 `_makeRecBindings` per member. It gains a call to
@@ -527,8 +532,16 @@ The `SDataBlockKind` path in `_elabDecl` currently emits
 For each member `m` and each valid suffix, the helper emits a
 `TopBinding` with `type: synthMutualRecursorType(block, m, sorts)` and
 `term: TMutualRec(members, m, sorts, branches)`. The names follow the
-rule above. Each name joins the eliminated member's namespace, so
-`Even.Odd.rec` is reached under `Even` and `Odd.Even.rec` under `Odd`.
+rule above. Each is an ordinary top-level binding whose full name is the
+dotted name. Resolution uses the flat lookup: `_flattenDottedIdent`
+produces the full name, `indexOfFromEnd` finds the binding, and
+`lookupTop` returns its type. The namespace branch is not the path. For
+`Even.Odd.rec` the qualifier `Even.Odd` is not a single identifier, so
+`_inferExpr` skips the branch. For a single-identifier qualifier such as
+`Even.rec`, the branch keys on the bare name `rec`, while the generated
+namespace entry is the full name `Even.rec`, so it does not match; the
+flat lookup resolves the name. Increment 2 tests the flat lookup and adds
+a namespace entry only if the editor surface needs one.
 
 The helper uses the same spans as the per-member bindings: each binding
 gets its member's span, not the block's.
@@ -661,14 +674,14 @@ report the minimal shape and stop.
 
 ### Increment 2: the elaborator synthesis
 
-Scope: `_makeBlockRecBindings`, the names, the namespaces, and the CLI
-tests. Files: `doxa/lib/src/elab.dart`, `doxa_tooling/test/mutual_data_test.dart`,
-and a positive CLI program.
+Scope: `_makeBlockRecBindings`, the names, the flat resolution, and the
+CLI tests. Files: `doxa/lib/src/elab.dart`,
+`doxa_tooling/test/mutual_data_test.dart`, and a positive CLI program.
 
-Tests: the Even/Odd block heads are in the environment and namespaces;
-`evenToNat`/`oddToNat` with the block heads check; the Tree/Forest direct
-definitions check; the per-member bindings still exist; a block with a
-mixed sort emits only the valid variants.
+Tests: the Even/Odd block heads are in the environment and resolve
+through the flat lookup; `evenToNat`/`oddToNat` with the block heads
+check; the Tree/Forest direct definitions check; the per-member bindings
+still exist; a block with a mixed sort emits only the valid variants.
 
 Gates: `dart analyze` in `doxa` and `doxa_tooling`; `dart test` in
 `doxa` and `doxa_tooling`; the doc blocks.
@@ -782,7 +795,8 @@ answers.
   (8906), `_isRecursiveOccurrence` (8414), `VRec` (value.dart:174), the
   `apply` ι rule (3191), `_RecCollectIH` (1191, 3287, 4287).
 - `doxa/lib/src/elab.dart`: `_makeRecBindings` (12873), `_elabDataBlock`
-  (13028), the `SDataBlockKind` binding path (6718).
+  (13028), the `SDataBlockKind` binding path (6718), and the dotted-name
+  resolution in `_inferExpr` (3244, 3282, 3347).
 - `doxa_tooling/lib/src/export.dart`: `_isDerivedRecursor` (1055),
   `_topEdgeId` (936), `_subtermTop` (1308), `_top` (1475).
 - `doxa_checker/lib/src/term.dart`: `TRec` (243). `checker.dart`:
