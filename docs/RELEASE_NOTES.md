@@ -29,7 +29,11 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 
 **Inductive types**
 - Data declarations with parameters and indices
-- Mutual `data` and mutual `fun` blocks
+- Mutual `data` and mutual `fun` blocks. A mutual-data header may reference a
+  sibling declared later; headers elaborate in dependency order, and a
+  dependency cycle is rejected with `MutualHeaderCycle`
+  (`doxa_tooling/test/programs/positive/mutual_data_forward_header.doxa`,
+  `doxa_tooling/test/mutual_data_test.dart`)
 - Strict-positivity check with nested-positivity support
 - Auto-synthesised dependent eliminators (`T.ind`, `T.rec`) for every inductive
 - Singleton-elimination for Prop-sorted inductives with 1 non-informative constructor
@@ -38,8 +42,9 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 - Primitive `match` with coverage and exhaustiveness checking
 - Index-refinement for indexed families (unreachable-arm omission)
 - Wildcard arms with constructor-at-a-time coverage
-- Dependent motive inference for indexed arms; a non-indexed family motive
-  `(k: T) => P k` lowers to the data type's `T.rec` or `T.ind`
+- A family motive lowers to the data type's `T.rec` or `T.ind` for non-indexed
+  and indexed data; an indexed family abstracts the index telescope, and an arm
+  may name its induction hypotheses
 
 **Metavariables and unification**
 - Miller's pattern unification (decidable fragment)
@@ -194,9 +199,6 @@ These are design non-goals, not omissions:
   written at concrete levels. `docs/SPEC_COVERAGE.md` lists the level tests
   under a "Universe polymorphism" heading; those tests exercise concrete
   levels, not polymorphism.
-- **Mutual-data header independence**: a data declaration's header cannot
-  reference a sibling in the same mutual block unless that sibling is
-  elaborated first. Meta-variables would resolve this.
 - **Cross-recursor ι-reductions**: mutual `data` blocks produce
   per-member recursors; cross-recursor calls are not wired as ι-reductions.
   `match` + structural recursion across mutual `fun` blocks covers the use

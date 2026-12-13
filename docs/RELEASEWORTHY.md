@@ -142,9 +142,8 @@ automated plain two-parameter lexicographic tuple, and the nested measured
 match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
 `doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`). The
-completeness limits are general pattern unification, indexed recursors beyond
-the current first-order refinement, and the SPEC coverage limits in
-[`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
+completeness limits are general pattern unification and the SPEC coverage
+limits in [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
 
 The checker's stuck-recursor reduction is fixed. `_forceRec` returned
 `VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`, so
@@ -381,22 +380,17 @@ legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
-   - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
-     `docs/RELEASE_NOTES.md` known limitations);
-   - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
-   - the remaining non-indexed dependent-motive forms: the explicit family
-     `returning` form lowers to the recursor; the constant type and Pi forms
-     remain on `TMatch`; and the indexed case is not general
-     (`doxa/test/match_family_test.dart`);
-   - an indexed match with a constant `returning` type cannot refine a goal
-     that mentions the scrutinee. The constant form substitutes the scrutinee
-     in the expected type only for non-indexed data. The `returning` family
-     form now abstracts the index telescope and lowers to the recursor, so a
-     vector can be decomposed at a compound index without a transport
-     (`doxa/test/match_family_test.dart`); a goal that needs the constant form
-     still takes the recursor directly.
+   - cross-recursor ι-reductions (`docs/SPEC_COVERAGE.md` "Gaps" 1;
+     `doxa_tooling/test/mutual_data_test.dart`);
+   - the remaining constant-type and Pi `returning` forms stay on `TMatch`.
+     The family form lowers non-indexed and indexed data to the recursor; an
+     indexed family abstracts the index telescope, so a vector can be
+     decomposed at a compound index without a transport. The constant form
+     substitutes the scrutinee in the expected type only for non-indexed data,
+     so a goal that needs that form still takes the recursor directly
+     (`doxa/test/match_family_test.dart`;
      `doxa_stdlib/lib/stdlib/algebraVec.doxa` states its laws through
-     `Vec.ind`;
+     `Vec.ind`);
    - a class projection whose only arguments are implicit cannot be applied
      standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the
      class parameter and the dictionary implicitly, and elaboration runs
