@@ -539,7 +539,7 @@ final class TRec extends Term {
 /// The combined recursor for a mutual `data ... and data ...` block.
 ///
 /// `TMutualRec(members, member, motiveSorts, branches)` is the kernel
-/// term that evaluates to [VMutualRec] for the block named by
+/// term that evaluates to [VMutualRec] for the block whose members are
 /// [members]. It is the block counterpart of [TRec]: the per-member
 /// recursor takes one motive and the methods of one member, while the
 /// block head takes one motive per member and one method per

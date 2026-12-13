@@ -9190,7 +9190,7 @@ Term synthRecursorType(DataDecl d, {Term? motiveSort}) {
 ///
 /// Mirrors [synthRecursorType] for the first slice: a two-member block
 /// with no parameters and no indices. For block members
-/// `M_0, ..., M_{n-1}` in declaration order and a eliminated member
+/// `M_0, ..., M_{n-1}` in declaration order and an eliminated member
 /// `M_member`, the type is
 ///
 /// ```text
