@@ -6726,6 +6726,11 @@ DeclResult _elabDecl(
         // (which is the member's span, not the block's) so
         // diagnostics on a recursor cite its own data.
         for (final d in dataDecls) ..._makeRecBindings(topEnv, d, d.span),
+        // Combined block heads follow the per-member bindings. They
+        // are emitted only for the first slice (two members, no
+        // parameters, no indices); every other block keeps just the
+        // per-member heads above.
+        ..._makeBlockRecBindings(topEnv, dataDecls),
       ];
       return (
         bindings: recBindings,
@@ -12932,6 +12937,92 @@ List<TopBinding> _makeRecBindings(
           span: span,
         ),
       );
+    }
+  }
+  return bindings;
+}
+
+/// Build the combined block-recursor bindings for a mutual data block.
+///
+/// First slice: exactly two members, every member parameterless and
+/// non-indexed. A block outside that slice gets no combined heads; its
+/// per-member `T.rec`/`T.ind`/`T.rect` bindings remain, so no
+/// `UnsupportedError` from `synthMutualRecursorType` escapes. See
+/// `docs/MUTUAL_RECURSOR_DESIGN.md`.
+///
+/// For each member, with `<suffix>` the member name followed by the
+/// other member names in block order:
+///
+///   * `<suffix>.rec`, always. Motive sorts are each member's declared
+///     sort.
+///   * `<suffix>.ind`, when every member is Type-sorted. Motive sort is
+///     `Prop` for every member.
+///   * `<suffix>.rect`, when every member is Prop-sorted and admits
+///     SPEC §8.2 singleton elimination in the block context. Motive
+///     sort is `Type 0` for every member.
+///
+/// The bindings are ordinary flat top-level names. Resolution goes
+/// through the dotted-name flatten and the flat `TopEnv` lookup, not
+/// through a namespace entry. The type is [synthMutualRecursorType];
+/// the term is [TMutualRec] with the block member names in declaration
+/// order and every constructor in block order. Each binding carries the
+/// eliminated member's span.
+List<TopBinding> _makeBlockRecBindings(TopEnv env, List<DataDecl> block) {
+  if (block.length != 2) return const <TopBinding>[];
+  for (final d in block) {
+    if (d.params.isNotEmpty || d.indices.isNotEmpty) {
+      return const <TopBinding>[];
+    }
+  }
+
+  final members = <String>[for (final d in block) d.name];
+  final branches = <String>[
+    for (final d in block)
+      for (final c in d.ctors) c.name,
+  ];
+  final everyType = block.every((d) => d.sort is TType);
+  final everyProp = block.every((d) => d.sort is TProp);
+  var everySingletonElim = everyProp;
+  if (everySingletonElim) {
+    // Singleton elimination runs in a context where every block member
+    // is registered, matching the per-member binding site that adds its
+    // own decl to the registry.
+    final ctx =
+        TopEnv(
+          env.bindings,
+          [...env.dataDecls, ...block],
+          env.classRegistry,
+          env.namespaceBindings,
+          env.importState,
+        ).toCtx();
+    everySingletonElim = block.every((d) => admitsSingletonElim(d, ctx));
+  }
+
+  final bindings = <TopBinding>[];
+  for (var i = 0; i < block.length; i++) {
+    final member = block[i];
+    final prefix = <String>[
+      member.name,
+      for (var j = 0; j < block.length; j++)
+        if (j != i) block[j].name,
+    ].join('.');
+    void emit(String suffix, List<Term?> motiveSorts) {
+      bindings.add(
+        TopBinding(
+          name: '$prefix.$suffix',
+          type: synthMutualRecursorType(block, member.name, motiveSorts),
+          term: TMutualRec(members, member.name, motiveSorts, branches),
+          span: member.span,
+        ),
+      );
+    }
+
+    emit('rec', <Term?>[for (final _ in block) null]);
+    if (everyType) {
+      emit('ind', <Term?>[for (final _ in block) const TProp()]);
+    }
+    if (everySingletonElim) {
+      emit('rect', <Term?>[for (final _ in block) const TType(_l0)]);
     }
   }
   return bindings;

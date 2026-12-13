@@ -6,6 +6,28 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Mutual block recursors**
+
+- A two-member, parameterless, non-indexed `data ... and data ...` block now
+  emits a combined recursor for each member: `Even.Odd.rec`,
+  `Odd.Even.rec`, and their `.ind` variants for `Type`-sorted blocks, plus
+  `.rect` variants for `Prop`-sorted blocks that admit singleton elimination.
+  An `SProp`-sorted block emits `.rec` only. A `Prop` block whose constructor
+  takes a sibling-typed argument currently fails in the per-member binding
+  path before the combined heads are emitted; the fix is to evaluate
+  singleton elimination in the whole-block context. Each head takes one
+  motive per member and one method per constructor of the whole block, so a
+  method receives an induction hypothesis for a sibling-typed argument. The
+  names are flat top-level bindings resolved by the ordinary dotted-name
+  lookup. Larger, parameterized, and indexed blocks keep only the per-member
+  recursors, and the family `match` still lowers to the per-member head. A
+  module whose export includes a first-slice mutual block cannot be exported
+  until the next increment: the export rejects the block head with
+  `ExportMutualRecursorOutOfFragment` rather than falling back to the
+  per-member head. `SPEC.md` describes the surface, and
+  `doxa_tooling/test/programs/positive/mutual_block_recursors.doxa` checks
+  the Even/Odd, Tree/Forest, and D/E definitions through the CLI.
+
 **Parser recovery**
 
 - A malformed declaration no longer fails the whole parse. `parseProgram`

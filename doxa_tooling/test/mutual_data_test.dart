@@ -4,6 +4,7 @@ library;
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/pretty.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
@@ -19,6 +20,9 @@ SProgram _parseProg(String src) {
 
 TopEnv _elab(String src) => elabProgram(_parseProg(src));
 
+/// Elaborate and check with metavariables, as the CLI does.
+TopEnv _checkProgram(String src) => checkProgram(_parseProg(src));
+
 /// Elaborate + per-binding check, CLI-style.
 TopEnv _elabAndCheck(String src) {
   final env = _elab(src);
@@ -31,6 +35,13 @@ TopEnv _elabAndCheck(String src) {
   }
   return env;
 }
+
+/// A locally declared `Eq`; these tests do not load the ambient prelude.
+const _eq = '''
+data Eq[A: Type] : A -> A -> Prop {
+  refl : (x: A) -> Eq A x x;
+}
+''';
 
 void main() {
   group('parser: `data ... and data ...` produces SDataBlockKind', () {
@@ -89,7 +100,7 @@ and data Odd : Type {
       expect(osucc.args.single.type, const TData('Even', <Term>[]));
     });
 
-    test('both recursors auto-emitted as T.rec bindings', () {
+    test('both recursors auto-emitted before the combined block heads', () {
       final env = _elab('''
 data Even : Type {
   ezero : Even;
@@ -100,17 +111,24 @@ and data Odd : Type {
 }
 ''');
       // Type-sorted data auto-emits `.ind` (a Prop-motive eliminator)
-      // alongside `.rec` (the data's own sort motive).
+      // alongside `.rec` (the data's own sort motive). The combined
+      // block heads follow the per-member bindings.
       expect(env.bindings.map((b) => b.name), [
         'Even.rec',
         'Even.ind',
         'Odd.rec',
         'Odd.ind',
+        'Even.Odd.rec',
+        'Even.Odd.ind',
+        'Odd.Even.rec',
+        'Odd.Even.ind',
       ]);
     });
 
-    test('both recursors type-check through the CLI pipeline', () {
-      final env = _elabAndCheck('''
+    test(
+      'both recursors and block heads type-check through the CLI pipeline',
+      () {
+        final env = _elabAndCheck('''
 data Even : Type {
   ezero : Even;
   esucc : Odd -> Even;
@@ -119,8 +137,9 @@ and data Odd : Type {
   osucc : Even -> Odd;
 }
 ''');
-      expect(env.bindings, hasLength(4));
-    });
+        expect(env.bindings, hasLength(8));
+      },
+    );
   });
 
   group('positivity: mutual block enforces block-wide discipline', () {
@@ -477,6 +496,524 @@ and data Forest[A: Type] : Type {
         'Forest.rec',
         'Forest.ind',
       ]);
+    });
+  });
+
+  group('combined block heads: first-slice emission', () {
+    const evenOdd = '''
+data Even : Type {
+  ezero : Even;
+  esucc : Odd -> Even;
+}
+and data Odd : Type {
+  osucc : Even -> Odd;
+}
+''';
+
+    test('Even/Odd emits four heads with the member span and block term', () {
+      final env = _elab(evenOdd);
+      final even = env.lookupData('Even')!;
+      final odd = env.lookupData('Odd')!;
+      expect(env.bindings.map((b) => b.name), [
+        'Even.rec',
+        'Even.ind',
+        'Odd.rec',
+        'Odd.ind',
+        'Even.Odd.rec',
+        'Even.Odd.ind',
+        'Odd.Even.rec',
+        'Odd.Even.ind',
+      ]);
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.Odd.rec').term,
+        const TMutualRec(['Even', 'Odd'], 'Even', [null, null], [
+          'ezero',
+          'esucc',
+          'osucc',
+        ]),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Odd.Even.rec').term,
+        const TMutualRec(['Even', 'Odd'], 'Odd', [null, null], [
+          'ezero',
+          'esucc',
+          'osucc',
+        ]),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.Odd.rec').span,
+        even.span,
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Odd.Even.rec').span,
+        odd.span,
+      );
+    });
+
+    test('the block head types are the design types', () {
+      final env = _elab(evenOdd);
+      final even = env.lookupData('Even')!;
+      final odd = env.lookupData('Odd')!;
+      expect(
+        prettyTerm(
+          env.bindings.firstWhere((b) => b.name == 'Even.Odd.rec').type,
+        ),
+        '(P: Even -> Type) -> (Q: Odd -> Type) -> P ezero -> '
+        '((_a: Odd) -> Q _a -> P (esucc _a)) -> '
+        '((_b: Even) -> P _b -> Q (osucc _b)) -> '
+        '(_c: Even) -> P _c',
+      );
+      expect(
+        prettyTerm(
+          env.bindings.firstWhere((b) => b.name == 'Odd.Even.rec').type,
+        ),
+        '(P: Even -> Type) -> (Q: Odd -> Type) -> P ezero -> '
+        '((_a: Odd) -> Q _a -> P (esucc _a)) -> '
+        '((_b: Even) -> P _b -> Q (osucc _b)) -> '
+        '(_c: Odd) -> Q _c',
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.Odd.ind').type,
+        synthMutualRecursorType([even, odd], 'Even', const [TProp(), TProp()]),
+      );
+      expect(
+        prettyTerm(
+          env.bindings.firstWhere((b) => b.name == 'Even.Odd.ind').type,
+        ),
+        '(P: Even -> Prop) -> (Q: Odd -> Prop) -> P ezero -> '
+        '((_a: Odd) -> Q _a -> P (esucc _a)) -> '
+        '((_b: Even) -> P _b -> Q (osucc _b)) -> '
+        '(_c: Even) -> P _c',
+      );
+    });
+
+    test('Tree/Forest and D/E heads are emitted with the block order', () {
+      final treeEnv = _elab('''
+data Tree : Type {
+  leaf : Tree;
+  node : Forest -> Forest -> Tree;
+}
+and data Forest : Type {
+  fnil : Forest;
+  fcons : Tree -> Forest -> Forest;
+}
+''');
+      expect(treeEnv.bindings.map((b) => b.name), [
+        'Tree.rec',
+        'Tree.ind',
+        'Forest.rec',
+        'Forest.ind',
+        'Tree.Forest.rec',
+        'Tree.Forest.ind',
+        'Forest.Tree.rec',
+        'Forest.Tree.ind',
+      ]);
+      expect(
+        prettyTerm(
+          treeEnv.bindings.firstWhere((b) => b.name == 'Tree.Forest.rec').type,
+        ),
+        '(P: Tree -> Type) -> (Q: Forest -> Type) -> P leaf -> '
+        '((_a: Forest) -> (_b: Forest) -> Q _a -> Q _b -> '
+        'P (node _a _b)) -> Q fnil -> '
+        '((_c: Tree) -> (_d: Forest) -> P _c -> Q _d -> '
+        'Q (fcons _c _d)) -> (_e: Tree) -> P _e',
+      );
+
+      final deEnv = _elab('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data D : Type {
+  dmk : ((y: Nat) -> E) -> D;
+}
+and data E : Type {
+  emk : Nat -> E;
+}
+''');
+      expect(deEnv.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'D.rec',
+        'D.ind',
+        'E.rec',
+        'E.ind',
+        'D.E.rec',
+        'D.E.ind',
+        'E.D.rec',
+        'E.D.ind',
+      ]);
+      expect(
+        prettyTerm(deEnv.bindings.firstWhere((b) => b.name == 'D.E.rec').type),
+        '(P: D -> Type) -> (Q: E -> Type) -> '
+        '((_a: (y: Nat) -> E) -> ((y: Nat) -> Q (_a y)) -> '
+        'P (dmk _a)) -> ((_b: Nat) -> Q (emk _b)) -> '
+        '(_c: D) -> P _c',
+      );
+    });
+
+    test('a mixed Type/Prop block emits only .rec', () {
+      final env = _elab('''
+data A : Type { ca : A; }
+and data B : Prop { cb : B; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'A.rec',
+        'A.ind',
+        'B.rec',
+        'B.rect',
+        'A.B.rec',
+        'B.A.rec',
+      ]);
+    });
+
+    test('a Prop/Prop singleton block emits .rec and .rect', () {
+      final env = _elab('''
+data P : Prop { cp : P; }
+and data Q : Prop { cq : Q; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'P.rec',
+        'P.rect',
+        'Q.rec',
+        'Q.rect',
+        'P.Q.rec',
+        'P.Q.rect',
+        'Q.P.rec',
+        'Q.P.rect',
+      ]);
+    });
+
+    test('a two-member SProp block emits only .rec', () {
+      final env = _elab('''
+data P : SProp { cp : P; }
+and data Q : SProp { cq : Q; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'P.rec',
+        'Q.rec',
+        'P.Q.rec',
+        'Q.P.rec',
+      ]);
+    });
+  });
+
+  group('combined block heads: definitions check', () {
+    test('Even/Odd rec and ind heads define and reduce', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data Even : Type {
+  ezero : Even;
+  esucc : Odd -> Even;
+}
+and data Odd : Type {
+  osucc : Even -> Odd;
+}
+val evenToNat : (e: Even) -> Nat :=
+  Even.Odd.rec ((e: Even) => Nat) ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+val oddToNat : (o: Odd) -> Nat :=
+  Odd.Even.rec ((e: Even) => Nat) ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+val evenCount : Eq Nat (evenToNat (esucc (osucc ezero))) (succ (succ zero)) :=
+  refl (succ (succ zero))
+val oddCount :
+  Eq Nat (oddToNat (osucc (esucc (osucc ezero)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+val evenSelf : (e: Even) -> Eq Even e e :=
+  Even.Odd.ind ((e: Even) => Eq Even e e) ((o: Odd) => Eq Odd o o)
+    (refl ezero)
+    ((o: Odd) => (ih: Eq Odd o o) => refl (esucc o))
+    ((e: Even) => (ih: Eq Even e e) => refl (osucc e))
+val evenSelfAt : Eq Even (esucc (osucc ezero)) (esucc (osucc ezero)) :=
+  evenSelf (esucc (osucc ezero))
+''');
+      expect(env.bindings.map((b) => b.name), contains('Even.Odd.rec'));
+      expect(env.bindings.map((b) => b.name), contains('Even.Odd.ind'));
+    });
+
+    test('Tree/Forest heads define and consume both cross hypotheses', () {
+      _checkProgram('''
+$_eq
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data Tree : Type {
+  leaf : Tree;
+  node : Forest -> Forest -> Tree;
+}
+and data Forest : Type {
+  fnil : Forest;
+  fcons : Tree -> Forest -> Forest;
+}
+val treeSize : (t: Tree) -> Nat :=
+  Tree.Forest.rec ((t: Tree) => Nat) ((f: Forest) => Nat)
+    zero
+    ((f1: Forest) => (f2: Forest) =>
+      (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree) => (f: Forest) =>
+      (iht: Nat) => (ihf: Nat) => succ iht)
+val forestSize : (f: Forest) -> Nat :=
+  Forest.Tree.rec ((t: Tree) => Nat) ((f: Forest) => Nat)
+    zero
+    ((f1: Forest) => (f2: Forest) =>
+      (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree) => (f: Forest) =>
+      (iht: Nat) => (ihf: Nat) => succ iht)
+val treeIota :
+  Eq Nat (treeSize (node (fcons leaf fnil) fnil)) (succ (succ zero)) :=
+  refl (succ (succ zero))
+val forestIota : Eq Nat (forestSize (fcons leaf fnil)) (succ zero) :=
+  refl (succ zero)
+''');
+    });
+
+    test('the D/E block head uses the Pi-chain hypothesis', () {
+      _checkProgram('''
+$_eq
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data D : Type {
+  dmk : ((y: Nat) -> E) -> D;
+}
+and data E : Type {
+  emk : Nat -> E;
+}
+val dCount : (d: D) -> Nat :=
+  D.E.rec ((d: D) => Nat) ((e: E) => Nat)
+    ((f: (y: Nat) -> E) => (ih: (y: Nat) -> Nat) => succ (ih zero))
+    ((n: Nat) => n)
+val dIota :
+  Eq Nat (dCount (dmk ((y: Nat) => emk (succ y)))) (succ (succ zero)) :=
+  refl (succ (succ zero))
+''');
+    });
+
+    test('the mixed and Prop/Prop variants define and reduce', () {
+      _checkProgram('''
+$_eq
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data A : Type { ca : A; }
+and data B : Prop { cb : B; }
+val aElim : (a: A) -> Nat :=
+  A.B.rec ((a: A) => Nat) ((b: B) => B) zero cb
+val aIota : Eq Nat (aElim ca) zero := refl zero
+
+data P : Prop { cp : P; }
+and data Q : Prop { cq : Q; }
+val pElim : (p: P) -> Nat :=
+  P.Q.rect ((p: P) => Nat) ((q: Q) => Nat) zero zero
+val pIota : Eq Nat (pElim cp) zero := refl zero
+''');
+    });
+
+    test('an SProp block head checks through its .rec variant', () {
+      _checkProgram('''
+data P : SProp { cp : P; }
+and data Q : SProp { cq : Q; }
+val pId : (p: P) -> P :=
+  P.Q.rec ((p: P) => P) ((q: Q) => Q) cp cq
+val pUse : P := pId cp
+''');
+    });
+  });
+
+  group('combined block heads: skipped blocks', () {
+    test('a three-member block keeps only the per-member heads', () {
+      final env = _elabAndCheck('''
+data A : Type { ca : A; }
+and data B : Type { cb : B; }
+and data C : Type { cc : C; }
+val aTag : (a: A) -> A := A.rec ((x: A) => A) ca
+val bTag : (b: B) -> B := B.rec ((x: B) => B) cb
+val cTag : (c: C) -> C := C.rec ((x: C) => C) cc
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'A.rec',
+        'A.ind',
+        'B.rec',
+        'B.ind',
+        'C.rec',
+        'C.ind',
+        'aTag',
+        'bTag',
+        'cTag',
+      ]);
+      expect(
+        () => _elab('''
+data A : Type { ca : A; }
+and data B : Type { cb : B; }
+and data C : Type { cc : C; }
+val probe : A := A.B.C.rec
+'''),
+        throwsA(
+          isA<UnresolvedName>().having((e) => e.name, 'name', 'A.B.C.rec'),
+        ),
+      );
+    });
+
+    test('a parameterized block keeps only the per-member heads', () {
+      final env = _elabAndCheck('''
+data Nat : Type { zero : Nat; }
+data Tree[A: Type] : Type {
+  node : A -> Forest[A] -> Tree[A];
+}
+and data Forest[A: Type] : Type {
+  fnil : Forest[A];
+  fcons : Tree[A] -> Forest[A] -> Forest[A];
+}
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'Tree.rec',
+        'Tree.ind',
+        'Forest.rec',
+        'Forest.ind',
+      ]);
+      expect(
+        () => _elab('''
+data Nat : Type { zero : Nat; }
+data Tree[A: Type] : Type {
+  node : A -> Forest[A] -> Tree[A];
+}
+and data Forest[A: Type] : Type {
+  fnil : Forest[A];
+  fcons : Tree[A] -> Forest[A] -> Forest[A];
+}
+val probe : (t: Tree Nat) -> Tree Nat := Tree.Forest.rec
+'''),
+        throwsA(
+          isA<UnresolvedName>().having(
+            (e) => e.name,
+            'name',
+            'Tree.Forest.rec',
+          ),
+        ),
+      );
+    });
+
+    test('an indexed block keeps only the per-member heads', () {
+      final env = _elabAndCheck('''
+data Nat : Type { zero : Nat; }
+data EvenI : Nat -> Type {
+  ezeroI : EvenI zero;
+}
+and data OddI : Nat -> Type {
+  ooneI : OddI zero;
+}
+val e : EvenI zero := ezeroI
+val o : OddI zero := ooneI
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'EvenI.rec',
+        'EvenI.ind',
+        'OddI.rec',
+        'OddI.ind',
+        'e',
+        'o',
+      ]);
+      expect(
+        () => _elab('''
+data Nat : Type { zero : Nat; }
+data EvenI : Nat -> Type {
+  ezeroI : EvenI zero;
+}
+and data OddI : Nat -> Type {
+  ooneI : OddI zero;
+}
+val probe : (e: EvenI zero) -> Nat := EvenI.OddI.rec
+'''),
+        throwsA(
+          isA<UnresolvedName>().having((e) => e.name, 'name', 'EvenI.OddI.rec'),
+        ),
+      );
+    });
+  });
+
+  group('combined block heads: per-member path unchanged', () {
+    test('per-member types, terms, and iota are the pre-change outputs', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data Even : Type {
+  ezero : Even;
+  esucc : Odd -> Even;
+}
+and data Odd : Type {
+  osucc : Even -> Odd;
+}
+val family : (e: Even) -> Nat :=
+  (e: Even) => match e returning (x: Even) => Nat {
+    case ezero => zero
+    case esucc o => zero
+  }
+val perMemberEven :
+  Eq Nat
+    (Even.rec ((x: Even) => Nat) zero ((o: Odd) => zero)
+      (esucc (osucc ezero)))
+    zero :=
+  refl zero
+val perMemberOdd :
+  Eq Nat
+    (Odd.rec ((x: Odd) => Nat) ((e: Even) => succ zero)
+      (osucc (esucc (osucc ezero))))
+    (succ zero) :=
+  refl (succ zero)
+''');
+      final even = env.lookupData('Even')!;
+      final odd = env.lookupData('Odd')!;
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.rec').type,
+        synthRecursorType(even),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.rec').term,
+        const TRec('Even'),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.ind').type,
+        synthRecursorType(even, motiveSort: const TProp()),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Even.ind').term,
+        const TRec('Even', motiveSort: TProp()),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Odd.rec').type,
+        synthRecursorType(odd),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Odd.rec').term,
+        const TRec('Odd'),
+      );
+      // The family match still lowers to the per-member recursor.
+      expect(
+        prettyTerm(env.bindings.firstWhere((b) => b.name == 'family').term),
+        '(e: Even) => Even.rec ((x: Even) => Nat) zero '
+        '((o: Odd) => zero) e',
+      );
     });
   });
 }
