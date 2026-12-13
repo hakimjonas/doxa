@@ -494,6 +494,9 @@ final class TData extends Term {
 /// application extends the spine; when the spine is saturated with
 /// a canonical [VConstr] at the scrutinee position, ι-reduction fires
 /// (see [apply] in `eval.dart`).
+///
+/// The mutual-block counterpart is [TMutualRec]; the per-member path
+/// (this class) is unchanged by it.
 final class TRec extends Term {
   /// The inductive type's name.
   final String dataName;
@@ -531,6 +534,78 @@ final class TRec extends Term {
       motiveSort == null
           ? 'TRec($dataName)'
           : 'TRec($dataName, motiveSort: $motiveSort)';
+}
+
+/// The combined recursor for a mutual `data ... and data ...` block.
+///
+/// `TMutualRec(members, member, motiveSorts, branches)` is the kernel
+/// term that evaluates to [VMutualRec] for the block whose members are
+/// [members]. It is the block counterpart of [TRec]: the per-member
+/// recursor takes one motive and the methods of one member, while the
+/// block head takes one motive per member and one method per
+/// constructor of every member, so a method receives an induction
+/// hypothesis for a sibling-typed argument.
+///
+/// [members] is the block declaration order. [member] is the
+/// eliminated member and must appear in [members]. [branches] lists
+/// every constructor of every member in block order, so a global
+/// constructor index selects the method at spine position
+/// `members.length + index`. [motiveSorts] is parallel to [members];
+/// a null entry uses that member's declared sort, mirroring [TRec]'s
+/// [motiveSort].
+///
+/// At eval time the term resolves each member's [DataDecl] through the
+/// env's registry and yields `VMutualRec(block, memberIndex,
+/// motiveSorts, spine: [])`. Applications extend the spine; a
+/// saturated head over a canonical constructor ι-reduces (see
+/// `apply` in `eval.dart`).
+final class TMutualRec extends Term {
+  /// Block member names in declaration order.
+  final List<String> members;
+
+  /// The eliminated member, one of [members].
+  final String member;
+
+  /// Motive-sort override per member, parallel to [members].
+  /// Null means the member's declared sort.
+  final List<Term?> motiveSorts;
+
+  /// Constructor names across the block in declaration order.
+  final List<String> branches;
+
+  /// Creates a block recursor reference.
+  const TMutualRec(this.members, this.member, this.motiveSorts, this.branches);
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! TMutualRec) return false;
+    if (other.member != member) return false;
+    if (other.members.length != members.length) return false;
+    for (var i = 0; i < members.length; i++) {
+      if (other.members[i] != members[i]) return false;
+    }
+    if (other.motiveSorts.length != motiveSorts.length) return false;
+    for (var i = 0; i < motiveSorts.length; i++) {
+      if (other.motiveSorts[i] != motiveSorts[i]) return false;
+    }
+    if (other.branches.length != branches.length) return false;
+    for (var i = 0; i < branches.length; i++) {
+      if (other.branches[i] != branches[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    'TMutualRec',
+    Object.hashAll(members),
+    member,
+    Object.hashAll(motiveSorts),
+    Object.hashAll(branches),
+  );
+
+  @override
+  String toString() => 'TMutualRec(${members.join('/')}, $member)';
 }
 
 /// A reference to a top-level binding by name.
@@ -1067,6 +1142,7 @@ Term _openAt(Term term, int depth, String name) => switch (term) {
     fieldName,
   ),
   TRec() => term,
+  TMutualRec() => term,
   TTop() => term,
   TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
     _openAt(scrutinee, depth, name),
@@ -1126,6 +1202,7 @@ bool mentionsEnclosingBinder(Term term) {
       case TFree():
       case TTop():
       case TRec():
+      case TMutualRec():
       case TMeta():
         break;
       case TApp(:final fn, :final arg):
@@ -1222,6 +1299,7 @@ Term _closeAt(Term term, int depth, String name) => switch (term) {
     fieldName,
   ),
   TRec() => term,
+  TMutualRec() => term,
   TTop() => term,
   TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
     _closeAt(scrutinee, depth, name),

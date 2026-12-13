@@ -13353,6 +13353,7 @@ bool _occursInAny(Set<String> dataNames, Term term) => switch (term) {
     dataNames.contains(name) || args.any((a) => _occursInAny(dataNames, a)),
   TConstr(:final args) => args.any((a) => _occursInAny(dataNames, a)),
   TRec(dataName: final recName) => dataNames.contains(recName),
+  TMutualRec(:final members) => members.any(dataNames.contains),
   TApp(:final fn, :final arg) =>
     _occursInAny(dataNames, fn) || _occursInAny(dataNames, arg),
   TLam(:final domain, :final body) =>
@@ -13511,6 +13512,7 @@ switch (term) {
         _isParamStrictlyPositive(bound, boundVar) &&
         _isParamStrictlyPositive(body, boundVar + 1),
   TRec() => true,
+  TMutualRec() => true,
   // Ctor signatures are types (not terms), so TMatch cannot occur
   // inside one under any well-typed shape. Kept exhaustive to keep
   // the compiler happy. Policy: conservatively treat as positive
@@ -13562,6 +13564,7 @@ bool _boundOccursIn(Term term, int target) => switch (term) {
         _boundOccursIn(bound, target) ||
         _boundOccursIn(body, target + 1),
   TRec() => false,
+  TMutualRec() => false,
   // See comment on _isParamStrictlyPositive's TMatch case.
   TMatch() => false,
   TQuot(:final carrier, :final relation) =>

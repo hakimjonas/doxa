@@ -2348,6 +2348,10 @@ List<Value> _valueSubterms(Value value, int level) {
         for (final arg in spine) {
           visit(arg, lvl);
         }
+      case VMutualRec(:final spine):
+        for (final arg in spine) {
+          visit(arg, lvl);
+        }
       case VFun(:final spine):
         for (final arg in spine) {
           visit(arg, lvl);
@@ -2856,7 +2860,8 @@ void _validateTerm(Term t, Ctx ctx, int depth) {
         TQuotLift() ||
         TQuotSound() ||
         TProj() ||
-        TRec():
+        TRec() ||
+        TMutualRec():
       break;
   }
 }

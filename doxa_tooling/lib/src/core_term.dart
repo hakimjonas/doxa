@@ -435,7 +435,8 @@ bool containsMatchOrProjection(Term term) {
           TFree() ||
           TTop() ||
           TMeta() ||
-          TRec():
+          TRec() ||
+          TMutualRec():
         break;
       case TApp(:final fn, :final arg):
         stack.add(fn);

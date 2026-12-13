@@ -355,6 +355,7 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
       TFree() ||
       TTop() ||
       TRec() ||
+      TMutualRec() ||
       TBound() => t,
       TApp(:final fn, :final arg) => TApp(walk(fn), walk(arg)),
       TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
@@ -506,6 +507,7 @@ Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
     TFree() ||
     TTop() ||
     TRec() ||
+    TMutualRec() ||
     TBound() => t,
     TApp(:final fn, :final arg) => () {
       // Flat-right inlining: collect the right spine (arg chain)
@@ -622,6 +624,7 @@ int? firstMetaIdIn(Term term) {
       case TFree():
       case TTop():
       case TRec():
+      case TMutualRec():
         break;
       case TApp(:final fn, :final arg):
         stack.add(fn);
@@ -691,6 +694,7 @@ bool solutionHasFreeIndices(Term solution) {
           TFree() ||
           TTop() ||
           TRec() ||
+          TMutualRec() ||
           TMeta():
         break;
       case TApp(:final fn, :final arg):
@@ -761,6 +765,7 @@ Term _shiftFreeIndices(Term term, int shiftBy) {
     TFree() ||
     TTop() ||
     TRec() ||
+    TMutualRec() ||
     TMeta() => t,
     TApp(:final fn, :final arg) => TApp(walk(fn, depth), walk(arg, depth)),
     TPi(:final domain, :final codomain, :final name, :final icit) => TPi(

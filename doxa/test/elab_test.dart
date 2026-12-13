@@ -57,6 +57,7 @@ bool hasMeta(Term t) => switch (t) {
   TBound() ||
   TFree() ||
   TRec() ||
+  TMutualRec() ||
   TTop() => false,
 };
 

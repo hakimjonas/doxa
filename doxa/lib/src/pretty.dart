@@ -72,6 +72,21 @@ String prettyTermCompact(
 /// Default depth limit for [prettyTerm] (no limit).
 const int _maxDepth = 1000000;
 
+/// The surface name of a block recursor: the eliminated member first,
+/// then the remaining members in block declaration order, then `rec`.
+///
+/// The printer cannot distinguish `.ind` and `.rect` from `.rec`
+/// without inspecting the motive sorts; like [TRec], the head prints
+/// under the base suffix. `rec` is the default variant and the one the
+/// block's motive-sort list leaves unchanged.
+String _mutualRecName(List<String> members, String member) {
+  final others = <String>[
+    for (final m in members)
+      if (m != member) m,
+  ];
+  return <String>[member, ...others, 'rec'].join('.');
+}
+
 // Precedence levels. Higher = binds tighter. Used to decide when to
 // wrap a sub-expression in parentheses.
 const int _precTop = 0; // top-level (no wrapping needed)
@@ -148,6 +163,10 @@ class _Printer {
       depth: depth,
     ),
     TRec(:final dataName) => '$dataName.rec',
+    TMutualRec(:final members, :final member) => _mutualRecName(
+      members,
+      member,
+    ),
     TTop(:final name) => name,
     // ignore: unused_local_variable
     TMeta(:final id) => '_',
@@ -422,6 +441,7 @@ bool _refBound(Term t, int depth) => switch (t) {
   TData(:final args) => args.any((a) => _refBound(a, depth)),
   TConstr(:final args) => args.any((a) => _refBound(a, depth)),
   TRec() => false,
+  TMutualRec() => false,
   TMatch(:final scrutinee, :final motive, :final cases) =>
     _refBound(scrutinee, depth) ||
         (motive != null && _refBound(motive, depth)) ||
