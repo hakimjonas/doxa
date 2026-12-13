@@ -1,0 +1,82 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Even: Type {
+  ezero: Even;
+  esucc: Odd -> Even;
+} and data Odd: Type {
+  osucc: Even -> Odd;
+}
+
+val evenToNat: (e: Even) -> Nat :=
+  Even.Odd.rec
+    ((e: Even) => Nat)
+    ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+
+val oddToNat: (o: Odd) -> Nat :=
+  Odd.Even.rec
+    ((e: Even) => Nat)
+    ((o: Odd) => Nat)
+    zero
+    ((o: Odd) => (ih: Nat) => succ ih)
+    ((e: Even) => (ih: Nat) => succ ih)
+
+val evenZero: Eq Nat (evenToNat ezero) zero := refl zero
+
+val evenTwo: Eq Nat (evenToNat (esucc (osucc ezero))) (succ (succ zero)) := refl (succ (succ zero))
+
+val oddThree: Eq Nat (oddToNat (osucc (esucc (osucc ezero)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+
+val evenSelf: (e: Even) -> Eq Even e e :=
+  Even.Odd.ind
+    ((e: Even) => Eq Even e e)
+    ((o: Odd) => Eq Odd o o)
+    (refl ezero)
+    ((o: Odd) => (ih: Eq Odd o o) => refl (esucc o))
+    ((e: Even) => (ih: Eq Even e e) => refl (osucc e))
+
+val evenSelfAt: Eq Even (esucc (osucc ezero)) (esucc (osucc ezero)) :=
+  evenSelf (esucc (osucc ezero))
+
+data Tree: Type {
+  leaf: Tree;
+  node: Forest -> Forest -> Tree;
+} and data Forest: Type {
+  fnil: Forest;
+  fcons: Tree -> Forest -> Forest;
+}
+
+val treeSize: (t: Tree) -> Nat :=
+  Tree.Forest.rec
+    ((t: Tree) => Nat)
+    ((f: Forest) => Nat)
+    zero
+    ((f1: Forest) => (f2: Forest) => (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree) => (f: Forest) => (iht: Nat) => (ihf: Nat) => succ iht)
+
+val forestSize: (f: Forest) -> Nat :=
+  Forest.Tree.rec
+    ((t: Tree) => Nat)
+    ((f: Forest) => Nat)
+    zero
+    ((f1: Forest) => (f2: Forest) => (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree) => (f: Forest) => (iht: Nat) => (ihf: Nat) => succ iht)
+
+val treeLeaf: Eq Nat (treeSize leaf) zero := refl zero
+
+val forestNil: Eq Nat (forestSize fnil) zero := refl zero
+
+val treeNode1: Eq Nat (treeSize (node (fcons leaf fnil) fnil)) (succ (succ zero)) :=
+  refl (succ (succ zero))
+
+val treeNode2: Eq Nat (treeSize (node fnil (fcons leaf fnil))) (succ zero) := refl (succ zero)
+
+val forestCons: Eq Nat (forestSize (fcons leaf fnil)) (succ zero) := refl (succ zero)

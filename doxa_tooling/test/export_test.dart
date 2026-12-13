@@ -668,6 +668,67 @@ void main() {
     );
   });
 
+  test('the mutual-block fixture matches its export', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-mutual-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final result = exportFragment(
+      root: _source('test/fixtures/export/mutual_block.doxa'),
+      allowedModules: {'mutual_block', preludeModuleId},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+    );
+    expect(
+      result.text,
+      File('test/fixtures/export/mutual_block.export.json').readAsStringSync(),
+    );
+    final json = _json(result);
+    final core = json['core']! as Map<String, Object?>;
+    expect(core['blocks'], [
+      {
+        'members': ['mutual_block/Even', 'mutual_block/Odd'],
+      },
+      {
+        'members': ['mutual_block/Tree', 'mutual_block/Forest'],
+      },
+    ]);
+    final subterms = (core['subterms']! as List<Object?>).cast<List<Object?>>();
+    final blockHeads = subterms.where((node) => node.first == 17).toList();
+    expect(blockHeads, isNotEmpty);
+    expect(
+      blockHeads.any(
+        (node) =>
+            (node[1] as List<Object?>).contains('mutual_block/Even') &&
+            node[2] == 'mutual_block/Even' &&
+            (node[3] as List<Object?>).length == 2 &&
+            (node[4] as List<Object?>).contains('esucc'),
+      ),
+      isTrue,
+    );
+    final manifest = json['manifest']! as Map<String, Object?>;
+    final skipped =
+        (manifest['skipped']! as List<Object?>).cast<Map<String, Object?>>();
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'mutual_block',
+          'declaration': 'mutual_block/Even.Odd.rec',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'mutual_block',
+          'declaration': 'mutual_block/Tree.Forest.ind',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+  });
+
   test('SProp and quotient forms are export errors', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-err-');
     addTearDown(() => dir.deleteSync(recursive: true));

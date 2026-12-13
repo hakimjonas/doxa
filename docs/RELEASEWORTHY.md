@@ -381,8 +381,6 @@ legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
-   - cross-recursor ι-reductions (`docs/SPEC_COVERAGE.md` "Gaps" 1;
-     `doxa_tooling/test/mutual_data_test.dart`);
    - the remaining constant-type and Pi `returning` forms stay on `TMatch`.
      The family form lowers non-indexed and indexed data to the recursor; an
      indexed family abstracts the index telescope, so a vector can be

@@ -83,6 +83,24 @@ final class NRec extends Neutral {
   const NRec(this.dataName, this.motiveSort, this.branches);
 }
 
+/// A stuck combined mutual-block eliminator.
+final class NMutualRec extends Neutral {
+  /// The block member ids in declaration order.
+  final List<String> members;
+
+  /// The eliminated member id.
+  final String member;
+
+  /// The motive-sort overrides, parallel to [members].
+  final List<Term?> motiveSorts;
+
+  /// The branch set.
+  final List<String> branches;
+
+  /// Creates a stuck block eliminator head.
+  const NMutualRec(this.members, this.member, this.motiveSorts, this.branches);
+}
+
 /// A neutral value applied to a spine.
 final class VNeutral extends Value {
   /// The head.
@@ -329,7 +347,7 @@ Value shiftLevels(Value value, int delta) {
 
 Neutral _shiftHead(Neutral head, int delta) => switch (head) {
   NVar(:final level) => NVar(level + delta),
-  NTop() || NRec() => head,
+  NTop() || NRec() || NMutualRec() => head,
   NProj(:final expr, :final field) => NProj(shiftLevels(expr, delta), field),
 };
 
@@ -406,7 +424,7 @@ Value reliftValue(Value value, int level) => switch (value) {
 };
 
 Neutral _reliftHead(Neutral head, int level) => switch (head) {
-  NVar() || NTop() || NRec() => head,
+  NVar() || NTop() || NRec() || NMutualRec() => head,
   NProj(:final expr, :final field) => NProj(reliftValue(expr, level), field),
 };
 
@@ -496,6 +514,10 @@ final class Globals {
   /// Groups by id.
   final Map<String, Group> groups;
 
+  /// The mutual blocks in the artifact, each a member-id list in
+  /// declaration order. Empty when the artifact has no mutual data.
+  final List<List<String>> blocks;
+
   /// Definitions by their bare declaration name.
   late final Map<String, TopDef> defsByBareName = {
     for (final def in defs.values)
@@ -510,7 +532,24 @@ final class Globals {
     required this.data,
     required this.ctors,
     required this.groups,
+    this.blocks = const <List<String>>[],
   });
+
+  /// The recorded block whose member ids equal [members], or null.
+  List<String>? blockFor(List<String> members) {
+    for (final block in blocks) {
+      if (block.length != members.length) continue;
+      var same = true;
+      for (var i = 0; i < block.length; i++) {
+        if (block[i] != members[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return block;
+    }
+    return null;
+  }
 
   /// Looks up a constructor.
   CtorDecl? ctor(String dataName, String ctorName) =>
@@ -567,6 +606,16 @@ Value eval(Term term, Env env) => switch (term) {
     NRec(dataName, motiveSort, branches),
     const <Value>[],
   ),
+  TMutualRec(
+    :final members,
+    :final member,
+    :final motiveSorts,
+    :final branches,
+  ) =>
+    VNeutral(
+      NMutualRec(members, member, motiveSorts, branches),
+      const <Value>[],
+    ),
   TMatch(:final scrutinee, :final cases) => _forceMatch(
     VMatch(eval(scrutinee, env), [
       for (final arm in cases)
@@ -705,6 +754,8 @@ String _describeHead(Neutral head) => switch (head) {
   NProj(:final field) => 'NProj($field)',
   NRec(:final dataName, :final branches) =>
     'NRec($dataName, [${branches.join(',')}])',
+  NMutualRec(:final member, :final branches) =>
+    'NMutualRec($member, [${branches.join(',')}])',
 };
 
 /// Applies a value to an argument.
@@ -720,6 +771,16 @@ Value apply(Value fn, Value arg) {
         NRec(dataName, motiveSort, branches),
         [...args, arg],
       ),
+      NMutualRec(
+        :final members,
+        :final member,
+        :final motiveSorts,
+        :final branches,
+      ) =>
+        _forceMutualRec(NMutualRec(members, member, motiveSorts, branches), [
+          ...args,
+          arg,
+        ]),
       _ => VNeutral(head, [...args, arg]),
     },
     VProof(:final term, :final env) => apply(eval(term, env), arg),
@@ -741,6 +802,13 @@ Value whnf(Value value) => switch (value) {
       NRec(dataName, motiveSort, branches),
       args,
     ),
+    NMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+    ) =>
+      _forceMutualRec(NMutualRec(members, member, motiveSorts, branches), args),
     NProj(:final expr, :final field) => _forceProj(expr, field, args),
     _ => value,
   },
@@ -1184,6 +1252,305 @@ Value _recursiveCall(
   );
 }
 
+Value _forceMutualRec(NMutualRec head, List<Value> spine) {
+  final globals = _activeGlobals;
+  final eliminated = globals.data[head.member];
+  if (eliminated == null) {
+    throw CheckerError(
+      'UnknownInductive',
+      'CORE 8.3',
+      'no inductive "${head.member}" for a mutual block recursor',
+    );
+  }
+  final n = head.members.length;
+  final b = head.branches.length;
+  final total = n + b + 1;
+  if (spine.length < total) return VNeutral(head, spine);
+  final motives = spine.sublist(0, n);
+  final methods = spine.sublist(n, n + b);
+  final raw = whnf(spine[n + b]);
+  final scrutinee = _resolution(raw) ?? raw;
+  final extra = spine.sublist(total);
+  if (scrutinee is VConstr) {
+    if (scrutinee.dataName != head.member) {
+      throw CheckerError(
+        'IotaMember',
+        'CORE 8.3',
+        'constructor "${scrutinee.dataName}.${scrutinee.ctorName}" is not '
+            'a value of the eliminated member "${head.member}"',
+      );
+    }
+    final branchIndex = head.branches.indexOf(scrutinee.ctorName);
+    if (branchIndex < 0) {
+      throw CheckerError(
+        'IotaBranchOutsideSet',
+        'CORE 8.3',
+        'constructor "${scrutinee.ctorName}" is not in the branch set '
+            '${head.branches}',
+      );
+    }
+    final ctor = globals.ctor(scrutinee.dataName, scrutinee.ctorName);
+    if (ctor == null) {
+      throw CheckerError(
+        'UnknownConstructor',
+        'CORE 8.3',
+        'no constructor "${scrutinee.ctorName}" in '
+            '"${scrutinee.dataName}"',
+      );
+    }
+    final params = scrutinee.args.sublist(0, eliminated.paramCount);
+    final specArgs = scrutinee.args.sublist(eliminated.paramCount);
+    var result = methods[branchIndex];
+    for (var i = 0; i < specArgs.length; i++) {
+      try {
+        result = apply(result, specArgs[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _mutualIotaApplyError(
+            head,
+            branchIndex,
+            'argument',
+            i,
+            result,
+            error,
+          );
+        }
+        rethrow;
+      }
+    }
+    final ihs = _mutualRecursorIHs(
+      globals,
+      head,
+      eliminated,
+      ctor,
+      params,
+      motives,
+      methods,
+      specArgs,
+    );
+    for (var i = 0; i < ihs.length; i++) {
+      try {
+        result = apply(result, ihs[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _mutualIotaApplyError(
+            head,
+            branchIndex,
+            'IH',
+            i,
+            result,
+            error,
+          );
+        }
+        rethrow;
+      }
+    }
+    for (var i = 0; i < extra.length; i++) {
+      try {
+        result = apply(result, extra[i]);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw _mutualIotaApplyError(
+            head,
+            branchIndex,
+            'extra',
+            i,
+            result,
+            error,
+          );
+        }
+        rethrow;
+      }
+    }
+    return whnf(result);
+  }
+  return VNeutral(head, spine);
+}
+
+CheckerError _mutualIotaApplyError(
+  NMutualRec head,
+  int methodIndex,
+  String position,
+  int index,
+  Value value,
+  CheckerError error,
+) => CheckerError(
+  'NotAFunction',
+  'CORE 8.3',
+  '${error.message}; mutual eliminator ${head.member}, branches '
+      '${head.branches}, method $methodIndex, $position $index, '
+      'value ${describeValue(value)}, origin ${_evalOriginDescription()}',
+  declaration: error.declaration,
+  left: error.left,
+  right: error.right,
+);
+
+List<Value> _mutualRecursorIHs(
+  Globals globals,
+  NMutualRec head,
+  DataDecl owner,
+  CtorDecl ctor,
+  List<Value> params,
+  List<Value> motives,
+  List<Value> methods,
+  List<Value> specArgs,
+) {
+  final result = <Value>[];
+  for (var j = 0; j < ctor.args.length; j++) {
+    final (piChain, base) = _peelPis(ctor.args[j].type);
+    if (base is! TData) continue;
+    final memberIndex = head.members.indexOf(base.name);
+    if (memberIndex < 0) continue;
+    final argValue = specArgs[j];
+    final priorArgs = specArgs.sublist(0, j);
+    final memberData = globals.data[base.name]!;
+    if (piChain.isEmpty) {
+      final env = Env([...params, ...priorArgs], globals);
+      final subIndices = [
+        for (final index in base.args.sublist(memberData.paramCount))
+          eval(index, env),
+      ];
+      result.add(
+        _mutualRecursiveCall(
+          head,
+          memberIndex,
+          motives,
+          methods,
+          subIndices,
+          argValue,
+        ),
+      );
+    } else {
+      result.add(
+        _buildMutualFunctionIH(
+          globals,
+          head,
+          motives,
+          methods,
+          piChain,
+          memberIndex,
+          base,
+          argValue,
+          params,
+          priorArgs,
+          ctor.name,
+          j,
+          0,
+          const <Value>[],
+        ),
+      );
+    }
+  }
+  return result;
+}
+
+Value _buildMutualFunctionIH(
+  Globals globals,
+  NMutualRec head,
+  List<Value> motives,
+  List<Value> methods,
+  List<TelescopeEntry> piChain,
+  int memberIndex,
+  TData base,
+  Value argValue,
+  List<Value> params,
+  List<Value> priorArgs,
+  String ctorName,
+  int argIndex,
+  int index,
+  List<Value> bound,
+) {
+  final memberData = globals.data[base.name]!;
+  if (index == piChain.length) {
+    final env = Env([...params, ...priorArgs, ...bound], globals);
+    final subIndices = [
+      for (final idx in base.args.sublist(memberData.paramCount))
+        eval(idx, env),
+    ];
+    var applied = argValue;
+    for (final value in bound) {
+      try {
+        applied = apply(applied, value);
+      } on CheckerError catch (error) {
+        if (error.kind == 'NotAFunction') {
+          throw CheckerError(
+            'NotAFunction',
+            'CORE 8.3',
+            '${error.message}; mutual IH for ${head.member}.$ctorName '
+                'argument $argIndex, arg value ${describeValue(argValue)}, '
+                'bound ${bound.length}',
+            declaration: error.declaration,
+            left: error.left,
+            right: error.right,
+          );
+        }
+        rethrow;
+      }
+    }
+    return _mutualRecursiveCall(
+      head,
+      memberIndex,
+      motives,
+      methods,
+      subIndices,
+      applied,
+    );
+  }
+  final env = Env([...params, ...priorArgs, ...bound], globals);
+  final domain = eval(piChain[index].type, env);
+  return VLam(
+    domain,
+    FnClosure(
+      (value) => _buildMutualFunctionIH(
+        globals,
+        head,
+        motives,
+        methods,
+        piChain,
+        memberIndex,
+        base,
+        argValue,
+        params,
+        priorArgs,
+        ctorName,
+        argIndex,
+        index + 1,
+        [...bound, value],
+      ),
+    ),
+    implicit: piChain[index].implicit,
+  );
+}
+
+Value _mutualRecursiveCall(
+  NMutualRec head,
+  int memberIndex,
+  List<Value> motives,
+  List<Value> methods,
+  List<Value> indices,
+  Value scrutinee,
+) {
+  if (indices.isNotEmpty) {
+    throw const CheckerError(
+      'UnsupportedMutualRecursor',
+      'CORE 8.3',
+      'indexed mutual blocks are outside the checked slice',
+    );
+  }
+  final spine = <Value>[...motives, ...methods, scrutinee];
+  return whnf(
+    VNeutral(
+      NMutualRec(
+        head.members,
+        head.members[memberIndex],
+        head.motiveSorts,
+        head.branches,
+      ),
+      spine,
+    ),
+  );
+}
+
 (List<TelescopeEntry>, Term) _peelPis(Term type) {
   final entries = <TelescopeEntry>[];
   var current = type;
@@ -1312,6 +1679,13 @@ final class _QuoteMemo {
         motiveSort: motiveSort,
         branches: branches,
       ),
+      NMutualRec(
+        :final members,
+        :final member,
+        :final motiveSorts,
+        :final branches,
+      ) =>
+        TMutualRec(members, member, motiveSorts, branches),
     };
     return _applyTerm(base, [for (final arg in args) quote(arg, outerLevel)]);
   }

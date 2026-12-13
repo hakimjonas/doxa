@@ -270,6 +270,7 @@ final class _ExportLoader {
   final List<String> _stack = [];
 
   final Map<String, String> bindingModule = {};
+  final Map<String, TopBinding> _bindingByName = {};
   final Map<String, String> dataModule = {};
   final Map<String, String> groupOf = {};
   final Map<String, List<String>> groupMembers = {};
@@ -460,6 +461,21 @@ final class _ExportLoader {
     final exportedDefinitionIds = {
       for (final d in definitions) d['id'] as String,
     };
+    final blocksByKey = <String, List<String>>{};
+    for (final b in bindings) {
+      final block = _blockRecursor(b.name);
+      if (block == null) continue;
+      final module = bindingModule[b.name];
+      if (module == null || !allowed.contains(module)) continue;
+      final memberIds = [
+        for (final member in block.members) _recursorId(member),
+      ];
+      blocksByKey[memberIds.join('|')] = memberIds;
+    }
+    final blockRecords = [
+      for (final key in blocksByKey.keys.toList()..sort())
+        {'members': blocksByKey[key]},
+    ];
     final groupRecords = [
       // A group is exported only when every member has an exported
       // definition. A grouped `fun` in a module outside the fragment is
@@ -473,6 +489,7 @@ final class _ExportLoader {
     final core = <String, Object?>{
       'declarations': declarations,
       'subterms': _subterms,
+      if (blockRecords.isNotEmpty) 'blocks': blockRecords,
     };
     final coreText = canonicalJson(core);
     final coreHash = sha256.convert(utf8.encode(coreText)).toString();
@@ -568,6 +585,7 @@ final class _ExportLoader {
     for (final b in preludeBindings) {
       preludeModule.addedBindings.add(b);
       bindingModule[b.name] = preludeModuleId;
+      _bindingByName[b.name] = b;
       if (_isDerivedRecursor(b.name)) derivedRecursors.add(b.name);
     }
   }
@@ -632,6 +650,9 @@ final class _ExportLoader {
           groupMembers[groupId] = members..sort();
         }
         _bindings = [..._bindings, ...finalized];
+        for (final b in finalized) {
+          _bindingByName[b.name] = b;
+        }
         _dataDecls = [..._dataDecls, ...inlinedData];
         _namespaceBindings = mergeNamespace(
           _namespaceBindings,
@@ -893,11 +914,11 @@ final class _ExportLoader {
         case TRec(:final dataName, :final motiveSort):
           out.add(_recursorId(dataName));
           if (motiveSort != null) stack.add(motiveSort);
-        case TMutualRec():
-          throw const ExportError(
-            'ExportMutualRecursorOutOfFragment',
-            'the mutual block recursor has no export tag in this fragment',
-          );
+        case TMutualRec(:final member, :final motiveSorts):
+          out.add(_recursorId(member));
+          for (final sort in motiveSorts) {
+            if (sort != null) stack.add(sort);
+          }
         case TTop(:final name):
           out.add(_topEdgeId(name));
         case TLet(:final domain, :final bound, :final body):
@@ -940,6 +961,8 @@ final class _ExportLoader {
   }
 
   String _topEdgeId(String name) {
+    final block = _blockRecursor(name);
+    if (block != null) return _recursorId(block.member);
     final dot = name.lastIndexOf('.');
     if (dot > 0) {
       final suffix = name.substring(dot + 1);
@@ -1059,11 +1082,43 @@ final class _ExportLoader {
   }
 
   bool _isDerivedRecursor(String name) {
+    if (_blockRecursor(name) != null) return true;
     final dot = name.lastIndexOf('.');
     if (dot <= 0) return false;
     final suffix = name.substring(dot + 1);
     return (suffix == 'rec' || suffix == 'ind' || suffix == 'rect') &&
         dataNames.contains(name.substring(0, dot));
+  }
+
+  /// The combined block recursor named by [name], or null.
+  ///
+  /// A block head is the eliminated member, the other block members in
+  /// declaration order, and `rec`/`ind`/`rect`. The binding's term is the
+  /// authoritative block record (`TMutualRec`); the name must match its
+  /// member list exactly, and every name component must be a data name.
+  /// This is the one name-shape test used by the derived-recursor skip and
+  /// the three use encoders, so the skip and the encoding cannot diverge.
+  TMutualRec? _blockRecursor(String name) {
+    final binding = _bindingByName[name];
+    if (binding == null) return null;
+    final term = binding.term;
+    if (term is! TMutualRec) return null;
+    final parts = name.split('.');
+    if (parts.length < 3) return null;
+    final suffix = parts[parts.length - 1];
+    if (suffix != 'rec' && suffix != 'ind' && suffix != 'rect') return null;
+    if (parts.first != term.member) return null;
+    final expected = <String>[
+      term.member,
+      for (final member in term.members)
+        if (member != term.member) member,
+    ];
+    if (parts.length - 1 != expected.length) return null;
+    for (var i = 0; i < expected.length; i++) {
+      if (parts[i] != expected[i]) return null;
+      if (!dataNames.contains(parts[i])) return null;
+    }
+    return term;
   }
 
   Map<String, Object?> _inductiveRecord(_LoadedModule m, DataDecl d) {
@@ -1317,6 +1372,21 @@ final class _ExportLoader {
   }
 
   int _subtermTop(String name, String where) {
+    final block = _blockRecursor(name);
+    if (block != null) {
+      final memberIds = [
+        for (final member in block.members) _recursorId(member),
+      ];
+      final memberId = _recursorId(block.member);
+      final sortIds = [
+        for (final sort in block.motiveSorts)
+          sort == null ? null : _sortRef(sort, where),
+      ];
+      return _internSubterm(
+        ['mutualRecursor', memberIds, memberId, sortIds, block.branches],
+        [17, memberIds, memberId, sortIds, block.branches],
+      );
+    }
     final dot = name.lastIndexOf('.');
     if (dot > 0) {
       final suffix = name.substring(dot + 1);
@@ -1400,11 +1470,13 @@ final class _ExportLoader {
       motiveSort == null ? null : _sortTerm(motiveSort, where),
       where,
     ),
-    TMutualRec() =>
-      throw const ExportError(
-        'ExportMutualRecursorOutOfFragment',
-        'the mutual block recursor has no export tag in this fragment',
-      ),
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+    ) =>
+      _mutualRecursor(members, member, motiveSorts, branches, where),
     TTop(:final name) => _top(name, where),
     TLet(:final domain, :final bound, :final body, :final isRec) =>
       isRec
@@ -1489,6 +1561,16 @@ final class _ExportLoader {
   };
 
   Map<String, Object?> _top(String name, String where) {
+    final block = _blockRecursor(name);
+    if (block != null) {
+      return _mutualRecursor(
+        block.members,
+        block.member,
+        block.motiveSorts,
+        block.branches,
+        where,
+      );
+    }
     final dot = name.lastIndexOf('.');
     if (dot > 0) {
       final suffix = name.substring(dot + 1);
@@ -1525,6 +1607,23 @@ final class _ExportLoader {
     'inductive': _recursorId(dataName),
     'motiveSort': motiveSort,
     'branches': _recursorBranches(dataName),
+  };
+
+  Map<String, Object?> _mutualRecursor(
+    List<String> members,
+    String member,
+    List<Term?> motiveSorts,
+    List<String> branches,
+    String where,
+  ) => {
+    'tag': 'mutualRecursor',
+    'members': [for (final name in members) _recursorId(name)],
+    'member': _recursorId(member),
+    'motiveSorts': [
+      for (final sort in motiveSorts)
+        sort == null ? null : _sortTerm(sort, where),
+    ],
+    'branches': branches,
   };
 
   String _recursorId(String dataName) {

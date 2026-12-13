@@ -20,11 +20,17 @@ project is ready.
   method receives an induction hypothesis for a sibling-typed argument. The
   names are flat top-level bindings resolved by the ordinary dotted-name
   lookup. Larger, parameterized, and indexed blocks keep only the per-member
-  recursors, and the family `match` still lowers to the per-member head. A
-  module whose export includes a first-slice mutual block cannot be exported
-  until the next increment: the export rejects the block head with
-  `ExportMutualRecursorOutOfFragment` rather than falling back to the
-  per-member head. `SPEC.md` describes the surface, and
+  recursors, and the family `match` still lowers to the per-member head. The
+  export skips the block head bindings as derived recursors, records each
+  fragment mutual block under `core.blocks`, and encodes a block head use as a
+  `mutualRecursor` term tag; the independent checker decodes both and derives
+  the same block type and ι. A block head use now exports; the
+  `ExportMutualRecursorOutOfFragment` placeholder is gone. The rational
+  fragment has no mutual block, so its file and core hashes, audit, compare,
+  and lock are unchanged. The checker fixture
+  `doxa_checker/test/fixtures/mutual_block.export.json` covers Even/Odd, the
+  constant and dependent motives, and the Tree/Forest constructors.
+  `SPEC.md` describes the surface, and
   `doxa_tooling/test/programs/positive/mutual_block_recursors.doxa` checks
   the Even/Odd, Tree/Forest, and D/E definitions through the CLI.
 
