@@ -30,6 +30,7 @@ const _documents = [
   '../docs/proof-guide.md',
   '../docs/arithmetic.md',
   '../docs/SPEC_COVERAGE.md',
+  '../docs/MUTUAL_RECURSOR_DESIGN.md',
 ];
 
 /// Marks a fence as a fragment that cannot be checked standalone.
