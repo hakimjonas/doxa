@@ -1673,7 +1673,12 @@ Object _drive(
             }
             step = _YieldV(VRec(decl, const <Value>[]));
 
-          case TMutualRec(:final members, :final member, :final motiveSorts):
+          case TMutualRec(
+            :final members,
+            :final member,
+            :final motiveSorts,
+            :final branches,
+          ):
             // Resolve every block member through the env's registry.
             // Like TRec, the term is only emitted by the elaborator (a
             // later increment) and a missing registration is a kernel
@@ -1691,6 +1696,7 @@ Object _drive(
               }
               block.add(decl);
             }
+            _checkMutualRecBranches('eval', members, member, branches, block);
             final memberIndex = members.indexOf(member);
             if (memberIndex < 0) {
               throw StateError(
@@ -2824,7 +2830,12 @@ Object _drive(
               ctx.env,
             );
 
-          case TMutualRec(:final members, :final member, :final motiveSorts):
+          case TMutualRec(
+            :final members,
+            :final member,
+            :final motiveSorts,
+            :final branches,
+          ):
             // The block head's type is derived from every member's
             // DataDecl, mirroring TRec. The block is resolved in
             // declaration order; member is the eliminated member.
@@ -2834,6 +2845,7 @@ Object _drive(
               if (decl == null) throw UnknownDataOrCtor(name);
               block.add(decl);
             }
+            _checkMutualRecBranches('infer', members, member, branches, block);
             step = _Eval(
               synthMutualRecursorType(block, member, motiveSorts),
               ctx.env,
@@ -8758,6 +8770,44 @@ List<String> _mutualBranches(List<DataDecl> block) => <String>[
   for (final d in block)
     for (final c in d.ctors) c.name,
 ];
+
+/// Validate that a [TMutualRec]'s `branches` field is exactly the
+/// block's constructor list in declaration order.
+///
+/// The term carries the branch list denormalized. The evaluator and the
+/// inferencer resolve the block from `members` and index the methods by
+/// constructor position, so a wrong list would evaluate and type with a
+/// silent mismatch that only equality, hashing, and the export/checker
+/// would see. This check closes that gap: a mismatch is a kernel
+/// invariant violation, reported the same way as a missing member.
+///
+/// [context] names the caller (`eval` or `infer`).
+void _checkMutualRecBranches(
+  String context,
+  List<String> members,
+  String member,
+  List<String> branches,
+  List<DataDecl> block,
+) {
+  final expected = _mutualBranches(block);
+  var matches = branches.length == expected.length;
+  if (matches) {
+    for (var i = 0; i < branches.length; i++) {
+      if (branches[i] != expected[i]) {
+        matches = false;
+        break;
+      }
+    }
+  }
+  if (!matches) {
+    throw StateError(
+      '$context reached TMutualRec(${members.join(", ")}, $member) with '
+      'branches [${branches.join(", ")}], but the block constructors are '
+      '[${expected.join(", ")}]. Kernel invariant violation: branches '
+      'must list every constructor of every member in block order.',
+    );
+  }
+}
 
 /// True iff [dataDecl] is a record: single constructor, non-recursive,
 /// no indices.

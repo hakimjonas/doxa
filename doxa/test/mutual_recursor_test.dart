@@ -575,6 +575,33 @@ void main() {
     });
   });
 
+  group('term invariant', () {
+    test('a wrong branch list is rejected by eval and infer', () {
+      // The branches field is denormalized. A hand-built term with the
+      // right members and a permuted constructor list must not evaluate
+      // or type, because the method index is positional.
+      const wrong = TMutualRec(
+        <String>['Even', 'Odd'],
+        'Even',
+        <Term?>[null, null],
+        <String>['ezero', 'osucc', 'esucc'],
+      );
+      final message = allOf(
+        contains('TMutualRec(Even, Odd, Even)'),
+        contains('branches [ezero, osucc, esucc]'),
+        contains('block constructors are [ezero, esucc, osucc]'),
+      );
+      expect(
+        () => infer(ctx, wrong),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', message)),
+      );
+      expect(
+        () => eval(wrong, ctx.env),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', message)),
+      );
+    });
+  });
+
   group('per-member recursors unchanged', () {
     test('Even/Odd recursor types are the pre-change types', () {
       expect(
