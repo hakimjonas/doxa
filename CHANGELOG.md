@@ -53,6 +53,27 @@ project is ready.
   `MatchIndeterminateType`.
   `docs/SPEC_COVERAGE.md` no longer lists the `mk` arm as a gap.
 
+**Indexed family match**
+
+- A family-motive `match` on an indexed data type now lowers to the data
+  type's recursor. The `returning` lambda abstracts the index telescope and
+  then the scrutinee, as in `returning (m: Nat) => (v: Vec A m) => P m v`, and
+  each leading domain must be the corresponding index domain. The match lowers
+  to `T.rec`/`T.ind` applied to the parameters, the family, the scrutinee's
+  indices, one method per constructor, and the scrutinee. Each arm is checked
+  against the family at the constructor's result indices and value, so
+  `vlengthIndex` is provable as a `match` without a transport. The arm may name
+  one induction hypothesis per direct recursive constructor argument after the
+  constructor arguments, as in `case vcons n a rest ih => ...`; the hypothesis
+  is the family at the recursive argument's own indices and the argument. A
+  family without the index telescope reports `MatchFamilyDomainMismatch`, and
+  an arm whose binder count is neither the constructor arity nor that arity
+  plus the hypothesis count reports `MatchArmArityMismatch`. The non-indexed
+  family form and the constant type and Pi `returning` forms are unchanged;
+  the constant form still substitutes the scrutinee only for non-indexed data.
+  `doxa/test/match_family_test.dart` and
+  `doxa/test/indexed_induction_test.dart` cover the surface.
+
 **Fragment onboarding**
 
 - `algebraVec` joins the rational-rooted fragment. `algebraIntRat.doxa` is

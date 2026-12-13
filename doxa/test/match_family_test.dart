@@ -150,6 +150,33 @@ data Eq[A: Type]: A -> A -> Prop {
 }
 ''';
 
+const _indexedPrelude = '''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data Eq[A: Type]: A -> A -> Prop {
+  refl: (x: A) -> Eq A x x;
+}
+data Vec[A: Type]: Nat -> Type {
+  vnil: Vec A zero;
+  vcons: (n: Nat) -> A -> Vec A n -> Vec A (succ n);
+}
+fun vlength{A: Type, n: Nat}(v: Vec A n): Nat := match v {
+  case vnil => zero
+  case vcons _ _ rest => succ (vlength rest)
+}
+fun plus(m: Nat, n: Nat): Nat := match m {
+  case zero => n
+  case succ k => succ (plus k n)
+}
+fun vappend{A: Type, n: Nat, m: Nat}(xs: Vec A n, ys: Vec A m): Vec A (plus n m) :=
+  match xs {
+    case vnil => ys
+    case vcons k x rest => vcons (plus k m) x (vappend rest ys)
+  }
+''';
+
 void main() {
   group('family-motive match on Nat', () {
     test('the equation-carrying family lowers to Nat.rec', () {
@@ -236,7 +263,11 @@ val bad : (n: Nat) -> Bool :=
     case succ k => false_
   }
 '''),
-        throwsA(isA<MatchFamilyDomainMismatch>()),
+        throwsA(
+          isA<MatchFamilyDomainMismatch>()
+              .having((error) => error.dataName, 'dataName', 'Nat')
+              .having((error) => error.indexCount, 'indexCount', 0),
+        ),
       );
     });
 
@@ -267,7 +298,7 @@ val bad : (n: Nat) -> Nat :=
       );
     });
 
-    test('an indexed scrutinee is rejected', () {
+    test('an indexed family without the index telescope is rejected', () {
       expect(
         () => _elabAndCheck('''
 $_prelude
@@ -281,7 +312,11 @@ val bad : (v: Vec Nat zero) -> Nat :=
     case vcons n a rest => zero
   }
 '''),
-        throwsA(isA<MatchFamilyIndexed>()),
+        throwsA(
+          isA<MatchFamilyDomainMismatch>()
+              .having((error) => error.dataName, 'dataName', 'Vec')
+              .having((error) => error.indexCount, 'indexCount', 1),
+        ),
       );
     });
   });
@@ -320,6 +355,153 @@ fun length{A: Type}(xs: List A): Nat :=
       final term = _binding(env, 'length').term;
       expect(_mentionsTop(term, 'List.rec'), isTrue);
       expect(_mentionsMatch(term), isFalse);
+    });
+  });
+
+  group('family-motive match on an indexed data type', () {
+    test('a non-dependent indexed match stays on TMatch', () {
+      // `vlength` has no `returning` clause, so it keeps the TMatch path;
+      // only the family form lowers to the recursor.
+      final env = _elabAndCheck(_indexedPrelude);
+      expect(_mentionsMatch(_binding(env, 'vlength').term), isTrue);
+    });
+
+    test('the index telescope lowers vlengthIndex to the vector recursor', () {
+      final env = _elabAndCheck('''
+$_indexedPrelude
+val vlengthIndex : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) =>
+    match v returning (m: Nat) => (w: Vec A m) => Eq Nat (vlength w) m {
+      case vnil => by { refl }
+      case vcons n a rest ih => by { rewrite ih; refl }
+    }
+''');
+      final term = _binding(env, 'vlengthIndex').term;
+      expect(
+        _mentionsTop(term, 'Vec.rec') || _mentionsTop(term, 'Vec.ind'),
+        isTrue,
+      );
+      expect(_mentionsMatch(term), isFalse);
+    });
+
+    test('the named hypothesis is the family at the recursive arg index', () {
+      // The vcons arm needs the hypothesis `Eq Nat (vlength rest) n`.
+      // `refl` cannot close `Eq Nat (succ (vlength rest)) (succ n)` for
+      // an abstract `n`, so the named binder must be the hypothesis and
+      // not an extra constructor argument.
+      expect(
+        () => _elabAndCheck('''
+$_indexedPrelude
+val bad : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) =>
+    match v returning (m: Nat) => (w: Vec A m) => Eq Nat (vlength w) m {
+      case vnil => by { refl }
+      case vcons n a rest ih => by { refl }
+    }
+'''),
+        throwsA(isA<TacticFailed>()),
+      );
+    });
+
+    test('a compound scrutinee index closes at the constructor indices', () {
+      final env = _elabAndCheck('''
+$_indexedPrelude
+val vlengthSucc : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
+    Eq Nat (vlength v) (succ n) :=
+  (A: Type) => (n: Nat) => (v: Vec A (succ n)) =>
+    match v returning (m: Nat) => (w: Vec A m) => Eq Nat (vlength w) m {
+      case vnil => by { refl }
+      case vcons n a rest ih => by { rewrite ih; refl }
+    }
+''');
+      final term = _binding(env, 'vlengthSucc').term;
+      expect(
+        _mentionsTop(term, 'Vec.rec') || _mentionsTop(term, 'Vec.ind'),
+        isTrue,
+      );
+      expect(_mentionsMatch(term), isFalse);
+    });
+
+    test('an append law at a compound index needs no transport', () {
+      // The scrutinee is `Vec A (succ n)` and the goal mentions the
+      // append result `Vec A (plus m zero)`. Applying the family at the
+      // constructor's index and at the recursive argument's index
+      // closes both arms without a cast.
+      final env = _elabAndCheck('''
+$_indexedPrelude
+val vlengthAppendVnil : (A: Type) -> (n: Nat) -> (v: Vec A (succ n)) ->
+    Eq Nat (vlength (vappend v vnil)) (succ n) :=
+  (A: Type) => (n: Nat) => (v: Vec A (succ n)) =>
+    match v returning (m: Nat) => (w: Vec A m) =>
+        Eq Nat (vlength (vappend w vnil)) m {
+      case vnil => by { refl }
+      case vcons n a rest ih => by { rewrite ih; refl }
+    }
+''');
+      final term = _binding(env, 'vlengthAppendVnil').term;
+      expect(
+        _mentionsTop(term, 'Vec.rec') || _mentionsTop(term, 'Vec.ind'),
+        isTrue,
+      );
+      expect(_mentionsMatch(term), isFalse);
+    });
+
+    test('a two-index family peels both index binders', () {
+      final env = _elabAndCheck('''
+$_prelude
+data Two: Nat -> Nat -> Type {
+  t00: Two zero zero;
+  tss: (n: Nat) -> Two n n;
+}
+val idTwo : (a: Nat) -> (b: Nat) -> (x: Two a b) -> Two a b :=
+  (a: Nat) => (b: Nat) => (x: Two a b) =>
+    match x returning (i: Nat) => (j: Nat) => (y: Two i j) => Two i j {
+      case t00 => t00
+      case tss n => tss n
+    }
+val sameIndex : (a: Nat) -> (b: Nat) -> (x: Two a b) -> Eq Nat a b :=
+  (a: Nat) => (b: Nat) => (x: Two a b) =>
+    match x returning (i: Nat) => (j: Nat) => (y: Two i j) => Eq Nat i j {
+      case t00 => by { refl }
+      case tss n => by { refl }
+    }
+''');
+      expect(_mentionsTop(_binding(env, 'idTwo').term, 'Two.rec'), isTrue);
+      expect(_mentionsTop(_binding(env, 'sameIndex').term, 'Two.ind'), isTrue);
+    });
+
+    test('an indexed family wildcard arm is rejected', () {
+      expect(
+        () => _elabAndCheck('''
+$_indexedPrelude
+val bad : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Nat :=
+  (A: Type) => (n: Nat) => (v: Vec A n) =>
+    match v returning (m: Nat) => (w: Vec A m) => Nat {
+      case _ => zero
+    }
+'''),
+        throwsA(isA<MatchFamilyWildcard>()),
+      );
+    });
+
+    test('an indexed family arm with the wrong binder count is rejected', () {
+      expect(
+        () => _elabAndCheck('''
+$_indexedPrelude
+val bad : (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq Nat (vlength v) n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) =>
+    match v returning (m: Nat) => (w: Vec A m) => Eq Nat (vlength w) m {
+      case vnil => by { refl }
+      case vcons n => by { refl }
+    }
+'''),
+        throwsA(
+          isA<MatchArmArityMismatch>()
+              .having((error) => error.gotBinders, 'gotBinders', 1)
+              .having((error) => error.expectedBinders, 'expectedBinders', 3)
+              .having((error) => error.ihCount, 'ihCount', 1),
+        ),
+      );
     });
   });
 }

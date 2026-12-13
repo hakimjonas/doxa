@@ -665,6 +665,10 @@ final class MatchArmArityMismatch extends ElabError {
   /// The ctor's expected non-param arg count.
   final int expectedBinders;
 
+  /// The number of optional induction-hypothesis binders an arm may add
+  /// after the constructor arguments. Zero for a non-family match.
+  final int ihCount;
+
   @override
   final DoxaSpan span;
 
@@ -673,13 +677,15 @@ final class MatchArmArityMismatch extends ElabError {
     this.ctorName,
     this.gotBinders,
     this.expectedBinders,
-    this.span,
-  );
+    this.span, {
+    this.ihCount = 0,
+  });
 
   @override
   String toString() =>
       'MatchArmArityMismatch($ctorName: got $gotBinders binders, '
-      'expected $expectedBinders @ $span)';
+      'expected $expectedBinders'
+      '${ihCount == 0 ? '' : ' or ${expectedBinders + ihCount}'} @ $span)';
 }
 
 /// A `match` expression had two arms for the same constructor.
@@ -721,22 +727,6 @@ final class NonExhaustiveMatch extends ElabError {
       'NonExhaustiveMatch($dataName, missing: $missingCtors @ $span)';
 }
 
-/// A family-motive `match` names an indexed data type. The first slice
-/// lowers only non-indexed families to the data type's recursor.
-final class MatchFamilyIndexed extends ElabError {
-  /// The scrutinee's data type.
-  final String dataName;
-
-  @override
-  final DoxaSpan span;
-
-  /// Creates the error.
-  const MatchFamilyIndexed(this.dataName, this.span);
-
-  @override
-  String toString() => 'MatchFamilyIndexed($dataName @ $span)';
-}
-
 /// A family-motive `match` binds a scrutinee whose type differs from the
 /// family's domain.
 ///
@@ -745,14 +735,24 @@ final class MatchFamilyDomainMismatch extends ElabError {
   /// The name of the data type the scrutinee belongs to.
   final String dataName;
 
+  /// The number of leading index binders the family must abstract before
+  /// the scrutinee binder. Zero for a non-indexed data type.
+  final int indexCount;
+
   @override
   final DoxaSpan span;
 
   /// Creates the error.
-  const MatchFamilyDomainMismatch(this.dataName, this.span);
+  const MatchFamilyDomainMismatch(
+    this.dataName,
+    this.span, {
+    this.indexCount = 0,
+  });
 
   @override
-  String toString() => 'MatchFamilyDomainMismatch($dataName @ $span)';
+  String toString() =>
+      'MatchFamilyDomainMismatch($dataName, '
+      'indexCount: $indexCount @ $span)';
 }
 
 /// A family-motive `match` has a `returning` expression that is not a
@@ -5817,6 +5817,35 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
     throw MatchIndeterminateType(expr.span);
   }
 
+  // Extract the scrutinee's data arguments: parameters followed by
+  // indices. When the scrutinee's inferred type is the data value, its
+  // arguments are those values. For a neutral scrutinee (e.g. a
+  // function-parameter scrutinee in a mutual-fun block) recover the
+  // arguments from the scrutinee's type in the context.
+  List<Value>? scrutineeAllArgs;
+  if (scrutineeV is VData && scrutineeData != null) {
+    scrutineeAllArgs = scrutineeV.args;
+  } else if (scrutineeV is VNeutral &&
+      scrutineeV.neutral is NVar &&
+      scrutineeData != null) {
+    final scrutLevel = (scrutineeV.neutral as NVar).level;
+    final scrutIdx = state.ctx.level - 1 - scrutLevel;
+    if (scrutIdx >= 0) {
+      final scrutType = state.ctx.lookupType(scrutIdx);
+      if (scrutType is VData && scrutType.name == scrutineeData.name) {
+        scrutineeAllArgs = scrutType.args;
+      }
+    }
+  }
+
+  List<Value>? paramsV;
+  if (scrutineeAllArgs != null && scrutineeData != null) {
+    final paramCount = scrutineeData.params.length;
+    if (scrutineeAllArgs.length >= paramCount) {
+      paramsV = scrutineeAllArgs.sublist(0, paramCount);
+    }
+  }
+
   // If explicit motive present, elaborate it to a term. Null means
   // "user omitted `returning`; checker synthesizes the constant motive
   // from the expected type". We deliberately use null (a distinct
@@ -5841,31 +5870,101 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
     if (scrutineeData == null) {
       throw MatchIndeterminateType(expr.span);
     }
-    if (scrutineeData.indices.isNotEmpty) {
-      throw MatchFamilyIndexed(scrutineeData.name, expr.span);
+    // The lowering builds constructor values from the data parameters
+    // and applies the family to the scrutinee's indices, so both
+    // telescopes must be present.
+    if (paramsV == null ||
+        scrutineeAllArgs!.length <
+            scrutineeData.params.length + scrutineeData.indices.length) {
+      throw MatchFamilyScrutineeType(scrutineeData.name, expr.span);
     }
     final (ft, ftv) = _inferExpr(state, match.motive!);
     familyT = ft;
     if (ftv is! VPi) {
       throw MatchFamilyNotFunction(expr.span);
     }
+    // The family abstracts the scrutinee's index telescope and then the
+    // scrutinee itself: `(i_0: I_0) ... (i_k: I_k) => (a: T p i) => P`.
+    // Each leading domain must convert with the data's index domain
+    // under the parameter values and the preceding index binders. The
+    // last binder must be the scrutinee type at those binders. A single
+    // binder for an indexed scrutinee fails here, because its domain is
+    // the scrutinee type rather than the first index domain.
+    final level = state.ctx.level;
+    final indexCount = scrutineeData.indices.length;
+    Env indexEnv = ENil.withRegistries(
+      dataDecls: state.ctx.env.dataDecls,
+      topBindings: state.ctx.env.topBindings,
+    );
+    for (final p in paramsV) {
+      indexEnv = indexEnv.extend(p);
+    }
+    Value curType = ftv;
+    for (var t = 0; t < indexCount; t++) {
+      if (curType is! VPi) {
+        throw MatchFamilyDomainMismatch(
+          scrutineeData.name,
+          expr.span,
+          indexCount: indexCount,
+        );
+      }
+      final indexDomainV = eval(scrutineeData.indices[t].type, indexEnv);
+      final indexConv = conv(
+        level + t,
+        curType.domain,
+        indexDomainV,
+        dataDecls: state.ctx.dataDecls,
+        metas: state.ctx.metas,
+        topBindings: state.ctx.env.topBindings,
+      );
+      if (indexConv is ConvMismatch) {
+        throw MatchFamilyDomainMismatch(
+          scrutineeData.name,
+          expr.span,
+          indexCount: indexCount,
+        );
+      }
+      indexEnv = indexEnv.extend(VNeutral(NVar(level + t)));
+      curType = eval(
+        curType.codomain.body,
+        curType.codomain.env.extend(VNeutral(NVar(level + t))),
+      );
+    }
+    if (curType is! VPi) {
+      throw MatchFamilyDomainMismatch(
+        scrutineeData.name,
+        expr.span,
+        indexCount: indexCount,
+      );
+    }
+    final scrutineeDomainV =
+        indexCount == 0
+            ? scrutineeV
+            : VData(scrutineeData.name, [
+              ...paramsV,
+              for (var t = 0; t < indexCount; t++) VNeutral(NVar(level + t)),
+            ]);
     final domConv = conv(
-      state.ctx.level,
-      ftv.domain,
-      scrutineeV,
+      level + indexCount,
+      curType.domain,
+      scrutineeDomainV,
       dataDecls: state.ctx.dataDecls,
       metas: state.ctx.metas,
       topBindings: state.ctx.env.topBindings,
     );
     if (domConv is ConvMismatch) {
-      throw MatchFamilyDomainMismatch(scrutineeData.name, expr.span);
+      throw MatchFamilyDomainMismatch(
+        scrutineeData.name,
+        expr.span,
+        indexCount: indexCount,
+      );
     }
-    // The lambda's Pi codomain holds the body's sort. Open it at a
-    // fresh neutral; the sort of a family does not depend on the
-    // scrutinee value in the non-indexed slice.
+    // The lambda's innermost codomain holds the body's sort. Open it at
+    // a fresh neutral for the scrutinee binder; the sort does not
+    // depend on the scrutinee value.
     final sortV = eval(
-      ftv.codomain.body,
-      ftv.codomain.env.extend(VNeutral(NVar(state.ctx.level))),
+      curType.codomain.body,
+      curType.codomain.env.extend(VNeutral(NVar(level + indexCount))),
     );
     if (sortV is VProp || sortV is VSProp) {
       familyRecursor = '${scrutineeData.name}.ind';
@@ -5892,44 +5991,6 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
     familyV = eval(familyT, state.ctx.env);
   } else {
     motiveT = match.motive == null ? null : _inferExpr(state, match.motive!).$1;
-  }
-
-  // Extract scrutinee params for real arm-binder types. This is
-  // unconditional: SApp drives check-mode on nested args, which
-  // conv-compares arm-binder types against expected domains, so arm
-  // binders need REAL types even in infer-mode match elaboration,
-  // not the unknown marker.
-  //
-  // For VNeutral scrutinees (e.g., a function-parameter scrutinee in a
-  // mutual-fun block), extract the data-type arguments from the scrutinee's
-  // type in the context.
-  List<Value>? scrutineeAllArgs;
-  if (scrutineeV is VData && scrutineeData != null) {
-    scrutineeAllArgs = scrutineeV.args;
-  } else if (scrutineeV is VNeutral &&
-      scrutineeV.neutral is NVar &&
-      scrutineeData != null) {
-    final scrutLevel = (scrutineeV.neutral as NVar).level;
-    final scrutIdx = state.ctx.level - 1 - scrutLevel;
-    if (scrutIdx >= 0) {
-      final scrutType = state.ctx.lookupType(scrutIdx);
-      if (scrutType is VData && scrutType.name == scrutineeData.name) {
-        scrutineeAllArgs = scrutType.args;
-      }
-    }
-  }
-
-  List<Value>? paramsV;
-  if (scrutineeAllArgs != null && scrutineeData != null) {
-    final paramCount = scrutineeData.params.length;
-    if (scrutineeAllArgs.length >= paramCount) {
-      paramsV = scrutineeAllArgs.sublist(0, paramCount);
-    }
-  }
-  // The lowering needs the data parameters to build the constructor
-  // values it passes to the family.
-  if (familyMode && paramsV == null) {
-    throw MatchFamilyScrutineeType(scrutineeData!.name, expr.span);
   }
 
   // Validate ctor arms: each ctor must belong to scrutineeData, arity
@@ -5965,13 +6026,29 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
         }
         // If we had no scrutineeData from a prior arm, set it now.
         scrutineeData ??= state.topEnv.lookupData(ctor.dataName);
-        final expectedBinders = ctor.args.length;
-        if (arm.binders.length != expectedBinders) {
+        // A family arm binds the constructor arguments and, optionally,
+        // one induction hypothesis per direct recursive argument after
+        // them. `case vcons n a rest ih => ...` names the hypothesis;
+        // `case vcons n a rest => ...` leaves it anonymous. A
+        // non-family arm binds only the constructor arguments.
+        final argCount = ctor.args.length;
+        final ihPositions = <int>[
+          if (familyMode)
+            for (var j = 0; j < argCount; j++)
+              if (_isRecursiveCtorArg(scrutineeData!.name, ctor.args[j].type))
+                j,
+        ];
+        final namedIh =
+            familyMode &&
+            ihPositions.isNotEmpty &&
+            arm.binders.length == argCount + ihPositions.length;
+        if (arm.binders.length != argCount && !namedIh) {
           throw MatchArmArityMismatch(
             arm.ctor,
             arm.binders.length,
-            expectedBinders,
+            argCount,
             arm.span,
+            ihCount: familyMode ? ihPositions.length : 0,
           );
         }
         if (seenCtors.containsKey(arm.ctor)) {
@@ -6000,6 +6077,11 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
         // argument. The method term wraps `bodyT` in these binders.
         final familyBinders = <(String?, Term)>[];
         final familyArgNeutrals = <Value>[];
+        // The declared type of each constructor argument under the plain
+        // telescope (parameters plus prior argument neutrals). The
+        // induction-hypothesis indices are read from these types, not
+        // from the enriched types that specialize a wildcard index.
+        final ctorArgTypesV = <Value>[];
         // The telescope env built alongside the arm binders: params
         // (innermost-first) followed by one fresh neutral per ctor arg,
         // at the extending ctx levels. Mirrors `_checkMatchArmStep`'s
@@ -6068,9 +6150,21 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
             enrichedTeleEnv = enrichedTeleEnv.extend(paramsV[i]);
           }
           for (var j = 0; j < ctor.args.length; j++) {
-            // Compute arg type using enriched env so that closure-bound
-            // index values β-reduce properly.
-            final argTypeV = eval(ctor.args[j].type, enrichedTeleEnv);
+            // The declared argument type under the plain telescope. The
+            // family method is generic over the constructor arguments,
+            // so its binders carry this type.
+            final plainArgTypeV = eval(ctor.args[j].type, teleEnv);
+            ctorArgTypesV.add(plainArgTypeV);
+            // For TMatch arms an argument type is computed under the
+            // enriched env so that closure-bound index values β-reduce
+            // properly. A wildcard index binder is replaced by the
+            // scrutinee's actual index, which is right for a TMatch arm
+            // but would make a family method depend on an outer index
+            // the recursor does not bind.
+            final argTypeV =
+                familyMode
+                    ? plainArgTypeV
+                    : eval(ctor.args[j].type, enrichedTeleEnv);
             armState = armState.push(arm.binders[j], argTypeV);
             final neutral = VNeutral(NVar(armState.ctx.level - 1));
             if (familyMode) {
@@ -6133,19 +6227,45 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
           }
         }
 
-        // Family motive: the arm is checked against `P (C args)`, and
-        // each recursive argument supplies an induction-hypothesis
-        // binder. The source cannot name the IH in the first slice; it
-        // is bound so the method term matches the recursor's step
-        // telescope.
+        // Family motive: the arm is checked against `P` at the
+        // constructor's result indices and the constructor value. Each
+        // recursive argument supplies an induction-hypothesis binder,
+        // which the source may name after the constructor arguments.
         Value? familyArmExpected;
         if (familyMode) {
-          final ctorValue = VConstr(scrutineeData!.name, ctor.name, [
+          final paramCount = scrutineeData!.params.length;
+          var motiveAtCtor = familyV!;
+          for (final idxTerm in ctor.resultIndices) {
+            motiveAtCtor = apply(motiveAtCtor, eval(idxTerm, armTeleEnv!));
+          }
+          final ctorValue = VConstr(scrutineeData.name, ctor.name, [
             ...?paramsV,
             ...familyArgNeutrals,
           ]);
-          familyArmExpected = apply(familyV!, ctorValue);
+          familyArmExpected = apply(motiveAtCtor, ctorValue);
+          // `apply` leaves the β-redex delayed, and the family body
+          // carries solved metavariables for its implicit arguments.
+          // Force and inline them so the arm body enters check mode
+          // against a canonical type and the named hypothesis matches
+          // the goal structurally.
+          Value normalizeFamily(Value v) {
+            final term = quote(armState.ctx.level, v);
+            final metas = state.ctx.metas;
+            final inlined =
+                metas == null
+                    ? term
+                    : inlineSolvedMetas(
+                      term,
+                      metas,
+                      outerDepth: armState.ctx.level,
+                    );
+            return eval(inlined, armState.ctx.env);
+          }
+
+          familyArmExpected = normalizeFamily(familyArmExpected);
           final used = <String>{...arm.binders, ..._surfaceNames(arm.body)};
+          final ihStart = ctor.args.length;
+          var ihIdx = 0;
           for (var j = 0; j < ctor.args.length; j++) {
             final arg = ctor.args[j];
             if (!_isRecursiveCtorArg(scrutineeData.name, arg.type)) {
@@ -6163,11 +6283,31 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
                 arg.span,
               );
             }
-            final ihTypeV = apply(familyV, familyArgNeutrals[j]);
-            final ihName = _freshSurfaceName('__match_ih', used);
-            used.add(ihName);
-            familyBinders.add((ihName, quote(armState.ctx.level, ihTypeV)));
-            armState = armState.push(ihName, ihTypeV);
+            // The hypothesis is the family at the recursive argument's
+            // own indices and the argument itself. A direct recursive
+            // argument evaluates to the data type applied to its
+            // parameters and indices.
+            final argTypeV = ctorArgTypesV[j];
+            var ihTypeV = familyV;
+            if (argTypeV is VData && argTypeV.name == scrutineeData.name) {
+              for (final idx in argTypeV.args.sublist(paramCount)) {
+                ihTypeV = apply(ihTypeV, idx);
+              }
+            }
+            ihTypeV = normalizeFamily(apply(ihTypeV, familyArgNeutrals[j]));
+            final String ihBinder;
+            final String? ihLamName;
+            if (namedIh) {
+              ihBinder = arm.binders[ihStart + ihIdx];
+              ihLamName = ihBinder == '_' ? null : ihBinder;
+            } else {
+              ihBinder = _freshSurfaceName('__match_ih', used);
+              ihLamName = ihBinder;
+            }
+            used.add(ihBinder);
+            familyBinders.add((ihLamName, quote(armState.ctx.level, ihTypeV)));
+            armState = armState.push(ihBinder, ihTypeV);
+            ihIdx++;
           }
         }
 
@@ -6314,15 +6454,28 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
 
   if (familyMode) {
     // Lower to the data type's recursor: `T.rec`/`T.ind` parameters, the
-    // family, one method per constructor in declaration order, then the
-    // scrutinee. The kernel's independent check re-verifies the
-    // application; this construct is an ordinary term, not a TMatch.
+    // family, the scrutinee's indices, one method per constructor in
+    // declaration order, then the scrutinee. The kernel's independent
+    // check re-verifies the application; this construct is an ordinary
+    // term, not a TMatch.
     Term app = TTop(familyRecursor!);
     for (final p in paramsV!) {
       app = TApp(app, quote(state.ctx.level, p));
     }
     app = TApp(app, familyT!);
-    for (final c in scrutineeData!.ctors) {
+    // `synthRecursorType` wraps the indices between the motive and the
+    // methods, so an indexed recursor takes them there. A non-indexed
+    // recursor has no such binders and the application is unchanged.
+    final indexCount = scrutineeData!.indices.length;
+    if (indexCount > 0) {
+      final scrutineeIndicesV = scrutineeAllArgs!.sublist(
+        scrutineeData.params.length,
+      );
+      for (final idx in scrutineeIndicesV) {
+        app = TApp(app, quote(state.ctx.level, idx));
+      }
+    }
+    for (final c in scrutineeData.ctors) {
       final method = familyMethods[c.name];
       if (method == null) {
         throw NonExhaustiveMatch(scrutineeData.name, [c.name], expr.span);

@@ -361,6 +361,45 @@ void main() {
         contains('"mk" is reserved for quotient construction (`mk value`)'),
       );
     });
+
+    test('MatchFamilyDomainMismatch names the index telescope', () {
+      final src = _src('match v returning (w: Vec A n) => Nat { ... }');
+      final indexed = reportElabError(
+        src,
+        const MatchFamilyDomainMismatch('Vec', DoxaSpan(0, 10), indexCount: 1),
+      );
+      expect(indexed, contains('family motive domain does not match'));
+      expect(indexed, contains('binds one index domain first'));
+      expect(indexed, contains('scrutinee type at'));
+
+      final plain = reportElabError(
+        src,
+        const MatchFamilyDomainMismatch('Nat', DoxaSpan(0, 10)),
+      );
+      expect(plain, contains('must take as its binder type'));
+    });
+
+    test('MatchArmArityMismatch states the optional IH count', () {
+      final src = _src('case vcons n => zero');
+      final out = reportElabError(
+        src,
+        const MatchArmArityMismatch('vcons', 1, 3, DoxaSpan(0, 17), ihCount: 1),
+      );
+      expect(
+        out,
+        contains('takes 3 arguments or 4 with one induction hypothesis'),
+      );
+      expect(out, contains('the pattern binds 1'));
+    });
+
+    test('MatchFamilyScrutineeType names the parameters and indices', () {
+      final src = _src('match v returning (w: Vec A n) => Nat { ... }');
+      final out = reportElabError(
+        src,
+        const MatchFamilyScrutineeType('Vec', DoxaSpan(0, 10)),
+      );
+      expect(out, contains('parameters and indices are not determined'));
+    });
   });
 
   group('Parse error reports', () {

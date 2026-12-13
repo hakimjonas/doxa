@@ -64,7 +64,6 @@ export 'src/elab.dart'
         MatchArmArityMismatch,
         DuplicateMatchCase,
         NonExhaustiveMatch,
-        MatchFamilyIndexed,
         MatchFamilyDomainMismatch,
         MatchFamilyNotFunction,
         MatchFamilyResultMismatch,
