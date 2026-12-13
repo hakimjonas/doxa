@@ -88,22 +88,6 @@ without a direct test. None prevents the test suite from passing.
    `data` block produces one recursor per member; a call from one member's
    recursor to a sibling's is not wired as an ι-reduction. A `mutual fun`
    block with `match` covers the same use case.
-3. **Inductive types and matching, match arm on a repeated generated `mk`**.
-   With two product-form records, a match arm spelled `mk` resolves through
-   the first registered constructor (`_lookupCtorAnywhere`), so matching the
-   second record's value uses the first record's field types. Qualified
-   construction plus projection is the supported path. The check below
-   reports a type mismatch at `a` because `mk` resolves to `Point`:
-
-   <!-- doxa: reproducer -->
-   ```doxa
-   data Nat : Type { zero : Nat; succ : Nat -> Nat; }
-   data Bool : Type { true_ : Bool; false_ : Bool; }
-   data Point : Type { x : Nat; y : Nat; }
-   data Pair : Type { fst : Bool; snd : Bool; }
-   val q : Pair := Pair.mk true_ false_
-   val out : Bool := match q { case mk a b => a }
-   ```
 
 ## Closed gaps
 
@@ -140,3 +124,18 @@ the declaration kinds, and the sum-form `mk` collision in both block orders,
 and `doxa_tooling/test/import_test.dart` checks an imported module with two
 product-form records. The fragment export, audit entries, statement lock, and
 hashes are unchanged.
+
+The match data-type gap is closed. The elaborator selects the match's data
+type from the scrutinee's inferred type when that type is a data value, and
+resolves each arm's constructor against that type. A match on the second
+product-form record with `case mk a b` uses the second record's `mk` and field
+types, a `Nat` with `Bool` or vector arms reports `CtorMismatchInMatch`, and a
+wildcard-only match on a known data type checks. A wildcard-only match on a
+type-parameter scrutinee with no motive still reports
+`MatchIndeterminateType`. `ScrutineeTypeMismatchesArm` remains the kernel
+invariant for a TMatch whose arms do not belong to the scrutinee's data type.
+`doxa/test/record_surface_test.dart` checks the two-record and sum-form `mk`
+matches, `doxa_tooling/test/match_elab_test.dart` checks the Nat/Bool and
+Nat/vector mismatches and the wildcard cases, and
+`doxa_tooling/test/match_kernel_test.dart` covers
+`ScrutineeTypeMismatchesArm` directly.

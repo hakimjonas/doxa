@@ -4,6 +4,8 @@
 /// and hand-written DataDecls, since elaboration is exercised elsewhere.
 library;
 
+import 'package:doxa/src/check.dart' show ScrutineeTypeMismatchesArm;
+import 'package:doxa/src/ctx.dart';
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/env.dart';
 import 'package:doxa/src/eval.dart';
@@ -65,6 +67,45 @@ final DataDecl _natDecl = DataDecl(
   ],
   paramsCovariant: const <bool>[],
   source: _natSource,
+  span: _span,
+);
+
+/// A hand-built `data Bool` registry entry.
+const SDataKind _boolSource =
+    SDataKind('Bool', <(String, SExpr?)>[], SExpr(STypeKind(0), _span), [
+      SCtorDecl('true_', SExpr(SIdentKind('Bool'), _span), _span),
+      SCtorDecl('false_', SExpr(SIdentKind('Bool'), _span), _span),
+    ]);
+
+final DataDecl _boolDecl = DataDecl(
+  name: 'Bool',
+  params: const <TelescopeEntry>[],
+  indices: const <TelescopeEntry>[],
+  sort: const TType(LLevel(0)),
+  ctors: [
+    CtorDecl(
+      dataName: 'Bool',
+      name: 'true_',
+      args: const <TelescopeEntry>[],
+      resultIndices: const <Term>[],
+      resultParams: const <Term>[],
+      type: const TData('Bool', <Term>[]),
+      source: _boolSource.ctors[0],
+      span: _span,
+    ),
+    CtorDecl(
+      dataName: 'Bool',
+      name: 'false_',
+      args: const <TelescopeEntry>[],
+      resultIndices: const <Term>[],
+      resultParams: const <Term>[],
+      type: const TData('Bool', <Term>[]),
+      source: _boolSource.ctors[1],
+      span: _span,
+    ),
+  ],
+  paramsCovariant: const <bool>[],
+  source: _boolSource,
   span: _span,
 );
 
@@ -363,6 +404,24 @@ void main() {
       ]);
       final s = prettyTerm(m, outerDepth: 1, outerNames: const ['x']);
       expect(s, contains('case _ => zero'));
+    });
+  });
+
+  group('check-time scrutinee backstop', () {
+    test('a Nat match with a Bool arm raises ScrutineeTypeMismatchesArm', () {
+      final ctx = CNil.withRegistries(
+        dataDecls: [_natDecl, _boolDecl],
+        topBindings: const <String, TopBindingEntry>{},
+      );
+      const match = TMatch(
+        TConstr('Nat', 'zero', <Term>[]),
+        TData('Nat', <Term>[]),
+        [TMatchCase('true_', 0, TConstr('Nat', 'zero', <Term>[]), <String?>[])],
+      );
+      expect(
+        () => check(ctx, match, const VData('Nat', <Value>[])),
+        throwsA(isA<ScrutineeTypeMismatchesArm>()),
+      );
     });
   });
 

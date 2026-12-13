@@ -36,9 +36,22 @@ project is ready.
   records in one module and in a mutual `data` block, the reserved names across
   the declaration kinds, and the sum-form `mk` collision in both block orders;
   `doxa_tooling/test/import_test.dart` checks an imported module with two
-  records. A `match` arm spelled `mk` still resolves through the first
-  registered constructor, recorded in `docs/SPEC_COVERAGE.md` "Gaps" 3.
-  The fragment export, audit entries, statement lock, and hashes are unchanged.
+  records. The fragment export, audit entries, statement lock, and hashes are
+  unchanged.
+
+**Match diagnostics**
+
+- A `match` now takes its data type from the scrutinee's inferred type when
+  that type is a data value, and resolves each arm's constructor against that
+  type. A match on the second product-form record with `case mk a b` uses the
+  second record's `mk` and field types instead of the first registered `mk`.
+  A `Nat` with `Bool` or vector arms reports `CtorMismatchInMatch`; the
+  check-time `ScrutineeTypeMismatchesArm` remains the kernel invariant for a
+  TMatch whose arms do not belong to the scrutinee's data type. A
+  wildcard-only match on a known data type now checks; a wildcard-only match
+  on a type-parameter or stuck scrutinee with no motive still reports
+  `MatchIndeterminateType`.
+  `docs/SPEC_COVERAGE.md` no longer lists the `mk` arm as a gap.
 
 **Fragment onboarding**
 

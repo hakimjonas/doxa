@@ -1,8 +1,7 @@
 /// Elaboration, coverage, and check tests for `match`.
 library;
 
-import 'package:doxa/src/check.dart'
-    show MatchMotiveRequired, ScrutineeTypeMismatchesArm, TypeMismatch;
+import 'package:doxa/src/check.dart' show MatchMotiveRequired, TypeMismatch;
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/eval.dart' show check, eval;
 import 'package:doxa/src/parse.dart';
@@ -317,14 +316,12 @@ fun bad(n: Nat): Nat := match n {
       );
     });
 
-    test(
-      'scrutinee-type disagrees with ctors → ScrutineeTypeMismatchesArm',
-      () {
-        // Every arm's ctor resolves to Bool, so elab infers a Bool
-        // match, but the scrutinee is actually Nat. Caught at check
-        // time with an error that points at the offending arm.
-        expect(
-          () => _elabAndCheck('''
+    test('scrutinee-type disagrees with ctors → CtorMismatchInMatch', () {
+      // The scrutinee is Nat, so the elaborator selects Nat. Every
+      // arm's ctor resolves to Bool, a different inductive, and is
+      // rejected at elaboration at the offending arm.
+      expect(
+        () => _elabAndCheck('''
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
@@ -333,24 +330,21 @@ fun bad(n: Nat): Nat := match n {
   case false_ => zero
 }
 '''),
-          throwsA(
-            isA<ScrutineeTypeMismatchesArm>()
-                .having((e) => e.armCtorName, 'armCtorName', 'true_')
-                .having((e) => e.armCtorDataName, 'armCtorDataName', 'Bool')
-                .having((e) => e.scrutineeDataName, 'scrutineeDataName', 'Nat')
-                .having((e) => e.armSpan, 'armSpan', isNotNull),
-          ),
-        );
-      },
-    );
+        throwsA(
+          isA<CtorMismatchInMatch>()
+              .having((e) => e.ctorName, 'ctorName', 'true_')
+              .having((e) => e.ctorDataName, 'ctorDataName', 'Bool')
+              .having((e) => e.scrutineeDataName, 'scrutineeDataName', 'Nat')
+              .having((e) => e.span, 'span', isNotNull),
+        ),
+      );
+    });
 
-    test(
-      'arm span on ScrutineeTypeMismatchesArm points at the arm, not the decl',
-      () {
-        // The error must carry the arm's span (which the CLI prefers
-        // over the decl span). Regression: this diagnostic once pointed
-        // at the `val x` line instead of the offending `case`.
-        const src = '''
+    test('arm span on CtorMismatchInMatch points at the arm, not the decl', () {
+      // The error must carry the arm's span (which the CLI prefers
+      // over the decl span). Regression: this diagnostic once pointed
+      // at the `val x` line instead of the offending `case`.
+      const src = '''
 data Nat  : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }
 
@@ -359,20 +353,41 @@ fun bad(n: Nat): Nat := match n {
   case false_ => zero
 }
 ''';
-        try {
-          _elabAndCheck(src);
-          fail('expected ScrutineeTypeMismatchesArm');
-        } on ScrutineeTypeMismatchesArm catch (e) {
-          expect(e.armSpan, isNotNull);
-          // The arm's span should start at the `case true_` region,
-          // not the `fun bad` region.
-          final caseTrueStart = src.indexOf('case true_');
-          final funBadStart = src.indexOf('fun bad');
-          expect(e.armSpan!.start, greaterThanOrEqualTo(caseTrueStart));
-          expect(e.armSpan!.start, greaterThan(funBadStart));
-        }
-      },
-    );
+      try {
+        _elabAndCheck(src);
+        fail('expected CtorMismatchInMatch');
+      } on CtorMismatchInMatch catch (e) {
+        // The arm's span should start at the `case true_` region,
+        // not the `fun bad` region.
+        final caseTrueStart = src.indexOf('case true_');
+        final funBadStart = src.indexOf('fun bad');
+        expect(e.span.start, greaterThanOrEqualTo(caseTrueStart));
+        expect(e.span.start, greaterThan(funBadStart));
+      }
+    });
+
+    test('Nat with vector arms → CtorMismatchInMatch', () {
+      expect(
+        () => _elabAndCheck('''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Vec : Nat -> Type {
+  vnil : Vec zero;
+  vcons : (n : Nat) -> Vec n -> Vec (succ n);
+}
+
+fun bad(n: Nat): Nat := match n {
+  case vnil => zero
+  case vcons _ _ => zero
+}
+'''),
+        throwsA(
+          isA<CtorMismatchInMatch>()
+              .having((e) => e.ctorName, 'ctorName', 'vnil')
+              .having((e) => e.ctorDataName, 'ctorDataName', 'Vec')
+              .having((e) => e.scrutineeDataName, 'scrutineeDataName', 'Nat'),
+        ),
+      );
+    });
 
     test('duplicate ctor case → DuplicateMatchCase', () {
       expect(
@@ -432,13 +447,24 @@ fun bad(n: Nat): Nat := match n {
       );
     });
 
-    test('wildcard-only match with no motive → MatchIndeterminateType', () {
-      expect(
-        () => _elabAndCheck('''
+    test('wildcard-only match on a known data type checks', () {
+      _elabAndCheck('''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 
 val x : Nat := match zero {
   case _ => zero
+}
+''');
+    });
+
+    test('wildcard-only match on a type-parameter scrutinee → '
+        'MatchIndeterminateType', () {
+      expect(
+        () => _elabAndCheck('''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+
+fun f{A}(x : A) : A := match x {
+  case _ => x
 }
 '''),
         throwsA(isA<MatchIndeterminateType>()),
