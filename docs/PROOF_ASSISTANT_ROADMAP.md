@@ -35,7 +35,7 @@ roadmap is the order of the work that meets it.
 | Kernel tests | 959 | `cd doxa && dart test` |
 | Tooling tests | 1021 | `cd doxa_tooling && dart test` |
 | Stdlib tests | 3 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 72 checked, 23 fragments skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 72 checked, 23 fragments skipped, 0 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export | 638 declarations, 1.23 MB; file SHA-256 `4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export core hash | `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK, 638 declarations (27 inductives, 611 definitions, 35 groups; 51 derived recursors); 1.3 s reported | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |
@@ -359,6 +359,7 @@ The SPEC coverage limits are two. One is the section "Gaps" of
 | Constant-type and Pi `returning` forms: the family form lowers non-indexed and indexed data to the recursor; the constant type and Pi forms remain on `TMatch`; the constant form substitutes the scrutinee in the expected type only for non-indexed data. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
 | Family-motive match with a Pi-typed recursive constructor argument: the method would need a Pi-chain induction hypothesis, which the match does not bind. | Documented limit | `doxa/lib/src/elab.dart` (`MatchFamilyRecursiveArgUnsupported`); `doxa/test/match_family_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
+| Class projection whose only arguments are implicit: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the class parameter and the dictionary implicitly, so instance search runs before the expected type solves the parameter and reports `No instance of typeclass "..." found for type "_"`. | Documented limit | `docs/RELEASEWORTHY.md` "Next" 1; `doxa_stdlib/lib/stdlib/algebraVec.doxa` (`sum`, `product`) |
 | Automated lexicographic tuple encoding beyond the plain two-parameter form: a tuple with a block, a compound or reordered measure, or a call shape the builder does not express keeps the guarded path. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`); `doxa/test/wf_lex_test.dart` |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:242-243`; `doxa_tooling/test/wf_recursion_test.dart` |
 | General measure expressions beyond the parameter, sum, and block forms. | Next-track | `SPEC.md:249-255`; `docs/RELEASEWORTHY.md` "Next" |
