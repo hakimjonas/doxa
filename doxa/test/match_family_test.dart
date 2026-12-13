@@ -120,6 +120,7 @@ bool _containsTerm(Term term, bool Function(Term) predicate) {
           TBound() ||
           TTop() ||
           TRec() ||
+          TMutualRec() ||
           TMeta():
         break;
     }

@@ -1198,6 +1198,19 @@ final class _RecCollectIH extends _Frame {
   final int subArgIndex;
   final List<Value> methodArgs;
   final List<Value> ihs;
+
+  /// The block the ctor belongs to, or null for a per-member recursor.
+  final List<DataDecl>? block;
+
+  /// Motive-sort overrides parallel to [block], for rebuilding the
+  /// block head in a Pi-chain IH lambda.
+  final List<Term?>? motiveSorts;
+
+  /// The member index of the current recursive sub-argument, or null
+  /// for a per-member recursor. The sibling head for this IH is
+  /// `VMutualRec(block, memberIndex, ...)`.
+  final int? memberIndex;
+
   const _RecCollectIH({
     required this.method,
     required this.dataDecl,
@@ -1208,6 +1221,9 @@ final class _RecCollectIH extends _Frame {
     required this.subArgIndex,
     required this.methodArgs,
     required this.ihs,
+    this.block,
+    this.motiveSorts,
+    this.memberIndex,
   });
 }
 
@@ -1657,6 +1673,36 @@ Object _drive(
             }
             step = _YieldV(VRec(decl, const <Value>[]));
 
+          case TMutualRec(:final members, :final member, :final motiveSorts):
+            // Resolve every block member through the env's registry.
+            // Like TRec, the term is only emitted by the elaborator (a
+            // later increment) and a missing registration is a kernel
+            // invariant violation, not a user error.
+            final block = <DataDecl>[];
+            for (final name in members) {
+              final decl = env.lookupData(name);
+              if (decl == null) {
+                throw StateError(
+                  'eval reached TMutualRec(${members.join(", ")}, '
+                  '$member) with no DataDecl for $name in '
+                  'env.dataDecls. Kernel invariant violation: TMutualRec '
+                  'is only emitted for registered block members.',
+                );
+              }
+              block.add(decl);
+            }
+            final memberIndex = members.indexOf(member);
+            if (memberIndex < 0) {
+              throw StateError(
+                'eval reached TMutualRec for eliminated member $member, '
+                'which is not in members ${members.join(", ")}. Kernel '
+                'invariant violation.',
+              );
+            }
+            step = _YieldV(
+              VMutualRec(block, memberIndex, motiveSorts, const <Value>[]),
+            );
+
           case TTop(:final name):
             // Prefer the _drive-level threaded topBindings over the
             // closure-captured env map. Stored
@@ -1977,6 +2023,8 @@ Object _drive(
           case (VNeutral(), VLam()):
           case (VLam(), VRec()):
           case (VRec(), VLam()):
+          case (VLam(), VMutualRec()):
+          case (VMutualRec(), VLam()):
           case (VLam(), VMatch()):
           case (VMatch(), VLam()):
             final fresh = VNeutral(NVar(level));
@@ -2249,6 +2297,35 @@ Object _drive(
             VRec(dataDecl: final d2, spine: final s2),
           ):
             if (!identical(d1, d2) || s1.length != s2.length) {
+              step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+            } else if (s1.isEmpty) {
+              step = const _YieldC(_ok);
+            } else {
+              for (var i = s1.length - 1; i >= 1; i--) {
+                stack.add(_ConvThen(_Conv(s1[i], s2[i], level)));
+              }
+              step = _Conv(s1[0], s2[0], level);
+            }
+
+          // VMutualRec × VMutualRec: same block (member lists identical
+          // by DataDecl identity), same eliminated member index, and
+          // pointwise-convertible spines. The block head never converts
+          // with a per-member VRec, which the cases above and below
+          // leave as a mismatch.
+          case (
+            VMutualRec(block: final b1, memberIndex: final m1, spine: final s1),
+            VMutualRec(block: final b2, memberIndex: final m2, spine: final s2),
+          ):
+            var sameBlock = b1.length == b2.length && m1 == m2;
+            if (sameBlock) {
+              for (var i = 0; i < b1.length; i++) {
+                if (!identical(b1[i], b2[i])) {
+                  sameBlock = false;
+                  break;
+                }
+              }
+            }
+            if (!sameBlock || s1.length != s2.length) {
               step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
             } else if (s1.isEmpty) {
               step = const _YieldC(_ok);
@@ -2744,6 +2821,21 @@ Object _drive(
             if (decl == null) throw UnknownDataOrCtor(dataName);
             step = _Eval(
               synthRecursorType(decl, motiveSort: motiveSort),
+              ctx.env,
+            );
+
+          case TMutualRec(:final members, :final member, :final motiveSorts):
+            // The block head's type is derived from every member's
+            // DataDecl, mirroring TRec. The block is resolved in
+            // declaration order; member is the eliminated member.
+            final block = <DataDecl>[];
+            for (final name in members) {
+              final decl = ctx.lookupData(name);
+              if (decl == null) throw UnknownDataOrCtor(name);
+              block.add(decl);
+            }
+            step = _Eval(
+              synthMutualRecursorType(block, member, motiveSorts),
               ctx.env,
             );
 
@@ -3333,6 +3425,106 @@ Object _drive(
               scrut.args[paramCount + firstRecJ],
             );
 
+          case VMutualRec(
+            block: final block,
+            memberIndex: final memberIndex,
+            motiveSorts: final motiveSorts,
+            spine: final spine,
+          ):
+            // Block counterpart of the VRec case. The spine layout is
+            // [motives (n), methods (B), scrutinee]. A saturated head
+            // whose scrutinee is a canonical constructor of the
+            // eliminated member dispatches to the method at
+            // `n + globalIndex` and inserts one block-recursor IH per
+            // recursive argument, tagged with that argument's own
+            // member (which may be the sibling).
+            final newSpine = [...spine, arg];
+            final arity = _mutualRecursorArity(block);
+            if (spine.length >= arity || newSpine.length < arity) {
+              step = _YieldV(
+                VMutualRec(block, memberIndex, motiveSorts, newSpine),
+              );
+              break;
+            }
+            final scrut = arg;
+            final owner = block[memberIndex];
+            if (scrut is! VConstr || scrut.dataName != owner.name) {
+              // Not canonical, or a constructor of another member.
+              // Stay stuck; the type checker rejects the latter.
+              step = _YieldV(
+                VMutualRec(block, memberIndex, motiveSorts, newSpine),
+              );
+              break;
+            }
+            var ctorIndex = -1;
+            for (var c = 0; c < owner.ctors.length; c++) {
+              if (owner.ctors[c].name == scrut.ctorName) {
+                ctorIndex = c;
+                break;
+              }
+            }
+            if (ctorIndex < 0) {
+              throw StateError(
+                'ι-reduction: VConstr(${owner.name}.${scrut.ctorName}) '
+                'does not match any ctor of ${owner.name}. Kernel '
+                'invariant violation.',
+              );
+            }
+            final ctorDecl = owner.ctors[ctorIndex];
+            // Global constructor index in block order selects the
+            // method after the n motives.
+            var globalIndex = ctorIndex;
+            for (var i = 0; i < memberIndex; i++) {
+              globalIndex += block[i].ctors.length;
+            }
+            final method = newSpine[block.length + globalIndex];
+            final headSpineLen = block.length + _mutualCtorCount(block);
+            final headSpine = newSpine.sublist(0, headSpineLen);
+            final paramCount = owner.params.length;
+            final methodArgs = <Value>[
+              for (var j = 0; j < ctorDecl.args.length; j++)
+                scrut.args[paramCount + j],
+            ];
+            // Block-aware recursion test: the peeled codomain head may
+            // name any member, and the IH is tagged with that member.
+            final firstRecJ = _mutualFirstRecursiveArg(block, ctorDecl);
+            if (firstRecJ < 0) {
+              if (methodArgs.isEmpty) {
+                step = _YieldV(method);
+              } else if (methodArgs.length == 1) {
+                step = _Apply(method, methodArgs[0]);
+              } else {
+                stack.add(_ApplyChain(methodArgs, 1));
+                step = _Apply(method, methodArgs[0]);
+              }
+              break;
+            }
+            final firstMember =
+                _mutualRecursiveArgMember(
+                  block,
+                  ctorDecl.args[firstRecJ].type,
+                )!;
+            stack.add(
+              _RecCollectIH(
+                method: method,
+                dataDecl: owner,
+                ctorDecl: ctorDecl,
+                headSpine: headSpine,
+                scrutArgs: scrut.args,
+                paramCount: paramCount,
+                subArgIndex: firstRecJ,
+                methodArgs: methodArgs,
+                ihs: <Value>[],
+                block: block,
+                motiveSorts: motiveSorts,
+                memberIndex: firstMember,
+              ),
+            );
+            step = _Apply(
+              VMutualRec(block, firstMember, motiveSorts, headSpine),
+              scrut.args[paramCount + firstRecJ],
+            );
+
           case VMatch():
             // A stuck match applied to an argument becomes a neutral
             // application with the match as the stuck head. If the
@@ -3511,6 +3703,27 @@ Object _drive(
               stack.add(_QAppArg(spine[i], level));
             }
             step = _YieldT(TRec(dataDecl.name));
+
+          case VMutualRec(
+            block: final block,
+            memberIndex: final memberIndex,
+            motiveSorts: final motiveSorts,
+            spine: final spine,
+          ):
+            // Stuck block head: TMutualRec applied to its spine, the
+            // same left-fold shape as VRec. The surface name is
+            // derived from the member list and the eliminated member.
+            for (var i = spine.length - 1; i >= 0; i--) {
+              stack.add(_QAppArg(spine[i], level));
+            }
+            step = _YieldT(
+              TMutualRec(
+                _mutualMemberNames(block),
+                block[memberIndex].name,
+                motiveSorts,
+                _mutualBranches(block),
+              ),
+            );
 
           case VFun(:final name, :final spine):
             // A stuck guarded fun quotes to
@@ -4294,6 +4507,9 @@ Object _drive(
             :final subArgIndex,
             :final methodArgs,
             :final ihs,
+            :final block,
+            :final motiveSorts,
+            :final memberIndex,
           ):
             // `value` is the IH for ctor-arg [subArgIndex] (the
             // recursive call's result). Accumulate and look for the
@@ -4332,13 +4548,28 @@ Object _drive(
                   // TBound(i..), exactly the raw term's indices.
                   final teleLen = paramCount + subArgIndex;
                   final headLen = headSpine.length;
-                  // Keep the exact DataDecl instance so the TRec in the
-                  // IH body resolves to the same VRec identity.
+                  // Keep the exact DataDecl instance so the recursor
+                  // head in the IH body resolves to the same value
+                  // identity. For a block head, every member's decl is
+                  // kept by identity as well.
                   final registry = dataDecls ?? const <DataDecl>[];
-                  final evalDataDecls =
-                      registry.any((d) => identical(d, dataDecl))
-                          ? registry
-                          : <DataDecl>[dataDecl, ...registry];
+                  final List<DataDecl> evalDataDecls;
+                  if (block == null) {
+                    evalDataDecls =
+                        registry.any((d) => identical(d, dataDecl))
+                            ? registry
+                            : <DataDecl>[dataDecl, ...registry];
+                  } else {
+                    final missing = <DataDecl>[
+                      for (final d in block)
+                        if (!registry.any((r) => identical(r, d))) d,
+                    ];
+                    if (!missing.any((d) => identical(d, dataDecl)) &&
+                        !registry.any((d) => identical(d, dataDecl))) {
+                      missing.add(dataDecl);
+                    }
+                    evalDataDecls = <DataDecl>[...missing, ...registry];
+                  }
                   Env chainEnv = ENil.withRegistries(
                     dataDecls: evalDataDecls,
                     topBindings:
@@ -4356,9 +4587,21 @@ Object _drive(
                     chainEnv = chainEnv.extend(scrutArgs[k]);
                   }
 
-                  // Body: VRec headSpine (f var_0 ... var_{nPis-1}),
-                  // with VRec rebuilt from the same spine values.
-                  Term bodyTerm = TRec(dataDecl.name);
+                  // Body: head headSpine (f var_0 ... var_{nPis-1}),
+                  // with the head rebuilt from the same spine values.
+                  // A per-member arg rebuilds VRec; a block arg rebuilds
+                  // the sibling VMutualRec at the argument's own member.
+                  Term bodyTerm;
+                  if (block == null) {
+                    bodyTerm = TRec(dataDecl.name);
+                  } else {
+                    bodyTerm = TMutualRec(
+                      _mutualMemberNames(block),
+                      block[memberIndex!].name,
+                      motiveSorts!,
+                      _mutualBranches(block),
+                    );
+                  }
                   for (var h = 0; h < headLen; h++) {
                     bodyTerm = TApp(bodyTerm, TBound(nPis + teleLen + h));
                   }
@@ -4382,10 +4625,18 @@ Object _drive(
             }
             var nextJ = -1;
             for (var j = subArgIndex + 1; j < ctorDecl.args.length; j++) {
-              if (_isRecursiveOccurrence(
-                dataDecl.name,
-                ctorDecl.args[j].type,
-              )) {
+              final isRecursive =
+                  block == null
+                      ? _isRecursiveOccurrence(
+                        dataDecl.name,
+                        ctorDecl.args[j].type,
+                      )
+                      : _mutualRecursiveArgMember(
+                            block,
+                            ctorDecl.args[j].type,
+                          ) !=
+                          null;
+              if (isRecursive) {
                 nextJ = j;
                 break;
               }
@@ -4405,6 +4656,13 @@ Object _drive(
             } else {
               // Schedule the next IH. The recursor head is the same
               // (head spine is fixed once the recursor is saturated).
+              final int? nextMember =
+                  block == null
+                      ? null
+                      : _mutualRecursiveArgMember(
+                        block,
+                        ctorDecl.args[nextJ].type,
+                      );
               stack.add(
                 _RecCollectIH(
                   method: method,
@@ -4416,12 +4674,22 @@ Object _drive(
                   subArgIndex: nextJ,
                   methodArgs: methodArgs,
                   ihs: ihs,
+                  block: block,
+                  motiveSorts: motiveSorts,
+                  memberIndex: nextMember,
                 ),
               );
-              step = _Apply(
-                VRec(dataDecl, headSpine),
-                scrutArgs[paramCount + nextJ],
-              );
+              if (block == null) {
+                step = _Apply(
+                  VRec(dataDecl, headSpine),
+                  scrutArgs[paramCount + nextJ],
+                );
+              } else {
+                step = _Apply(
+                  VMutualRec(block, nextMember!, motiveSorts!, headSpine),
+                  scrutArgs[paramCount + nextJ],
+                );
+              }
             }
 
           case _QMatchArmAfterEval(
@@ -5581,6 +5849,7 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
       return null;
     case VLam():
     case VRec():
+    case VMutualRec():
     case VFun():
     case VMatch():
     case VNeutral():
@@ -5635,6 +5904,7 @@ bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
     case VLam():
     case VConstr():
     case VRec():
+    case VMutualRec():
     case VFun():
     case VMatch():
     case VNeutral():
@@ -5674,6 +5944,7 @@ bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
     case VLam():
     case VConstr():
     case VRec():
+    case VMutualRec():
     case VFun():
     case VMatch():
     case VNeutral():
@@ -6446,6 +6717,7 @@ Term _renameForSolution(
     TFree() ||
     TTop() ||
     TRec() ||
+    TMutualRec() ||
     TMeta() => t,
     TApp(:final fn, :final arg) => TApp(walk(fn, depth), walk(arg, depth)),
     TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
@@ -6717,6 +6989,10 @@ void _collectFreeIndices(Term term, int binders, Set<int> out) {
       }
     case TRec(:final motiveSort):
       if (motiveSort != null) _collectFreeIndices(motiveSort, binders, out);
+    case TMutualRec(:final motiveSorts):
+      for (final sort in motiveSorts) {
+        if (sort != null) _collectFreeIndices(sort, binders, out);
+      }
     case TMatch(:final scrutinee, :final motive, :final cases):
       _collectFreeIndices(scrutinee, binders, out);
       if (motive != null) _collectFreeIndices(motive, binders, out);
@@ -6833,6 +7109,7 @@ Term _substArmBody(
       TFree() ||
       TTop() ||
       TRec() ||
+      TMutualRec() ||
       TMeta() => t,
       TApp(:final fn, :final arg) => TApp(
         walkSpineArg(fn, argDepth),
@@ -6936,6 +7213,7 @@ Term _substArmBody(
       TFree() ||
       TTop() ||
       TRec() ||
+      TMutualRec() ||
       TMeta() => t,
       TApp(:final fn, :final arg) => TApp(walk(fn, depth), walk(arg, depth)),
       TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
@@ -7123,7 +7401,8 @@ bool _solutionWellScoped(
         TProp() ||
         TFree() ||
         TTop() ||
-        TRec():
+        TRec() ||
+        TMutualRec():
       return true;
     case TMeta(:final id):
       return id != forbiddenId;
@@ -7552,6 +7831,7 @@ bool _solutionWellScopedUnderCtx(Term t, Ctx localCtx) {
           TFree() ||
           TTop() ||
           TRec() ||
+          TMutualRec() ||
           TMeta():
         // TType/TUnknown/TProp/TFree/TTop/TRec: no indices.
         // TMeta: own indices are interpreted via the nested meta's
@@ -7750,6 +8030,7 @@ Term _shiftTBoundPastThreshold(
     TFree() ||
     TTop() ||
     TRec() ||
+    TMutualRec() ||
     TMeta() => t,
     TApp(:final fn, :final arg) => TApp(
       uniShift(fn, depth),
@@ -7831,6 +8112,7 @@ Term _shiftTBoundPastThreshold(
     TFree() ||
     TTop() ||
     TRec() ||
+    TMutualRec() ||
     TMeta() => t,
     TApp(:final fn, :final arg) =>
       (() {
@@ -8322,6 +8604,7 @@ Term _substByLevelAt(Term term, Map<int, Value> substMap, int level) {
     TFree() ||
     TTop() ||
     TRec() ||
+    TMutualRec() ||
     TMeta() => t,
     TApp(:final fn, :final arg) => TApp(walk(fn, depth), walk(arg, depth)),
     TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
@@ -8418,6 +8701,63 @@ bool _isRecursiveOccurrence(String dataName, Term type) {
   }
   return t is TData && t.name == dataName;
 }
+
+/// Block-aware recursion test: returns the index in [block] whose name
+/// matches the head of [type] after peeling Pi binders, or null when
+/// the head is not a block member.
+///
+/// A direct argument at member `l` gets one induction hypothesis at
+/// `M_l`; a Pi-typed argument repeats its chain and applies `M_l` at
+/// the codomain, mirroring `_synthMethodType`. The member is the
+/// codomain head's member, which may be the sibling of the eliminated
+/// member.
+int? _mutualRecursiveArgMember(List<DataDecl> block, Term type) {
+  var t = type;
+  while (t is TPi) {
+    t = t.codomain;
+  }
+  if (t is! TData) return null;
+  for (var i = 0; i < block.length; i++) {
+    if (block[i].name == t.name) return i;
+  }
+  return null;
+}
+
+/// The index of the first block-recursive argument of [ctor], or -1.
+int _mutualFirstRecursiveArg(List<DataDecl> block, CtorDecl ctor) {
+  for (var j = 0; j < ctor.args.length; j++) {
+    if (_mutualRecursiveArgMember(block, ctor.args[j].type) != null) {
+      return j;
+    }
+  }
+  return -1;
+}
+
+/// Total constructor count across [block] in declaration order.
+int _mutualCtorCount(List<DataDecl> block) {
+  var count = 0;
+  for (final d in block) {
+    count += d.ctors.length;
+  }
+  return count;
+}
+
+/// The saturated spine length of a block recursor: one motive per
+/// member, one method per constructor of every member, and the
+/// scrutinee.
+int _mutualRecursorArity(List<DataDecl> block) =>
+    block.length + _mutualCtorCount(block) + 1;
+
+/// Block member names in declaration order.
+List<String> _mutualMemberNames(List<DataDecl> block) => <String>[
+  for (final d in block) d.name,
+];
+
+/// Every constructor name across [block] in declaration order.
+List<String> _mutualBranches(List<DataDecl> block) => <String>[
+  for (final d in block)
+    for (final c in d.ctors) c.name,
+];
 
 /// True iff [dataDecl] is a record: single constructor, non-recursive,
 /// no indices.
@@ -8846,6 +9186,309 @@ Term synthRecursorType(DataDecl d, {Term? motiveSort}) {
   return result;
 }
 
+/// Synthesize a mutual-block recursor's type as a closed kernel term.
+///
+/// Mirrors [synthRecursorType] for the first slice: a two-member block
+/// with no parameters and no indices. For block members
+/// `M_0, ..., M_{n-1}` in declaration order and a eliminated member
+/// `M_member`, the type is
+///
+/// ```text
+/// (M_0: T_0 -> s_0) -> ... -> (M_{n-1}: T_{n-1} -> s_{n-1}) ->
+/// method for every constructor of every member in block order ->
+/// (x: T_member) -> M_member x
+/// ```
+///
+/// A method for a constructor of member `i` takes the constructor's
+/// arguments and then one induction hypothesis per recursive argument;
+/// the hypothesis is at the argument's own member `l`, not at `i`, so a
+/// method of `Even` can consume a `Q` hypothesis for an `Odd`
+/// argument. A direct argument at member `l` gets `M_l a_j`; a
+/// Pi-typed argument repeats its chain and applies `M_l` at the
+/// codomain and at the argument applied to the chain binders, the same
+/// rule [_synthMethodType] uses.
+///
+/// [motiveSorts] is parallel to [block]; a null entry uses that
+/// member's declared sort (the `.ind`/`.rect` override mechanism).
+/// Parameters and indices are Increment 4; this function rejects a
+/// block that has any.
+Term synthMutualRecursorType(
+  List<DataDecl> block,
+  String member,
+  List<Term?> motiveSorts,
+) {
+  if (block.isEmpty) {
+    throw ArgumentError.value(block, 'block', 'must not be empty');
+  }
+  if (motiveSorts.length != block.length) {
+    throw ArgumentError.value(
+      motiveSorts,
+      'motiveSorts',
+      'must have one entry per block member (${block.length})',
+    );
+  }
+  final memberIndex = block.indexWhere((d) => d.name == member);
+  if (memberIndex < 0) {
+    throw ArgumentError.value(
+      member,
+      'member',
+      'must be one of ${block.map((d) => d.name).join(", ")}',
+    );
+  }
+  for (final d in block) {
+    if (d.params.isNotEmpty || d.indices.isNotEmpty) {
+      throw UnsupportedError(
+        'synthMutualRecursorType: ${d.name} has parameters or indices; '
+        'the mutual recursor first slice accepts parameterless, '
+        'non-indexed blocks only.',
+      );
+    }
+  }
+
+  final memberCount = block.length;
+  final branchCount = _mutualCtorCount(block);
+
+  // Innermost: M_member applied to the scrutinee. At this point the
+  // binders that will be wrapped outside are the scrutinee (depth 0),
+  // the methods (depths 1..B), and the motives (depths B+1..B+n).
+  final motiveDepthInner = branchCount + 1 + (memberCount - 1 - memberIndex);
+  Term result = TApp(TBound(motiveDepthInner), const TBound(0));
+  result = TPi(
+    TData(block[memberIndex].name, const <Term>[]),
+    result,
+    name: null,
+  );
+
+  // Wrap methods in reverse global order so method_0 is outermost.
+  var globalIndex = branchCount - 1;
+  for (var i = memberCount - 1; i >= 0; i--) {
+    final owner = block[i];
+    for (var c = owner.ctors.length - 1; c >= 0; c--) {
+      final methodType = _synthMutualMethodType(block, i, c, globalIndex);
+      result = TPi(methodType, result, name: null);
+      globalIndex--;
+    }
+  }
+
+  // Wrap one motive per member in reverse so M_0 is outermost.
+  for (var i = memberCount - 1; i >= 0; i--) {
+    final sort = motiveSorts[i] ?? block[i].sort;
+    result = TPi(
+      TPi(TData(block[i].name, const <Term>[]), sort, name: null),
+      result,
+      name: String.fromCharCode('P'.codeUnitAt(0) + i),
+    );
+  }
+
+  return result;
+}
+
+/// Build the method type for constructor [ctorIndex] of member
+/// [ownerIndex] in a mutual [block].
+///
+/// [globalMethodIndex] is the constructor's position in block order.
+/// It fixes the number of prior method binders visible from the
+/// method's return type, mirroring the `ctorIndex` offset in
+/// [_synthMethodType]. The method type is
+///
+/// ```text
+/// (a_1: A_1) -> ... -> (a_k: A_k) ->
+///   (for each recursive a_j: M_l ... a_j ->) ...
+///   M_owner (C a_1 ... a_k)
+/// ```
+///
+/// where `l` is the member named by the recursive argument's peeled
+/// codomain head. IHs follow all constructor arguments, first
+/// recursive argument outermost.
+Term _synthMutualMethodType(
+  List<DataDecl> block,
+  int ownerIndex,
+  int ctorIndex,
+  int globalMethodIndex,
+) {
+  final owner = block[ownerIndex];
+  final ctor = owner.ctors[ctorIndex];
+  final memberCount = block.length;
+  final argCount = ctor.args.length;
+
+  final recursivePositions = <int>[];
+  final argMembers = <int?>[];
+  for (var j = 0; j < argCount; j++) {
+    final m = _mutualRecursiveArgMember(block, ctor.args[j].type);
+    argMembers.add(m);
+    if (m != null) recursivePositions.add(j);
+  }
+  final ihCount = recursivePositions.length;
+
+  int argDepthAtInner(int j) => ihCount + (argCount - 1 - j);
+  int motiveDepthAtInner(int memberIdx) =>
+      ihCount + argCount + globalMethodIndex + (memberCount - 1 - memberIdx);
+
+  // Innermost: M_owner (C a_0 ... a_{k-1}).
+  final ctorInstance = TConstr(owner.name, ctor.name, <Term>[
+    for (var j = 0; j < argCount; j++) TBound(argDepthAtInner(j)),
+  ]);
+  final Term inner = TApp(TBound(motiveDepthAtInner(ownerIndex)), ctorInstance);
+  Term buildIHDomain(int mOutward) {
+    // The innermost-wrapped IH corresponds to the last recursive
+    // position; IHs are applied first-recursive-argument-first after
+    // the constructor arguments.
+    final posIdx = recursivePositions[ihCount - 1 - mOutward];
+    final ihMember = argMembers[posIdx]!;
+    final argType = ctor.args[posIdx].type;
+    // IHs already wrapped outside this one occupy slots 0..outerCount-1.
+    final outerCount = ihCount - 1 - mOutward;
+    int argDepth(int j) => outerCount + (argCount - 1 - j);
+    final motiveDepth =
+        outerCount +
+        argCount +
+        globalMethodIndex +
+        (memberCount - 1 - ihMember);
+
+    // A constructor argument type is elaborated under the prior
+    // constructor arguments only (the first slice has no parameters or
+    // indices). At the IH builder's point those arguments keep their
+    // positions, so a reference to prior arg i is at `argDepth(i)`.
+    int ctorScopeDepth(int index) {
+      if (index < posIdx) return argDepth(posIdx - 1 - index);
+      throw StateError(
+        'synthMutualRecursorType: constructor argument $posIdx of '
+        '${owner.name}.${ctor.name} references a parameter; the mutual '
+        'recursor first slice accepts parameterless blocks only.',
+      );
+    }
+
+    // Rebase a term elaborated under `depth` Pi-chain binders into the
+    // IH builder's context. Binders introduced by the chain keep their
+    // positions; outer references go through the constructor scope and
+    // shift past the chain binders.
+    Term rebase(Term t, int depth) => switch (t) {
+      TBound(:final index) when index < depth => t,
+      TBound(:final index) => TBound(ctorScopeDepth(index - depth) + depth),
+      TType() ||
+      TUnknown() ||
+      TSProp() ||
+      TProp() ||
+      TFree() ||
+      TTop() ||
+      TRec() ||
+      TMutualRec() ||
+      TMeta() => t,
+      TApp(:final fn, :final arg) => TApp(
+        rebase(fn, depth),
+        rebase(arg, depth),
+      ),
+      TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
+        rebase(domain, depth),
+        rebase(codomain, depth + 1),
+        name: name,
+        icit: icit,
+      ),
+      TLam(:final domain, :final body, :final name, :final icit) => TLam(
+        rebase(domain, depth),
+        rebase(body, depth + 1),
+        name: name,
+        icit: icit,
+      ),
+      TLet(:final domain, :final bound, :final body, :final name) => TLet(
+        rebase(domain, depth),
+        rebase(bound, depth),
+        rebase(body, depth + 1),
+        name: name,
+      ),
+      TData(:final name, :final args) => TData(name, [
+        for (final a in args) rebase(a, depth),
+      ]),
+      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
+        dataName,
+        ctorName,
+        [for (final a in args) rebase(a, depth)],
+      ),
+      TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
+        rebase(scrutinee, depth),
+        motive == null ? null : rebase(motive, depth),
+        [
+          for (final c in cases)
+            TMatchCase(
+              c.ctorName,
+              c.nBinders,
+              rebase(c.body, depth + c.nBinders),
+              c.binderNames,
+              span: c.span,
+            ),
+        ],
+      ),
+      TQuot(:final carrier, :final relation) => TQuot(
+        rebase(carrier, depth),
+        rebase(relation, depth),
+      ),
+      TQuotMk(:final arg) => TQuotMk(rebase(arg, depth)),
+      TQuotLift(:final fn, :final proof) => TQuotLift(
+        rebase(fn, depth),
+        rebase(proof, depth),
+      ),
+      TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+        rebase(lhs, depth),
+        rebase(rhs, depth),
+        rebase(proof, depth),
+      ),
+      TQuotInd(:final motive, :final proof) => TQuotInd(
+        rebase(motive, depth),
+        rebase(proof, depth),
+      ),
+      TProj(:final expr, :final fieldName) => TProj(
+        rebase(expr, depth),
+        fieldName,
+      ),
+    };
+
+    if (argType is TPi) {
+      final piChain = <(String?, Term)>[];
+      Term baseType = argType;
+      while (baseType is TPi) {
+        piChain.add((baseType.name, baseType.domain));
+        baseType = baseType.codomain;
+      }
+      final nPis = piChain.length;
+      final shiftedMotiveDepth = motiveDepth + nPis;
+      final shiftedArgDepth = argDepth(posIdx) + nPis;
+      Term body = TBound(shiftedMotiveDepth);
+      // The first slice has no member indices, so the motive is
+      // applied to the applied function alone.
+      Term appliedF = TBound(shiftedArgDepth);
+      for (var i = 0; i < nPis; i++) {
+        appliedF = TApp(appliedF, TBound(nPis - 1 - i));
+      }
+      body = TApp(body, appliedF);
+      Term ih = body;
+      for (var i = nPis - 1; i >= 0; i--) {
+        final (name, domain) = piChain[i];
+        ih = TPi(rebase(domain, i), ih, name: name);
+      }
+      return ih;
+    }
+
+    return TApp(TBound(motiveDepth), TBound(argDepth(posIdx)));
+  }
+
+  // Wrap IHs innermost-first: the last recursive argument's IH is
+  // innermost, so application order after the args is first-arg-first.
+  Term result = inner;
+  for (var mOutward = 0; mOutward < ihCount; mOutward++) {
+    result = TPi(buildIHDomain(mOutward), result, name: null);
+  }
+
+  // Wrap constructor arguments outermost-first. Each domain keeps its
+  // elaborated indices: prior constructor arguments sit at the same
+  // relative positions in the method's scope (no parameters/indices in
+  // the first slice).
+  for (var j = argCount - 1; j >= 0; j--) {
+    result = TPi(ctor.args[j].type, result, name: ctor.args[j].name);
+  }
+
+  return result;
+}
+
 /// Build the motive's type: `(indices...) -> T[params] indices... -> Sort`.
 ///
 /// Constructed under a scope where only the data's params are bound.
@@ -8990,6 +9633,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       [for (final a in args) remapAtInner(a)],
     ),
     TRec() => t,
+    TMutualRec() => t,
     TQuot() => t,
     TQuotMk() => t,
     TQuotLift() => t,
@@ -9120,6 +9764,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
         [for (final a in args) remapArgType(a)],
       ),
       TRec() => t,
+      TMutualRec() => t,
       TQuot() => t,
       TQuotMk() => t,
       TQuotLift() => t,
@@ -9158,6 +9803,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       TFree() ||
       TTop() ||
       TRec() ||
+      TMutualRec() ||
       TMeta() => t,
       TApp(:final fn, :final arg) => TApp(
         rebasePiTerm(fn, depth),
@@ -9452,6 +10098,7 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       [for (final a in args) shiftArgType(a, j, depth)],
     ),
     TRec() => t,
+    TMutualRec() => t,
     TQuot() => t,
     TQuotMk() => t,
     TQuotLift() => t,
@@ -9870,6 +10517,7 @@ bool _termMentionsArmBinder(Term term, int nBinders) {
       case TFree():
       case TTop():
       case TRec():
+      case TMutualRec():
       case TMeta():
         break;
       case TApp(:final fn, :final arg):

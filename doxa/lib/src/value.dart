@@ -171,6 +171,9 @@ final class VConstr extends Value {
 /// `TRec` head.
 ///
 /// See `apply` in `eval.dart` for the ι-reduction logic.
+///
+/// The mutual-block counterpart is [VMutualRec]. The two heads never
+/// convert with each other, even when they eliminate the same member.
 final class VRec extends Value {
   /// The inductive type's full declaration. Carrying the decl
   /// directly (rather than just the name) means [apply]'s ι-reduction
@@ -186,6 +189,37 @@ final class VRec extends Value {
 
   /// Creates a recursor value with the given accumulated [spine].
   const VRec(this.dataDecl, this.spine);
+}
+
+/// A mutual-block recursor value.
+///
+/// `VMutualRec(block, memberIndex, motiveSorts, spine)` is the value of
+/// a combined block head (see [TMutualRec]). The spine layout is
+/// `[M_0, ..., M_{n-1}, method_0, ..., method_{B-1}, scrutinee]`,
+/// where `n` is [block] length and `B` is the total constructor count.
+/// The arity is `n + B + 1`. A saturated head over a canonical
+/// constructor ι-reduces through `apply` in `eval.dart`; otherwise it
+/// stays stuck and quotes as [TMutualRec] applied to its spine.
+///
+/// This is a separate value class from [VRec] so the per-member
+/// recursor path (type, reduction, and conversion) is unchanged. The
+/// two heads never convert with each other, even when they eliminate
+/// the same member.
+final class VMutualRec extends Value {
+  /// The block members in declaration order.
+  final List<DataDecl> block;
+
+  /// The eliminated member's index in [block].
+  final int memberIndex;
+
+  /// Motive-sort overrides, parallel to [block].
+  final List<Term?> motiveSorts;
+
+  /// Leading motives, methods, and the final scrutinee.
+  final List<Value> spine;
+
+  /// Creates a block recursor value with the given accumulated [spine].
+  const VMutualRec(this.block, this.memberIndex, this.motiveSorts, this.spine);
 }
 
 /// A guarded recursive top-level function, partially or fully applied

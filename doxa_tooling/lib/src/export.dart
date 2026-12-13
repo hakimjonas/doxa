@@ -786,6 +786,7 @@ final class _ExportLoader {
       dataName,
       motiveSort: motiveSort == null ? null : _stripNames(motiveSort),
     ),
+    TMutualRec() => t,
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       _stripNames(scrutinee),
       motive == null ? null : _stripNames(motive),
@@ -892,6 +893,11 @@ final class _ExportLoader {
         case TRec(:final dataName, :final motiveSort):
           out.add(_recursorId(dataName));
           if (motiveSort != null) stack.add(motiveSort);
+        case TMutualRec():
+          throw const ExportError(
+            'ExportMutualRecursorOutOfFragment',
+            'the mutual block recursor has no export tag in this fragment',
+          );
         case TTop(:final name):
           out.add(_topEdgeId(name));
         case TLet(:final domain, :final bound, :final body):
@@ -1188,6 +1194,11 @@ final class _ExportLoader {
           ['recursor', id, sortId, branches],
           [9, id, sortId, branches],
         );
+      case TMutualRec():
+        throw const ExportError(
+          'ExportMutualRecursorOutOfFragment',
+          'the mutual block recursor has no export tag in this fragment',
+        );
       case TTop(:final name):
         return _subtermTop(name, where);
       case TLet(:final domain, :final bound, :final body, :final isRec):
@@ -1389,6 +1400,11 @@ final class _ExportLoader {
       motiveSort == null ? null : _sortTerm(motiveSort, where),
       where,
     ),
+    TMutualRec() =>
+      throw const ExportError(
+        'ExportMutualRecursorOutOfFragment',
+        'the mutual block recursor has no export tag in this fragment',
+      ),
     TTop(:final name) => _top(name, where),
     TLet(:final domain, :final bound, :final body, :final isRec) =>
       isRec

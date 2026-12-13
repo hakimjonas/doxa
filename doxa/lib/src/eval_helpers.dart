@@ -145,7 +145,8 @@ int _maxTBoundIndex(Term t, [int depth = 0]) {
           TQuotLift() ||
           TQuotSound() ||
           TProj() ||
-          TRec():
+          TRec() ||
+          TMutualRec():
         break;
     }
   }
