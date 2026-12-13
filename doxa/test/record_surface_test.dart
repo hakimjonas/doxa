@@ -120,6 +120,32 @@ val qs : Nat := q.snd
     expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
   });
 
+  test('a match on each product record resolves its own mk', () {
+    final env = _check('''
+data Point : Type { x : Nat; y : Nat; }
+data Pair : Type { fst : Bool; snd : Bool; }
+val p : Point := Point.mk zero (succ zero)
+val q : Pair := Pair.mk true_ false_
+val px : Nat := match p { case mk a b => a }
+val qf : Bool := match q { case mk a b => a }
+val qs : Bool := match q { case mk a b => b }
+''');
+
+    expect(_ctorName(_evalBinding(env, 'px')), 'zero');
+    expect(_ctorName(_evalBinding(env, 'qf')), 'true_');
+    expect(_ctorName(_evalBinding(env, 'qs')), 'false_');
+  });
+
+  test('a sum-form constructor mk resolves for a match on its type', () {
+    final env = _check('''
+data A : Type { mk : Nat -> A }
+val a : A := A.mk zero
+val n : Nat := match a { case mk m => m }
+''');
+
+    expect(_ctorName(_evalBinding(env, 'n')), 'zero');
+  });
+
   /// Assert that [body] is rejected with a reserved declaration name.
   void expectReserved(String body) {
     expect(

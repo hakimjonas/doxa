@@ -384,11 +384,6 @@ legs, not their order.
    - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
      `docs/RELEASE_NOTES.md` known limitations);
    - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
-   - a `match` arm spelled `mk` with more than one product-form record
-     resolves through the first registered constructor, so matching the second
-     record's value uses the first record's field types
-     (`docs/SPEC_COVERAGE.md` "Gaps" 3; qualified construction plus projection
-     is the supported path);
    - the remaining non-indexed dependent-motive forms: the explicit family
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general
@@ -397,10 +392,8 @@ legs, not their order.
      constant form substitutes the scrutinee in the expected type only for
      non-indexed data, and the `returning` family form rejects a scrutinee with
      indices, so decomposing a vector at a compound index while the goal mentions
-     it needs a transport rather than a match. A match on a `Nat` whose arms are
-     vector constructors is read as a match on the vector, because the
-     scrutinee's data type is taken from the first constructor arm.
-     `doxa_stdlib/lib/stdlib/algebraVec.doxa` avoids both by recursing on the
+     it needs a transport rather than a match.
+     `doxa_stdlib/lib/stdlib/algebraVec.doxa` avoids this by recursing on the
      length with `Nat.rec` and eliminating one vector with `Vec.ind`;
    - a class projection whose only arguments are implicit cannot be applied
      standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the

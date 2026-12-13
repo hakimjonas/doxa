@@ -4465,12 +4465,14 @@ Object _drive(
               throw UnknownDataOrCtor(value.name);
             }
             // Verify: every ctor arm in the elaborated TMatch belongs
-            // to this data type. The elaborator guesses the scrutinee
-            // type from the FIRST ctor arm and rejects inter-arm ctor
-            // mismatches at that candidate, but it can't know the
-            // scrutinee's actual inferred type, that's the checker's
-            // job. If they disagree, we raise a dedicated
-            // ScrutineeTypeMismatchesArm so callers can render a
+            // to this data type. The elaborator selects the data type
+            // from the scrutinee's inferred type when that type is a
+            // VData, and rejects a monomorphic disagreement earlier as
+            // CtorMismatchInMatch. This check is the backstop for a
+            // scrutinee type that is only determined after elaboration
+            // (for example a metavariable solved during checking): if
+            // an arm does not belong to the scrutinee's data type, we
+            // raise ScrutineeTypeMismatchesArm so callers can render a
             // crisp diagnostic pointing at the offending arm.
             for (final arm in matchTerm.cases) {
               if (arm.isWildcard) continue;

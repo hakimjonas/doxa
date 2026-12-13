@@ -631,8 +631,9 @@ final class CtorMismatchInMatch extends ElabError {
   /// The inductive the ctor actually belongs to.
   final String ctorDataName;
 
-  /// The inductive the match is scrutinising (inferred from the first
-  /// ctor arm, or from the explicit motive).
+  /// The inductive the match is scrutinising. It is the scrutinee's
+  /// inferred data type when that type is a data value; otherwise it is
+  /// the first ctor arm's parent data type.
   final String scrutineeDataName;
 
   @override
@@ -5786,35 +5787,32 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
       match.motive?.kind is SLamKind ? match.motive!.kind as SLamKind : null;
   final familyMode = familyLam != null;
 
-  // Determine the scrutinee's inductive type. Sources, tried in order:
-  //   1. The explicit `returning` motive's declared return type. We
-  //      elaborate the motive and let the checker verify it.
-  //   2. The first non-wildcard arm's ctor name resolves (via the
-  //      registry) to a DataDecl. That decl's name is the scrutinee's
-  //      data type.
-  //   3. A family motive's lambda is a function, so its domain names
-  //      the scrutinee's type even when no arm is present.
-  //   4. None of the above → `MatchIndeterminateType`.
+  // Determine the scrutinee's inductive type. When the scrutinee's
+  // inferred type is a data value, its declaration is the match's data
+  // type. Otherwise (a type parameter, an unknown, or an under-applied
+  // type) fall back to the first non-wildcard arm's constructor, which
+  // resolves through the registry. A match with neither source and no
+  // explicit motive is `MatchIndeterminateType`.
   DataDecl? scrutineeData;
-  for (final arm in match.cases) {
-    if (arm is SMatchCase) {
-      final ctor = _lookupCtorAnywhere(state.topEnv, arm.ctor);
-      if (ctor == null) {
-        throw UnknownCtorInMatch(arm.ctor, arm.span);
-      }
-      scrutineeData = state.topEnv.lookupData(ctor.dataName);
-      break;
-    }
-  }
-  // A family motive names the scrutinee's type in its domain, so an
-  // empty match can still recover the data declaration from the
-  // scrutinee's inferred type.
-  if (familyMode && scrutineeData == null && scrutineeV is VData) {
+  if (scrutineeV is VData) {
     scrutineeData = state.topEnv.lookupData(scrutineeV.name);
   }
-  // If no ctor arm revealed the type AND no explicit motive present,
-  // we cannot elaborate (wildcard-only matches without a motive need
-  // an expected type to recover the scrutinee's type).
+  if (scrutineeData == null) {
+    for (final arm in match.cases) {
+      if (arm is SMatchCase) {
+        final ctor = _lookupCtorAnywhere(state.topEnv, arm.ctor);
+        if (ctor == null) {
+          throw UnknownCtorInMatch(arm.ctor, arm.span);
+        }
+        scrutineeData = state.topEnv.lookupData(ctor.dataName);
+        break;
+      }
+    }
+  }
+  // If no ctor arm and no scrutinee type revealed the data type AND no
+  // explicit motive present, we cannot elaborate (a wildcard-only match
+  // without a motive needs an expected type to recover the scrutinee's
+  // type).
   if (scrutineeData == null && match.motive == null) {
     throw MatchIndeterminateType(expr.span);
   }
@@ -5945,7 +5943,15 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
   for (final arm in match.cases) {
     switch (arm) {
       case SMatchCase():
-        final ctor = _lookupCtorAnywhere(state.topEnv, arm.ctor);
+        // Resolve the arm against the scrutinee's own data type first, so
+        // a name shared by several data types (for example a generated
+        // product `mk`) selects the scrutinee's constructor. A non-data
+        // scrutinee keeps the registry-wide lookup.
+        final ctor =
+            (scrutineeData != null
+                ? state.topEnv.lookupCtor(scrutineeData.name, arm.ctor)
+                : null) ??
+            _lookupCtorAnywhere(state.topEnv, arm.ctor);
         if (ctor == null) {
           throw UnknownCtorInMatch(arm.ctor, arm.span);
         }
