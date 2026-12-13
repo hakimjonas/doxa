@@ -46,6 +46,7 @@ export 'src/elab.dart'
         ElabError,
         UnresolvedName,
         DuplicateDeclaration,
+        ReservedDeclarationName,
         AmbiguousClassMethod,
         NonStructuralRecursion,
         RecursionInTacticBlock,

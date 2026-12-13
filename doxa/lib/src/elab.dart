@@ -1189,6 +1189,27 @@ final class DuplicateDeclaration extends ElabError {
       'DuplicateDeclaration($name, previous: $previousSpan, redeclared: $span)';
 }
 
+/// A top-level declaration used a name that is reserved for a surface form.
+///
+/// `mk` in application position is the quotient injection (`mk value`), so
+/// a top-level binding with that name could not be referenced unqualified.
+/// Constructors and class methods named `mk` are not top-level bindings and
+/// stay legal; they are reached qualified.
+final class ReservedDeclarationName extends ElabError {
+  /// The reserved name.
+  final String name;
+
+  /// The location of the offending declaration.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a reserved-declaration-name error.
+  const ReservedDeclarationName(this.name, this.span);
+
+  @override
+  String toString() => 'ReservedDeclarationName($name @ $span)';
+}
+
 /// A `import` statement references a file that has already been
 /// imported (directly or transitively) in the current chain.
 final class CyclicImport extends ElabError {
@@ -3294,7 +3315,19 @@ Term _appendAppTerm(
         // Resolve `name` against the full registry: constructors,
         // data types, and top bindings, in that order (mirroring
         // SIdentKind resolution).
-        for (final d in state.topEnv.dataDecls) {
+        //
+        // A qualifier that names a data type owns its constructors, so
+        // resolve `Record.mk` against that data first. Two product-form
+        // records each generate a constructor named `mk`; the qualifier
+        // selects which one. Other namespace prefixes (module aliases)
+        // fall back to the module-wide scan.
+        final owner = state.topEnv.lookupData(qualName);
+        final ctorOwners = <DataDecl>[
+          if (owner != null) owner,
+          for (final d in state.topEnv.dataDecls)
+            if (d.name != qualName) d,
+        ];
+        for (final d in ctorOwners) {
           for (final c in d.ctors) {
             if (c.name == name) {
               final sigTerm = ctorSignatureTerm(d, c);
@@ -6308,9 +6341,14 @@ bool _isRecursiveCtorArg(String dataName, Term type) {
   return t is TData && t.name == dataName;
 }
 
-/// Look up a ctor by name anywhere in [topEnv]'s registry. Ctor names
-/// are globally unique (enforced at `data`-decl time), so at most one
-/// hit. Returns null if no ctor by that name is registered.
+/// Look up a ctor by name anywhere in [topEnv]'s registry.
+///
+/// Sum-form constructor names are globally unique, enforced at
+/// `data`-decl time. A product-form record's generated `mk` is scoped to
+/// its record and repeats across records, so this helper must not be used
+/// to resolve a record constructor; a record's `mk` is reached through
+/// its qualifier. For a name shared by generated record constructors the
+/// first registry hit is returned.
 CtorDecl? _lookupCtorAnywhere(TopEnv topEnv, String name) {
   for (final d in topEnv.dataDecls) {
     for (final c in d.ctors) {
@@ -6380,8 +6418,9 @@ Term _inferredTypeTerm(
 /// Elaborate a single declaration, producing a [TopBinding] to be added
 /// to the running environment.
 ///
-/// Raises [DuplicateDeclaration] if the name already exists in
-/// [topEnv]; raises [UnresolvedName] on any free identifier in the
+/// Raises [ReservedDeclarationName] when a top-level binding uses the
+/// reserved name `mk`; raises [DuplicateDeclaration] if the name already
+/// exists in [topEnv]; raises [UnresolvedName] on any free identifier in the
 /// declaration's body that is neither locally bound nor a name defined
 /// earlier in [topEnv].
 DeclResult _elabDecl(
@@ -6389,6 +6428,7 @@ DeclResult _elabDecl(
   SDecl decl, {
   List<ProofStateBlock>? proofStateSink,
 }) {
+  _checkReservedNames(decl);
   _checkDuplicate(topEnv, decl);
   final kind = decl.kind;
   // Per-declaration MetaContext, fresh per call: `insert'` and
@@ -8622,6 +8662,46 @@ SourceFile? _previousSource(TopEnv topEnv, String name) {
   final path = state.definitionFiles[name];
   if (path == null || path == state.currentImportPath) return null;
   return state.sourceFiles[path];
+}
+
+/// The top-level binding names a declaration introduces, each with the
+/// span to blame for that name.
+///
+/// A block member's span is the member's own span, so a reserved name in a
+/// mutual block points at the member rather than the block start.
+/// Constructors and class methods are not top-level bindings: a data type's
+/// `mk` constructor and a class method are reached qualified, so they are
+/// not listed here. An `import` and an `impl` introduce no top-level name.
+List<(String, DoxaSpan)> _topLevelBindings(SDecl decl) {
+  switch (decl.kind) {
+    case SValKind(:final name) ||
+        STypeAliasKind(:final name) ||
+        SFunKind(:final name) ||
+        SDataKind(:final name) ||
+        STypeclassKind(:final name):
+      return [(name, decl.span)];
+    case SFunBlockKind(:final members):
+      return [for (final m in members) (m.fun.name, m.span)];
+    case SDataBlockKind(:final members):
+      return [for (final m in members) (m.data.name, m.span)];
+    case SImportKind():
+    case SImplKind():
+      return const [];
+  }
+}
+
+/// Reject a top-level declaration named `mk`.
+///
+/// `mk` in application position is the quotient injection (`mk value`), so
+/// a top-level binding with that name would be shadowed by the parser's
+/// injection form. Constructors and class methods named `mk` stay legal.
+void _checkReservedNames(SDecl decl) {
+  const reserved = 'mk';
+  for (final (name, span) in _topLevelBindings(decl)) {
+    if (name == reserved) {
+      throw ReservedDeclarationName(name, span);
+    }
+  }
 }
 
 void _checkDuplicate(TopEnv topEnv, SDecl decl) {
@@ -12736,6 +12816,17 @@ DataDecl _elabData(
 }) {
   // Check ctor names don't collide with each other or with existing
   // top-level names.
+  //
+  // A product-form record's single constructor is generated by the parser
+  // and is reached only as `Record.mk`. Its name is scoped to the record,
+  // so it does not join the module-wide constructor namespace: each
+  // product-form record may generate its own `mk`. The exemption is
+  // narrowed to a prior generated constructor: `_desugarProduct`
+  // (parse.dart) gives that constructor `DoxaSpan.synthetic`, so
+  // `isSynthetic` distinguishes it from a user-declared `mk` (a `val`,
+  // `fun`, or sum-form constructor), which still collides. A sum-form
+  // constructor keeps the module-wide check.
+  final generatedProduct = kind.productFields != null;
   final ctorSeen = <String, DoxaSpan>{};
   for (final c in kind.ctors) {
     final prev = ctorSeen[c.name];
@@ -12743,7 +12834,7 @@ DataDecl _elabData(
       throw DuplicateDeclaration(c.name, prev, c.span);
     }
     final existing = topEnv.spanOf(c.name);
-    if (existing != null) {
+    if (existing != null && !(generatedProduct && existing.isSynthetic)) {
       throw DuplicateDeclaration(
         c.name,
         existing,
@@ -12828,13 +12919,20 @@ List<DataDecl> _elabDataBlock(
       );
     }
     blockDataNames[d.name] = m.span;
+    // A product-form member's generated `mk` is scoped to its own record,
+    // like the single-data path, so it does not join the block-wide
+    // constructor namespace. Only a prior generated constructor (its
+    // span is `DoxaSpan.synthetic`, from `_desugarProduct`) is allowed to
+    // collide; a user-declared `mk` still reports a duplicate.
+    final generatedProduct = d.productFields != null;
     for (final c in d.ctors) {
       final prevCtor = blockCtorNames[c.name];
-      if (prevCtor != null) {
+      if (prevCtor != null && !(generatedProduct && prevCtor.isSynthetic)) {
         throw DuplicateDeclaration(c.name, prevCtor, c.span);
       }
       final existingCtor = topEnv.spanOf(c.name);
-      if (existingCtor != null) {
+      if (existingCtor != null &&
+          !(generatedProduct && existingCtor.isSynthetic)) {
         throw DuplicateDeclaration(
           c.name,
           existingCtor,

@@ -91,6 +91,160 @@ fun getB(d : Dep) : Eq Nat d.a d.a := d.b
     expect(env.bindings.any((b) => b.name == 'getB'), isTrue);
   });
 
+  test('two product-form records coexist and both construct and project', () {
+    final env = _check('''
+data Point : Type { x : Nat; y : Nat; }
+data Pair : Type { fst : Nat; snd : Nat; }
+val p : Point := Point.mk zero (succ zero)
+val q : Pair := Pair.mk (succ zero) zero
+val px : Nat := p.x
+val py : Nat := p.y
+val qf : Nat := q.fst
+val qs : Nat := q.snd
+''');
+
+    // Each record keeps its own generated `mk`, scoped to the record.
+    expect(env.lookupData('Point')!.ctors.single.name, 'mk');
+    expect(env.lookupData('Pair')!.ctors.single.name, 'mk');
+
+    // The qualifier selects the constructor: the two values belong to
+    // different data types even though both constructors are named `mk`.
+    final p = _evalBinding(env, 'p');
+    final q = _evalBinding(env, 'q');
+    expect((p as VConstr).dataName, 'Point');
+    expect((q as VConstr).dataName, 'Pair');
+
+    expect(_ctorName(_evalBinding(env, 'px')), 'zero');
+    expect(_ctorName(_evalBinding(env, 'py')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qf')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
+  });
+
+  /// Assert that [body] is rejected with a reserved declaration name.
+  void expectReserved(String body) {
+    expect(
+      () => checkProgram(_pp('$_prelude\n$body')),
+      throwsA(isA<ReservedDeclarationName>()),
+    );
+  }
+
+  /// Assert that [body] is rejected at the member that names `mk`, not at
+  /// the block start.
+  void expectReservedAt(String body) {
+    final src = '$_prelude\n$body';
+    try {
+      checkProgram(_pp(src));
+      fail('expected ReservedDeclarationName');
+    } on ReservedDeclarationName catch (e) {
+      expect(e.name, 'mk');
+      expect(e.span.start, src.indexOf('mk'));
+    }
+  }
+
+  /// Assert that [body] is rejected as a duplicate declaration.
+  void expectDuplicate(String body) {
+    expect(
+      () => checkProgram(_pp('$_prelude\n$body')),
+      throwsA(isA<DuplicateDeclaration>()),
+    );
+  }
+
+  test('a top-level val named mk is rejected', () {
+    expectReserved('val mk : Nat := zero');
+  });
+
+  test('a top-level fun named mk is rejected', () {
+    expectReserved('fun mk(n : Nat) : Nat := n');
+  });
+
+  test('an opaque fun named mk is rejected', () {
+    expectReserved('opaque fun mk(n : Nat) : Nat := n');
+  });
+
+  test('a type alias named mk is rejected', () {
+    expectReserved('type mk = Nat');
+  });
+
+  test('a data type named mk is rejected', () {
+    expectReserved('data mk : Type { c : mk }');
+  });
+
+  test('a typeclass named mk is rejected', () {
+    expectReserved('typeclass mk[A : Type] { fun f(x : A) : A }');
+  });
+
+  test('a theorem named mk is rejected', () {
+    expectReserved('theorem mk : Eq Nat zero zero := by { exact refl zero }');
+  });
+
+  test('a mutual fun block member named mk is rejected at the member', () {
+    expectReservedAt('''
+fun f(n : Nat) : Nat := n
+and mk(n : Nat) : Nat := n
+''');
+  });
+
+  test('a mutual data block member named mk is rejected at the member', () {
+    expectReservedAt('data A : Type { a : A } and data mk : Type { c : mk }');
+  });
+
+  test('a val mk before a product record is rejected', () {
+    expectReserved('''
+val mk : Nat := zero
+data Point : Type { x : Nat; y : Nat; }
+''');
+  });
+
+  test('a fun mk before a product record is rejected', () {
+    expectReserved('''
+fun mk(n : Nat) : Nat := n
+data Point : Type { x : Nat; y : Nat; }
+''');
+  });
+
+  test('a val mk after a product record is rejected', () {
+    expectReserved('''
+data Point : Type { x : Nat; y : Nat; }
+val mk : Nat := zero
+''');
+  });
+
+  test('a sum-form mk before a product record in a mutual block is a '
+      'duplicate', () {
+    expectDuplicate(
+      'data A : Type { mk : A } and data Point : Type { x : Nat; y : Nat; }',
+    );
+  });
+
+  test('a product record before a sum-form mk in a mutual block is a '
+      'duplicate', () {
+    expectDuplicate(
+      'data Point : Type { x : Nat; y : Nat; } and data A : Type { mk : A }',
+    );
+  });
+
+  test('two product-form records in a mutual data block coexist', () {
+    final env = _check('''
+data Point : Type { x : Nat; y : Nat; } and data Pair : Type { fst : Nat; snd : Nat; }
+val p : Point := Point.mk zero (succ zero)
+val q : Pair := Pair.mk (succ zero) zero
+val px : Nat := p.x
+val py : Nat := p.y
+val qf : Nat := q.fst
+val qs : Nat := q.snd
+''');
+
+    final p = _evalBinding(env, 'p');
+    final q = _evalBinding(env, 'q');
+    expect((p as VConstr).dataName, 'Point');
+    expect((q as VConstr).dataName, 'Pair');
+
+    expect(_ctorName(_evalBinding(env, 'px')), 'zero');
+    expect(_ctorName(_evalBinding(env, 'py')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qf')), 'succ');
+    expect(_ctorName(_evalBinding(env, 'qs')), 'zero');
+  });
+
   test('a nested record projects through', () {
     final env = _check('''
 data Point : Type { x : Nat; y : Nat; }

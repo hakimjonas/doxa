@@ -989,8 +989,9 @@ idProof : (A: Type) -> A -> A
 ## 10. Records and field projection
 
 Write a record in product form, with named fields rather than constructor
-declarations. The parser desugars the declaration to a single-constructor
-inductive named `mk`; field access uses dot notation:
+declarations. The parser desugars the declaration to its own single-constructor
+inductive, whose constructor is named `mk` and is scoped to the record; field
+access uses dot notation:
 
 ```doxa
 data Nat : Type {
@@ -1016,11 +1017,19 @@ val first : Nat := p.x
 val second : Nat := p.y
 ```
 
-A module declares at most one product-form record: every product-form
-declaration desugars to `mk`, and a second `mk` is a duplicate declaration.
-Declare additional records with named constructor arguments, as in
+Each product-form declaration generates its own `mk` constructor, scoped to
+that record, so a module can declare more than one product-form record. The
+qualified constructor selects the record, so `Point.mk` and `Pair.mk` name
+distinct constructors even though both are spelled `mk`. A record can also be
+written with named constructor arguments, as in
 `data Segment: Type { seg: (start: Point) -> (end: Point) -> Segment; }`;
 `Segment.seg` projects through `start` and `end`.
+
+A top-level declaration may not be named `mk`, because `mk` in application
+position is the quotient injection (`mk value`). The elaborator rejects a
+`val`, `fun`, `type`, `theorem`, `data`, or `typeclass` named `mk` with
+`ReservedDeclarationName`. Constructors and class methods named `mk` stay
+legal and are reached qualified, as in `Point.mk` or `C.mk`.
 
 Record types support definitional eta: a record converts to the constructor
 applied to its projections. Field projection via dot notation is available

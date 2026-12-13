@@ -585,7 +585,7 @@ records data declarations and constructors for checking, matching, projections,
 and derived eliminator bindings, and records each constructor's result
 parameters in `CtorDecl.resultParams`.
 
-Product-form data declarations contain fields whose result types do not refer to the data name. The parser desugars such a declaration to a single `mk` constructor:
+Product-form data declarations contain fields whose result types do not refer to the data name. The parser desugars such a declaration to its own single `mk` constructor, scoped to that record:
 
 ```doxa
 data Point[A: Type]: Type {
@@ -594,7 +594,7 @@ data Point[A: Type]: Type {
 }
 ```
 
-Construct values with the qualified constructor name, as in `Point.mk x y`. The unqualified `mk` is reserved for quotient construction and is rejected for a product-form declaration. Every field projects with dotted syntax:
+Construct values with the qualified constructor name, as in `Point.mk x y`. The unqualified `mk` is reserved for quotient construction (`mk value`): a top-level declaration may not be named `mk`, and the elaborator rejects one with `ReservedDeclarationName`. A constructor named `mk` stays legal and is reached qualified, as in `Point.mk` and `A.mk`. Every field projects with dotted syntax:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
@@ -611,7 +611,7 @@ val second: Nat := p.y
 
 There is no `record` keyword.
 
-A module declares at most one product-form record: every product-form declaration desugars to a constructor named `mk`, and a second `mk` in the same module is rejected as a duplicate declaration. Declare additional records with named constructor arguments, as in `data Segment: Type { seg: (start: Point) -> (end: Point) -> Segment; }`. The qualified constructor `Segment.seg` projects through `start` and `end`.
+Each product-form declaration generates its own `mk` constructor, scoped to that record, so a module can declare more than one product-form record. The qualified constructor selects the record, so `Point.mk` and `Pair.mk` name distinct constructors even though both are spelled `mk`. A record can also be written with named constructor arguments, as in `data Segment: Type { seg: (start: Point) -> (end: Point) -> Segment; }`. The qualified constructor `Segment.seg` projects through `start` and `end`.
 
 `match` examines an inductive value. A constructor arm introduces one binder per constructor argument; a constructor pattern is a constructor name followed by zero or more binders. `case _ => body` is a wildcard arm. Arms do not need a separator. `returning` is optional when the arms determine the result type: the scrutinee is non-indexed and the first arm's body type does not mention the arm's binders. It is required when the result type depends on the scrutinee or its indices, and for an indexed scrutinee or an empty match. A match on a local variable refines the goal and the types of local hypotheses that mention the scrutinee in each arm. The refinement covers function codomains, data and constructor arguments, quotient types, neutral applications, the arm bodies of a stuck match, and the spine of a stuck function; a Pi nested in a stuck function or match value is not traversed. When `returning` is a function type, its body is refined at the arm's binder. A match used as an application argument must be parenthesized, as in `(match n returning T { ... }) x`.
 
@@ -647,6 +647,12 @@ Quotient expressions have five surface forms: `Quot(A, R)` for the type
 former, `mk value` for the injection, `lift(function, compatibilityProof)`
 for the constant elimination, `Quot.sound proof` for the soundness proof, and
 `Quot.ind proof` for the propositional elimination.
+
+`mk` is reserved at the top level. A `val`, `fun`, `type`, `theorem`, `data`,
+or `typeclass` declaration, or a member of a mutual `fun` or `data` block, may
+not be named `mk`; the elaborator rejects such a declaration with
+`ReservedDeclarationName`. A data constructor or class method named `mk` is
+legal and is reached qualified, as in `A.mk` or `C.mk`.
 
 `Quot(A, R)` forms a type when `A` is a type and `R` inhabits
 `(x: A) -> (y: A) -> Prop`; the relation is checked, so a non-relation is

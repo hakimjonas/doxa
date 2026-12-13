@@ -223,7 +223,10 @@ omitted instance method and may reference a superclass method and methods
 declared earlier in the class. The forward-reference check scans `by` blocks.
 Quotients have
 `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
-property of an arbitrary quotient element is provable. The termination surface
+property of an arbitrary quotient element is provable. A top-level declaration
+named `mk` is rejected with `ReservedDeclarationName`, because `mk` in
+application position is the quotient injection; constructors and class methods
+named `mk` stay legal and are reached qualified. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
 `decreasing_by` block, a proof-parameter side condition for a general
 `sub m n` measure, a guard match on a Type-sorted decision, and a nested
@@ -381,8 +384,11 @@ legs, not their order.
    - mutual-data header independence (`docs/SPEC_COVERAGE.md` "Gaps" 1;
      `docs/RELEASE_NOTES.md` known limitations);
    - cross-recursor ι-reductions (`doxa_tooling/test/mutual_data_test.dart`);
-   - one product-form record per module (`doxa/test/record_surface_test.dart`,
-     `doxa/test/record_test.dart`);
+   - a `match` arm spelled `mk` with more than one product-form record
+     resolves through the first registered constructor, so matching the second
+     record's value uses the first record's field types
+     (`docs/SPEC_COVERAGE.md` "Gaps" 3; qualified construction plus projection
+     is the supported path);
    - the remaining non-indexed dependent-motive forms: the explicit family
      `returning` form lowers to the recursor; the constant type and Pi forms
      remain on `TMatch`; and the indexed case is not general

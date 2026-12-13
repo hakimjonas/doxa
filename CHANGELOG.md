@@ -19,6 +19,27 @@ project is ready.
   program whose parse errors are non-empty, since each needs a complete
   declaration set.
 
+**Records**
+
+- A module can declare more than one product-form record. Each product-form
+  declaration generates its own `mk` constructor, scoped to the record, so
+  `Point.mk` and `Pair.mk` resolve to distinct declarations. The surface is
+  unchanged: qualified construction, dotted field projection, and the named
+  constructor-argument form still work. The duplicate-constructor exemption is
+  narrowed to a prior generated constructor, so a sum-form constructor named
+  `mk` in the same mutual block still reports a duplicate declaration. A
+  top-level declaration named `mk` (a `val`, `fun`, `type`, `theorem`, `data`,
+  or `typeclass`, or a member of a mutual `fun` or `data` block) is rejected
+  with `ReservedDeclarationName`, because `mk` in application position is the
+  quotient injection; constructors and class methods named `mk` stay legal and
+  are reached qualified. `doxa/test/record_surface_test.dart` checks two
+  records in one module and in a mutual `data` block, the reserved names across
+  the declaration kinds, and the sum-form `mk` collision in both block orders;
+  `doxa_tooling/test/import_test.dart` checks an imported module with two
+  records. A `match` arm spelled `mk` still resolves through the first
+  registered constructor, recorded in `docs/SPEC_COVERAGE.md` "Gaps" 3.
+  The fragment export, audit entries, statement lock, and hashes are unchanged.
+
 **Fragment onboarding**
 
 - `algebraVec` joins the rational-rooted fragment. `algebraIntRat.doxa` is
