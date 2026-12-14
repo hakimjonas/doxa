@@ -46,6 +46,7 @@ the reason is noted in the gaps section.
 | Inductive types and matching | Duplicate arms and coverage | `non_exhaustive_match.doxa`, `doxa_tooling/test/match_step5_unreachability_test.dart` | "Vec[A] n: must cover both vnil and vcons", "duplicate_case.doxa" negative program | Yes |
 | Inductive types and matching | Indexed-family motive and reachability checks | `doxa/test/indexed_induction_test.dart`, `doxa_tooling/test/vmatch_roundtrip_test.dart` | "a Vec induction uses the refined length index and the IH", "a wrong compound-index arm still fails" | Yes |
 | Inductive types and matching | A family motive lowers to `T.rec`/`T.ind`, including the indexed telescope | `doxa/test/match_family_test.dart`, `doxa/test/indexed_induction_test.dart` | "the equation-carrying family lowers to Nat.rec", "a Prop family lowers to Nat.ind", "the family computes on each constructor", "the same value written with Nat.rec checks", "a family domain that is not the scrutinee type is rejected", "a family result that is not the expected type is rejected", "a wildcard arm is rejected", "an indexed family without the index telescope is rejected", "the index telescope lowers vlengthIndex to the vector recursor", "the named hypothesis is the family at the recursive arg index", "a compound scrutinee index closes at the constructor indices", "an append law at a compound index needs no transport", "a two-index family peels both index binders", "the match proof and the tactic proof share the same type" | Yes |
+| Inductive types and matching | Constant-type and Pi `returning` forms stay on `TMatch`; per arm the expected type, data parameter values, and arm binder types refine under the constructor's result indices, the scrutinee is replaced by the constructor value carrying the refined data parameters, hypotheses refine under the result indices except a direct unnamed wildcard result-index neutral, and naming the binder refines it | `doxa/test/match_refine_test.dart`, `doxa_tooling/test/programs_test.dart` | "a parameterized constant-type match refines the scrutinee with data parameters", "a parameterized Pi-returning match refines the arm binder", "a parameterized outer hypothesis is refined with the constructor value", "an indexed constant-type match refines indices and the scrutinee", "an indexed Pi-returning match refines the arm binder", "indexed hypotheses refine the scrutinee and its index in both arms", "a wrong indexed constant arm keeps its inner span", "a wrong Pi-returning arm keeps its inner span", "a dependent parameter refines with the scrutinee index", "a dependent-parameter Pi-returning match refines the arm binder", "a dependent-parameter hypothesis refines with the scrutinee", "wildcard and named index binders refine a hypothesis", "a direct wildcard result index keeps the outer index in a hypothesis", "Positive programs (must type-check)" (`match_refine_parameterized.doxa`) | Yes |
 | Local bindings and quotients | Block bindings, `val rec`, optional local types, parenthesized argument position | `doxa/test/let_test.dart` | "block with one annotated binding parses to SLetKind", "elab infers an unannotated binding from the bound expr", "block checked against expected type (success)", "a checked block tail takes its motive from the result type", "a checked let body takes the motive from the expected type", "an ill-typed checked let body still throws", "10,000-deep checked binding completes without blowing stack" | Yes |
 | Local bindings and quotients | `Quot(A, R)` formation checks the relation against `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are check-mode rules; the elimination computes by ι; the equality `Quot.sound` gives is propositional; the carrier and a lift result are `Type 0` | `doxa/test/quotient_test.dart`, `doxa_tooling/test/quotient_surface_test.dart` | "TQuotMk checks against a quotient type", "TQuotLift checks against a function from a quotient", "TQuotSound checks against an equality of injections", "Quot.ind checks against a propositional family and computes", "lift applies to an injection by ι-reduction", "a lift function that does not respect the relation is rejected", "infer TQuot rejects a relation that is not a relation", "VQuotMk equal args compare structurally, not by identity", "the acceptance module checks through the CLI" | Yes |
 | Typeclasses | A class elaborates to a dictionary and a projection | `doxa/test/typeclass_elab_test.dart` | "elaborates to a dictionary type and a projection" | Yes |
@@ -152,9 +153,26 @@ without the index telescope is rejected with `MatchFamilyDomainMismatch`, and
 an arm whose binder count is neither the constructor arity nor that arity plus
 the hypothesis count with `MatchArmArityMismatch`.
 `doxa/test/indexed_induction_test.dart` checks that the tactic proof and the
-match proof have the same type. The constant type and Pi `returning` forms
-remain on the `TMatch` path; the constant form substitutes the scrutinee in the
-expected type only for non-indexed data.
+match proof have the same type.
+
+The parameterized and indexed constant-type and Pi `returning` gap is closed.
+Both forms stay on the `TMatch` path; in each arm the expected type, data
+parameter values, and arm binder types refine under the constructor's result
+indices, and the scrutinee is replaced by the constructor value carrying the
+refined data parameters, for parameterized and indexed data as well as
+non-indexed data. A Pi-returning body is refined at the arm's binder. A
+constructor result index that is itself the neutral bound to an unnamed `_`
+pattern binder keeps the outer index variable in binder types; naming the
+binder refines the hypothesis. `doxa/test/match_refine_test.dart` checks the
+`Box` and `Vec` direct forms, the Pi forms, hypotheses mentioning the
+scrutinee or a refined index in both arms, the dependent-parameter forms
+`Vec (Vec Nat n) n` and `Vec (T n) n`, wildcard and named index binders, the
+direct wildcard result-index exception, the inner-span mismatches, and that
+the elaborated terms stay `TMatch`. The positive CLI program
+`doxa_tooling/test/programs/positive/match_refine_parameterized.doxa` checks
+the same shapes through `doxa check`, and a standalone export of the `Box` and
+`Vec` shapes checks in the independent checker. The rational fragment counts
+and hashes, audit, compare, and statement lock are unchanged.
 
 The mutual-data header independence gap is closed. A mutual block's headers
 elaborate in topological order of their header dependencies, so a header may

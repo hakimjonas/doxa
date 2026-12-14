@@ -6089,6 +6089,17 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
     motiveT = match.motive == null ? null : _inferExpr(state, match.motive!).$1;
   }
 
+  // Non-family arms are checked against the same per-arm refined type the
+  // kernel re-checks: in check mode that is the expected type; for an
+  // explicit constant/Pi `returning` clause in infer mode it is the
+  // evaluated motive, matching the kernel's `_Infer(TMatch)` re-dispatch
+  // as a check against the motive.
+  final Value? armCheckExpected =
+      familyMode
+          ? null
+          : (expected ??
+              (motiveT == null ? null : eval(motiveT, state.ctx.env)));
+
   // Validate ctor arms: each ctor must belong to scrutineeData, arity
   // must match, no duplicates. Track the first span per ctor for
   // duplicate reporting.
@@ -6285,17 +6296,19 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
           }
         }
 
-        // Refine existing binder types that reference the scrutinee
-        // variable. When the scrutinee is a neutral NVar, substitute it
-        // with the constructor result value in all binder types so that
-        // hypothesis types (e.g. `h: Eq Bool (even n) true_`) are refined
-        // per arm (e.g. to `Eq Bool (even (succ k)) true_` in the succ arm).
+        // Family lowering: refine existing binder types that reference the
+        // scrutinee variable. When the scrutinee is a neutral NVar,
+        // substitute it with the parameterized constructor result value in
+        // all binder types so that hypothesis types (e.g.
+        // `h: Eq Bool (even n) true_`) are refined per arm (e.g. to
+        // `Eq Bool (even (succ k)) true_` in the succ arm). Non-family
+        // TMatch arms use the kernel's shared simultaneous refinement below.
         //
         // We eval scrutineeT (not scrutineeV from _inferExpr) because
         // _inferExpr returns the TYPE for local variables, not the
         // binder value. Evaluating the term in the state env gives us
         // the actual binder value (VNeutral(NVar(level))).
-        if (scrutineeData != null) {
+        if (familyMode && scrutineeData != null) {
           final scrutineeValue = eval(scrutineeT, state.ctx.env);
           if (scrutineeValue is VNeutral && scrutineeValue.neutral is NVar) {
             final scrutLevel = (scrutineeValue.neutral as NVar).level;
@@ -6303,11 +6316,10 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
               for (var k = 0; k < ctor.args.length; k++)
                 VNeutral(NVar(armState.ctx.level - ctor.args.length + k)),
             ];
-            final ctorResultV = VConstr(
-              scrutineeData.name,
-              ctor.name,
-              ctorArgs,
-            );
+            final ctorResultV = VConstr(scrutineeData.name, ctor.name, [
+              ...?paramsV,
+              ...ctorArgs,
+            ]);
             final substitutedCtx = substNVarInCtx(
               armState.ctx,
               scrutLevel,
@@ -6415,82 +6427,74 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
           }
         }
 
-        // Elaborate the arm body. When the match has an expected type we
-        // elaborate the body in CHECK mode against the arm's result
-        // type, propagating the expected type into leaf positions
-        // needed for bare nullary constructors whose type parameter is
-        // implicit (`case none => none`, or `case vnil => vnil` in an
-        // indexed family).
-        //
-        // For NON-indexed families the arm's result type is exactly
-        // `expected`. For INDEXED families it is `expected` refined under
-        // the constructor's index equations: e.g. matching `v : Vec[A] n`
-        // with `returning Vec[A] (f n)`, the `vnil` arm's expected is
-        // `Vec[A] (f zero)`, NOT raw `expected`. We compute that refined
-        // type with the kernel's own first-order refinement
-        // (`refineMatchArmExpected`) so the body checks against the SAME
-        // type the kernel will demand at post-elab check time. Soundness
-        // does not rest on this: the kernel independently re-runs the
-        // refinement and re-checks the produced arm body.
+        // Non-family TMatch arms: refine the expected type and arm context
+        // together with the kernel's shared simultaneous substitution. The
+        // substitution maps outer scrutinee index variables to the
+        // constructor's result indices, refines data parameter values and
+        // arm binder types under that index map, and replaces the scrutinee
+        // variable with the constructor value carrying the refined
+        // parameters, for indexed and non-indexed data alike. This also
+        // rebuilds outer binder types so local hypotheses that mention the
+        // scrutinee or a refined index see the arm's types, and refines
+        // Pi-returning expected types at the arm binder.
         //
         // When refinement isn't possible (no expected type, or paramsV
         // unavailable so no teleEnv was built) we fall back to infer-mode
         // elaboration and let the kernel do the check.
-        final Term bodyT;
-        if (familyMode) {
-          bodyT = _checkExpr(armState, arm.body, familyArmExpected!);
-        } else if (expected != null && scrutineeData != null) {
-          if (scrutineeData.indices.isEmpty) {
-            // For non-indexed data, the expected type may still depend
-            // on the scrutinee variable (e.g. `Acc ... n` in natWf).
-            // Refine per arm by substituting the scrutinee NVar with
-            // the ctor result value.
-            final Value armExpected;
-            final scrutineeValue = eval(scrutineeT, state.ctx.env);
-            if (scrutineeValue is VNeutral && scrutineeValue.neutral is NVar) {
-              final scrutLevel = (scrutineeValue.neutral as NVar).level;
-              final ctorArgs = <Value>[
-                for (var k = 0; k < ctor.args.length; k++)
-                  VNeutral(NVar(armState.ctx.level - ctor.args.length + k)),
-              ];
-              final ctorResultV = VConstr(
-                scrutineeData.name,
-                ctor.name,
-                ctorArgs,
-              );
-              final rawV = substNVarAt(
-                expected,
-                scrutLevel,
-                ctorResultV,
-                armState.ctx.level,
-                armState.ctx.env,
-              );
-              // Normalize stuck function applications by quoting at the
-              // arm context level and evaluating in the arm env. This
-              // handles NVars from both the original and arm contexts.
-              armExpected = eval(
-                quote(armState.ctx.level, rawV),
-                armState.ctx.env,
-              );
-            } else {
-              armExpected = expected;
-            }
-            bodyT = _checkExpr(armState, arm.body, armExpected);
-          } else if (armTeleEnv != null && scrutineeAllArgs != null) {
+        Value? armExpected;
+        var checkArmExpected = false;
+        if (!familyMode) {
+          if (scrutineeData != null &&
+              paramsV != null &&
+              armTeleEnv != null &&
+              scrutineeAllArgs != null) {
             final paramCount = scrutineeData.params.length;
-            final scrutineeIndicesV = scrutineeAllArgs.sublist(paramCount);
-            final armExpected = refineMatchArmExpected(
+            final scrutineeIndicesV =
+                scrutineeAllArgs.length > paramCount
+                    ? scrutineeAllArgs.sublist(paramCount)
+                    : const <Value>[];
+            final scrutineeValue = eval(scrutineeT, state.ctx.env);
+            final refineExpected = armCheckExpected != null;
+            final refined = refineMatchArmExpected(
               ctx: state.ctx,
               armCtx: armState.ctx,
-              expected: expected,
+              expected: refineExpected ? armCheckExpected : null,
+              dataName: scrutineeData.name,
+              ctorName: ctor.name,
+              nBinders: arm.binders.length,
+              binderNames: arm.binders,
+              paramsV: paramsV,
+              scrutineeValue: scrutineeValue,
               scrutineeIndicesV: scrutineeIndicesV,
               ctorResultIndexTerms: ctor.resultIndices,
               teleEnv: armTeleEnv,
             );
-            bodyT = _checkExpr(armState, arm.body, armExpected);
-          } else {
-            bodyT = _inferExpr(armState, arm.body).$1;
+            armState = _ElabState(
+              armState.topEnv,
+              refined.armCtx,
+              armState.names,
+            );
+            armExpected = refined.expected;
+            checkArmExpected = refineExpected;
+          } else if (armCheckExpected != null &&
+              scrutineeData != null &&
+              scrutineeData.indices.isEmpty) {
+            armExpected = armCheckExpected;
+            checkArmExpected = true;
           }
+        }
+
+        // Elaborate the arm body. When the match has an expected type we
+        // elaborate the body in CHECK mode against the arm's result type,
+        // propagating the expected type into leaf positions needed for bare
+        // nullary constructors whose type parameter is implicit
+        // (`case none => none`, or `case vnil => vnil` in an indexed
+        // family).
+        final Term bodyT;
+        if (familyMode) {
+          bodyT = _checkExpr(armState, arm.body, familyArmExpected!);
+        } else if (checkArmExpected) {
+          bodyT = _checkExpr(armState, arm.body, armExpected!);
         } else {
           bodyT = _inferExpr(armState, arm.body).$1;
         }

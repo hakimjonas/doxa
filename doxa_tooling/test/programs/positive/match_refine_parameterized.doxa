@@ -1,0 +1,120 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Box[A: Type]: Type {
+  mkBox: A -> Box A;
+}
+
+data Vec[A: Type]: Nat -> Type {
+  vnil: Vec A zero;
+  vcons: (n: Nat) -> A -> Vec A n -> Vec A (succ n);
+}
+
+data T: Nat -> Type {
+  tZero: T zero;
+  tSucc: (n: Nat) -> T n -> T (succ n);
+}
+
+val sameBox: (A: Type) -> (b: Box A) -> Eq (Box A) b b :=
+  (A: Type) => (b: Box A) => match b returning Eq (Box A) b b {
+    case mkBox x => refl (mkBox x)
+  }
+
+val piBox: (A: Type) -> (b: Box A) -> (h: Eq (Box A) b b) -> Eq (Box A) b b :=
+  (A: Type) => (b: Box A) => match b returning (h: Eq (Box A) b b) -> Eq (Box A) b b {
+    case mkBox x => (h: Eq (Box A) (mkBox x) (mkBox x)) => h
+  }
+
+val sameBoxHyp: (A: Type) -> (b: Box A) -> (h: Eq (Box A) b b) -> Eq (Box A) b b :=
+  (A: Type) => (b: Box A) => (h: Eq (Box A) b b) => match b returning Eq (Box A) b b {
+    case mkBox x => h
+  }
+
+val sameVec: (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq (Vec A n) v v :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => match v returning Eq (Vec A n) v v {
+    case vnil => refl vnil
+    case vcons k a rest => refl (vcons k a rest)
+  }
+
+val piVec: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq (Vec A n) v v) -> Eq (Vec A n) v v :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => match v returning (h: Eq (Vec A n) v v)
+  -> Eq (Vec A n) v v {
+    case vnil => (h: Eq (Vec A zero) vnil vnil) => h
+    case vcons k a rest => (h: Eq (Vec A (succ k)) (vcons k a rest) (vcons k a rest)) => h
+  }
+
+val hypVec: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq (Vec A n) v v) -> Eq (Vec A n) v v :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq (Vec A n) v v) => match v returning Eq
+    (Vec A n)
+    v
+    v {
+    case vnil => h
+    case vcons k a rest => h
+  }
+
+val hypIndex: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) => match v returning Eq Nat n n {
+    case vnil => h
+    case vcons k a rest => h
+  }
+
+val sameMatrix: (n: Nat) -> (v: Vec (Vec Nat n) n) -> Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) => match v returning Eq (Vec (Vec Nat n) n) v v {
+    case vnil => refl vnil
+    case vcons k a rest => refl (vcons k a rest)
+  }
+
+val sameDep: (n: Nat) -> (v: Vec (T n) n) -> Eq (Vec (T n) n) v v :=
+  (n: Nat) => (v: Vec (T n) n) => match v returning Eq (Vec (T n) n) v v {
+    case vnil => refl vnil
+    case vcons k a rest => refl (vcons k a rest)
+  }
+
+val piMatrix: (n: Nat)
+-> (v: Vec (Vec Nat n) n) -> (h: Eq (Vec (Vec Nat n) n) v v) -> Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) => match v returning (h: Eq (Vec (Vec Nat n) n) v v)
+  -> Eq (Vec (Vec Nat n) n) v v {
+    case vnil => (h: Eq (Vec (Vec Nat zero) zero) vnil vnil) => h
+    case vcons k a rest => (h: Eq
+      (Vec (Vec Nat (succ k)) (succ k))
+      (vcons k a rest)
+      (vcons k a rest)) => h
+  }
+
+val hypMatrix: (n: Nat)
+-> (v: Vec (Vec Nat n) n) -> (h: Eq (Vec (Vec Nat n) n) v v) -> Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) => (h: Eq (Vec (Vec Nat n) n) v v) => match v returning Eq
+    (Vec (Vec Nat n) n)
+    v
+    v {
+    case vnil => h
+    case vcons k a rest => h
+  }
+
+val wildHyp: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) => match v returning Eq Nat n n {
+    case vnil => h
+    case vcons _ _ rest => h
+  }
+
+val namedHyp: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) => match v returning Eq Nat n n {
+    case vnil => h
+    case vcons k_ _ rest => h
+  }
+
+val famBox: (A: Type) -> (b: Box A) -> Eq (Box A) b b :=
+  (A: Type) => (b: Box A) => match b returning (x: Box A) => Eq (Box A) x x {
+    case mkBox x => refl (mkBox x)
+  }
+
+val famVec: (A: Type) -> (n: Nat) -> (v: Vec A n) -> Eq (Vec A n) v v :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => match v returning (m: Nat) => (w: Vec A m) => Eq
+    (Vec A m)
+    w
+    w {
+    case vnil => refl vnil
+    case vcons k a rest => refl (vcons k a rest)
+  }
