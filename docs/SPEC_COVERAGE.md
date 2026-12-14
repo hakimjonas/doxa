@@ -78,9 +78,9 @@ the reason is noted in the gaps section.
 
 ## Gaps
 
-The cross-recursor gap is closed; see "Closed gaps". One limitation remains in
-the mutual block first slice. It is implemented behavior that `SPEC.md`
-records without a direct test.
+The cross-recursor gap is closed; see "Closed gaps". Two limitations remain in
+the mutual block slice. The sibling-typed `Prop` shape has no direct test; the
+different-telescope shape's skip is tested in `mutual_data_test`.
 
 **Sibling-typed `Prop` members.** A `Prop` block whose constructor takes a
 sibling-typed argument, as in `data P : Prop { cp : Q -> P; } and data
@@ -88,6 +88,11 @@ Q : Prop { cq : P -> Q; }`, fails in the per-member binding path before the
 combined heads are emitted. Singleton elimination there runs with only the
 current member registered, so the sibling type is unresolved. The fix is to
 evaluate that check in the whole-block context; `SPEC.md` records the shape.
+
+**Different parameter telescopes.** A block whose members do not share one
+parameter telescope gets no combined heads; its per-member heads remain. A
+per-member parameter form for that shape is an owner decision.
+`doxa_tooling/test/mutual_data_test.dart` checks the skip.
 
 ## Closed gaps
 

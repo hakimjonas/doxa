@@ -1217,16 +1217,30 @@ Value _inferMutualRec(
         'no inductive "$id" for a block member',
       );
     }
-    if (data.paramCount != 0 || data.indexCount != 0) {
+    block.add(data);
+  }
+  final shared = block.first;
+  for (final data in block.skip(1)) {
+    if (data.paramCount != shared.paramCount) {
       throw CheckerError(
         'UnsupportedMutualRecursor',
         'CORE 2.3',
-        'the checked mutual slice accepts parameterless, non-indexed '
-            'members; "$id" has ${data.paramCount} parameters and '
-            '${data.indexCount} indices',
+        'block members "${shared.id}" and "${data.id}" have different '
+            'parameter telescopes (${shared.paramCount} and '
+            '${data.paramCount} entries)',
       );
     }
-    block.add(data);
+    for (var i = 0; i < shared.paramCount; i++) {
+      if (data.params[i].type != shared.params[i].type ||
+          data.params[i].implicit != shared.params[i].implicit) {
+        throw CheckerError(
+          'UnsupportedMutualRecursor',
+          'CORE 2.3',
+          'block members "${shared.id}" and "${data.id}" have different '
+              'parameter telescopes at entry ${i + 1}',
+        );
+      }
+    }
   }
   final expectedBranches = [
     for (final data in block)
@@ -2259,16 +2273,13 @@ Value _motiveType(DataDecl data, Term? motiveSort, List<Value> params) {
 
 /// The full Pi type of a combined block eliminator.
 ///
-/// First slice: two members, no parameters, no indices. The head takes one
-/// motive per member in block order, one method per constructor of every
-/// member in block order, and the eliminated member's scrutinee.
+/// Supported shape: two or more members sharing one parameter telescope,
+/// with a per-member index telescope.
 Value mutualRecursorType(
   List<DataDecl> block,
   int memberIndex,
   List<Term?> motiveSorts,
 ) {
-  final globals = _globalsFromActive();
-  final env = Env(const <Value>[], globals);
   final branches = [
     for (final data in block)
       for (final ctor in data.ctors) ctor.name,
@@ -2280,7 +2291,8 @@ Value mutualRecursorType(
     motiveSorts,
     const <Value>[],
     const <Value>[],
-    env,
+    const <Value>[],
+    const <Value>[],
   );
 }
 
@@ -2289,27 +2301,74 @@ Value _buildMutualRecursor(
   int memberIndex,
   List<String> branches,
   List<Term?> motiveSorts,
+  List<Value> params,
   List<Value> motives,
+  List<Value> indices,
   List<Value> methods,
-  Env env,
 ) {
-  if (motives.length < block.length) {
-    final i = motives.length;
-    final data = block[i];
-    final sort = eval(motiveSorts[i] ?? data.sort, env);
+  final globals = _globalsFromActive();
+  final shared = block.first;
+  if (params.length < shared.paramCount) {
+    final i = params.length;
+    final domain = eval(shared.params[i].type, Env(params, globals));
     return VPi(
-      VPi(VData(data.id, const <Value>[]), FnClosure((_) => sort)),
+      domain,
       FnClosure(
         (value) => _buildMutualRecursor(
           block,
           memberIndex,
           branches,
           motiveSorts,
-          [...motives, value],
+          [...params, value],
+          motives,
+          indices,
           methods,
-          env,
         ),
       ),
+      implicit: shared.params[i].implicit,
+    );
+  }
+  if (motives.length < block.length) {
+    final i = motives.length;
+    final motiveType = _motiveType(block[i], motiveSorts[i], params);
+    return VPi(
+      motiveType,
+      FnClosure(
+        (value) => _buildMutualRecursor(
+          block,
+          memberIndex,
+          branches,
+          motiveSorts,
+          params,
+          [...motives, value],
+          indices,
+          methods,
+        ),
+      ),
+    );
+  }
+  final eliminated = block[memberIndex];
+  if (indices.length < eliminated.indexCount) {
+    final i = indices.length;
+    final domain = eval(
+      eliminated.indices[i].type,
+      Env([...params, ...indices], globals),
+    );
+    return VPi(
+      domain,
+      FnClosure(
+        (value) => _buildMutualRecursor(
+          block,
+          memberIndex,
+          branches,
+          motiveSorts,
+          params,
+          motives,
+          [...indices, value],
+          methods,
+        ),
+      ),
+      implicit: eliminated.indices[i].implicit,
     );
   }
   if (methods.length < branches.length) {
@@ -2332,7 +2391,13 @@ Value _buildMutualRecursor(
         'mutual recursor method $global is outside the constructor list',
       );
     }
-    final methodType = _mutualMethodType(block, ownerIndex, ctor, motives);
+    final methodType = _mutualMethodType(
+      block,
+      ownerIndex,
+      ctor,
+      params,
+      motives,
+    );
     return VPi(
       methodType,
       FnClosure(
@@ -2341,17 +2406,19 @@ Value _buildMutualRecursor(
           memberIndex,
           branches,
           motiveSorts,
+          params,
           motives,
+          indices,
           [...methods, value],
-          env,
         ),
       ),
     );
   }
-  final eliminated = block[memberIndex];
   return VPi(
-    VData(eliminated.id, const <Value>[]),
-    FnClosure((scrutinee) => apply(motives[memberIndex], scrutinee)),
+    VData(eliminated.id, [...params, ...indices]),
+    FnClosure(
+      (scrutinee) => _applyMotive(motives[memberIndex], indices, scrutinee),
+    ),
   );
 }
 
@@ -2359,27 +2426,40 @@ Value _mutualMethodType(
   List<DataDecl> block,
   int ownerIndex,
   CtorDecl ctor,
+  List<Value> params,
   List<Value> motives,
-) => _buildMutualMethodArgs(block, ownerIndex, ctor, motives, const <Value>[]);
+) => _buildMutualMethodArgs(
+  block,
+  ownerIndex,
+  ctor,
+  params,
+  motives,
+  const <Value>[],
+);
 
 Value _buildMutualMethodArgs(
   List<DataDecl> block,
   int ownerIndex,
   CtorDecl ctor,
+  List<Value> params,
   List<Value> motives,
   List<Value> args,
 ) {
   final globals = _globalsFromActive();
   if (args.length < ctor.args.length) {
     final i = args.length;
-    final domain = eval(ctor.args[i].type, Env(args, globals));
+    final domain = eval(ctor.args[i].type, Env([...params, ...args], globals));
     return VPi(
       domain,
       FnClosure(
-        (value) => _buildMutualMethodArgs(block, ownerIndex, ctor, motives, [
-          ...args,
-          value,
-        ]),
+        (value) => _buildMutualMethodArgs(
+          block,
+          ownerIndex,
+          ctor,
+          params,
+          motives,
+          [...args, value],
+        ),
       ),
       implicit: ctor.args[i].implicit,
     );
@@ -2395,6 +2475,7 @@ Value _buildMutualMethodArgs(
     block,
     ownerIndex,
     ctor,
+    params,
     motives,
     args,
     recursive,
@@ -2406,6 +2487,7 @@ Value _buildMutualMethodIHs(
   List<DataDecl> block,
   int ownerIndex,
   CtorDecl ctor,
+  List<Value> params,
   List<Value> motives,
   List<Value> args,
   List<int> recursive,
@@ -2413,7 +2495,7 @@ Value _buildMutualMethodIHs(
 ) {
   if (index < recursive.length) {
     final j = recursive[index];
-    final ihType = _mutualIHType(block, ctor, j, motives, args);
+    final ihType = _mutualIHType(block, ctor, j, params, motives, args);
     return VPi(
       ihType,
       FnClosure(
@@ -2421,6 +2503,7 @@ Value _buildMutualMethodIHs(
           block,
           ownerIndex,
           ctor,
+          params,
           motives,
           args,
           recursive,
@@ -2429,9 +2512,18 @@ Value _buildMutualMethodIHs(
       ),
     );
   }
+  final globals = _globalsFromActive();
+  final env = Env([...params, ...args], globals);
+  final resultIndices = [
+    for (final index in ctor.resultIndices) eval(index, env),
+  ];
+  var result = motives[ownerIndex];
+  for (final index in resultIndices) {
+    result = apply(result, index);
+  }
   return apply(
-    motives[ownerIndex],
-    VConstr(block[ownerIndex].id, ctor.name, args),
+    result,
+    VConstr(block[ownerIndex].id, ctor.name, [...params, ...args]),
   );
 }
 
@@ -2439,6 +2531,7 @@ Value _mutualIHType(
   List<DataDecl> block,
   CtorDecl ctor,
   int j,
+  List<Value> params,
   List<Value> motives,
   List<Value> args,
 ) {
@@ -2462,10 +2555,10 @@ Value _mutualIHType(
   final priorArgs = args.sublist(0, j);
   final memberData = block[memberIndex];
   if (piChain.isEmpty) {
-    final env = Env(priorArgs, globals);
+    final env = Env([...params, ...priorArgs], globals);
     final subIndices = [
-      for (final idx in base.args.sublist(memberData.paramCount))
-        eval(idx, env),
+      for (final index in base.args.sublist(memberData.paramCount))
+        eval(index, env),
     ];
     return _applyMotive(motives[memberIndex], subIndices, args[j]);
   }
@@ -2476,6 +2569,7 @@ Value _mutualIHType(
     base,
     memberIndex,
     args[j],
+    params,
     priorArgs,
     0,
     const <Value>[],
@@ -2489,6 +2583,7 @@ Value _buildMutualIHFunction(
   TData base,
   int memberIndex,
   Value arg,
+  List<Value> params,
   List<Value> priorArgs,
   int index,
   List<Value> bound,
@@ -2496,7 +2591,7 @@ Value _buildMutualIHFunction(
   final globals = _globalsFromActive();
   final memberData = block[memberIndex];
   if (index == piChain.length) {
-    final env = Env([...priorArgs, ...bound], globals);
+    final env = Env([...params, ...priorArgs, ...bound], globals);
     final subIndices = [
       for (final idx in base.args.sublist(memberData.paramCount))
         eval(idx, env),
@@ -2507,7 +2602,7 @@ Value _buildMutualIHFunction(
     }
     return _applyMotive(motives[memberIndex], subIndices, applied);
   }
-  final env = Env([...priorArgs, ...bound], globals);
+  final env = Env([...params, ...priorArgs, ...bound], globals);
   final domain = eval(piChain[index].type, env);
   return VPi(
     domain,
@@ -2519,6 +2614,7 @@ Value _buildMutualIHFunction(
         base,
         memberIndex,
         arg,
+        params,
         priorArgs,
         index + 1,
         [...bound, value],

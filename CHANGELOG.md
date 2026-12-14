@@ -8,31 +8,33 @@ project is ready.
 
 **Mutual block recursors**
 
-- A two-member, parameterless, non-indexed `data ... and data ...` block now
-  emits a combined recursor for each member: `Even.Odd.rec`,
-  `Odd.Even.rec`, and their `.ind` variants for `Type`-sorted blocks, plus
-  `.rect` variants for `Prop`-sorted blocks that admit singleton elimination.
-  An `SProp`-sorted block emits `.rec` only. A `Prop` block whose constructor
-  takes a sibling-typed argument currently fails in the per-member binding
-  path before the combined heads are emitted; the fix is to evaluate
-  singleton elimination in the whole-block context. Each head takes one
-  motive per member and one method per constructor of the whole block, so a
-  method receives an induction hypothesis for a sibling-typed argument. The
-  names are flat top-level bindings resolved by the ordinary dotted-name
-  lookup. Larger, parameterized, and indexed blocks keep only the per-member
-  recursors, and the family `match` still lowers to the per-member head. The
-  export skips the block head bindings as derived recursors, records each
-  fragment mutual block under `core.blocks`, and encodes a block head use as a
-  `mutualRecursor` term tag; the independent checker decodes both and derives
-  the same block type and ι. A block head use now exports; the
-  `ExportMutualRecursorOutOfFragment` placeholder is gone. The rational
-  fragment has no mutual block, so its file and core hashes, audit, compare,
-  and lock are unchanged. The checker fixture
-  `doxa_checker/test/fixtures/mutual_block.export.json` covers Even/Odd, the
-  constant and dependent motives, and the Tree/Forest constructors.
-  `SPEC.md` describes the surface, and
-  `doxa_tooling/test/programs/positive/mutual_block_recursors.doxa` checks
-  the Even/Odd, Tree/Forest, and D/E definitions through the CLI.
+- A `data ... and data ...` block of two or more members that share one
+  parameter telescope, with a per-member index telescope, emits a combined
+  recursor for each member: `Even.Odd.rec`, `Odd.Even.rec`, and their `.ind`
+  variants for `Type`-sorted blocks, plus `.rect` variants for `Prop`-sorted
+  blocks that admit singleton elimination. An `SProp`-sorted block emits
+  `.rec` only. A `Prop` block whose constructor takes a sibling-typed
+  argument currently fails in the per-member binding path before the combined
+  heads are emitted; the fix is to evaluate singleton elimination in the
+  whole-block context. A block whose members have different parameter
+  telescopes gets no combined heads; a per-member parameter form is an owner
+  decision. Each head takes the shared parameters, one motive per member, the
+  eliminated member's indices, and one method per constructor of the whole
+  block, so a method receives an induction hypothesis at a sibling-typed
+  argument's own member and indices. The names are flat top-level bindings
+  resolved by the ordinary dotted-name lookup, and the family `match` still
+  lowers to the per-member head. The export skips the block head bindings as
+  derived recursors, records each fragment mutual block under `core.blocks`,
+  and encodes a block head use as a `mutualRecursor` term tag; the
+  independent checker decodes both and derives the same block type and ι. A
+  block head use now exports; the `ExportMutualRecursorOutOfFragment`
+  placeholder is gone. The rational fragment has no mutual block, so its file
+  and core hashes, audit, compare, and lock are unchanged. The checker
+  fixture `doxa_checker/test/fixtures/mutual_block.export.json` covers
+  Even/Odd, the constant and dependent motives, Tree/Forest, a shared
+  parameter block, an indexed block, and a three-member block.
+  `doxa_tooling/test/programs/positive/mutual_block_recursors.doxa` and
+  `mutual_block_extended.doxa` check the definitions through the CLI.
 
 **Parser recovery**
 
