@@ -180,3 +180,23 @@ val bIota: Eq Nat (bSize (cb (cc (ca b0)))) (succ (succ (succ zero))) :=
 
 val cIota: Eq Nat (cSize (cc (ca (cb c0)))) (succ (succ (succ zero))) :=
   refl (succ (succ (succ zero)))
+
+data P: Prop {
+  cp: Q -> P;
+} and data Q: Prop {
+  cq: P -> Q;
+}
+
+val pToNat: (p: P) -> Nat :=
+  P.Q.rect
+    ((p: P) => Nat)
+    ((q: Q) => Nat)
+    ((q: Q) => (ih: Nat) => zero)
+    ((p: P) => (ih: Nat) => zero)
+
+val qToNat: (q: Q) -> Nat :=
+  Q.P.rect
+    ((p: P) => Nat)
+    ((q: Q) => Nat)
+    ((q: Q) => (ih: Nat) => zero)
+    ((p: P) => (ih: Nat) => zero)

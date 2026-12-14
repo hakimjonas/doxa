@@ -660,12 +660,13 @@ member, so a `Type`/`Prop` block emits `.rec` only; the per-member heads cover
 the rest.
 
 A `Prop` block whose constructor takes a sibling-typed argument, as in
-`data P : Prop { cp : Q -> P; } and data Q : Prop { cq : P -> Q; }`, fails
-during elaboration before the combined heads are considered. The per-member
-binding path evaluates singleton elimination with only the current member
-registered, so the sibling type is unresolved. The fix is to evaluate that
-check in the whole-block context; until then this shape is outside the emitted
-slice.
+`data P : Prop { cp : Q -> P; } and data Q : Prop { cq : P -> Q; }`, emits the
+per-member `.rec`/`.rect` bindings and the combined `.rec`/`.rect` heads
+(`P.rect`, `Q.rect`, `P.Q.rect`, and `Q.P.rect`). Both the per-member and
+combined singleton-elimination decisions evaluate their constructor argument
+types in a context that registers every block member, so each sibling type
+resolves. The combined `.rect` heads are emitted only when every member admits
+singleton elimination.
 
 The block heads are ordinary flat top-level names. A dotted reference such as
 `Even.Odd.rec` resolves by flattening the dotted name and looking it up in the

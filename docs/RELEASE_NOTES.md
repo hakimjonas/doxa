@@ -39,9 +39,14 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
   `M0.M1.rec`/`M1.M0.rec` and the valid `.ind`/`.rect` variants, with the
   shared parameters, one motive per member, the eliminated member's indices,
   and one method per constructor of the block. A method receives an induction
-  hypothesis at a sibling-typed argument's own member and indices. The heads
-  export as a `core.blocks` record and a `mutualRecursor` term tag, and the
-  independent checker derives the same type and iota
+  hypothesis at a sibling-typed argument's own member and indices. A `Prop`
+  block whose constructor takes a sibling-typed argument emits its per-member
+  and combined `.rect` heads because singleton elimination runs in the
+  whole-block context, so `data P : Prop { cp : Q -> P; } and data
+  Q : Prop { cq : P -> Q; }` gives `P.rect`, `Q.rect`, `P.Q.rect`, and
+  `Q.P.rect` (`doxa_tooling/test/mutual_data_test.dart`). The heads export as
+  a `core.blocks` record and a `mutualRecursor` term tag, and the independent
+  checker derives the same type and iota
   (`doxa/test/mutual_recursor_test.dart`,
   `doxa_checker/test/fixtures/mutual_block.export.json`)
 - Strict-positivity check with nested-positivity support

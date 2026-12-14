@@ -13,26 +13,29 @@ project is ready.
   recursor for each member: `Even.Odd.rec`, `Odd.Even.rec`, and their `.ind`
   variants for `Type`-sorted blocks, plus `.rect` variants for `Prop`-sorted
   blocks that admit singleton elimination. An `SProp`-sorted block emits
-  `.rec` only. A `Prop` block whose constructor takes a sibling-typed
-  argument currently fails in the per-member binding path before the combined
-  heads are emitted; the fix is to evaluate singleton elimination in the
-  whole-block context. A block whose members have different parameter
-  telescopes gets no combined heads; a per-member parameter form is an owner
-  decision. Each head takes the shared parameters, one motive per member, the
-  eliminated member's indices, and one method per constructor of the whole
-  block, so a method receives an induction hypothesis at a sibling-typed
-  argument's own member and indices. The names are flat top-level bindings
-  resolved by the ordinary dotted-name lookup, and the family `match` still
-  lowers to the per-member head. The export skips the block head bindings as
-  derived recursors, records each fragment mutual block under `core.blocks`,
-  and encodes a block head use as a `mutualRecursor` term tag; the
-  independent checker decodes both and derives the same block type and ι. A
-  block head use now exports; the `ExportMutualRecursorOutOfFragment`
-  placeholder is gone. The rational fragment has no mutual block, so its file
-  and core hashes, audit, compare, and lock are unchanged. The checker
-  fixture `doxa_checker/test/fixtures/mutual_block.export.json` covers
-  Even/Odd, the constant and dependent motives, Tree/Forest, a shared
-  parameter block, an indexed block, and a three-member block.
+  `.rec` only. A `Prop` block whose constructor takes a sibling-typed argument
+  elaborates: singleton elimination for the per-member and combined `.rect`
+  decisions runs in a context that registers every block member, so
+  `data P : Prop { cp : Q -> P; } and data Q : Prop { cq : P -> Q; }` emits
+  `P.rect`, `Q.rect`, `P.Q.rect`, and `Q.P.rect`. A block whose members have
+  different parameter telescopes gets no combined heads; a per-member
+  parameter form is an owner decision. Each head takes the shared parameters,
+  one motive per member, the eliminated member's indices, and one method per
+  constructor of the whole block, so a method receives an induction
+  hypothesis at a sibling-typed argument's own member and indices. The names
+  are flat top-level bindings resolved by the ordinary dotted-name lookup,
+  and the family `match` still lowers to the per-member head. The export
+  skips the block head bindings as derived recursors, records each fragment
+  mutual block under `core.blocks`, and encodes a block head use as a
+  `mutualRecursor` term tag; the independent checker decodes both and derives
+  the same block type and ι. A block head use now exports; the
+  `ExportMutualRecursorOutOfFragment` placeholder is gone. The rational
+  fragment has no mutual block, so its file and core hashes, audit, compare,
+  and lock are unchanged. The checker fixture
+  `doxa_checker/test/fixtures/mutual_block.export.json` covers Even/Odd, the
+  constant and dependent motives, Tree/Forest, a shared parameter block, an
+  indexed block, a three-member block, and the sibling-typed `Prop` block's
+  combined `.rect` heads.
   `doxa_tooling/test/programs/positive/mutual_block_recursors.doxa` and
   `mutual_block_extended.doxa` check the definitions through the CLI.
 

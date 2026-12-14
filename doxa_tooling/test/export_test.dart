@@ -694,6 +694,9 @@ void main() {
         'members': ['mutual_block/Even', 'mutual_block/Odd'],
       },
       {
+        'members': ['mutual_block/P', 'mutual_block/Q'],
+      },
+      {
         'members': ['mutual_block/TreeP', 'mutual_block/ForestP'],
       },
       {
@@ -752,6 +755,16 @@ void main() {
         equals({
           'module': 'mutual_block',
           'declaration': 'mutual_block/EvenI.OddI.rec',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'mutual_block',
+          'declaration': 'mutual_block/P.Q.rect',
           'reason': 'derived-recursor',
         }),
       ),
