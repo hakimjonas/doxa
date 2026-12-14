@@ -655,4 +655,310 @@ void main() {
       expect(prettyTerm(quote(0, eval(oddApplication, ctx.env))), 'succ zero');
     });
   });
+  group('extended block shapes', () {
+    const program = '''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data EvenI : Nat -> Type {
+  ezeroI : EvenI zero;
+  esuccI : (n: Nat) -> OddI n -> EvenI (succ n);
+}
+and data OddI : Nat -> Type {
+  osuccI : (n: Nat) -> EvenI n -> OddI (succ n);
+}
+data TreeP[A: Type] : Type {
+  pleaf : TreeP A;
+  pnode : ForestP A -> ForestP A -> TreeP A;
+}
+and data ForestP[A: Type] : Type {
+  pfnil : ForestP A;
+  pfcons : TreeP A -> ForestP A -> ForestP A;
+}
+data A : Type {
+  a0 : A;
+  ca : B -> A;
+}
+and data B : Type {
+  b0 : B;
+  cb : C -> B;
+}
+and data C : Type {
+  c0 : C;
+  cc : A -> C;
+}
+data D2 : Nat -> Type {
+  dmk2 : (n: Nat) -> ((y: Nat) -> E2 y) -> D2 n;
+}
+and data E2 : Nat -> Type {
+  emk2 : (n: Nat) -> E2 n;
+}
+''';
+
+    test('an indexed two-member block types and reduces', () {
+      final env = _elabAndCheck(program);
+      final ctx = env.toCtx();
+      final evenI = env.lookupData('EvenI')!;
+      final oddI = env.lookupData('OddI')!;
+      expect(
+        prettyTerm(
+          synthMutualRecursorType([evenI, oddI], 'EvenI', const [null, null]),
+        ),
+        '(P: (_a: Nat) -> EvenI _a -> Type) -> '
+        '(Q: (_b: Nat) -> OddI _b -> Type) -> (_c: Nat) -> '
+        'P zero ezeroI -> '
+        '((n: Nat) -> (_d: OddI n) -> Q n _d -> '
+        'P (succ n) (esuccI n _d)) -> '
+        '((n: Nat) -> (_e: EvenI n) -> P n _e -> '
+        'Q (succ n) (osuccI n _e)) -> '
+        '(_f: EvenI _c) -> P _c _f',
+      );
+
+      const natT = TData('Nat', <Term>[]);
+      const evenIN = TData('EvenI', <Term>[TBound(0)]);
+      const oddIN = TData('OddI', <Term>[TBound(0)]);
+      const pI = TLam(natT, TLam(evenIN, natT), name: 'n');
+      const qI = TLam(natT, TLam(oddIN, natT), name: 'n');
+      const mZeroI = _zeroNat;
+      final mEsuccI = TLam(
+        natT,
+        TLam(oddIN, TLam(natT, _succ(const TBound(0)), name: 'ih'), name: 'o'),
+        name: 'n',
+      );
+      final mOsuccI = TLam(
+        natT,
+        TLam(evenIN, TLam(natT, _succ(const TBound(0)), name: 'ih'), name: 'e'),
+        name: 'n',
+      );
+      const headEvenI = TMutualRec(['EvenI', 'OddI'], 'EvenI', [null, null], [
+        'ezeroI',
+        'esuccI',
+        'osuccI',
+      ]);
+      const o1 = TConstr('OddI', 'osuccI', <Term>[
+        _zeroNat,
+        TConstr('EvenI', 'ezeroI', <Term>[]),
+      ]);
+      final e2 = TConstr('EvenI', 'esuccI', <Term>[_succ(_zeroNat), o1]);
+      final application = _apps(headEvenI, [
+        pI,
+        qI,
+        _succ(_succ(_zeroNat)),
+        mZeroI,
+        mEsuccI,
+        mOsuccI,
+        e2,
+      ]);
+      expect(prettyTerm(quote(0, infer(ctx, application))), 'Nat');
+      expect(_natCount(quote(0, eval(application, ctx.env))), 2);
+    });
+
+    test('a shared-parameter block types and reduces', () {
+      final env = _elabAndCheck(program);
+      final ctx = env.toCtx();
+      final treeP = env.lookupData('TreeP')!;
+      final forestP = env.lookupData('ForestP')!;
+      expect(
+        prettyTerm(
+          synthMutualRecursorType(
+            [treeP, forestP],
+            'TreeP',
+            const [null, null],
+          ),
+        ),
+        '(A: Type) -> (P: TreeP A -> Type) -> (Q: ForestP A -> Type) -> '
+        'P (pleaf A) -> '
+        '((_a: ForestP A) -> (_b: ForestP A) -> Q _a -> Q _b -> '
+        'P (pnode A _a _b)) -> Q (pfnil A) -> '
+        '((_c: TreeP A) -> (_d: ForestP A) -> P _c -> Q _d -> '
+        'Q (pfcons A _c _d)) -> (_e: TreeP A) -> P _e',
+      );
+
+      const natT = TData('Nat', <Term>[]);
+      const treeNat = TData('TreeP', <Term>[natT]);
+      const forestNat = TData('ForestP', <Term>[natT]);
+      const pTree = TLam(treeNat, natT);
+      const pForest = TLam(forestNat, natT);
+      const leafM = _zeroNat;
+      final nodeM = TLam(
+        forestNat,
+        TLam(
+          forestNat,
+          TLam(
+            natT,
+            TLam(natT, _succ(const TBound(1)), name: 'ih2'),
+            name: 'ih1',
+          ),
+          name: 'f2',
+        ),
+        name: 'f1',
+      );
+      const fnilM = _zeroNat;
+      final fconsM = TLam(
+        treeNat,
+        TLam(
+          forestNat,
+          TLam(
+            natT,
+            TLam(natT, _succ(const TBound(1)), name: 'ihf'),
+            name: 'iht',
+          ),
+          name: 'f',
+        ),
+        name: 't',
+      );
+      const headTree = TMutualRec(['TreeP', 'ForestP'], 'TreeP', [null, null], [
+        'pleaf',
+        'pnode',
+        'pfnil',
+        'pfcons',
+      ]);
+      final treeSize = _apps(headTree, [
+        natT,
+        pTree,
+        pForest,
+        leafM,
+        nodeM,
+        fnilM,
+        fconsM,
+      ]);
+      const pleaf = TConstr('TreeP', 'pleaf', <Term>[natT]);
+      const pfnil = TConstr('ForestP', 'pfnil', <Term>[natT]);
+      const t1 = TConstr('TreeP', 'pnode', <Term>[
+        natT,
+        TConstr('ForestP', 'pfcons', <Term>[natT, pleaf, pfnil]),
+        pfnil,
+      ]);
+      final application = _apps(treeSize, [t1]);
+      expect(prettyTerm(quote(0, infer(ctx, application))), 'Nat');
+      expect(_natCount(quote(0, eval(application, ctx.env))), 2);
+    });
+
+    test('a three-member block emits a head per member and reduces', () {
+      final env = _elabAndCheck(program);
+      final ctx = env.toCtx();
+      final a = env.lookupData('A')!;
+      final b = env.lookupData('B')!;
+      final c = env.lookupData('C')!;
+      expect(
+        prettyTerm(
+          synthMutualRecursorType([a, b, c], 'A', const [null, null, null]),
+        ),
+        '(P: A -> Type) -> (Q: B -> Type) -> (R: C -> Type) -> '
+        'P a0 -> ((_a: B) -> Q _a -> P (ca _a)) -> Q b0 -> '
+        '((_b: C) -> R _b -> Q (cb _b)) -> R c0 -> '
+        '((_c: A) -> P _c -> R (cc _c)) -> (_d: A) -> P _d',
+      );
+
+      const natT = TData('Nat', <Term>[]);
+      const aT = TData('A', <Term>[]);
+      const bT = TData('B', <Term>[]);
+      const cT = TData('C', <Term>[]);
+      const pa = TLam(aT, natT);
+      const qb = TLam(bT, natT);
+      const rc = TLam(cT, natT);
+      const aZero = _zeroNat;
+      final caM = TLam(
+        bT,
+        TLam(natT, _succ(const TBound(0)), name: 'ih'),
+        name: 'b',
+      );
+      const bZero = _zeroNat;
+      final cbM = TLam(
+        cT,
+        TLam(natT, _succ(const TBound(0)), name: 'ih'),
+        name: 'c',
+      );
+      const cZero = _zeroNat;
+      final ccM = TLam(
+        aT,
+        TLam(natT, _succ(const TBound(0)), name: 'ih'),
+        name: 'a',
+      );
+      final methods = [aZero, caM, bZero, cbM, cZero, ccM];
+      final branches = ['a0', 'ca', 'b0', 'cb', 'c0', 'cc'];
+      final headA = TMutualRec(
+        ['A', 'B', 'C'],
+        'A',
+        const [null, null, null],
+        branches,
+      );
+      final headB = TMutualRec(
+        ['A', 'B', 'C'],
+        'B',
+        const [null, null, null],
+        branches,
+      );
+      final headC = TMutualRec(
+        ['A', 'B', 'C'],
+        'C',
+        const [null, null, null],
+        branches,
+      );
+      final aSize = _apps(headA, [pa, qb, rc, ...methods]);
+      final bSize = _apps(headB, [pa, qb, rc, ...methods]);
+      final cSize = _apps(headC, [pa, qb, rc, ...methods]);
+      const a0 = TConstr('A', 'a0', <Term>[]);
+      const b0 = TConstr('B', 'b0', <Term>[]);
+      const c0 = TConstr('C', 'c0', <Term>[]);
+      Term ca(Term x) => TConstr('A', 'ca', <Term>[x]);
+      Term cb(Term x) => TConstr('B', 'cb', <Term>[x]);
+      Term cc(Term x) => TConstr('C', 'cc', <Term>[x]);
+      final aplic = _apps(aSize, [ca(cb(cc(a0)))]);
+      final bplic = _apps(bSize, [cb(cc(ca(b0)))]);
+      final cplic = _apps(cSize, [cc(ca(cb(c0)))]);
+      expect(_natCount(quote(0, eval(aplic, ctx.env))), 3);
+      expect(_natCount(quote(0, eval(bplic, ctx.env))), 3);
+      expect(_natCount(quote(0, eval(cplic, ctx.env))), 3);
+      expect(prettyTerm(quote(0, infer(ctx, aplic))), 'Nat');
+      expect(prettyTerm(quote(0, infer(ctx, bplic))), 'Nat');
+      expect(prettyTerm(quote(0, infer(ctx, cplic))), 'Nat');
+    });
+
+    test('an indexed Pi-chain argument types and reduces', () {
+      final env = _elabAndCheck(program);
+      final ctx = env.toCtx();
+      final d2 = env.lookupData('D2')!;
+      final e2 = env.lookupData('E2')!;
+      expect(
+        prettyTerm(synthMutualRecursorType([d2, e2], 'D2', const [null, null])),
+        '(P: (_a: Nat) -> D2 _a -> Type) -> '
+        '(Q: (_b: Nat) -> E2 _b -> Type) -> (_c: Nat) -> '
+        '((n: Nat) -> (_d: (y: Nat) -> E2 y) -> '
+        '((y: Nat) -> Q y (_d y)) -> P n (dmk2 n _d)) -> '
+        '((n: Nat) -> Q n (emk2 n)) -> (_e: D2 _c) -> P _c _e',
+      );
+
+      const natT = TData('Nat', <Term>[]);
+      const dN = TData('D2', <Term>[TBound(0)]);
+      const eY = TData('E2', <Term>[TBound(0)]);
+      const pD = TLam(natT, TLam(dN, natT), name: 'n');
+      const pE = TLam(natT, TLam(eY, natT), name: 'n');
+      final dmkM = TLam(
+        natT,
+        TLam(
+          const TPi(natT, eY, name: 'y'),
+          TLam(
+            const TPi(natT, natT, name: 'y'),
+            _succ(const TApp(TBound(0), _zeroNat)),
+            name: 'ih',
+          ),
+          name: 'f',
+        ),
+        name: 'n',
+      );
+      final emkM = TLam(natT, _succ(const TBound(0)), name: 'n');
+      const headD2 = TMutualRec(['D2', 'E2'], 'D2', [null, null], [
+        'dmk2',
+        'emk2',
+      ]);
+      final dCount = _apps(headD2, [pD, pE, _zeroNat, dmkM, emkM]);
+      const f = TLam(natT, TConstr('E2', 'emk2', <Term>[TBound(0)]), name: 'y');
+      const dmk = TConstr('D2', 'dmk2', <Term>[_zeroNat, f]);
+      final application = _apps(dCount, [dmk]);
+      expect(prettyTerm(quote(0, infer(ctx, application))), 'Nat');
+      expect(_natCount(quote(0, eval(application, ctx.env))), 2);
+    });
+  });
 }

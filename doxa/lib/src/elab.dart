@@ -12944,10 +12944,11 @@ List<TopBinding> _makeRecBindings(
 
 /// Build the combined block-recursor bindings for a mutual data block.
 ///
-/// First slice: exactly two members, every member parameterless and
-/// non-indexed. A block outside that slice gets no combined heads; its
-/// per-member `T.rec`/`T.ind`/`T.rect` bindings remain, so no
-/// `UnsupportedError` from `synthMutualRecursorType` escapes. See
+/// Supported shape: two or more members sharing one parameter telescope,
+/// with a per-member index telescope. A block whose members have different
+/// parameter telescopes gets no combined heads; its per-member
+/// `T.rec`/`T.ind`/`T.rect` bindings remain. That shape is a surface
+/// decision for the owner, not a per-member parameter form. See
 /// `docs/MUTUAL_RECURSOR_DESIGN.md`.
 ///
 /// For each member, with `<suffix>` the member name followed by the
@@ -12968,10 +12969,16 @@ List<TopBinding> _makeRecBindings(
 /// order and every constructor in block order. Each binding carries the
 /// eliminated member's span.
 List<TopBinding> _makeBlockRecBindings(TopEnv env, List<DataDecl> block) {
-  if (block.length != 2) return const <TopBinding>[];
-  for (final d in block) {
-    if (d.params.isNotEmpty || d.indices.isNotEmpty) {
+  if (block.length < 2) return const <TopBinding>[];
+  final shared = block.first;
+  for (final d in block.skip(1)) {
+    if (d.params.length != shared.params.length) {
       return const <TopBinding>[];
+    }
+    for (var i = 0; i < shared.params.length; i++) {
+      if (d.params[i].type != shared.params[i].type) {
+        return const <TopBinding>[];
+      }
     }
   }
 

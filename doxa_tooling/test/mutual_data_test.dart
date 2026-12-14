@@ -495,6 +495,10 @@ and data Forest[A: Type] : Type {
         'Tree.ind',
         'Forest.rec',
         'Forest.ind',
+        'Tree.Forest.rec',
+        'Tree.Forest.ind',
+        'Forest.Tree.rec',
+        'Forest.Tree.ind',
       ]);
     });
   });
@@ -834,117 +838,160 @@ val pUse : P := pId cp
     });
   });
 
-  group('combined block heads: skipped blocks', () {
-    test('a three-member block keeps only the per-member heads', () {
-      final env = _elabAndCheck('''
-data A : Type { ca : A; }
-and data B : Type { cb : B; }
-and data C : Type { cc : C; }
-val aTag : (a: A) -> A := A.rec ((x: A) => A) ca
-val bTag : (b: B) -> B := B.rec ((x: B) => B) cb
-val cTag : (c: C) -> C := C.rec ((x: C) => C) cc
-''');
+  group('combined block heads: extended shapes', () {
+    test('a three-member block emits one head per member', () {
+      const program = '''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data A : Type { a0 : A; ca : B -> A; }
+and data B : Type { b0 : B; cb : C -> B; }
+and data C : Type { c0 : C; cc : A -> C; }
+val aSize : (a: A) -> Nat :=
+  A.B.C.rec ((a: A) => Nat) ((b: B) => Nat) ((c: C) => Nat)
+    zero
+    ((b: B) => (ih: Nat) => succ ih)
+    zero
+    ((c: C) => (ih: Nat) => succ ih)
+    zero
+    ((a: A) => (ih: Nat) => succ ih)
+val bSize : (b: B) -> Nat :=
+  B.A.C.rec ((a: A) => Nat) ((b: B) => Nat) ((c: C) => Nat)
+    zero
+    ((b: B) => (ih: Nat) => succ ih)
+    zero
+    ((c: C) => (ih: Nat) => succ ih)
+    zero
+    ((a: A) => (ih: Nat) => succ ih)
+val cSize : (c: C) -> Nat :=
+  C.A.B.rec ((a: A) => Nat) ((b: B) => Nat) ((c: C) => Nat)
+    zero
+    ((b: B) => (ih: Nat) => succ ih)
+    zero
+    ((c: C) => (ih: Nat) => succ ih)
+    zero
+    ((a: A) => (ih: Nat) => succ ih)
+val aIota : Eq Nat (aSize (ca (cb (cc a0)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+val bIota : Eq Nat (bSize (cb (cc (ca b0)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+val cIota : Eq Nat (cSize (cc (ca (cb c0)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+''';
+      final env = _elab(program);
       expect(env.bindings.map((b) => b.name), [
+        'Eq.rec',
+        'Eq.rect',
+        'Nat.rec',
+        'Nat.ind',
         'A.rec',
         'A.ind',
         'B.rec',
         'B.ind',
         'C.rec',
         'C.ind',
-        'aTag',
-        'bTag',
-        'cTag',
+        'A.B.C.rec',
+        'A.B.C.ind',
+        'B.A.C.rec',
+        'B.A.C.ind',
+        'C.A.B.rec',
+        'C.A.B.ind',
+        'aSize',
+        'bSize',
+        'cSize',
+        'aIota',
+        'bIota',
+        'cIota',
       ]);
-      expect(
-        () => _elab('''
-data A : Type { ca : A; }
-and data B : Type { cb : B; }
-and data C : Type { cc : C; }
-val probe : A := A.B.C.rec
-'''),
-        throwsA(
-          isA<UnresolvedName>().having((e) => e.name, 'name', 'A.B.C.rec'),
-        ),
-      );
+      _checkProgram(program);
     });
 
-    test('a parameterized block keeps only the per-member heads', () {
-      final env = _elabAndCheck('''
-data Nat : Type { zero : Nat; }
+    test('a shared-parameter block emits and checks', () {
+      const program = '''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Tree[A: Type] : Type {
-  node : A -> Forest[A] -> Tree[A];
+  leaf : Tree A;
+  node : Forest A -> Forest A -> Tree A;
 }
 and data Forest[A: Type] : Type {
-  fnil : Forest[A];
-  fcons : Tree[A] -> Forest[A] -> Forest[A];
+  fnil : Forest A;
+  fcons : Tree A -> Forest A -> Forest A;
 }
+val treeSize : (t: Tree Nat) -> Nat :=
+  Tree.Forest.rec Nat
+    ((t: Tree Nat) => Nat)
+    ((f: Forest Nat) => Nat)
+    zero
+    ((f1: Forest Nat) => (f2: Forest Nat) =>
+      (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree Nat) => (f: Forest Nat) =>
+      (iht: Nat) => (ihf: Nat) => succ iht)
+val t1 : Tree Nat := node (fcons leaf fnil) fnil
+val treeIota : Eq Nat (treeSize t1) (succ (succ zero)) :=
+  refl (succ (succ zero))
+''';
+      final env = _elab(program);
+      expect(env.bindings.map((b) => b.name), contains('Tree.Forest.rec'));
+      expect(env.bindings.map((b) => b.name), contains('Forest.Tree.rec'));
+      _checkProgram(program);
+    });
+
+    test('an indexed two-member block emits and checks', () {
+      const program = '''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data EvenI : Nat -> Type {
+  ezeroI : EvenI zero;
+  esuccI : (n: Nat) -> OddI n -> EvenI (succ n);
+}
+and data OddI : Nat -> Type {
+  osuccI : (n: Nat) -> EvenI n -> OddI (succ n);
+}
+val evenICount : (n: Nat) -> EvenI n -> Nat :=
+  (n: Nat) => (e: EvenI n) =>
+    EvenI.OddI.rec
+      ((n: Nat) => (e: EvenI n) => Nat)
+      ((n: Nat) => (o: OddI n) => Nat)
+      n
+      zero
+      ((n: Nat) => (o: OddI n) => (ih: Nat) => succ ih)
+      ((n: Nat) => (e: EvenI n) => (ih: Nat) => succ ih)
+      e
+val evenI2 : EvenI (succ (succ zero)) :=
+  esuccI (succ zero) (osuccI zero ezeroI)
+val evenICountIota :
+  Eq Nat (evenICount (succ (succ zero)) evenI2) (succ (succ zero)) :=
+  refl (succ (succ zero))
+''';
+      final env = _elab(program);
+      expect(env.bindings.map((b) => b.name), contains('EvenI.OddI.rec'));
+      expect(env.bindings.map((b) => b.name), contains('OddI.EvenI.rec'));
+      _checkProgram(program);
+    });
+
+    test('a block with different parameter telescopes emits no heads', () {
+      final env = _elab('''
+data Nat : Type { zero : Nat; }
+data T[A: Type] : Type { t : T A; }
+and data F[B: Nat] : Type { f : F B; }
 ''');
       expect(env.bindings.map((b) => b.name), [
         'Nat.rec',
         'Nat.ind',
-        'Tree.rec',
-        'Tree.ind',
-        'Forest.rec',
-        'Forest.ind',
+        'T.rec',
+        'T.ind',
+        'F.rec',
+        'F.ind',
       ]);
       expect(
         () => _elab('''
 data Nat : Type { zero : Nat; }
-data Tree[A: Type] : Type {
-  node : A -> Forest[A] -> Tree[A];
-}
-and data Forest[A: Type] : Type {
-  fnil : Forest[A];
-  fcons : Tree[A] -> Forest[A] -> Forest[A];
-}
-val probe : (t: Tree Nat) -> Tree Nat := Tree.Forest.rec
+data T[A: Type] : Type { t : T A; }
+and data F[B: Nat] : Type { f : F B; }
+val probe : T Nat := T.F.rec
 '''),
-        throwsA(
-          isA<UnresolvedName>().having(
-            (e) => e.name,
-            'name',
-            'Tree.Forest.rec',
-          ),
-        ),
-      );
-    });
-
-    test('an indexed block keeps only the per-member heads', () {
-      final env = _elabAndCheck('''
-data Nat : Type { zero : Nat; }
-data EvenI : Nat -> Type {
-  ezeroI : EvenI zero;
-}
-and data OddI : Nat -> Type {
-  ooneI : OddI zero;
-}
-val e : EvenI zero := ezeroI
-val o : OddI zero := ooneI
-''');
-      expect(env.bindings.map((b) => b.name), [
-        'Nat.rec',
-        'Nat.ind',
-        'EvenI.rec',
-        'EvenI.ind',
-        'OddI.rec',
-        'OddI.ind',
-        'e',
-        'o',
-      ]);
-      expect(
-        () => _elab('''
-data Nat : Type { zero : Nat; }
-data EvenI : Nat -> Type {
-  ezeroI : EvenI zero;
-}
-and data OddI : Nat -> Type {
-  ooneI : OddI zero;
-}
-val probe : (e: EvenI zero) -> Nat := EvenI.OddI.rec
-'''),
-        throwsA(
-          isA<UnresolvedName>().having((e) => e.name, 'name', 'EvenI.OddI.rec'),
-        ),
+        throwsA(isA<UnresolvedName>().having((e) => e.name, 'name', 'T.F.rec')),
       );
     });
   });

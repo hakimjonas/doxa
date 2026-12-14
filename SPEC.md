@@ -615,18 +615,21 @@ Each product-form declaration generates its own `mk` constructor, scoped to that
 
 ### Mutual block recursors
 
-A mutual block of two members with no parameters and no indices also emits a
-combined recursor for each member. For members `M0` and `M1` in declaration
-order, the head that eliminates `M0` is `M0.M1.rec` and the head that
-eliminates `M1` is `M1.M0.rec`. The same rule names a three-member block's
-heads (`A.B.C.rec`, `B.A.C.rec`, `C.A.B.rec`), which a later increment emits.
+A mutual block of two or more members also emits a combined recursor for each
+member. All members share one parameter telescope; a member's motive takes that
+member's index telescope. For members `M0, ..., Mn-1` in declaration order, the
+head that eliminates `Mi` is named `Mi` followed by the other members in block
+order and the suffix `rec`, `ind`, or `rect`; Even/Odd gives `Even.Odd.rec` and
+`Odd.Even.rec`, and a three-member block gives `A.B.C.rec`, `B.A.C.rec`, and
+`C.A.B.rec`.
 
-Each head takes one motive per member in block order, then one method per
-constructor of every member in block order, then the scrutinee. A method takes
-its constructor's arguments and one induction hypothesis per recursive
-argument. The hypothesis uses the argument's own member, so the `esucc` method
-of `Even` receives a `Q` hypothesis for its `Odd` argument. A function-typed
-recursive argument repeats its Pi chain in the hypothesis.
+Each head takes the shared parameter telescope, one motive per member in block
+order, the eliminated member's indices, one method per constructor of every
+member in block order, and the scrutinee. A method takes its constructor's
+arguments and one induction hypothesis per recursive argument. The hypothesis
+uses the argument's own member and that argument's indices, so the `esucc`
+method of `Even` receives a `Q` hypothesis for its `Odd` argument. A
+function-typed recursive argument repeats its Pi chain in the hypothesis.
 
 ```doxa
 data Nat : Type {
@@ -666,11 +669,11 @@ slice.
 
 The block heads are ordinary flat top-level names. A dotted reference such as
 `Even.Odd.rec` resolves by flattening the dotted name and looking it up in the
-top-level bindings; no namespace entry is added. The first slice accepts
-exactly two members with empty parameter and index telescopes. A block with a
-parameterized or indexed member, or with three or more members, keeps only its
-per-member recursors. A family `match` over a mutual member also keeps the
-per-member recursor, because its arms cover the scrutinee's constructors only.
+top-level bindings; no namespace entry is added. A block whose members have
+different parameter telescopes gets no combined heads; its per-member heads
+remain. A per-member parameter form for that shape is an owner decision. A
+family `match` over a mutual member keeps the per-member recursor, because its
+arms cover the scrutinee's constructors only.
 
 The export skips a block head binding as a derived recursor and records each
 fragment mutual block under `core.blocks` as the member ids in declaration

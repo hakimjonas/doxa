@@ -34,13 +34,15 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
   dependency cycle is rejected with `MutualHeaderCycle`
   (`doxa_tooling/test/programs/positive/mutual_data_forward_header.doxa`,
   `doxa_tooling/test/mutual_data_test.dart`)
-- Combined mutual-block recursors for a two-member, parameterless,
-  non-indexed block: `M0.M1.rec`/`M1.M0.rec` and the valid `.ind`/`.rect`
-  variants, with one motive per member and one method per constructor of the
-  block. A method receives an induction hypothesis for a sibling-typed
-  argument. The heads export as a `core.blocks` record and a
-  `mutualRecursor` term tag, and the independent checker derives the same
-  type and iota (`doxa/test/mutual_recursor_test.dart`,
+- Combined mutual-block recursors for two or more members that share one
+  parameter telescope, with a per-member index telescope:
+  `M0.M1.rec`/`M1.M0.rec` and the valid `.ind`/`.rect` variants, with the
+  shared parameters, one motive per member, the eliminated member's indices,
+  and one method per constructor of the block. A method receives an induction
+  hypothesis at a sibling-typed argument's own member and indices. The heads
+  export as a `core.blocks` record and a `mutualRecursor` term tag, and the
+  independent checker derives the same type and iota
+  (`doxa/test/mutual_recursor_test.dart`,
   `doxa_checker/test/fixtures/mutual_block.export.json`)
 - Strict-positivity check with nested-positivity support
 - Auto-synthesised dependent eliminators (`T.ind`, `T.rec`) for every inductive
@@ -209,6 +211,9 @@ These are design non-goals, not omissions:
   written at concrete levels. `docs/SPEC_COVERAGE.md` lists the level tests
   under a "Universe polymorphism" heading; those tests exercise concrete
   levels, not polymorphism.
+- **Mutual block parameter telescopes**: a block whose members do not share
+  one parameter telescope gets no combined heads; its per-member recursors
+  remain. A per-member parameter form is an owner decision.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
   `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
   checked and compute. `Quot.ind` checks against a propositional family and

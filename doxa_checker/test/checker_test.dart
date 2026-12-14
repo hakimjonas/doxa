@@ -69,12 +69,15 @@ void main() {
     final artifact = loadArtifact('test/fixtures/mutual_block.export.json');
     final summary = checkArtifact(artifact);
     expect(summary.fragment, 'toy-v1');
-    expect(summary.declarations, 21);
-    expect(summary.inductives, 7);
-    expect(summary.definitions, 14);
+    expect(summary.declarations, 40);
+    expect(summary.inductives, 14);
+    expect(summary.definitions, 26);
     expect(summary.groups, 0);
     expect(artifact.globals.blocks, [
+      ['mutual_block/A', 'mutual_block/B', 'mutual_block/C'],
+      ['mutual_block/EvenI', 'mutual_block/OddI'],
       ['mutual_block/Even', 'mutual_block/Odd'],
+      ['mutual_block/TreeP', 'mutual_block/ForestP'],
       ['mutual_block/Tree', 'mutual_block/Forest'],
     ]);
     for (final id in [
@@ -83,6 +86,11 @@ void main() {
       'evenSelf',
       'treeSize',
       'forestSize',
+      'treePSize',
+      'evenICount',
+      'aSize',
+      'bSize',
+      'cSize',
     ]) {
       expect(
         artifact.globals.defs.containsKey('mutual_block/$id'),
@@ -159,6 +167,47 @@ void main() {
       natValue(1),
     );
     expect(normalForm('forestSize', fcons(leaf(), fnil())), natValue(1));
+
+    // Shared-parameter block: the head takes the parameter first.
+    expect(
+      normalForm('treePSize', const TTop('mutual_block/pTree1')),
+      natValue(2),
+    );
+
+    // Indexed two-member block: evenICount 2 evenI2 = 2.
+    Term evenI2() => TConstr('mutual_block/EvenI', 'esuccI', <Term>[
+      natValue(1),
+      TConstr('mutual_block/OddI', 'osuccI', <Term>[
+        natValue(0),
+        const TConstr('mutual_block/EvenI', 'ezeroI', <Term>[]),
+      ]),
+    ]);
+    final evenICount = globals.defs['mutual_block/evenICount']!.body;
+    var indexedValue = eval(evenICount, Env(const <Value>[], globals));
+    indexedValue = apply(
+      indexedValue,
+      eval(natValue(2), Env(const [], globals)),
+    );
+    indexedValue = apply(indexedValue, eval(evenI2(), Env(const [], globals)));
+    expect(quote(indexedValue, 0), natValue(2));
+
+    // Three-member block: each head eliminates a different member.
+    Term a0() => const TConstr('mutual_block/A', 'a0', <Term>[]);
+    Term b0() => const TConstr('mutual_block/B', 'b0', <Term>[]);
+    Term c0() => const TConstr('mutual_block/C', 'c0', <Term>[]);
+    Term ca(Term b) => TConstr('mutual_block/A', 'ca', <Term>[b]);
+    Term cb(Term c) => TConstr('mutual_block/B', 'cb', <Term>[c]);
+    Term cc(Term a) => TConstr('mutual_block/C', 'cc', <Term>[a]);
+    expect(normalForm('aSize', ca(cb(cc(a0())))), natValue(3));
+    expect(normalForm('bSize', cb(cc(ca(b0())))), natValue(3));
+    expect(normalForm('cSize', cc(ca(cb(c0())))), natValue(3));
+
+    // The indexed head applied to its index and a canonical Even has type
+    // Nat.
+    final indexedApplication = TApp(TApp(evenICount, natValue(2)), evenI2());
+    final indexedType = whnf(inferType(ctx, indexedApplication));
+    expect(indexedType, isA<VData>());
+    expect((indexedType as VData).name, nat);
 
     // The block head applied to the evenToNat prefix and a canonical Even
     // has type Nat.

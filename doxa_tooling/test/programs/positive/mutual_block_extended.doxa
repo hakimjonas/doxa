@@ -1,0 +1,104 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Tree[A: Type]: Type {
+  leaf: Tree A;
+  node: Forest A -> Forest A -> Tree A;
+} and data Forest[A: Type]: Type {
+  fnil: Forest A;
+  fcons: Tree A -> Forest A -> Forest A;
+}
+
+val treeSize: (t: Tree Nat) -> Nat :=
+  Tree.Forest.rec
+    Nat
+    ((t: Tree Nat) => Nat)
+    ((f: Forest Nat) => Nat)
+    zero
+    ((f1: Forest Nat) => (f2: Forest Nat) => (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: Tree Nat) => (f: Forest Nat) => (iht: Nat) => (ihf: Nat) => succ iht)
+
+val t1: Tree Nat := node (fcons leaf fnil) fnil
+
+val treeIota: Eq Nat (treeSize t1) (succ (succ zero)) := refl (succ (succ zero))
+
+data EvenI: Nat -> Type {
+  ezeroI: EvenI zero;
+  esuccI: (n: Nat) -> OddI n -> EvenI (succ n);
+} and data OddI: Nat -> Type {
+  osuccI: (n: Nat) -> EvenI n -> OddI (succ n);
+}
+
+val evenICount: (n: Nat) -> EvenI n -> Nat :=
+  (n: Nat) => (e: EvenI n) => EvenI.OddI.rec
+    ((n: Nat) => (e: EvenI n) => Nat)
+    ((n: Nat) => (o: OddI n) => Nat)
+    n
+    zero
+    ((n: Nat) => (o: OddI n) => (ih: Nat) => succ ih)
+    ((n: Nat) => (e: EvenI n) => (ih: Nat) => succ ih)
+    e
+
+val e2: EvenI (succ (succ zero)) := esuccI (succ zero) (osuccI zero ezeroI)
+
+val evenICountIota: Eq Nat (evenICount (succ (succ zero)) e2) (succ (succ zero)) :=
+  refl (succ (succ zero))
+
+data A: Type {
+  a0: A;
+  ca: B -> A;
+} and data B: Type {
+  b0: B;
+  cb: C -> B;
+} and data C: Type {
+  c0: C;
+  cc: A -> C;
+}
+
+val aSize: (a: A) -> Nat :=
+  A.B.C.rec
+    ((a: A) => Nat)
+    ((b: B) => Nat)
+    ((c: C) => Nat)
+    zero
+    ((b: B) => (ih: Nat) => succ ih)
+    zero
+    ((c: C) => (ih: Nat) => succ ih)
+    zero
+    ((a: A) => (ih: Nat) => succ ih)
+
+val bSize: (b: B) -> Nat :=
+  B.A.C.rec
+    ((a: A) => Nat)
+    ((b: B) => Nat)
+    ((c: C) => Nat)
+    zero
+    ((b: B) => (ih: Nat) => succ ih)
+    zero
+    ((c: C) => (ih: Nat) => succ ih)
+    zero
+    ((a: A) => (ih: Nat) => succ ih)
+
+val cSize: (c: C) -> Nat :=
+  C.A.B.rec
+    ((a: A) => Nat)
+    ((b: B) => Nat)
+    ((c: C) => Nat)
+    zero
+    ((b: B) => (ih: Nat) => succ ih)
+    zero
+    ((c: C) => (ih: Nat) => succ ih)
+    zero
+    ((a: A) => (ih: Nat) => succ ih)
+
+val aIota: Eq Nat (aSize (ca (cb (cc a0)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+
+val bIota: Eq Nat (bSize (cb (cc (ca b0)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))
+
+val cIota: Eq Nat (cSize (cc (ca (cb c0)))) (succ (succ (succ zero))) :=
+  refl (succ (succ (succ zero)))

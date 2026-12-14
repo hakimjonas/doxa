@@ -1264,11 +1264,13 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
   }
   final n = head.members.length;
   final b = head.branches.length;
-  final total = n + b + 1;
+  final p = eliminated.paramCount;
+  final i = eliminated.indexCount;
+  final total = p + n + i + b + 1;
   if (spine.length < total) return VNeutral(head, spine);
-  final motives = spine.sublist(0, n);
-  final methods = spine.sublist(n, n + b);
-  final raw = whnf(spine[n + b]);
+  final motives = spine.sublist(p, p + n);
+  final methods = spine.sublist(p + n + i, p + n + i + b);
+  final raw = whnf(spine[p + n + i + b]);
   final scrutinee = _resolution(raw) ?? raw;
   final extra = spine.sublist(total);
   if (scrutinee is VConstr) {
@@ -1298,7 +1300,7 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
             '"${scrutinee.dataName}"',
       );
     }
-    final params = scrutinee.args.sublist(0, eliminated.paramCount);
+    final ctorParams = scrutinee.args.sublist(0, eliminated.paramCount);
     final specArgs = scrutinee.args.sublist(eliminated.paramCount);
     var result = methods[branchIndex];
     for (var i = 0; i < specArgs.length; i++) {
@@ -1323,7 +1325,7 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
       head,
       eliminated,
       ctor,
-      params,
+      ctorParams,
       motives,
       methods,
       specArgs,
@@ -1413,6 +1415,7 @@ List<Value> _mutualRecursorIHs(
       result.add(
         _mutualRecursiveCall(
           head,
+          params,
           memberIndex,
           motives,
           methods,
@@ -1489,6 +1492,7 @@ Value _buildMutualFunctionIH(
     }
     return _mutualRecursiveCall(
       head,
+      params,
       memberIndex,
       motives,
       methods,
@@ -1524,20 +1528,20 @@ Value _buildMutualFunctionIH(
 
 Value _mutualRecursiveCall(
   NMutualRec head,
+  List<Value> params,
   int memberIndex,
   List<Value> motives,
   List<Value> methods,
   List<Value> indices,
   Value scrutinee,
 ) {
-  if (indices.isNotEmpty) {
-    throw const CheckerError(
-      'UnsupportedMutualRecursor',
-      'CORE 8.3',
-      'indexed mutual blocks are outside the checked slice',
-    );
-  }
-  final spine = <Value>[...motives, ...methods, scrutinee];
+  final spine = <Value>[
+    ...params,
+    ...motives,
+    ...indices,
+    ...methods,
+    scrutinee,
+  ];
   return whnf(
     VNeutral(
       NMutualRec(

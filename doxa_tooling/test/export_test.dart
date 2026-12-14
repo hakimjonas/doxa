@@ -685,7 +685,16 @@ void main() {
     final core = json['core']! as Map<String, Object?>;
     expect(core['blocks'], [
       {
+        'members': ['mutual_block/A', 'mutual_block/B', 'mutual_block/C'],
+      },
+      {
+        'members': ['mutual_block/EvenI', 'mutual_block/OddI'],
+      },
+      {
         'members': ['mutual_block/Even', 'mutual_block/Odd'],
+      },
+      {
+        'members': ['mutual_block/TreeP', 'mutual_block/ForestP'],
       },
       {
         'members': ['mutual_block/Tree', 'mutual_block/Forest'],
@@ -723,6 +732,26 @@ void main() {
         equals({
           'module': 'mutual_block',
           'declaration': 'mutual_block/Tree.Forest.ind',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'mutual_block',
+          'declaration': 'mutual_block/A.B.C.rec',
+          'reason': 'derived-recursor',
+        }),
+      ),
+    );
+    expect(
+      skipped,
+      contains(
+        equals({
+          'module': 'mutual_block',
+          'declaration': 'mutual_block/EvenI.OddI.rec',
           'reason': 'derived-recursor',
         }),
       ),
