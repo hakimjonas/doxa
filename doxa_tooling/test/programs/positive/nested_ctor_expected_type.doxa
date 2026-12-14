@@ -1,0 +1,36 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Leaf[A: Type]: Type {
+  mkl: Leaf A;
+}
+
+data Wrap[A: Type]: Type {
+  wrap: Leaf A -> Wrap A;
+}
+
+val p: (w: Wrap Nat) -> Nat := (w: Wrap Nat) => zero
+
+val directLeaf: Nat := p (wrap mkl)
+
+val ascribedLeaf: Wrap Nat := wrap mkl
+
+val viaIntermediate: Leaf Nat := mkl
+
+val viaInter: Nat := p (wrap viaIntermediate)
+
+data TreeP[A: Type]: Type {
+  pleaf: TreeP A;
+  pnode: ForestP A -> ForestP A -> TreeP A;
+} and data ForestP[A: Type]: Type {
+  pfnil: ForestP A;
+  pfcons: TreeP A -> ForestP A -> ForestP A;
+}
+
+val q: (t: TreeP Nat) -> Nat := (t: TreeP Nat) => zero
+
+val directTree: Nat := q (pnode (pfcons pleaf pfnil) pfnil)
+
+val directNil: Nat := q (pnode pfnil pfnil)

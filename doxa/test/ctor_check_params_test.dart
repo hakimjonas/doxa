@@ -8,6 +8,7 @@ import 'package:doxa/src/check.dart';
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/surface.dart';
+import 'package:doxa/src/term.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
 
@@ -129,6 +130,120 @@ val bad: Box3 Nat ((a: Nat) => (b: Nat) => Triv) := box3 zero true_
       expect(caught!.span, isNotNull);
       expect(caught.span!.start, badStart);
       expect(caught.span!.end, badStart + 'true_'.length);
+    });
+
+    test('a nested constructor application solves from the outer domain', () {
+      final env = _elabAndCheck('''
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+data Leaf[A: Type]: Type {
+  mkl: Leaf A;
+}
+data Wrap[A: Type]: Type {
+  wrap: Leaf A -> Wrap A;
+}
+val p: (w: Wrap Nat) -> Nat := (w: Wrap Nat) => zero
+val direct: Nat := p (wrap mkl)
+val ascribed: Wrap Nat := wrap mkl
+val viaIntermediate: Leaf Nat := mkl
+val viaInter: Nat := p (wrap viaIntermediate)
+''');
+      const natT = TData('Nat', <Term>[]);
+      const leafNat = TConstr('Leaf', 'mkl', <Term>[natT]);
+      const wrapNat = TConstr('Wrap', 'wrap', <Term>[natT, leafNat]);
+      expect(_binding(env, 'direct').term, const TApp(TTop('p'), wrapNat));
+      expect(_binding(env, 'ascribed').term, wrapNat);
+      expect(
+        _binding(env, 'viaIntermediate').term,
+        const TConstr('Leaf', 'mkl', <Term>[natT]),
+      );
+      expect(_binding(env, 'viaInter').name, 'viaInter');
+    });
+
+    test('a nested mutual constructor application solves both parameters', () {
+      final env = _elabAndCheck('''
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+data TreeP[A: Type]: Type {
+  pleaf: TreeP A;
+  pnode: ForestP A -> ForestP A -> TreeP A;
+}
+and data ForestP[A: Type]: Type {
+  pfnil: ForestP A;
+  pfcons: TreeP A -> ForestP A -> ForestP A;
+}
+val p: (t: TreeP Nat) -> Nat := (t: TreeP Nat) => zero
+val direct: Nat := p (pnode (pfcons pleaf pfnil) pfnil)
+val directNil: Nat := p (pnode pfnil pfnil)
+''');
+      const natT = TData('Nat', <Term>[]);
+      const pleaf = TConstr('TreeP', 'pleaf', <Term>[natT]);
+      const pfnil = TConstr('ForestP', 'pfnil', <Term>[natT]);
+      const pfcons = TConstr('ForestP', 'pfcons', <Term>[natT, pleaf, pfnil]);
+      const pnode = TConstr('TreeP', 'pnode', <Term>[natT, pfcons, pfnil]);
+      const pnodeNil = TConstr('TreeP', 'pnode', <Term>[natT, pfnil, pfnil]);
+      expect(_binding(env, 'direct').term, const TApp(TTop('p'), pnode));
+      expect(_binding(env, 'directNil').term, const TApp(TTop('p'), pnodeNil));
+    });
+
+    test('a wrong nested constructor argument reports its inner span', () {
+      const src = '''
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+data Leaf[A: Type]: Type {
+  mkl: Leaf A;
+}
+data Wrap[A: Type]: Type {
+  wrap: Leaf A -> Wrap A;
+}
+val p: (w: Wrap Nat) -> Nat := (w: Wrap Nat) => zero
+val bad: Nat := p (wrap zero)
+''';
+      TypeMismatch? caught;
+      try {
+        _elabAndCheck(src);
+      } on TypeMismatch catch (e) {
+        caught = e;
+      }
+      expect(caught, isNotNull, reason: 'expected a TypeMismatch');
+      final badStart = src.lastIndexOf('zero');
+      expect(caught!.span, isNotNull);
+      expect(caught.span!.start, badStart);
+      expect(caught.span!.end, badStart + 'zero'.length);
+    });
+
+    test('an unresolved outer parameter does not guess the nested one', () {
+      const src = '''
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+data Leaf[A: Type]: Type {
+  mkl: Leaf A;
+}
+data Wrap[A: Type]: Type {
+  wrap: Leaf A -> Wrap A;
+}
+fun f{A: Type}(w: Wrap A): Nat := zero
+val bad := f (wrap mkl)
+''';
+      TypeMismatch? caught;
+      try {
+        _elabAndCheck(src);
+      } on TypeMismatch catch (e) {
+        caught = e;
+      }
+      expect(caught, isNotNull, reason: 'expected a TypeMismatch');
+      final badStart = src.lastIndexOf('mkl');
+      expect(caught!.span, isNotNull);
+      expect(caught.span!.start, badStart);
+      expect(caught.span!.end, badStart + 'mkl'.length);
     });
   });
 }

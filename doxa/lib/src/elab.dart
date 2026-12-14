@@ -3527,20 +3527,95 @@ Term _appendAppTerm(
         }
       }
 
+      // 1.5. Propagate a known outer domain into a right-deep nested
+      //      constructor argument. The reverse pass below elaborates the
+      //      innermost application first; a constructor application in
+      //      argument position would allocate its own parameter metas
+      //      before the enclosing Pi domain is available, so its parameter
+      //      meta would meet the outer one in subtype. Pre-solve the nested
+      //      constructor's parameters from the known Pi domain and seed the
+      //      flattened head entry. Ordinary right-deep chains skip this
+      //      pass and keep the existing iterative path and allocation
+      //      order.
+      final n = fns.length;
+      final headTs = List<Term?>.filled(n, null);
+      final headVs = List<Value?>.filled(n, null);
+      final headPis = List<VPi?>.filled(n, null);
+
+      (Term, Value, VPi?) rawHead(int i) {
+        final cachedT = headTs[i];
+        final cachedV = headVs[i];
+        if (cachedT != null && cachedV != null) {
+          return (cachedT, cachedV, headPis[i]);
+        }
+        // Innermost or right-deep: infer the fn expression.
+        final (rawFT, rawFV) = _inferExpr(state, fns[i]);
+        final (impT, impV) = _insertImplicits(state, rawFT, rawFV, expr.span);
+        final pi = _asHeadPi(state, impV);
+        headTs[i] = impT;
+        headVs[i] = impV;
+        headPis[i] = pi;
+        return (impT, impV, pi);
+      }
+
+      for (var i = 0; i < n - 1; i++) {
+        if (followFn[i]) continue;
+        final rootExpr = argExprs[i];
+        final ctorApp = _constructorApplication(state, rootExpr);
+        if (ctorApp == null) continue;
+        final (_, _, outerPi) = rawHead(i);
+        if (outerPi == null) continue;
+        final expected = outerPi.domain;
+        if (expected is! VData || state.ctx.metas == null) continue;
+        final (dataDecl, ctorDecl, head, args) = ctorApp;
+        if (dataDecl.name != expected.name ||
+            args.length != ctorDecl.args.length ||
+            dataDecl.params.length > expected.args.length) {
+          continue;
+        }
+        final metas = state.ctx.metas!;
+        if (expected.args
+            .take(dataDecl.params.length)
+            .any(
+              (arg) =>
+                  _containsUnsolvedMeta(arg, metas, state.ctx.env.topBindings),
+            )) {
+          continue;
+        }
+        // The nested root's constructor head is the first non-followFn
+        // entry after the root.
+        var k = i + 1;
+        while (followFn[k]) {
+          k++;
+        }
+        if (headTs[k] != null) continue;
+        final solved = _solveCtorHead(
+          state,
+          dataDecl,
+          ctorDecl,
+          head,
+          expected,
+        );
+        if (solved == null) continue;
+        headTs[k] = solved.headT;
+        headVs[k] = solved.headV;
+        headPis[k] = _asHeadPi(state, solved.headV);
+      }
+
       // 2. Process from innermost (last) to outermost (first).
       //    Maintain running (resultT, resultV).
       Term? resultT;
       Value? resultV;
-      for (var i = fns.length - 1; i >= 0; i--) {
+      for (var i = n - 1; i >= 0; i--) {
         // 2a. Determine function head term and value.
         final Term headT;
         final Value headV;
-        if (i == fns.length - 1 || !followFn[i]) {
-          // Innermost or right-deep: infer the fn expression.
-          final (rawFT, rawFV) = _inferExpr(state, fns[i]);
-          final (impT, impV) = _insertImplicits(state, rawFT, rawFV, expr.span);
-          headT = impT;
-          headV = impV;
+        if (i == n - 1 || !followFn[i]) {
+          // Innermost or right-deep: infer the fn expression, or reuse
+          // the head pre-solved from an outer domain.
+          final (rawT, rawV, _) = rawHead(i);
+          headT = rawT;
+          headV = rawV;
         } else {
           // Left-deep non-innermost: the fn is the previous result.
           final (impT, impV) = _insertImplicits(
@@ -3559,17 +3634,7 @@ Term _appendAppTerm(
         // VNeutral(NTop(name)).  Extract the real Pi type from
         // topBindings so argument elaboration checks against the
         // correct domain.
-        final headVAsPi =
-            headV is VPi
-                ? headV
-                : (headV is VNeutral && headV.neutral is NTop
-                    ? (switch (state.ctx.env
-                        .lookupTop((headV.neutral as NTop).name)
-                        ?.type) {
-                      final VPi pi => pi,
-                      _ => null,
-                    })
-                    : null);
+        final headVAsPi = _asHeadPi(state, headV);
         if (i == fns.length - 1 || followFn[i]) {
           // Innermost or left-deep: arg is a raw SExpr.
           if (headVAsPi != null) {
@@ -4759,20 +4824,59 @@ Term _eqTrans(
   return null;
 }
 
-/// Check a constructor application against [expected], solving the
-/// data parameters from [expected] before checking the explicit
-/// arguments.
-///
-/// Returns null when parameter unification fails, so the caller can
-/// fall back to the existing infer-then-conv path and preserve its
-/// diagnostics. Argument checking and the final result check throw
-/// [TypeMismatch] on a genuine error.
-Term? _checkCtorApp(
+/// True when [v] may contain an unsolved metavariable. Conservative:
+/// shapes whose contents are not inspected (closures, stuck matches)
+/// report true so pre-solving from a parameter skips them rather than
+/// committing an intersection or meta-to-meta solution.
+bool _containsUnsolvedMeta(
+  Value v,
+  MetaContext metas,
+  Map<String, TopBindingEntry>? topBindings,
+) {
+  final forced = forceMetaHead(v, metas, topBindings);
+  switch (forced) {
+    case VType():
+    case VProp():
+    case VSProp():
+      return false;
+    case VData(:final args):
+    case VConstr(:final args):
+      return args.any((arg) => _containsUnsolvedMeta(arg, metas, topBindings));
+    case VNeutral(:final neutral):
+      var n = neutral;
+      while (n is NApp) {
+        if (_containsUnsolvedMeta(n.arg, metas, topBindings)) return true;
+        n = n.fn;
+      }
+      return switch (n) {
+        NVar() || NTop() => false,
+        _ => true,
+      };
+    default:
+      return true;
+  }
+}
+
+/// Return [headV] as a [VPi], resolving an opaque placeholder's
+/// `VNeutral(NTop(name))` through `topBindings`.
+VPi? _asHeadPi(_ElabState state, Value headV) {
+  if (headV is VPi) return headV;
+  if (headV is VNeutral && headV.neutral is NTop) {
+    final name = (headV.neutral as NTop).name;
+    final type = state.ctx.env.lookupTop(name)?.type;
+    if (type is VPi) return type;
+  }
+  return null;
+}
+
+/// Solve a constructor application's data parameters from [expected]
+/// and return the instantiated head term and type, or null when there
+/// are no metas or the parameter prefix does not match.
+({TConstr headT, Value headV})? _solveCtorHead(
   _ElabState state,
   DataDecl dataDecl,
   CtorDecl ctorDecl,
   SExpr head,
-  List<SExpr> args,
   VData expected,
 ) {
   final metas = state.ctx.metas;
@@ -4816,6 +4920,31 @@ Term? _checkCtorApp(
     definitionSpan: definition.span,
     definitionFile: definition.file,
   );
+  return (headT: headT, headV: headV);
+}
+
+/// Check a constructor application against [expected], solving the
+/// data parameters from [expected] before checking the explicit
+/// arguments.
+///
+/// Returns null when parameter unification fails, so the caller can
+/// fall back to the existing infer-then-conv path and preserve its
+/// diagnostics. Argument checking and the final result check throw
+/// [TypeMismatch] on a genuine error.
+Term? _checkCtorApp(
+  _ElabState state,
+  DataDecl dataDecl,
+  CtorDecl ctorDecl,
+  SExpr head,
+  List<SExpr> args,
+  VData expected,
+) {
+  final metas = state.ctx.metas;
+  if (metas == null) return null;
+  final solved = _solveCtorHead(state, dataDecl, ctorDecl, head, expected);
+  if (solved == null) return null;
+  final headT = solved.headT;
+  final headV = solved.headV;
 
   // Check the explicit arguments in order against the instantiated
   // Pi domains, advancing the codomain after each one.

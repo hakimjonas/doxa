@@ -246,7 +246,7 @@ The number-theory layer is outside the rational fragment in
 `caseStudy.doxa` imports it and keeps only the `sqrt2` statement and proof;
 `rational.doxa` does not import it, so the export is unchanged.
 
-Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments.
+Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments. A constructor application in argument position solves its data parameters from the enclosing Pi domain when that domain is a data type whose parameter prefix contains no unsolved metavariables, before the constructor's explicit arguments are checked.
 
 ```doxa
 fun id[A: Type](x: A): A := x
