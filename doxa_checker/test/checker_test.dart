@@ -69,14 +69,15 @@ void main() {
     final artifact = loadArtifact('test/fixtures/mutual_block.export.json');
     final summary = checkArtifact(artifact);
     expect(summary.fragment, 'toy-v1');
-    expect(summary.declarations, 40);
-    expect(summary.inductives, 14);
-    expect(summary.definitions, 26);
+    expect(summary.declarations, 44);
+    expect(summary.inductives, 16);
+    expect(summary.definitions, 28);
     expect(summary.groups, 0);
     expect(artifact.globals.blocks, [
       ['mutual_block/A', 'mutual_block/B', 'mutual_block/C'],
       ['mutual_block/EvenI', 'mutual_block/OddI'],
       ['mutual_block/Even', 'mutual_block/Odd'],
+      ['mutual_block/P', 'mutual_block/Q'],
       ['mutual_block/TreeP', 'mutual_block/ForestP'],
       ['mutual_block/Tree', 'mutual_block/Forest'],
     ]);
@@ -91,6 +92,8 @@ void main() {
       'aSize',
       'bSize',
       'cSize',
+      'pToNat',
+      'qToNat',
     ]) {
       expect(
         artifact.globals.defs.containsKey('mutual_block/$id'),
@@ -216,6 +219,24 @@ void main() {
     final inferred = whnf(inferType(ctx, application));
     expect(inferred, isA<VData>());
     expect((inferred as VData).name, nat);
+
+    // The sibling-typed Prop block's combined .rect head takes Type 0
+    // motives: the inferred motive codomain is Type 0, not Prop.
+    const p = 'mutual_block/P';
+    const q = 'mutual_block/Q';
+    const rectHead = TMutualRec([p, q], p, [TType(0), TType(0)], ['cp', 'cq']);
+    final rectType = whnf(inferType(ctx, rectHead));
+    expect(rectType, isA<VPi>());
+    final rectMotive = (rectType as VPi).domain;
+    expect(rectMotive, isA<VPi>());
+    final rectMotiveDomain = whnf((rectMotive as VPi).domain);
+    expect(rectMotiveDomain, isA<VData>());
+    expect((rectMotiveDomain as VData).name, p);
+    final rectSort = whnf(
+      rectMotive.codomain.apply(const VNeutral(NVar(0), <Value>[])),
+    );
+    expect(rectSort, isA<VType>());
+    expect((rectSort as VType).level, 0);
   });
 
   test('a core hash mismatch is rejected', () {

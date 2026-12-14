@@ -6725,7 +6725,8 @@ DeclResult _elabDecl(
         // Each recursor binding gets its parent data decl's span
         // (which is the member's span, not the block's) so
         // diagnostics on a recursor cite its own data.
-        for (final d in dataDecls) ..._makeRecBindings(topEnv, d, d.span),
+        for (final d in dataDecls)
+          ..._makeRecBindings(topEnv, d, d.span, block: dataDecls),
         // Combined block heads follow the per-member bindings. They
         // are emitted only for the first slice (two members, no
         // parameters, no indices); every other block keeps just the
@@ -6742,7 +6743,13 @@ DeclResult _elabDecl(
         namespaceBindings: {
           for (final d in dataDecls)
             d.name: {
-              for (final b in _makeRecBindings(topEnv, d, d.span)) b.name,
+              for (final b in _makeRecBindings(
+                topEnv,
+                d,
+                d.span,
+                block: dataDecls,
+              ))
+                b.name,
               for (final c in d.ctors) c.name,
             },
         },
@@ -12878,8 +12885,9 @@ List<CtorDecl> _elabDataCtors(
 List<TopBinding> _makeRecBindings(
   TopEnv env,
   DataDecl dataDecl,
-  DoxaSpan span,
-) {
+  DoxaSpan span, {
+  List<DataDecl>? block,
+}) {
   // SProp-sorted data: only the default .rec (no .ind/.rect).
   // The motive sort stays as SProp; elimination into Type is forbidden.
   if (dataDecl.sort is TSProp) {
@@ -12918,12 +12926,15 @@ List<TopBinding> _makeRecBindings(
   // admitsSingletonElim runs on the elab-time Ctx, at this point the
   // data decl has already been registered (by _elabData, which calls
   // this helper after the DataDecl is built and added in the
-  // decl-result path). We use `env.toCtx()` extended by the decl.
+  // decl-result path). A mutual block passes every member as [block] so
+  // singleton elimination sees sibling-typed constructor arguments; the
+  // single-data path registers only [dataDecl].
   if (dataDecl.sort is TProp) {
+    final members = block ?? <DataDecl>[dataDecl];
     final ctx =
         TopEnv(
           env.bindings,
-          [...env.dataDecls, dataDecl],
+          [...env.dataDecls, ...members],
           env.classRegistry,
           env.namespaceBindings,
           env.importState,

@@ -78,16 +78,9 @@ the reason is noted in the gaps section.
 
 ## Gaps
 
-The cross-recursor gap is closed; see "Closed gaps". Two limitations remain in
-the mutual block slice. The sibling-typed `Prop` shape has no direct test; the
-different-telescope shape's skip is tested in `mutual_data_test`.
-
-**Sibling-typed `Prop` members.** A `Prop` block whose constructor takes a
-sibling-typed argument, as in `data P : Prop { cp : Q -> P; } and data
-Q : Prop { cq : P -> Q; }`, fails in the per-member binding path before the
-combined heads are emitted. Singleton elimination there runs with only the
-current member registered, so the sibling type is unresolved. The fix is to
-evaluate that check in the whole-block context; `SPEC.md` records the shape.
+The cross-recursor gap and the sibling-typed `Prop` gap are closed; see "Closed
+gaps". One limitation remains in the mutual block slice: the different-telescope
+shape's skip is tested in `mutual_data_test`.
 
 **Different parameter telescopes.** A block whose members do not share one
 parameter telescope gets no combined heads; its per-member heads remain. A
@@ -108,6 +101,18 @@ heads and the flat resolution.
 `doxa_checker/test/checker_test.dart` check the export record, the
 `mutualRecursor` tag, the checker's block type, and the iota for every fixture
 constructor.
+
+The sibling-typed `Prop` gap is closed. Singleton elimination for both the
+per-member binding path and the combined block-head path evaluates in a context
+that registers every block member, so `data P : Prop { cp : Q -> P; } and data
+Q : Prop { cq : P -> Q; }` emits `P.rect`, `Q.rect`, `P.Q.rect`, and
+`Q.P.rect`. `doxa_tooling/test/mutual_data_test.dart` checks the block, the
+binding list, the Type 0 motives, the CLI check, and that a two-constructor or
+informative-argument member still rejects `.rect`.
+`doxa_checker/test/fixtures/mutual_block.export.json` and
+`doxa_checker/test/checker_test.dart` check the exported combined `.rect`.
+The rational fragment has no mutual block, so the fragment counts and hashes,
+audit, compare, and statement lock are unchanged.
 
 The multi-field projection and multi-method class gaps are closed.
 `doxa/test/record_surface_test.dart` checks construction and projection for a

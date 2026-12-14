@@ -349,13 +349,12 @@ Each entry is a documented limit or a next-track item. A documented limit is
 implemented behavior that `SPEC.md`, a test, or a named file records. A
 next-track item is planned work with a named anchor.
 
-The SPEC coverage limits are the notes in the section "Gaps" of
-`docs/SPEC_COVERAGE.md` and the remaining constant-type and Pi `returning`
-forms recorded in that file's "Closed gaps" note.
+The SPEC coverage limit is the different-telescope note in the section "Gaps"
+of `docs/SPEC_COVERAGE.md`. The constant-type and Pi `returning` forms remain
+recorded in that file's "Closed gaps" note.
 
 | Gap | Kind | Anchor |
 |---|---|---|
-| Sibling-typed `Prop` members: a `Prop` block whose constructor takes a sibling-typed argument fails in the per-member binding path, before the combined heads are emitted; the fix is to evaluate singleton elimination in the whole-block context. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `SPEC.md` "Mutual block recursors" |
 | Different mutual-block parameter telescopes: a block whose members do not share one parameter telescope gets no combined heads; a per-member parameter form is an owner decision. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `doxa_tooling/test/mutual_data_test.dart` |
 | Constant-type and Pi `returning` forms: the family form lowers non-indexed and indexed data to the recursor; the constant type and Pi forms remain on `TMatch`; the constant form substitutes the scrutinee in the expected type only for non-indexed data. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |

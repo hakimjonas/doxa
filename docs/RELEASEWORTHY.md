@@ -381,10 +381,6 @@ legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
-   - the sibling-typed `Prop` limitation in the mutual block slice: a `Prop`
-     block whose constructor takes a sibling-typed argument fails in the
-     per-member binding path, before the combined heads are emitted
-     (`docs/SPEC_COVERAGE.md` "Gaps"; `SPEC.md` "Mutual block recursors");
    - a per-member parameter form for a block whose members do not share one
      telescope (`docs/SPEC_COVERAGE.md` "Gaps";
      `doxa_tooling/test/mutual_data_test.dart`);

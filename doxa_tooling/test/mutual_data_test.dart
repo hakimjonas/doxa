@@ -1,6 +1,8 @@
 /// Mutual `data` blocks.
 library;
 
+import 'dart:io';
+
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/parse.dart';
@@ -993,6 +995,186 @@ val probe : T Nat := T.F.rec
 '''),
         throwsA(isA<UnresolvedName>().having((e) => e.name, 'name', 'T.F.rec')),
       );
+    });
+  });
+
+  group('sibling-typed Prop blocks', () {
+    const siblingProp = '''
+data P : Prop {
+  cp : Q -> P;
+}
+and data Q : Prop {
+  cq : P -> Q;
+}
+''';
+
+    test('emits per-member and combined .rec/.rect heads', () {
+      final env = _elab(siblingProp);
+      expect(env.bindings.map((b) => b.name), [
+        'P.rec',
+        'P.rect',
+        'Q.rec',
+        'Q.rect',
+        'P.Q.rec',
+        'P.Q.rect',
+        'Q.P.rec',
+        'Q.P.rect',
+      ]);
+      final p = env.lookupData('P')!;
+      final q = env.lookupData('Q')!;
+      final ctx = env.toCtx();
+      expect(admitsSingletonElim(p, ctx), isTrue);
+      expect(admitsSingletonElim(q, ctx), isTrue);
+      const type0 = TType(LLevel(0));
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'P.rect').type,
+        synthRecursorType(p, motiveSort: type0),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Q.rect').type,
+        synthRecursorType(q, motiveSort: type0),
+      );
+      const sorts = <Term?>[type0, type0];
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'P.Q.rect').type,
+        synthMutualRecursorType([p, q], 'P', sorts),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Q.P.rect').type,
+        synthMutualRecursorType([p, q], 'Q', sorts),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'P.Q.rect').term,
+        const TMutualRec(
+          <String>['P', 'Q'],
+          'P',
+          <Term?>[type0, type0],
+          <String>['cp', 'cq'],
+        ),
+      );
+      expect(
+        env.bindings.firstWhere((b) => b.name == 'Q.P.rect').term,
+        const TMutualRec(
+          <String>['P', 'Q'],
+          'Q',
+          <Term?>[type0, type0],
+          <String>['cp', 'cq'],
+        ),
+      );
+    });
+
+    test('the combined .rect heads check with Type 0 motives', () {
+      final env = _checkProgram('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data P : Prop {
+  cp : Q -> P;
+}
+and data Q : Prop {
+  cq : P -> Q;
+}
+val pRect : (p: P) -> Nat :=
+  P.rect ((p: P) => Nat) ((q: Q) => zero)
+val qRect : (q: Q) -> Nat :=
+  Q.rect ((q: Q) => Nat) ((p: P) => zero)
+val pElim : (p: P) -> Nat :=
+  P.Q.rect ((p: P) => Nat) ((q: Q) => Nat)
+    ((q: Q) => (ih: Nat) => zero)
+    ((p: P) => (ih: Nat) => zero)
+val qElim : (q: Q) -> Nat :=
+  Q.P.rect ((p: P) => Nat) ((q: Q) => Nat)
+    ((q: Q) => (ih: Nat) => zero)
+    ((p: P) => (ih: Nat) => zero)
+''');
+      expect(env.bindings.map((b) => b.name), contains('P.Q.rect'));
+      expect(env.bindings.map((b) => b.name), contains('Q.P.rect'));
+      _elabAndCheck(siblingProp);
+    });
+
+    test('doxa check accepts the sibling-typed Prop block', () async {
+      final dir = Directory.systemTemp.createTempSync('doxa-mutual-prop-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/mutual_prop.doxa')
+        ..writeAsStringSync(siblingProp);
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa.dart',
+        'check',
+        file.path,
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      expect(result.stdout, contains('OK:'));
+    });
+
+    test('a two-constructor member still rejects .rect', () {
+      final env = _elab('''
+data P : Prop {
+  p1 : P;
+  p2 : P;
+}
+and data Q : Prop {
+  cq : P -> Q;
+}
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'P.rec',
+        'Q.rec',
+        'Q.rect',
+        'P.Q.rec',
+        'Q.P.rec',
+      ]);
+      final p = env.lookupData('P')!;
+      final q = env.lookupData('Q')!;
+      final ctx = env.toCtx();
+      expect(admitsSingletonElim(p, ctx), isFalse);
+      expect(admitsSingletonElim(q, ctx), isTrue);
+    });
+
+    test('an informative constructor argument still rejects .rect', () {
+      final env = _elab('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+data P : Prop {
+  cp : Nat -> P;
+}
+and data Q : Prop {
+  cq : P -> Q;
+}
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'P.rec',
+        'Q.rec',
+        'Q.rect',
+        'P.Q.rec',
+        'Q.P.rec',
+      ]);
+      final p = env.lookupData('P')!;
+      final q = env.lookupData('Q')!;
+      final ctx = env.toCtx();
+      expect(admitsSingletonElim(p, ctx), isFalse);
+      expect(admitsSingletonElim(q, ctx), isTrue);
+    });
+
+    test('the single-data path still rejects .rect for both shapes', () {
+      final multi = _elab('data P : Prop { p1 : P; p2 : P; }');
+      expect(multi.bindings.map((b) => b.name), ['P.rec']);
+      final informative = _elab('''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Box : Prop { box : Nat -> Box; }
+''');
+      expect(informative.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'Box.rec',
+      ]);
+      final singleton = _elab('data Unit : Prop { unit : Unit; }');
+      expect(singleton.bindings.map((b) => b.name), ['Unit.rec', 'Unit.rect']);
     });
   });
 
