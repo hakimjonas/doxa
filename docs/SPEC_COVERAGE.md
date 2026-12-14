@@ -33,6 +33,7 @@ the reason is noted in the gaps section.
 | Declarations | The fourteen `by` steps | `doxa/test/tactic_test.dart`, `doxa/test/simp_test.dart`, `doxa/test/revert_test.dart`, `doxa/test/tactic_surface_test.dart`, `doxa/test/have_calc_test.dart` | "intro and exact prove (A: Type) -> A -> A", "closes a definitional equality by normalisation and refl", "id_revert round-trips through the tactic and checks", "walks both arms of Nat", "leaves one reachable goal per argument", "closes a goal from a hypothesis", "closes with plusZero in scope", "a fact without a proof is a subgoal closed first" | Yes |
 | Declarations | Semicolons sequence steps; `|` separates alternatives | `doxa/test/tactic_test.dart` | "by { intro x; exact x } parses", "by { refl | trivial } parses (alternatives)" | Yes |
 | Declarations | Explicit and implicit parameter groups; `&`-separated constraints | `doxa/test/parse_test.dart`, `doxa/test/typeclass_elab_test.dart` | "fun mixing explicit and implicit type params", "a constrained parameter resolves for Nat and Bool" | Yes |
+| Declarations | A constructor application in argument position solves its data parameters from the enclosing Pi domain before checking its explicit arguments | `doxa/test/ctor_check_params_test.dart`, `doxa_tooling/test/mutual_data_test.dart`, `doxa_tooling/test/programs_test.dart` | "a nested constructor application solves from the outer domain", "a nested mutual constructor application solves both parameters", "a shared-parameter block solves nested constructor arguments", "Positive programs (must type-check)" (`nested_ctor_expected_type.doxa`) | Yes |
 | Declarations | `{struct name}` and `decreases` annotations | `doxa_tooling/test/structural_recursion_walker_test.dart`, `doxa_tooling/test/wf_recursion_test.dart` | "{struct} on a later param is accepted", "Ackermann checks and computes under a lexicographic measure" | Yes |
 | Declarations | Mutual `fun` and mutual `data` blocks | `doxa_tooling/test/mutual_test.dart`, `doxa_tooling/test/mutual_data_test.dart` | "fun + and parses to SFunBlockKind", "two data decls chained with `and data` parse as SDataBlockKind", "Even/Odd: both DataDecls registered with cross-references" | Yes |
 | Declarations — Structural recursion | The designated argument and the strict sub-term rule | `doxa_tooling/test/structural_recursion_walker_test.dart`, `non_structural_recursion.doxa`, `mutual_no_decrease.doxa` | "plus on Nat: recursion on designated first arg", "self-call with the designated arg itself fails" | Yes |
@@ -88,6 +89,19 @@ per-member parameter form for that shape is an owner decision.
 `doxa_tooling/test/mutual_data_test.dart` checks the skip.
 
 ## Closed gaps
+
+The nested constructor-argument gap is closed. A constructor application in
+argument position solves its data parameters from the enclosing Pi domain
+when that domain is a data type whose parameter prefix is determined, so
+`p (wrap mkl)` and `p (pnode (pfcons pleaf pfnil) pfnil)` check with the
+concrete `Nat` parameter. `doxa/test/ctor_check_params_test.dart` checks the
+`Leaf`/`Wrap` and `TreeP`/`ForestP` direct forms, their elaborated terms, the
+ascribed and intermediate forms, the inner-span argument mismatch, and the
+unresolved-outer-parameter rejection. `doxa_tooling/test/mutual_data_test.dart`
+checks the mutual block through `_checkProgram`, and
+`doxa_tooling/test/programs/positive/nested_ctor_expected_type.doxa` checks
+both direct forms through `doxa check`. The rational fragment counts and hashes,
+audit, compare, and statement lock are unchanged.
 
 The cross-recursor gap is closed. A two-member, parameterless, non-indexed
 mutual block emits one combined head per member, with one motive per member

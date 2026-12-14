@@ -939,6 +939,40 @@ val treeIota : Eq Nat (treeSize t1) (succ (succ zero)) :=
       _checkProgram(program);
     });
 
+    test('a shared-parameter block solves nested constructor arguments', () {
+      const program = '''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data TreeP[A: Type] : Type {
+  pleaf : TreeP A;
+  pnode : ForestP A -> ForestP A -> TreeP A;
+}
+and data ForestP[A: Type] : Type {
+  pfnil : ForestP A;
+  pfcons : TreeP A -> ForestP A -> ForestP A;
+}
+val treePSize : (t: TreeP Nat) -> Nat :=
+  TreeP.ForestP.rec Nat
+    ((t: TreeP Nat) => Nat)
+    ((f: ForestP Nat) => Nat)
+    zero
+    ((f1: ForestP Nat) => (f2: ForestP Nat) =>
+      (ih1: Nat) => (ih2: Nat) => succ ih1)
+    zero
+    ((t: TreeP Nat) => (f: ForestP Nat) =>
+      (iht: Nat) => (ihf: Nat) => succ iht)
+val direct : Nat := treePSize (pnode (pfcons pleaf pfnil) pfnil)
+val directNil : Nat := treePSize (pnode pfnil pfnil)
+val directIota : Eq Nat direct (succ (succ zero)) :=
+  refl (succ (succ zero))
+val directNilIota : Eq Nat directNil (succ zero) := refl (succ zero)
+''';
+      final env = _elab(program);
+      expect(env.bindings.map((b) => b.name), contains('TreeP.ForestP.rec'));
+      expect(env.bindings.map((b) => b.name), contains('ForestP.TreeP.rec'));
+      _checkProgram(program);
+    });
+
     test('an indexed two-member block emits and checks', () {
       const program = '''
 $_eq

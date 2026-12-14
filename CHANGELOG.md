@@ -6,6 +6,21 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Nested constructor parameters**
+
+- A nested constructor application in an argument position now solves its data
+  parameters from the enclosing head's known Pi domain before checking the
+  constructor's explicit arguments. `val direct: Nat := p (wrap mkl)` with
+  `p : (w: Wrap Nat) -> Nat` checks with `Wrap Nat` and `Leaf Nat` parameters,
+  and `p (pnode (pfcons pleaf pfnil) pfnil)` checks for the mutual
+  `TreeP`/`ForestP` block. The ascribed `wrap mkl` and intermediate `pTree1`
+  forms still check, genuine constructor-argument mismatches keep the inner
+  span, and an unresolved outer parameter still fails without defaulting.
+  `doxa/test/ctor_check_params_test.dart` and
+  `doxa_tooling/test/programs/positive/nested_ctor_expected_type.doxa` check
+  the direct forms, elaborated terms, and rejections. The rational fragment
+  counts, audit, compare, and lock are unchanged.
+
 **Mutual block recursors**
 
 - A `data ... and data ...` block of two or more members that share one
