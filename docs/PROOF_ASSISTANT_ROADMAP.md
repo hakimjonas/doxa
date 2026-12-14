@@ -350,13 +350,11 @@ implemented behavior that `SPEC.md`, a test, or a named file records. A
 next-track item is planned work with a named anchor.
 
 The SPEC coverage limit is the different-telescope note in the section "Gaps"
-of `docs/SPEC_COVERAGE.md`. The constant-type and Pi `returning` forms remain
-recorded in that file's "Closed gaps" note.
+of `docs/SPEC_COVERAGE.md`.
 
 | Gap | Kind | Anchor |
 |---|---|---|
 | Different mutual-block parameter telescopes: a block whose members do not share one parameter telescope gets no combined heads; a per-member parameter form is an owner decision. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `doxa_tooling/test/mutual_data_test.dart` |
-| Constant-type and Pi `returning` forms: the family form lowers non-indexed and indexed data to the recursor; the constant type and Pi forms remain on `TMatch`; the constant form substitutes the scrutinee in the expected type only for non-indexed data. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
 | Class projection whose only arguments are implicit: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the class parameter and the dictionary implicitly, so instance search runs before the expected type solves the parameter and reports `No instance of typeclass "..." found for type "_"`. | Documented limit | `docs/RELEASEWORTHY.md` "Next" 1; `doxa_stdlib/lib/stdlib/algebraVec.doxa` (`sum`, `product`) |
 | Automated lexicographic tuple encoding beyond the plain two-parameter form: a tuple with a block, a compound or reordered measure, or a call shape the builder does not express keeps the guarded path. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`); `doxa/test/wf_lex_test.dart` |

@@ -62,6 +62,14 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
   may name its induction hypotheses. A recursive constructor argument whose
   type is a function binds the Pi-chain hypothesis, `(n: A) -> P (f n)`, and the
   `induction` and `cases` tactics bind the same hypothesis.
+- Constant-type and Pi `returning` matches stay on `TMatch` and refine the
+  expected type and local binder types per arm under the constructor's result
+  indices, replacing the scrutinee with the constructor value carrying the data
+  parameters for parameterized and indexed data as well as non-indexed data. A
+  Pi-returning body is refined at the arm binder, and hypotheses mentioning the
+  scrutinee or a refined index are usable at the arm's refined type
+  (`doxa/test/match_refine_test.dart`,
+  `doxa_tooling/test/programs/positive/match_refine_parameterized.doxa`).
 
 **Metavariables and unification**
 - Miller's pattern unification (decidable fragment)

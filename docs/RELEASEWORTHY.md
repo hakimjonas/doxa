@@ -384,15 +384,6 @@ legs, not their order.
    - a per-member parameter form for a block whose members do not share one
      telescope (`docs/SPEC_COVERAGE.md` "Gaps";
      `doxa_tooling/test/mutual_data_test.dart`);
-   - the remaining constant-type and Pi `returning` forms stay on `TMatch`.
-     The family form lowers non-indexed and indexed data to the recursor; an
-     indexed family abstracts the index telescope, so a vector can be
-     decomposed at a compound index without a transport. The constant form
-     substitutes the scrutinee in the expected type only for non-indexed data,
-     so a goal that needs that form still takes the recursor directly
-     (`doxa/test/match_family_test.dart`;
-     `doxa_stdlib/lib/stdlib/algebraVec.doxa` states its laws through
-     `Vec.ind`);
    - a class projection whose only arguments are implicit cannot be applied
      standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the
      class parameter and the dictionary implicitly, and elaboration runs

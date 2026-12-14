@@ -8399,8 +8399,8 @@ TelescopeEntry _indexTelescope(
 /// check finishes.
 ///
 /// Ctor arg types are evaluated under a telescope env made of
-/// `paramsV` (the scrutinee's type's params). Index refinement for
-/// indexed families is applied by the match-checker, not here.
+/// `paramsV` (the scrutinee's type's params). Per-arm index refinement and
+/// scrutinee substitution are applied by [refineMatchArmExpected] below.
 _Step _checkMatchArmStep(
   Ctx ctx,
   TMatch matchTerm,
@@ -8492,120 +8492,68 @@ _Step _checkMatchArmStep(
     return _YieldV(expected);
   }
 
-  // first-order index refinement.
+  // Per-arm refinement: first-order index refinement and the scrutinee
+  // substitution apply together for indexed and non-indexed data.
   //
-  // Compute the ctor's resultIndices as Values under teleEnv (which
-  // now has paramsV + the ctor's arg neutrals at armCtx levels).
-  // Walk pairs (scrutineeIndex, ctorResultIndex) first-order to
-  // collect a level-keyed substitution on `expected`. When a
-  // scrutinee index is an outer-bound neutral variable that the
-  // ctor's resultIndex refines to something richer (or another
-  // variable), record the refinement.
-  //
-  // Per SPEC §4.5 this is linear-time: pure structural walk +
-  // substitution, no search. Matches the original
-  // deferred design note at this site.
-  final armExpected = _refineExpectedForArm(
+  // The substitution replaces outer scrutinee index variables with the
+  // constructor's result indices and replaces the scrutinee variable with
+  // the parameterized constructor value. Applying both through one
+  // simultaneous level-keyed substitution also rebuilds the outer binder
+  // types, so a local hypothesis that mentions the scrutinee or a refined
+  // index is usable at the arm's refined type, and a Pi-returning expected
+  // type has its body refined at the arm's binder.
+  final scrutineeV = eval(matchTerm.scrutinee, ctx.env);
+  final refined = refineMatchArmExpected(
     ctx: ctx,
     armCtx: armCtx,
     expected: expected,
+    dataName: dataDecl.name,
+    ctorName: arm.ctorName,
+    nBinders: arm.nBinders,
+    binderNames: arm.binderNames,
+    paramsV: paramsV,
+    scrutineeValue: scrutineeV,
     scrutineeIndicesV: indicesV,
     ctorResultIndexTerms: ctorDecl.resultIndices,
     teleEnv: teleEnv,
   );
-
-  // Non-indexed data with a variable scrutinee: the elaborator
-  // per-arm expected type substitutes the scrutinee variable with
-  // the ctor result (e.g. `Acc Nat rel zero` for the `zero` arm
-  // when matching on `n`). Do the same substitution here so the
-  // checker agrees with the elaborator's per-arm type.
-  //
-  // The substitution also rebuilds the outer binder types, so a local
-  // hypothesis whose type mentions the scrutinee is usable at the arm's
-  // refined type (`h: Eq Nat m m` becomes `Eq Nat zero zero` in the `zero`
-  // arm). It refines Pi codomain closures through `substNVarAt`, so a
-  // Pi-returning expected type has its body refined at the arm's binder
-  // level.
-  var armExpectedFinal = armExpected;
-  var refinedArmCtx = armCtx;
-  if (indicesV.isEmpty) {
-    final scrutineeV = eval(matchTerm.scrutinee, ctx.env);
-    if (scrutineeV is VNeutral && scrutineeV.neutral is NVar) {
-      final scrutLevel = (scrutineeV.neutral as NVar).level;
-      final ctorArgs = <Value>[
-        for (var k = 0; k < arm.nBinders; k++)
-          VNeutral(NVar(armCtx.level - arm.nBinders + k)),
-      ];
-      final ctorResultV = VConstr(dataDecl.name, arm.ctorName, ctorArgs);
-      armExpectedFinal = substNVarAt(
-        armExpected,
-        scrutLevel,
-        ctorResultV,
-        armCtx.level,
-        armCtx.env,
-      );
-      refinedArmCtx = _substNVarInCtx(
-        armCtx,
-        scrutLevel,
-        ctorResultV,
-        armCtx.level,
-        armCtx.env,
-      );
-    }
-  }
-  return _Check(refinedArmCtx, arm.body, armExpectedFinal);
+  return _Check(refined.armCtx, arm.body, refined.expected!);
 }
 
-/// Public entry to the kernel's per-arm first-order index refinement.
+/// Public entry to the kernel's per-arm first-order refinement.
 ///
-/// The elaborator uses this to compute the refined expected type for an
-/// indexed-family match arm, so the arm body can elaborate in CHECK mode
-/// against the SAME refined type the kernel will demand at post-elab
-/// check time (see `_refineExpectedForArm`). The elaborator must build
-/// [armCtx] and [teleEnv] exactly as `_checkMatchArmStep` does, params
-/// injected innermost-first, then one fresh neutral per ctor arg at the
-/// extending ctx levels. Soundness does not rest on this: the kernel
-/// re-runs the identical refinement when it checks the produced TMatch.
-Value refineMatchArmExpected({
+/// The elaborator uses this to compute the refined expected type and arm
+/// context for a match arm, so the arm body elaborates against the SAME
+/// types the kernel will demand at post-elab check time. The elaborator
+/// must build [armCtx] and [teleEnv] exactly as `_checkMatchArmStep`
+/// does, params injected innermost-first, then one fresh neutral per ctor
+/// arg at the extending ctx levels. Soundness does not rest on this: the
+/// kernel re-runs the identical refinement when it checks the produced
+/// TMatch.
+///
+/// Returns the refined expected type (null when [expected] is null) and
+/// the refined arm context. The substitution is simultaneous: outer
+/// scrutinee index variables map to [ctorResultIndexTerms] evaluated
+/// under [teleEnv], and a variable scrutinee maps to
+/// `VConstr(dataName, ctorName, [...paramsV, ...ctorArgNeutrals])`.
+({Value? expected, Ctx armCtx}) refineMatchArmExpected({
   required Ctx ctx,
   required Ctx armCtx,
-  required Value expected,
-  required List<Value> scrutineeIndicesV,
-  required List<Term> ctorResultIndexTerms,
-  required Env teleEnv,
-}) => _refineExpectedForArm(
-  ctx: ctx,
-  armCtx: armCtx,
-  expected: expected,
-  scrutineeIndicesV: scrutineeIndicesV,
-  ctorResultIndexTerms: ctorResultIndexTerms,
-  teleEnv: teleEnv,
-);
-
-/// first-order index refinement for a match arm.
-///
-/// Produces a refined [Value] (`armExpected`) by walking the pairs
-/// `(scrutineeIndicesV[i], ctorResultIndicesV[i])` and collecting
-/// a substitution keyed by absolute level; then quote-subst-eval
-/// applies the substitution to [expected].
-///
-/// Discipline: first-order. Each pair is compared head-structurally.
-/// When a scrutinee index is a neutral NVar pointing at an outer
-/// binder (level < ctx.level), the ctor's resultIndex provides the
-/// refinement. Ctor heads must match (coverage enforces
-/// reachability). Anything else is a no-op for that index position.
-Value _refineExpectedForArm({
-  required Ctx ctx,
-  required Ctx armCtx,
-  required Value expected,
+  required Value? expected,
+  required String dataName,
+  required String ctorName,
+  required int nBinders,
+  required List<String?> binderNames,
+  required List<Value> paramsV,
+  required Value scrutineeValue,
   required List<Value> scrutineeIndicesV,
   required List<Term> ctorResultIndexTerms,
   required Env teleEnv,
 }) {
+  final substMap = <int, Value>{};
   final ctorResultIndicesV = <Value>[
     for (final t in ctorResultIndexTerms) eval(t, teleEnv),
   ];
-  final substMap = <int, Value>{};
   final pairs =
       scrutineeIndicesV.length < ctorResultIndicesV.length
           ? scrutineeIndicesV.length
@@ -8618,15 +8566,97 @@ Value _refineExpectedForArm({
       substMap: substMap,
     );
   }
-  if (substMap.isEmpty) return expected;
-  // Quote expected at armCtx.level (it's already in armCtx scope,
-  // since any outer-bound Value stays the same when viewed from a
-  // deeper Ctx, only the de-Bruijn indices in the quoted term
-  // differ). Then apply the substitution on TBound references
-  // corresponding to refined levels.
-  final expectedT = quote(armCtx.level, expected);
-  final substitutedT = _substByLevel(expectedT, substMap, armCtx);
-  return eval(substitutedT, armCtx.env);
+  // An unnamed pattern binder is not accessible from the arm body, so a
+  // binder type that mentions an outer index variable refined to a fresh
+  // neutral for it (or a term containing one) would be usable only through
+  // a name the body does not have. Keep the outer index variable in binder
+  // types for those refinements; the expected type still uses the full
+  // constructor-index refinement.
+  final wildcardLevels = <int>{
+    for (var k = 0; k < nBinders; k++)
+      if (k >= binderNames.length ||
+          binderNames[k] == null ||
+          binderNames[k] == '_')
+        armCtx.level - nBinders + k,
+  };
+  final contextMap = <int, Value>{...substMap};
+  if (wildcardLevels.isNotEmpty) {
+    contextMap.removeWhere(
+      (_, replacement) => _valueMentionsAnyLevel(replacement, wildcardLevels),
+    );
+  }
+  if (scrutineeValue is VNeutral && scrutineeValue.neutral is NVar) {
+    final scrutLevel = (scrutineeValue.neutral as NVar).level;
+    final ctorArgNeutrals = <Value>[
+      for (var k = 0; k < nBinders; k++)
+        VNeutral(NVar(armCtx.level - nBinders + k)),
+    ];
+    final ctorValue = VConstr(dataName, ctorName, [
+      ...paramsV,
+      ...ctorArgNeutrals,
+    ]);
+    substMap[scrutLevel] = ctorValue;
+    contextMap[scrutLevel] = ctorValue;
+  }
+  final level = armCtx.level;
+  final env = armCtx.env;
+  return (
+    expected:
+        expected == null || substMap.isEmpty
+            ? expected
+            : substNVarsAt(expected, substMap, level, env),
+    armCtx:
+        contextMap.isEmpty
+            ? armCtx
+            : _substNVarsInCtx(armCtx, contextMap, level, env, ctx.level),
+  );
+}
+
+/// True when [value] mentions any absolute level in [levels]. Conservative
+/// for value shapes that cannot be traversed here.
+bool _valueMentionsAnyLevel(Value value, Set<int> levels) {
+  if (levels.isEmpty) return false;
+  final work = <Value>[value];
+  while (work.isNotEmpty) {
+    final current = work.removeLast();
+    if (current is VNeutral) {
+      var n = current.neutral;
+      while (n is NApp) {
+        work.add(n.arg);
+        n = n.fn;
+      }
+      switch (n) {
+        case NVar(level: final level):
+          if (levels.contains(level)) return true;
+        case NProj(:final expr):
+          work.add(expr);
+        case NStuck(:final value):
+          work.add(value);
+        case NMeta() || NTop():
+          break;
+        default:
+          break;
+      }
+      continue;
+    }
+    if (current is VData) {
+      work.addAll(current.args);
+      continue;
+    }
+    if (current is VConstr) {
+      work.addAll(current.args);
+      continue;
+    }
+    if (current is VType ||
+        current is VProp ||
+        current is VSProp ||
+        current is VUnknown) {
+      continue;
+    }
+    // Closures and other uninspected shapes may contain the level.
+    return true;
+  }
+  return false;
 }
 
 /// Walk a (scrutIdx, ctorIdx) pair first-order; record refinements.
@@ -8680,18 +8710,9 @@ void _firstOrderRefineV({
   // Case 4: otherwise, first-order refinement can't help.
 }
 
-/// Apply a level-keyed substitution to [term]. [term] is valid in a
-/// scope of [ctx.level]. A TBound(k) at depth `d` refers to absolute
-/// level `ctx.level - 1 - (k - d)` when k >= d (free); otherwise
-/// it's a binder introduced inside [term]. If the free reference's
-/// absolute level is in [substMap], replace with the solution's
-/// Term form (quoted at ctx.level, then shifted by d).
-Term _substByLevel(Term term, Map<int, Value> substMap, Ctx ctx) =>
-    _substByLevelAt(term, substMap, ctx.level);
-
-/// [level]-parameterised form of [_substByLevel], for callers that hold the
-/// arm level but not the [Ctx] (the value-substitution path in
-/// [substNVarAt]).
+/// [level]-parameterised substitution by absolute level, for callers that
+/// hold the arm level but not the [Ctx] (the value-substitution path in
+/// [substNVarsAt]).
 Term _substByLevelAt(Term term, Map<int, Value> substMap, int level) {
   if (substMap.isEmpty) return term;
   Term walk(Term t, int depth) => switch (t) {
@@ -10503,48 +10524,45 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
   return result;
 }
 
-/// Substitute every occurrence of `VNeutral(NVar(scrutLevel))` in [value]
-/// with [replacement], refining `VPi` codomain closures at context
+/// Substitute every occurrence of any level in [replacements] in [value]
+/// with its replacement value, refining `VPi` codomain closures at context
 /// [level] under [env].
 ///
-/// `substNVar` replaces the domain of a `VPi` but leaves its codomain
-/// closure untouched: the closure is a `Term` over the captured env, not a
-/// value, so a plain value substitution cannot reach it. This variant opens
-/// the codomain at [level], substitutes in the opened body, quotes it back
-/// at `level + 1`, and rebuilds the closure over [env]. The same treatment
-/// applies to nested `VPi`s, to `VPi`s nested in `VData`, `VConstr`, and the
-/// quotient forms, and to `VPi`s inside `NApp`/`NProj`/`NStuck` arguments.
-/// `VFun` and `VMatch` fall back to [substNVar].
-Value substNVarAt(
+/// The substitution is simultaneous: a free `NVar` whose absolute level is
+/// a key in [replacements] is replaced directly, and the replacement is
+/// not traversed again. `substNVar` replaces the domain of a `VPi` but
+/// leaves its codomain closure untouched: the closure is a `Term` over the
+/// captured env, not a value, so a plain value substitution cannot reach
+/// it. This variant opens the codomain at [level], substitutes in the
+/// opened body, quotes it back at `level + 1`, and rebuilds the closure
+/// over [env]. The same treatment applies to nested `VPi`s, to `VPi`s
+/// nested in `VData`, `VConstr`, and the quotient forms, and to `VPi`s
+/// inside `NApp`/`NProj`/`NStuck` arguments. `VFun` and `VMatch` fall back
+/// to [substNVar]-style handling.
+Value substNVarsAt(
   Value value,
-  int scrutLevel,
-  Value replacement,
+  Map<int, Value> replacements,
   int level,
   Env env,
 ) {
+  if (replacements.isEmpty) return value;
   if (value is VNeutral) {
     final n = value.neutral;
     switch (n) {
       case NVar(level: final nvLevel):
-        return nvLevel == scrutLevel ? replacement : value;
+        return replacements[nvLevel] ?? value;
       case NApp(:final fn, :final arg):
         // The function head is a neutral function, not the scrutinee (a
         // data value), so only the argument can contain the scrutinee.
-        final newArg = substNVarAt(arg, scrutLevel, replacement, level, env);
+        final newArg = substNVarsAt(arg, replacements, level, env);
         if (identical(newArg, arg)) return value;
         return VNeutral(NApp(fn, newArg));
       case NProj(:final expr, :final fieldName):
-        final newExpr = substNVarAt(expr, scrutLevel, replacement, level, env);
+        final newExpr = substNVarsAt(expr, replacements, level, env);
         if (identical(newExpr, expr)) return value;
         return VNeutral(NProj(newExpr, fieldName));
       case NStuck():
-        final newStuck = substNVarAt(
-          n.value,
-          scrutLevel,
-          replacement,
-          level,
-          env,
-        );
+        final newStuck = substNVarsAt(n.value, replacements, level, env);
         if (identical(newStuck, n.value)) return value;
         return VNeutral(NStuck(newStuck));
       default:
@@ -10552,15 +10570,14 @@ Value substNVarAt(
     }
   }
   if (value is VPi) {
-    final nd = substNVarAt(value.domain, scrutLevel, replacement, level, env);
+    final nd = substNVarsAt(value.domain, replacements, level, env);
     final opened = eval(
       value.codomain.body,
       value.codomain.env.extend(VNeutral(NVar(level))),
     );
-    final subbed = substNVarAt(
+    final subbed = substNVarsAt(
       opened,
-      scrutLevel,
-      replacement,
+      replacements,
       level + 1,
       env.extend(VNeutral(NVar(level))),
     );
@@ -10576,7 +10593,7 @@ Value substNVarAt(
     final newArgs = <Value>[];
     var changed = false;
     for (final a in value.args) {
-      final na = substNVarAt(a, scrutLevel, replacement, level, env);
+      final na = substNVarsAt(a, replacements, level, env);
       newArgs.add(na);
       if (!identical(na, a)) changed = true;
     }
@@ -10586,47 +10603,35 @@ Value substNVarAt(
     final newArgs = <Value>[];
     var changed = false;
     for (final a in value.args) {
-      final na = substNVarAt(a, scrutLevel, replacement, level, env);
+      final na = substNVarsAt(a, replacements, level, env);
       newArgs.add(na);
       if (!identical(na, a)) changed = true;
     }
     return changed ? VConstr(value.dataName, value.ctorName, newArgs) : value;
   }
   if (value is VQuot) {
-    final carrier = substNVarAt(
-      value.carrier,
-      scrutLevel,
-      replacement,
-      level,
-      env,
-    );
-    final relation = substNVarAt(
-      value.relation,
-      scrutLevel,
-      replacement,
-      level,
-      env,
-    );
+    final carrier = substNVarsAt(value.carrier, replacements, level, env);
+    final relation = substNVarsAt(value.relation, replacements, level, env);
     return identical(carrier, value.carrier) &&
             identical(relation, value.relation)
         ? value
         : VQuot(carrier, relation);
   }
   if (value is VQuotMk) {
-    final arg = substNVarAt(value.arg, scrutLevel, replacement, level, env);
+    final arg = substNVarsAt(value.arg, replacements, level, env);
     return identical(arg, value.arg) ? value : VQuotMk(arg);
   }
   if (value is VQuotLift) {
-    final fn = substNVarAt(value.fn, scrutLevel, replacement, level, env);
-    final proof = substNVarAt(value.proof, scrutLevel, replacement, level, env);
+    final fn = substNVarsAt(value.fn, replacements, level, env);
+    final proof = substNVarsAt(value.proof, replacements, level, env);
     return identical(fn, value.fn) && identical(proof, value.proof)
         ? value
         : VQuotLift(fn, proof);
   }
   if (value is VQuotSound) {
-    final lhs = substNVarAt(value.lhs, scrutLevel, replacement, level, env);
-    final rhs = substNVarAt(value.rhs, scrutLevel, replacement, level, env);
-    final proof = substNVarAt(value.proof, scrutLevel, replacement, level, env);
+    final lhs = substNVarsAt(value.lhs, replacements, level, env);
+    final rhs = substNVarsAt(value.rhs, replacements, level, env);
+    final proof = substNVarsAt(value.proof, replacements, level, env);
     return identical(lhs, value.lhs) &&
             identical(rhs, value.rhs) &&
             identical(proof, value.proof)
@@ -10634,14 +10639,8 @@ Value substNVarAt(
         : VQuotSound(lhs, rhs, proof);
   }
   if (value is VQuotInd) {
-    final motive = substNVarAt(
-      value.motive,
-      scrutLevel,
-      replacement,
-      level,
-      env,
-    );
-    final proof = substNVarAt(value.proof, scrutLevel, replacement, level, env);
+    final motive = substNVarsAt(value.motive, replacements, level, env);
+    final proof = substNVarsAt(value.proof, replacements, level, env);
     return identical(motive, value.motive) && identical(proof, value.proof)
         ? value
         : VQuotInd(motive, proof);
@@ -10650,7 +10649,7 @@ Value substNVarAt(
     var changed = false;
     final newSpine = <Value>[];
     for (final a in value.spine) {
-      final na = substNVarAt(a, scrutLevel, replacement, level, env);
+      final na = substNVarsAt(a, replacements, level, env);
       newSpine.add(na);
       if (!identical(na, a)) changed = true;
     }
@@ -10679,30 +10678,41 @@ Value substNVarAt(
     // and evaluate in the arm env. This is the same quote/subst/eval
     // discipline `_refineExpectedForArm` uses for indexed matches.
     final quoted = quote(level, value);
-    final substituted = _substByLevelAt(quoted, {
-      scrutLevel: replacement,
-    }, level);
+    final substituted = _substByLevelAt(quoted, replacements, level);
     if (identical(substituted, quoted)) return value;
     return eval(substituted, env);
   }
-  return substNVar(value, scrutLevel, replacement);
+  return value;
 }
 
-/// Rebuild [ctx] with `substNVarAt` applied to each binder type at the arm
-/// context's [armLevel] and [armEnv].
-///
-/// Mirrors the elaborator's `substNVarInCtx` (`elab.dart`): the type of a
-/// binder that mentions the scrutinee is refined, while its value, neutral,
-/// environment, and level are preserved. Unchanged nodes are shared. The
-/// arm level is used because the refined type is consulted at the arm, where
-/// its Pi binders open at that level and the constructor-argument neutrals
-/// are in scope.
-Ctx _substNVarInCtx(
-  Ctx ctx,
+/// Substitute every occurrence of `VNeutral(NVar(scrutLevel))` in [value]
+/// with [replacement], refining `VPi` codomain closures at context
+/// [level] under [env].
+Value substNVarAt(
+  Value value,
   int scrutLevel,
   Value replacement,
+  int level,
+  Env env,
+) => substNVarsAt(value, {scrutLevel: replacement}, level, env);
+
+/// Rebuild [ctx] with [substNVarsAt] applied to each binder type at the arm
+/// context's [armLevel] and [armEnv].
+///
+/// Shared by the kernel's match-arm check and the elaborator's arm setup:
+/// the type of an outer binder that mentions the scrutinee or a refined
+/// index is refined, while its value, neutral, environment, and level are
+/// preserved. Arm binder types are left as constructed from the constructor
+/// telescope, and a binder that is itself a replacement key keeps its type.
+/// Unchanged nodes are shared. The arm level is used because the refined
+/// type is consulted at the arm, where its Pi binders open at that level
+/// and the constructor-argument neutrals are in scope.
+Ctx _substNVarsInCtx(
+  Ctx ctx,
+  Map<int, Value> replacements,
   int armLevel,
   Env armEnv,
+  int outerLevel,
 ) {
   switch (ctx) {
     case CNil():
@@ -10715,19 +10725,21 @@ Ctx _substNVarInCtx(
       :final level,
       :final rest,
     ):
-      final newType = substNVarAt(
-        type,
-        scrutLevel,
-        replacement,
-        armLevel,
-        armEnv,
-      );
-      final newRest = _substNVarInCtx(
+      // Only outer-context binder types are rebuilt: arm binder types are
+      // constructed at the arm from the constructor telescope, and a binder
+      // that is itself a substitution key keeps its declared type because
+      // the variable remains in scope with its original value.
+      final varLevel = level - 1;
+      final newType =
+          varLevel >= outerLevel || replacements.containsKey(varLevel)
+              ? type
+              : substNVarsAt(type, replacements, armLevel, armEnv);
+      final newRest = _substNVarsInCtx(
         rest,
-        scrutLevel,
-        replacement,
+        replacements,
         armLevel,
         armEnv,
+        outerLevel,
       );
       if (identical(newType, type) && identical(newRest, rest)) {
         return ctx;

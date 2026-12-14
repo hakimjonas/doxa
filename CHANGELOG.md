@@ -101,6 +101,23 @@ project is ready.
   `MatchIndeterminateType`.
   `docs/SPEC_COVERAGE.md` no longer lists the `mk` arm as a gap.
 
+**Parameterized and indexed match arms**
+
+- Constant-type and Pi `returning` matches stay on the `TMatch` path and now
+  refine the expected type and local binder types per arm under the
+  constructor's result indices, replacing the scrutinee with the constructor
+  value carrying the data parameters. `sameBox` and `piBox` check on
+  parameterized `Box A`, and `sameVec` and `piVec` check on indexed `Vec A n`;
+  hypotheses that mention the scrutinee or a refined index, such as
+  `h : Eq (Vec A n) v v` and `h : Eq Nat n n`, are refined in both arms, and a
+  Pi-returning body is refined at the arm binder. Genuine arm mismatches keep
+  the inner span. `doxa/test/match_refine_test.dart` checks the forms, the
+  elaborated `TMatch` terms, and the mismatch spans;
+  `doxa_tooling/test/programs/positive/match_refine_parameterized.doxa`
+  checks them through `doxa check`, and a standalone export of the `Box` and
+  `Vec` shapes checks in the independent checker. The rational fragment
+  counts, hashes, audit, compare, and statement lock are unchanged.
+
 **Indexed family match**
 
 - A family-motive `match` on an indexed data type now lowers to the data
@@ -117,8 +134,9 @@ project is ready.
   family without the index telescope reports `MatchFamilyDomainMismatch`, and
   an arm whose binder count is neither the constructor arity nor that arity
   plus the hypothesis count reports `MatchArmArityMismatch`. The non-indexed
-  family form and the constant type and Pi `returning` forms are unchanged;
-  the constant form still substitutes the scrutinee only for non-indexed data.
+  family form and the constant type and Pi `returning` forms are unchanged by
+  this lowering; the constant type and Pi forms remain on `TMatch`, with their
+  per-arm refinement described under **Parameterized and indexed match arms**.
   `doxa/test/match_family_test.dart` and
   `doxa/test/indexed_induction_test.dart` cover the surface.
 
