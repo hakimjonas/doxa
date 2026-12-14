@@ -839,6 +839,17 @@ projection binds the class parameters implicitly, then the method's explicit
 arguments, then the dictionary as an implicit binder after them; its body
 applies the dictionary field to the explicit arguments.
 
+For a projection whose method has no explicit parameters, a known expected type
+determines the class parameters from the method's result type before the
+dictionary is resolved. The dictionary is then supplied by a local dictionary
+or by instance search on the solved target, with the local dictionary first.
+Without an expected type, or when a class parameter remains undetermined, the
+search reports `NoInstanceFound` instead of choosing an instance. A class with
+several parameters solves the parameters the expected type determines and does
+not guess the rest. A projection whose method has explicit parameters keeps the
+application rule: the explicit arguments solve the class parameters first, and
+the dictionary follows.
+
 ### Projection names
 
 The projection's name is `Class.method`, and the dictionary field keeps the

@@ -6,6 +6,33 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Expected-type class projections**
+
+- A class projection whose method has no explicit parameters now solves the
+  class parameters from a known expected type before the dictionary is
+  resolved. `Monoid.one`, `AddMonoid.addZero`, and `Ring.one` check in a
+  declaration annotation, a function argument, a lambda body, an equality
+  endpoint, and a block tail, qualified or through a unique bare name, and
+  reduce to the instance field. A local dictionary or constrained parameter
+  supplies the dictionary first, then instance search including the derived
+  parent search. A multi-parameter class solves the parameters the expected
+  type determines and reports `NoInstanceFound` for an undetermined parameter
+  instead of guessing an instance; a missing instance at a concrete expected
+  type names the class and concrete target at the projection span. An
+  ambiguous bare name stays `AmbiguousClassMethod`, an explicit-argument
+  projection as a value and a nested projection keep their previous
+  diagnostics, and a zero-argument method written as a Pi keeps the surface
+  method-binder reading.
+  `doxa/test/typeclass_projection_expected_test.dart` and
+  `doxa_tooling/test/programs/positive/typeclass_projection_expected.doxa`
+  check the forms, and a standalone export of the class, instance, and
+  expected-type uses checks in `doxa_checker`. The rational fragment
+  declaration counts (638 declarations in 24 modules and 35 groups), core
+  hash, audit, compare, and statement lock are unchanged; the
+  `algebraVec.doxa` comment changes the export file hash only, and the
+  `algebraVec` source hash in `doxa_checker/test/fixtures/stuck_recursor_spine.json`
+  is refreshed to match the edited source.
+
 **Nested constructor parameters**
 
 - A nested constructor application in an argument position now solves its data

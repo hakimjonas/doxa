@@ -4055,6 +4055,239 @@ bool _hasUnsolvedMetaHead(Value value) {
   return neutral is NMeta;
 }
 
+/// A class projection reference resolved for check-mode elaboration.
+typedef _ProjectionRef =
+    ({
+      String qualified,
+      ClassInfo classInfo,
+      String methodName,
+      TopBindingEntry entry,
+      DataDecl? qualifierData,
+      DoxaSpan? qualifierSpan,
+      String? qualifierName,
+    });
+
+/// Resolve [expr] to a class projection through the inference path's
+/// resolution rules, or null when it names a local, a constructor, a
+/// top-level binding, a record field, or anything else.
+_ProjectionRef? _resolveProjectionRef(_ElabState state, SExpr expr) {
+  final kind = expr.kind;
+  String? qualified;
+  DataDecl? qualifierData;
+  DoxaSpan? qualifierSpan;
+  String? qualifierName;
+  if (kind is SIdentKind) {
+    final name = kind.name;
+    if (state.lookupLocal(name) != null) return null;
+    if (state.topEnv.lookupData(name) != null) return null;
+    if (_constructorRef(state, name) != null) return null;
+    final topIndex = state.topEnv.indexOfFromEnd(name);
+    qualified =
+        _resolveLocalClassMethod(state, name, expr.span) ??
+        (topIndex < 0
+            ? _resolveUniqueClassMethod(state, name, expr.span)
+            : null);
+    if (qualified == null) return null;
+  } else if (kind is SDotKind) {
+    final qualifier = kind.qualifier;
+    String? qualName;
+    if (qualifier.kind is SIdentKind) {
+      qualName = (qualifier.kind as SIdentKind).name;
+    } else if (qualifier.kind is SAppKind) {
+      final fn = (qualifier.kind as SAppKind).fn.kind;
+      if (fn is SIdentKind) qualName = fn.name;
+    }
+    if (qualName == null) return null;
+    // A record-typed local qualifier goes through the record projection path
+    // before class-qualified lookup, as it does in inference.
+    if (qualifier.kind is SIdentKind) {
+      final local = state.lookupLocal(qualName);
+      if (local != null) {
+        final type = local.$2;
+        if (type is VData && _isRecord(type.name, state.topEnv.dataDecls)) {
+          return null;
+        }
+      } else {
+        qualifierData = state.topEnv.lookupData(qualName);
+        qualifierSpan = qualifier.span;
+        qualifierName = qualName;
+      }
+    }
+    final declared = _declaringClass(
+      state.topEnv.classRegistry,
+      qualName,
+      kind.name,
+    );
+    if (declared == null) return null;
+    qualified = '$declared.${kind.name}';
+  } else {
+    return null;
+  }
+  final dot = qualified.indexOf('.');
+  if (dot < 0) return null;
+  final className = qualified.substring(0, dot);
+  final methodName = qualified.substring(dot + 1);
+  final classInfo = state.topEnv.classRegistry[className];
+  if (classInfo == null) return null;
+  final entry = state.ctx.env.lookupTop(qualified);
+  if (entry == null) return null;
+  return (
+    qualified: qualified,
+    classInfo: classInfo,
+    methodName: methodName,
+    entry: entry,
+    qualifierData: qualifierData,
+    qualifierSpan: qualifierSpan,
+    qualifierName: qualifierName,
+  );
+}
+
+/// Check a class projection with no explicit method arguments against
+/// [expected], or return null to leave the expression to the ordinary
+/// infer-then-convert path.
+///
+/// A known expected type solves the class parameters before the dictionary
+/// is resolved, so `Monoid.one`, `AddMonoid.addZero`, and `Ring.one` work
+/// where their result type is known. An unsolved expected meta or an
+/// undetermined class parameter is not guessed.
+Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
+  final expectedV = forceHeadMeta(state.ctx, expected);
+  if (expectedV is VUnknown || _hasUnsolvedMetaHead(expectedV)) return null;
+  final metas = state.ctx.metas;
+  if (metas == null) return null;
+  final ref = _resolveProjectionRef(state, expr);
+  if (ref == null) return null;
+  SExpr? methodType;
+  for (final method in ref.classInfo.methods) {
+    if (method.$1 == ref.methodName) {
+      methodType = method.$2;
+      break;
+    }
+  }
+  if (methodType == null) return null;
+  final (methodBinders, _) = _peelMethodType(methodType);
+  if (methodBinders.isNotEmpty) return null;
+
+  final snapshot = metas.snapshot();
+  var curT = TTop(ref.qualified) as Term;
+  var curV = ref.entry.type;
+  final classMetaValues = <Value>[];
+  for (var i = 0; i < ref.classInfo.typeParams.length; i++) {
+    if (curV is! VPi || curV.icit != Icit.implicit) {
+      metas.restore(snapshot);
+      return null;
+    }
+    final pi = curV;
+    final (metaTerm, metaValue) = _freshImplicitMeta(
+      state,
+      pi.domain,
+      expr.span,
+    );
+    classMetaValues.add(metaValue);
+    curT = TApp(curT, metaTerm);
+    curV = eval(pi.codomain.body, pi.codomain.env.extend(metaValue));
+  }
+  if (curV is! VPi || curV.icit != Icit.implicit) {
+    metas.restore(snapshot);
+    return null;
+  }
+  final dictPi = curV;
+  final dictDomain = forceHeadMeta(state.ctx, dictPi.domain);
+  if (dictDomain is! VData || dictDomain.name != ref.classInfo.className) {
+    metas.restore(snapshot);
+    return null;
+  }
+
+  final resultV = _evalPiCodomain(
+    state,
+    dictPi,
+    VNeutral(NVar(state.ctx.level)),
+  );
+  final solve = subtype(
+    state.ctx.level,
+    resultV,
+    expectedV,
+    dataDecls: state.ctx.dataDecls,
+    metas: metas,
+    topBindings: state.ctx.env.topBindings,
+  );
+  if (solve is ConvMismatch) {
+    throw TypeMismatch(resultV, expectedV, solve, level: state.ctx.level);
+  }
+
+  final initialTarget = VData(ref.classInfo.className, [
+    for (final value in classMetaValues) _forceInstanceArg(state, value),
+  ]);
+  final localIndex = _localDictionaryIndex(
+    state,
+    ref.classInfo.className,
+    initialTarget,
+  );
+  final solvedParams = [
+    for (final value in classMetaValues) _forceInstanceArg(state, value),
+  ];
+  final target = VData(ref.classInfo.className, solvedParams);
+  if (solvedParams.any(_hasUnsolvedMetaHead)) {
+    throw NoInstanceFound(
+      ref.classInfo.className,
+      _renderInstanceGoal(state, target),
+      expr.span,
+    );
+  }
+  final Term dictionary;
+  if (localIndex != null) {
+    dictionary = TBound(localIndex);
+  } else {
+    final found = _searchInstance(
+      state,
+      ref.classInfo,
+      target,
+      _instanceSearchDepth,
+      expr.span,
+    );
+    if (found == null) {
+      throw NoInstanceFound(
+        ref.classInfo.className,
+        _renderInstanceGoal(state, target),
+        expr.span,
+      );
+    }
+    dictionary = found;
+  }
+  final (term, finalV) = _consumeImplicit(state, curT, dictPi, dictionary);
+  final finalCheck = subtype(
+    state.ctx.level,
+    finalV,
+    expectedV,
+    dataDecls: state.ctx.dataDecls,
+    metas: metas,
+    topBindings: state.ctx.env.topBindings,
+  );
+  if (finalCheck is ConvMismatch) {
+    throw TypeMismatch(finalV, expectedV, finalCheck, level: state.ctx.level);
+  }
+  if (ref.qualifierData != null) {
+    final dataDecl = ref.qualifierData!;
+    _recordSemInfo(
+      state,
+      ref.qualifierSpan!,
+      ref.qualifierName!,
+      SemInfoKind.dataType,
+      eval(_dataSignatureTerm(dataDecl), state.ctx.env),
+      dataDecl.span,
+    );
+  }
+  _recordSemInfo(
+    state,
+    expr.span,
+    ref.qualified,
+    SemInfoKind.topBinding,
+    ref.entry.type,
+    state.topEnv.spanOf(ref.qualified),
+  );
+  return term;
+}
+
 Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
   // 0. Auto-`refl`. A bare `refl` (a plain identifier resolving to the
   // prelude's `Eq.refl`) checked against `Eq[A] x y` is sugar for
@@ -4420,6 +4653,14 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
           (pushed, body) => (_checkExpr(pushed, body, expected), expected),
     ).$1;
   }
+
+  // 3.8. Class projections with no explicit method arguments. The expected
+  //    type solves the class parameters before the dictionary is resolved,
+  //    so a bare or class-qualified projection such as `Monoid.one` works
+  //    where its result type is known. Explicit-argument methods keep the
+  //    application path, and an unknown expected type falls through.
+  final projection = _checkClassProjection(state, expr, expected);
+  if (projection != null) return projection;
 
   // 4. Infer-then-conv fallback.
   final (rawTerm, rawInferred) = _inferExpr(state, expr);
@@ -5151,22 +5392,11 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
     // the value at the use site. Without this, a bare meta can
     // only solve to closed terms and implicit inference fails for
     // any function whose solution references a surrounding binder.
-    final closedType = closeValueOverCtx(pi.domain, state.ctx);
-    final metaId = metas.freshTermMeta(closedType, state.ctx, span: span);
-    // Build the meta applied to every outer bound variable. At this
-    // depth, TBound(k) for k in [0, state.ctx.level) references
-    // each binder in scope (innermost at TBound(0)). The term keeps the
-    // binders so the emitted program applies the solution to their
-    // values.
-    Term insertedMetaTerm = TMeta(metaId);
-    for (var k = state.ctx.level - 1; k >= 0; k--) {
-      insertedMetaTerm = TApp(insertedMetaTerm, TBound(k));
-    }
-    // The value the unifier sees applies the meta to each binder's
-    // meta-neutral, not its value. A let binder's value is its bound
-    // expression (or an alias of an outer variable); using it gives a
-    // constant or repeated spine that pattern unification cannot solve.
-    final metaValue = eval(insertedMetaTerm, state.ctx.metaEnv);
+    final (insertedMetaTerm, metaValue) = _freshImplicitMeta(
+      state,
+      pi.domain,
+      span,
+    );
     curT = switch (curT) {
       TData(:final name, :final args) =>
         TData(name, [...args, insertedMetaTerm]) as Term,
@@ -5182,6 +5412,30 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
     curV = eval(pi.codomain.body, pi.codomain.env.extend(metaValue));
   }
   return (curT, curV);
+}
+
+/// Allocate one fresh implicit-argument meta for [domain] and return its
+/// use-site term and value.
+///
+/// The meta's stored type is [domain] closed over the current context, and
+/// its use-site term applies the meta to every outer bound variable. The
+/// value the unifier sees applies the meta to each binder's meta-neutral,
+/// not its value: a let binder's value is its bound expression (or an
+/// alias of an outer variable), which gives a constant or repeated spine
+/// that pattern unification cannot solve.
+(Term, Value) _freshImplicitMeta(
+  _ElabState state,
+  Value domain,
+  DoxaSpan span,
+) {
+  final metas = state.ctx.metas!;
+  final closedType = closeValueOverCtx(domain, state.ctx);
+  final metaId = metas.freshTermMeta(closedType, state.ctx, span: span);
+  Term term = TMeta(metaId);
+  for (var k = state.ctx.level - 1; k >= 0; k--) {
+    term = TApp(term, TBound(k));
+  }
+  return (term, eval(term, state.ctx.metaEnv));
 }
 
 /// Apply one implicit argument [arg] to [t], advancing the head type from
