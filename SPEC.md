@@ -671,12 +671,15 @@ exactly two members with empty parameter and index telescopes. A block with a
 parameterized or indexed member, or with three or more members, keeps only its
 per-member recursors. A family `match` over a mutual member also keeps the
 per-member recursor, because its arms cover the scrutinee's constructors only.
-The export and independent checker do not encode the block heads until a later
-increment. A module whose export includes a first-slice mutual block cannot be
-exported: the block head bindings, and any definition that uses one, contain
-`TMutualRec`, which has no export tag, so the export rejects them with
-`ExportMutualRecursorOutOfFragment` rather than falling back to the per-member
-head.
+
+The export skips a block head binding as a derived recursor and records each
+fragment mutual block under `core.blocks` as the member ids in declaration
+order. A definition that uses a block head encodes the head as a
+`mutualRecursor` term tag carrying the member ids, the eliminated member, the
+motive sorts, and the constructor list; the manifest edge from that definition
+maps to the eliminated member's inductive. The independent checker decodes the
+record and the tag and derives the same block type and ι from the member
+declarations.
 
 `match` examines an inductive value. A constructor arm introduces one binder per constructor argument; a constructor pattern is a constructor name followed by zero or more binders. `case _ => body` is a wildcard arm. Arms do not need a separator. `returning` is optional when the arms determine the result type: the scrutinee is non-indexed and the first arm's body type does not mention the arm's binders. It is required when the result type depends on the scrutinee or its indices, and for an indexed scrutinee or an empty match. A match on a local variable refines the goal and the types of local hypotheses that mention the scrutinee in each arm. The refinement covers function codomains, data and constructor arguments, quotient types, neutral applications, the arm bodies of a stuck match, and the spine of a stuck function; a Pi nested in a stuck function or match value is not traversed. When `returning` is a function type, its body is refined at the arm's binder. A match used as an application argument must be parenthesized, as in `(match n returning T { ... }) x`.
 

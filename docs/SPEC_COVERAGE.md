@@ -78,15 +78,31 @@ the reason is noted in the gaps section.
 
 ## Gaps
 
-The following limitation is implemented behavior that the SPEC records
-without a direct test. It does not prevent the test suite from passing.
+The cross-recursor gap is closed; see "Closed gaps". One limitation remains in
+the mutual block first slice. It is implemented behavior that `SPEC.md`
+records without a direct test.
 
-1. **Inductive types and matching — cross-recursor ι-reductions** — a mutual
-   `data` block produces one recursor per member; a call from one member's
-   recursor to a sibling's is not wired as an ι-reduction. A `mutual fun`
-   block with `match` covers the same use case.
+**Sibling-typed `Prop` members.** A `Prop` block whose constructor takes a
+sibling-typed argument, as in `data P : Prop { cp : Q -> P; } and data
+Q : Prop { cq : P -> Q; }`, fails in the per-member binding path before the
+combined heads are emitted. Singleton elimination there runs with only the
+current member registered, so the sibling type is unresolved. The fix is to
+evaluate that check in the whole-block context; `SPEC.md` records the shape.
 
 ## Closed gaps
+
+The cross-recursor gap is closed. A two-member, parameterless, non-indexed
+mutual block emits one combined head per member, with one motive per member
+and one method per constructor of the whole block. A method receives an
+induction hypothesis for a sibling-typed argument, and the head iota-reduces
+through the sibling head. `doxa/test/mutual_recursor_test.dart` checks the
+block type, the sibling hypothesis, the iota normal forms, and the unchanged
+per-member path. `doxa_tooling/test/mutual_data_test.dart` checks the emitted
+heads and the flat resolution.
+`doxa_checker/test/fixtures/mutual_block.export.json` and
+`doxa_checker/test/checker_test.dart` check the export record, the
+`mutualRecursor` tag, the checker's block type, and the iota for every fixture
+constructor.
 
 The multi-field projection and multi-method class gaps are closed.
 `doxa/test/record_surface_test.dart` checks construction and projection for a

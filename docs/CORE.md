@@ -502,19 +502,27 @@ The graph object has:
 Module import lists are direct imports, sorted. Declaration edges are the ids
 referenced by the declaration's type and body, sorted and deduplicated. A
 `name` node contributes its id; a `data` or `ctor` node contributes its
-inductive id; a `recursor` node contributes its inductive id; the branch
-motives and bodies contribute their own edges. A self-edge records recursion
-and is kept.
+inductive id; a `recursor` node contributes its inductive id; a
+`mutualRecursor` node contributes the eliminated member's inductive id; the
+branch motives and bodies contribute their own edges. A self-edge records
+recursion and is kept.
 
 ### 7.2 Core declarations
 
-The `core` object has `declarations` and `subterms`. The `subterms` array is
-the shared term table described in section 7.3; every term position in a
-declaration is a `<term-ref>`, a non-negative integer index into it. The
-`core.declarations` array is sorted by `id`. A declaration id is
+The `core` object has `declarations`, `subterms`, and optionally `blocks`.
+The `subterms` array is the shared term table described in section 7.3; every
+term position in a declaration is a `<term-ref>`, a non-negative integer index
+into it. The `core.declarations` array is sorted by `id`. A declaration id is
 `<module id>/<declaration name>`, for example
 `doxa_stdlib/stdlib/nat/plus`. Constructor names are local to their inductive
 and are not declaration ids.
+
+When the fragment contains a mutual `data` block, `blocks` is an array of
+`{"members":["<inductive id>",...]}` records, one per block, with the members
+in declaration order. The key is omitted when the fragment has no mutual
+block, so an artifact without one is byte-identical to an artifact from before
+the field existed. The block records let the checker resolve a
+`mutualRecursor` head's member list to the inductive declarations.
 
 A definition record is:
 
@@ -593,6 +601,8 @@ A v2 core term position is a `<term-ref>`, a non-negative integer index into
 [14,<fn>,<proof>]                        quotLift
 [15,<lhs>,<rhs>,<proof>]                 quotSound
 [16,"<declaration id>"]                  name
+[17,["<inductive id>"...],"<inductive id>",[<sort or null>...],["<ctor>"...]]
+                                          mutualRecursor
 ```
 
 An `<arg>`, `<domain>`, `<body>`, and every other term-valued field is a
@@ -621,6 +631,7 @@ The inline forms are:
 {"tag":"data","id":"<inductive id>","args":[<term>...]}
 {"tag":"ctor","data":"<inductive id>","name":"<constructor name>","args":[<term>...]}
 {"tag":"recursor","inductive":"<inductive id>","motiveSort":<sort term or null>,"branches":["<constructor name>",...]}
+{"tag":"mutualRecursor","members":["<inductive id>",...],"member":"<inductive id>","motiveSorts":[<sort term or null>,...],"branches":["<constructor name>",...]}
 {"tag":"match","scrutinee":<term>,"motive":<term or null>,"cases":[{"ctor":"<constructor name>"|null,"nBinders":<integer>,"body":<term>}]}
 {"tag":"proj","expr":<term>,"field":"<field name>"}
 {"tag":"quot","carrier":<term>,"relation":<term>}
@@ -635,6 +646,13 @@ a term; its application supplies parameters, motive, indices, methods in
 `branches` order, and scrutinee. A `motiveSort` of null means the inductive's
 declared sort. A non-null `motiveSort` is a sort term (`type`, `prop`, or
 `sprop`) and selects a large-elimination variant.
+
+The `mutualRecursor` head is the combined mutual-block eliminator. Its
+application supplies the motives in `members` order, the methods in `branches`
+order, and the scrutinee. `members` and `member` are inductive ids;
+`branches` is every constructor of every member in block order; `motiveSorts`
+is parallel to `members`, and a null entry means that member's declared sort.
+The head's use edge maps to the eliminated member's inductive id.
 
 The `match` and `proj` nodes are sugar. The checker expands them to the
 derived eliminator by section 4 before checking. The cases are in source order;

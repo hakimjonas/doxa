@@ -381,8 +381,10 @@ legs, not their order.
 
 1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
    "Closed gaps"):
-   - cross-recursor ι-reductions (`docs/SPEC_COVERAGE.md` "Gaps" 1;
-     `doxa_tooling/test/mutual_data_test.dart`);
+   - the sibling-typed `Prop` limitation in the mutual block first slice: a
+     `Prop` block whose constructor takes a sibling-typed argument fails in
+     the per-member binding path, before the combined heads are emitted
+     (`docs/SPEC_COVERAGE.md` "Gaps"; `SPEC.md` "Mutual block recursors");
    - the remaining constant-type and Pi `returning` forms stay on `TMatch`.
      The family form lowers non-indexed and indexed data to the recursor; an
      indexed family abstracts the index telescope, so a vector can be

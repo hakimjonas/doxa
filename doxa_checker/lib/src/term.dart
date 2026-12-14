@@ -268,6 +268,49 @@ final class TRec extends Term {
   String toString() => '$dataName.case(${branches.join(',')})';
 }
 
+/// A combined mutual-block recursor head.
+///
+/// `members` are the block's inductive ids in declaration order, `member`
+/// is the eliminated member, `motiveSorts` is parallel to `members` (null
+/// means the member's declared sort), and `branches` lists every
+/// constructor of every member in block order.
+final class TMutualRec extends Term {
+  /// The block member ids in declaration order.
+  final List<String> members;
+
+  /// The eliminated member id, one of [members].
+  final String member;
+
+  /// Motive-sort overrides, parallel to [members].
+  final List<Term?> motiveSorts;
+
+  /// The branch set, in block constructor order.
+  final List<String> branches;
+
+  /// Creates a block recursor head.
+  const TMutualRec(this.members, this.member, this.motiveSorts, this.branches);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TMutualRec &&
+      other.member == member &&
+      _sameList(other.members, members) &&
+      _sameList(other.motiveSorts, motiveSorts) &&
+      _sameList(other.branches, branches);
+
+  @override
+  int get hashCode => Object.hash(
+    'TMutualRec',
+    Object.hashAll(members),
+    member,
+    Object.hashAll(motiveSorts),
+    Object.hashAll(branches),
+  );
+
+  @override
+  String toString() => '$member.mutual(${branches.join(',')})';
+}
+
 /// One match arm.
 final class MatchCase {
   /// The constructor name, or null for a wildcard.
@@ -367,6 +410,16 @@ Term shiftTerm(Term term, int by, [int cutoff = 0]) {
       motiveSort: motiveSort == null ? null : shiftTerm(motiveSort, by, cutoff),
       branches: branches,
     ),
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+    ) =>
+      TMutualRec(members, member, [
+        for (final sort in motiveSorts)
+          sort == null ? null : shiftTerm(sort, by, cutoff),
+      ], branches),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       shiftTerm(scrutinee, by, cutoff),
       motive == null ? null : shiftTerm(motive, by, cutoff),
@@ -414,6 +467,8 @@ String prettyTerm(Term term) => switch (term) {
     args.isEmpty ? ctorName : '$ctorName ${args.map(prettyTerm).join(' ')}',
   TRec(:final dataName, :final branches) =>
     '$dataName.case(${branches.join(',')})',
+  TMutualRec(:final member, :final branches) =>
+    '$member.mutual(${branches.join(',')})',
   TMatch(:final scrutinee, :final cases) =>
     'match ${prettyTerm(scrutinee)} { '
         '${cases.map((c) {

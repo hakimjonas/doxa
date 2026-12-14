@@ -256,7 +256,47 @@ Artifact loadArtifact(String path, {String? root}) {
     ctors[value.id] = byName;
   }
 
-  final globals = Globals(defs: defs, data: data, ctors: ctors, groups: groups);
+  final blocks = <List<String>>[];
+  final blocksValue = core['blocks'];
+  if (blocksValue != null) {
+    final blockKeys = <String>{};
+    for (final value in _asArray(blocksValue, 'core.blocks')) {
+      final record = _asMap(value, 'a block record');
+      final members = _asStringList(record['members'], 'block members');
+      if (members.isEmpty) {
+        throw const CheckerError(
+          'MalformedBlock',
+          'CORE 7.2',
+          'a block record has no members',
+        );
+      }
+      for (final member in members) {
+        if (!data.containsKey(member)) {
+          throw CheckerError(
+            'UnknownInductive',
+            'CORE 7.2',
+            'block member "$member" is not an inductive declaration',
+          );
+        }
+      }
+      if (!blockKeys.add(members.join('|'))) {
+        throw CheckerError(
+          'MalformedBlock',
+          'CORE 7.2',
+          'duplicate block record for ${members.join(', ')}',
+        );
+      }
+      blocks.add(members);
+    }
+  }
+
+  final globals = Globals(
+    defs: defs,
+    data: data,
+    ctors: ctors,
+    groups: groups,
+    blocks: blocks,
+  );
   setActiveGlobals(globals);
   return Artifact(
     fragment: fragment,
@@ -495,6 +535,19 @@ Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
                 : decodeTerm(map['motiveSort'], table: table),
         branches: _asStringList(map['branches'], 'recursor branches'),
       );
+    case 'mutualRecursor':
+      return TMutualRec(
+        _asStringList(map['members'], 'mutual recursor members'),
+        _asString(map['member'], 'mutual recursor member'),
+        [
+          for (final sort in _asArray(
+            map['motiveSorts'],
+            'mutual recursor motive sorts',
+          ))
+            sort == null ? null : decodeTerm(sort, table: table),
+        ],
+        _asStringList(map['branches'], 'mutual recursor branches'),
+      );
     case 'match':
       return TMatch(
         decodeTerm(map['scrutinee'], table: table),
@@ -594,6 +647,17 @@ Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
         _asString(entry[1], 'recursor inductive id'),
         motiveSort: entry[2] == null ? null : child(entry[2]),
         branches: _asStringList(entry[3], 'recursor branches'),
+      );
+    case 17:
+      final entry = fixed(5);
+      return TMutualRec(
+        _asStringList(entry[1], 'mutual recursor members'),
+        _asString(entry[2], 'mutual recursor member'),
+        [
+          for (final sort in _asArray(entry[3], 'mutual recursor motive sorts'))
+            sort == null ? null : child(sort),
+        ],
+        _asStringList(entry[4], 'mutual recursor branches'),
       );
     case 10:
       final entry = fixed(4);

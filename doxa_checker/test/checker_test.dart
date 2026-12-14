@@ -6,6 +6,9 @@ import 'dart:io';
 
 import 'package:doxa_checker/doxa_checker.dart';
 import 'package:doxa_checker/src/artifact.dart' show decodeTerm;
+import 'package:doxa_checker/src/checker.dart' show Ctx, inferType;
+import 'package:doxa_checker/src/term.dart';
+import 'package:doxa_checker/src/value.dart';
 import 'package:test/test.dart';
 
 Map<String, Object?> _toy() =>
@@ -60,6 +63,110 @@ void main() {
     expect(summary.inductives, 4);
     expect(summary.definitions, 9);
     expect(summary.groups, 0);
+  });
+
+  test('the mutual-block fixture checks', () {
+    final artifact = loadArtifact('test/fixtures/mutual_block.export.json');
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'toy-v1');
+    expect(summary.declarations, 21);
+    expect(summary.inductives, 7);
+    expect(summary.definitions, 14);
+    expect(summary.groups, 0);
+    expect(artifact.globals.blocks, [
+      ['mutual_block/Even', 'mutual_block/Odd'],
+      ['mutual_block/Tree', 'mutual_block/Forest'],
+    ]);
+    for (final id in [
+      'evenToNat',
+      'oddToNat',
+      'evenSelf',
+      'treeSize',
+      'forestSize',
+    ]) {
+      expect(
+        artifact.globals.defs.containsKey('mutual_block/$id'),
+        isTrue,
+        reason: 'missing mutual_block/$id',
+      );
+    }
+  });
+
+  test('the checker agrees with the kernel on the block type and iota', () {
+    final artifact = loadArtifact('test/fixtures/mutual_block.export.json');
+    final globals = artifact.globals;
+    final ctx = Ctx(const <Value>[], const <Value>[], globals);
+    const even = 'mutual_block/Even';
+    const odd = 'mutual_block/Odd';
+    const nat = 'mutual_block/Nat';
+
+    const head = TMutualRec([even, odd], even, [null, null], [
+      'ezero',
+      'esucc',
+      'osucc',
+    ]);
+    final type = whnf(inferType(ctx, head));
+    expect(type, isA<VPi>());
+    final motive = (type as VPi).domain;
+    expect(motive, isA<VPi>());
+    final motiveDomain = whnf((motive as VPi).domain);
+    expect(motiveDomain, isA<VData>());
+    expect((motiveDomain as VData).name, even);
+    final sort = whnf(
+      motive.codomain.apply(const VNeutral(NVar(0), <Value>[])),
+    );
+    expect(sort, isA<VType>());
+    expect((sort as VType).level, 0);
+
+    Term natValue(int n) {
+      var value = const TConstr(nat, 'zero', <Term>[]);
+      for (var i = 0; i < n; i++) {
+        value = TConstr(nat, 'succ', <Term>[value]);
+      }
+      return value;
+    }
+
+    Term ezero() => const TConstr(even, 'ezero', <Term>[]);
+    Term esucc(Term o) => TConstr(even, 'esucc', <Term>[o]);
+    Term osucc(Term e) => TConstr(odd, 'osucc', <Term>[e]);
+    Term leaf() => const TConstr('mutual_block/Tree', 'leaf', <Term>[]);
+    Term fnil() => const TConstr('mutual_block/Forest', 'fnil', <Term>[]);
+    Term node(Term f1, Term f2) =>
+        TConstr('mutual_block/Tree', 'node', <Term>[f1, f2]);
+    Term fcons(Term t, Term f) =>
+        TConstr('mutual_block/Forest', 'fcons', <Term>[t, f]);
+
+    Term normalForm(String id, Term argument) {
+      final body = globals.defs['mutual_block/$id']!.body;
+      final function = eval(body, Env(const <Value>[], globals));
+      return quote(
+        apply(function, eval(argument, Env(const <Value>[], globals))),
+        0,
+      );
+    }
+
+    expect(normalForm('evenToNat', ezero()), natValue(0));
+    expect(normalForm('evenToNat', esucc(osucc(ezero()))), natValue(2));
+    expect(normalForm('oddToNat', osucc(esucc(osucc(ezero())))), natValue(3));
+    expect(normalForm('treeSize', leaf()), natValue(0));
+    expect(normalForm('forestSize', fnil()), natValue(0));
+    expect(
+      normalForm('treeSize', node(fcons(leaf(), fnil()), fnil())),
+      natValue(2),
+    );
+    expect(
+      normalForm('treeSize', node(fnil(), fcons(leaf(), fnil()))),
+      natValue(1),
+    );
+    expect(normalForm('forestSize', fcons(leaf(), fnil())), natValue(1));
+
+    // The block head applied to the evenToNat prefix and a canonical Even
+    // has type Nat.
+    final body = globals.defs['mutual_block/evenToNat']!.body;
+    final application = TApp(body, esucc(osucc(ezero())));
+    final inferred = whnf(inferType(ctx, application));
+    expect(inferred, isA<VData>());
+    expect((inferred as VData).name, nat);
   });
 
   test('a core hash mismatch is rejected', () {

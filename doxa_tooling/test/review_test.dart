@@ -210,7 +210,7 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('the normal export keeps the rational-v1 hash', () {
+  test('the normal export keeps the rational-v1 hash and no block record', () {
     final dir = Directory.systemTemp.createTempSync('doxa-review-export-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final source = SourceFile(
@@ -228,6 +228,13 @@ void main() {
       '4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8',
     );
     expect(result.declarationCount, 638);
+    final json = jsonDecode(result.text) as Map<String, Object?>;
+    final core = json['core']! as Map<String, Object?>;
+    expect(core.containsKey('blocks'), isFalse);
+    expect(
+      (json['manifest']! as Map<String, Object?>)['coreSha256'],
+      '4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289',
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('the review export is opt-in', () {

@@ -1010,6 +1010,13 @@ Value inferType(Ctx ctx, Term term) => switch (term) {
     motiveSort,
     branches,
   ),
+  TMutualRec(
+    :final members,
+    :final member,
+    :final motiveSorts,
+    :final branches,
+  ) =>
+    _inferMutualRec(ctx, members, member, motiveSorts, branches),
   TMatch(:final scrutinee, :final motive, :final cases) => _inferMatch(
     ctx,
     scrutinee,
@@ -1168,6 +1175,82 @@ Value _inferRec(
     );
   }
   return recursorType(data, motiveSort, branches);
+}
+
+Value _inferMutualRec(
+  Ctx ctx,
+  List<String> members,
+  String member,
+  List<Term?> motiveSorts,
+  List<String> branches,
+) {
+  final globals = ctx.globals;
+  if (globals.blockFor(members) == null) {
+    throw CheckerError(
+      'UnknownBlock',
+      'CORE 2.3',
+      'no block record for ${members.join(', ')}',
+    );
+  }
+  if (!members.contains(member)) {
+    throw CheckerError(
+      'MutualRecursorMember',
+      'CORE 2.3',
+      'eliminated member "$member" is not in the block member list',
+    );
+  }
+  if (motiveSorts.length != members.length) {
+    throw CheckerError(
+      'MutualRecursorSorts',
+      'CORE 2.3',
+      'the motive-sort list has ${motiveSorts.length} entries for '
+          '${members.length} block members',
+    );
+  }
+  final block = <DataDecl>[];
+  for (final id in members) {
+    final data = globals.data[id];
+    if (data == null) {
+      throw CheckerError(
+        'UnknownInductive',
+        'CORE 2.3',
+        'no inductive "$id" for a block member',
+      );
+    }
+    if (data.paramCount != 0 || data.indexCount != 0) {
+      throw CheckerError(
+        'UnsupportedMutualRecursor',
+        'CORE 2.3',
+        'the checked mutual slice accepts parameterless, non-indexed '
+            'members; "$id" has ${data.paramCount} parameters and '
+            '${data.indexCount} indices',
+      );
+    }
+    block.add(data);
+  }
+  final expectedBranches = [
+    for (final data in block)
+      for (final ctor in data.ctors) ctor.name,
+  ];
+  if (branches.length != expectedBranches.length) {
+    throw CheckerError(
+      'MutualRecursorBranches',
+      'CORE 2.3',
+      'the branch list has ${branches.length} entries; the block has '
+          '${expectedBranches.length} constructors',
+    );
+  }
+  for (var i = 0; i < branches.length; i++) {
+    if (branches[i] != expectedBranches[i]) {
+      throw CheckerError(
+        'MutualRecursorBranches',
+        'CORE 2.3',
+        'branch ${i + 1} is "${branches[i]}"; the block order is '
+            '"${expectedBranches[i]}"',
+      );
+    }
+  }
+  return mutualRecursorType(block, members.indexOf(member), motiveSorts);
 }
 
 Value _inferMatch(
@@ -1382,7 +1465,7 @@ bool _headContainsLevelWhere(Neutral head, bool Function(int) test) =>
       NVar(:final level) => test(level),
       NTop() => false,
       NProj(:final expr) => _containsLevelWhere(expr, test),
-      NRec() => false,
+      NRec() || NMutualRec() => false,
     };
 
 Value _matchResultType(
@@ -1752,7 +1835,7 @@ bool _mayReadLevel(Value value, int target, Set<Object> seen) {
       return switch (head) {
         NVar(:final level) => level == target,
         NProj(:final expr) => _mayReadLevel(expr, target, seen),
-        NRec() => true,
+        NRec() || NMutualRec() => true,
         NTop() => false,
       };
     case VData(:final args):
@@ -1850,6 +1933,14 @@ bool _termMayReadLevel(
     case TRec(:final motiveSort):
       return motiveSort != null &&
           _termMayReadLevel(motiveSort, depth, env, extra, target, seen);
+    case TMutualRec(:final motiveSorts):
+      for (final sort in motiveSorts) {
+        if (sort != null &&
+            _termMayReadLevel(sort, depth, env, extra, target, seen)) {
+          return true;
+        }
+      }
+      return false;
     case TMatch(:final scrutinee, :final motive, :final cases):
       if (_termMayReadLevel(scrutinee, depth, env, extra, target, seen)) {
         return true;
@@ -2164,6 +2255,277 @@ Value _motiveType(DataDecl data, Term? motiveSort, List<Value> params) {
   final globals = _globalsFromActive();
   final sort = eval(motiveSort ?? data.sort, Env(params, globals));
   return _buildMotiveIndices(data, params, const <Value>[], sort);
+}
+
+/// The full Pi type of a combined block eliminator.
+///
+/// First slice: two members, no parameters, no indices. The head takes one
+/// motive per member in block order, one method per constructor of every
+/// member in block order, and the eliminated member's scrutinee.
+Value mutualRecursorType(
+  List<DataDecl> block,
+  int memberIndex,
+  List<Term?> motiveSorts,
+) {
+  final globals = _globalsFromActive();
+  final env = Env(const <Value>[], globals);
+  final branches = [
+    for (final data in block)
+      for (final ctor in data.ctors) ctor.name,
+  ];
+  return _buildMutualRecursor(
+    block,
+    memberIndex,
+    branches,
+    motiveSorts,
+    const <Value>[],
+    const <Value>[],
+    env,
+  );
+}
+
+Value _buildMutualRecursor(
+  List<DataDecl> block,
+  int memberIndex,
+  List<String> branches,
+  List<Term?> motiveSorts,
+  List<Value> motives,
+  List<Value> methods,
+  Env env,
+) {
+  if (motives.length < block.length) {
+    final i = motives.length;
+    final data = block[i];
+    final sort = eval(motiveSorts[i] ?? data.sort, env);
+    return VPi(
+      VPi(VData(data.id, const <Value>[]), FnClosure((_) => sort)),
+      FnClosure(
+        (value) => _buildMutualRecursor(
+          block,
+          memberIndex,
+          branches,
+          motiveSorts,
+          [...motives, value],
+          methods,
+          env,
+        ),
+      ),
+    );
+  }
+  if (methods.length < branches.length) {
+    final global = methods.length;
+    var offset = 0;
+    var ownerIndex = -1;
+    CtorDecl? ctor;
+    for (var i = 0; i < block.length && ctor == null; i++) {
+      final data = block[i];
+      if (global < offset + data.ctors.length) {
+        ownerIndex = i;
+        ctor = data.ctors[global - offset];
+      }
+      offset += data.ctors.length;
+    }
+    if (ctor == null || ownerIndex < 0) {
+      throw CheckerError(
+        'UnknownBranch',
+        'CORE 2.3',
+        'mutual recursor method $global is outside the constructor list',
+      );
+    }
+    final methodType = _mutualMethodType(block, ownerIndex, ctor, motives);
+    return VPi(
+      methodType,
+      FnClosure(
+        (value) => _buildMutualRecursor(
+          block,
+          memberIndex,
+          branches,
+          motiveSorts,
+          motives,
+          [...methods, value],
+          env,
+        ),
+      ),
+    );
+  }
+  final eliminated = block[memberIndex];
+  return VPi(
+    VData(eliminated.id, const <Value>[]),
+    FnClosure((scrutinee) => apply(motives[memberIndex], scrutinee)),
+  );
+}
+
+Value _mutualMethodType(
+  List<DataDecl> block,
+  int ownerIndex,
+  CtorDecl ctor,
+  List<Value> motives,
+) => _buildMutualMethodArgs(block, ownerIndex, ctor, motives, const <Value>[]);
+
+Value _buildMutualMethodArgs(
+  List<DataDecl> block,
+  int ownerIndex,
+  CtorDecl ctor,
+  List<Value> motives,
+  List<Value> args,
+) {
+  final globals = _globalsFromActive();
+  if (args.length < ctor.args.length) {
+    final i = args.length;
+    final domain = eval(ctor.args[i].type, Env(args, globals));
+    return VPi(
+      domain,
+      FnClosure(
+        (value) => _buildMutualMethodArgs(block, ownerIndex, ctor, motives, [
+          ...args,
+          value,
+        ]),
+      ),
+      implicit: ctor.args[i].implicit,
+    );
+  }
+  final recursive = <int>[];
+  for (var j = 0; j < ctor.args.length; j++) {
+    final (_, base) = _peelPis(ctor.args[j].type);
+    if (base is TData && block.any((data) => data.id == base.name)) {
+      recursive.add(j);
+    }
+  }
+  return _buildMutualMethodIHs(
+    block,
+    ownerIndex,
+    ctor,
+    motives,
+    args,
+    recursive,
+    0,
+  );
+}
+
+Value _buildMutualMethodIHs(
+  List<DataDecl> block,
+  int ownerIndex,
+  CtorDecl ctor,
+  List<Value> motives,
+  List<Value> args,
+  List<int> recursive,
+  int index,
+) {
+  if (index < recursive.length) {
+    final j = recursive[index];
+    final ihType = _mutualIHType(block, ctor, j, motives, args);
+    return VPi(
+      ihType,
+      FnClosure(
+        (_) => _buildMutualMethodIHs(
+          block,
+          ownerIndex,
+          ctor,
+          motives,
+          args,
+          recursive,
+          index + 1,
+        ),
+      ),
+    );
+  }
+  return apply(
+    motives[ownerIndex],
+    VConstr(block[ownerIndex].id, ctor.name, args),
+  );
+}
+
+Value _mutualIHType(
+  List<DataDecl> block,
+  CtorDecl ctor,
+  int j,
+  List<Value> motives,
+  List<Value> args,
+) {
+  final globals = _globalsFromActive();
+  final (piChain, base) = _peelPis(ctor.args[j].type);
+  if (base is! TData) {
+    throw CheckerError(
+      'RecursorMethod',
+      'CORE 2.3',
+      'constructor "${ctor.name}" argument ${j + 1} is not recursive',
+    );
+  }
+  final memberIndex = block.indexWhere((data) => data.id == base.name);
+  if (memberIndex < 0) {
+    throw CheckerError(
+      'RecursorMethod',
+      'CORE 2.3',
+      'constructor "${ctor.name}" argument ${j + 1} is not a block member',
+    );
+  }
+  final priorArgs = args.sublist(0, j);
+  final memberData = block[memberIndex];
+  if (piChain.isEmpty) {
+    final env = Env(priorArgs, globals);
+    final subIndices = [
+      for (final idx in base.args.sublist(memberData.paramCount))
+        eval(idx, env),
+    ];
+    return _applyMotive(motives[memberIndex], subIndices, args[j]);
+  }
+  return _buildMutualIHFunction(
+    block,
+    motives,
+    piChain,
+    base,
+    memberIndex,
+    args[j],
+    priorArgs,
+    0,
+    const <Value>[],
+  );
+}
+
+Value _buildMutualIHFunction(
+  List<DataDecl> block,
+  List<Value> motives,
+  List<TelescopeEntry> piChain,
+  TData base,
+  int memberIndex,
+  Value arg,
+  List<Value> priorArgs,
+  int index,
+  List<Value> bound,
+) {
+  final globals = _globalsFromActive();
+  final memberData = block[memberIndex];
+  if (index == piChain.length) {
+    final env = Env([...priorArgs, ...bound], globals);
+    final subIndices = [
+      for (final idx in base.args.sublist(memberData.paramCount))
+        eval(idx, env),
+    ];
+    var applied = arg;
+    for (final value in bound) {
+      applied = apply(applied, value);
+    }
+    return _applyMotive(motives[memberIndex], subIndices, applied);
+  }
+  final env = Env([...priorArgs, ...bound], globals);
+  final domain = eval(piChain[index].type, env);
+  return VPi(
+    domain,
+    FnClosure(
+      (value) => _buildMutualIHFunction(
+        block,
+        motives,
+        piChain,
+        base,
+        memberIndex,
+        arg,
+        priorArgs,
+        index + 1,
+        [...bound, value],
+      ),
+    ),
+    implicit: piChain[index].implicit,
+  );
 }
 
 Value _buildMotiveIndices(

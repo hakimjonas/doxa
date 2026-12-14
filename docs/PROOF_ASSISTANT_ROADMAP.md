@@ -350,12 +350,13 @@ implemented behavior that `SPEC.md`, a test, or a named file records. A
 next-track item is planned work with a named anchor.
 
 The SPEC coverage limits are two. One is the section "Gaps" of
-`docs/SPEC_COVERAGE.md`; the other is the remaining constant-type and Pi
-`returning` forms recorded in that file's "Closed gaps" note.
+`docs/SPEC_COVERAGE.md`, now the sibling-typed `Prop` limitation; the other is
+the remaining constant-type and Pi `returning` forms recorded in that file's
+"Closed gaps" note.
 
 | Gap | Kind | Anchor |
 |---|---|---|
-| Cross-recursor ι-reductions: a sibling recursor call is not wired as an ι-reduction. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps" 1; `doxa_tooling/test/mutual_data_test.dart` |
+| Sibling-typed `Prop` members: a `Prop` block whose constructor takes a sibling-typed argument fails in the per-member binding path, before the combined heads are emitted; the fix is to evaluate singleton elimination in the whole-block context. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `SPEC.md` "Mutual block recursors" |
 | Constant-type and Pi `returning` forms: the family form lowers non-indexed and indexed data to the recursor; the constant type and Pi forms remain on `TMatch`; the constant form substitutes the scrutinee in the expected type only for non-indexed data. | Documented limit | `docs/SPEC_COVERAGE.md` "Closed gaps"; `doxa/test/match_family_test.dart` |
 | General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
 | Class projection whose only arguments are implicit: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the class parameter and the dictionary implicitly, so instance search runs before the expected type solves the parameter and reports `No instance of typeclass "..." found for type "_"`. | Documented limit | `docs/RELEASEWORTHY.md` "Next" 1; `doxa_stdlib/lib/stdlib/algebraVec.doxa` (`sum`, `product`) |
