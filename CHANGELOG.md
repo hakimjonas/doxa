@@ -104,15 +104,21 @@ project is ready.
 **Parameterized and indexed match arms**
 
 - Constant-type and Pi `returning` matches stay on the `TMatch` path and now
-  refine the expected type and local binder types per arm under the
-  constructor's result indices, replacing the scrutinee with the constructor
-  value carrying the data parameters. `sameBox` and `piBox` check on
-  parameterized `Box A`, and `sameVec` and `piVec` check on indexed `Vec A n`;
-  hypotheses that mention the scrutinee or a refined index, such as
-  `h : Eq (Vec A n) v v` and `h : Eq Nat n n`, are refined in both arms, and a
-  Pi-returning body is refined at the arm binder. Genuine arm mismatches keep
-  the inner span. `doxa/test/match_refine_test.dart` checks the forms, the
-  elaborated `TMatch` terms, and the mismatch spans;
+  refine the expected type, data parameter values, and local binder types per
+  arm under the constructor's result indices, replacing the scrutinee with the
+  constructor value carrying the refined data parameters. `sameBox` and
+  `piBox` check on parameterized `Box A`, `sameVec` and `piVec` check on
+  indexed `Vec A n`, and `sameMatrix` and `sameDep` check dependent parameters
+  `Vec (Vec Nat n) n` and `Vec (T n) n`; hypotheses that mention the scrutinee
+  or a refined index, such as `h : Eq (Vec A n) v v` and
+  `h : Eq Nat n n`, are refined in both arms, including under a nested
+  wildcard result index such as `vcons _ _ rest`. A direct result index that
+  is itself the neutral bound to an unnamed `_` pattern binder keeps the outer
+  index variable in binder types, and naming the binder refines the
+  hypothesis. A Pi-returning body is refined at the arm binder. Genuine arm
+  mismatches keep the inner span. `doxa/test/match_refine_test.dart` checks
+  the forms, dependent parameters, wildcard and named binders, the elaborated
+  `TMatch` terms, and the mismatch spans;
   `doxa_tooling/test/programs/positive/match_refine_parameterized.doxa`
   checks them through `doxa check`, and a standalone export of the `Box` and
   `Vec` shapes checks in the independent checker. The rational fragment

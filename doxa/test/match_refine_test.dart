@@ -376,5 +376,139 @@ val badPi: (A: Type) -> (b: Box A) ->
       expect(caught!.span, isNotNull);
       expect(caught.span!.start, badStart);
     });
+
+    test('a dependent parameter refines with the scrutinee index', () {
+      final env = checkProgram(
+        pp('''
+$_parameterizedPrelude
+data T: Nat -> Type {
+  tZero: T zero;
+  tSucc: (n: Nat) -> T n -> T (succ n);
+}
+val sameMatrix: (n: Nat) -> (v: Vec (Vec Nat n) n) ->
+    Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) =>
+    match v returning (Eq (Vec (Vec Nat n) n) v v) {
+      case vnil => refl vnil
+      case vcons k a rest => refl (vcons k a rest)
+    }
+val sameDep: (n: Nat) -> (v: Vec (T n) n) -> Eq (Vec (T n) n) v v :=
+  (n: Nat) => (v: Vec (T n) n) =>
+    match v returning (Eq (Vec (T n) n) v v) {
+      case vnil => refl vnil
+      case vcons k a rest => refl (vcons k a rest)
+    }
+val control: (n: Nat) -> (v: Vec Nat n) -> Eq (Vec Nat n) v v :=
+  (n: Nat) => (v: Vec Nat n) =>
+    match v returning (Eq (Vec Nat n) v v) {
+      case vnil => refl vnil
+      case vcons k a rest => refl (vcons k a rest)
+    }
+'''),
+      );
+      for (final name in ['sameMatrix', 'sameDep', 'control']) {
+        final term = _binding(env, name).term;
+        expect(_mentionsMatch(term), isTrue, reason: name);
+        expect(_mentionsTop(term, 'Vec.rec'), isFalse, reason: name);
+        expect(_mentionsTop(term, 'Vec.ind'), isFalse, reason: name);
+      }
+    });
+
+    test('a dependent-parameter Pi-returning match refines the arm binder', () {
+      final env = checkProgram(
+        pp('''
+$_parameterizedPrelude
+val piMatrix: (n: Nat) -> (v: Vec (Vec Nat n) n) ->
+    ((h: Eq (Vec (Vec Nat n) n) v v) ->
+        Eq (Vec (Vec Nat n) n) v v) :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) =>
+    match v returning ((h: Eq (Vec (Vec Nat n) n) v v) ->
+        Eq (Vec (Vec Nat n) n) v v) {
+      case vnil =>
+        (h: Eq (Vec (Vec Nat zero) zero) vnil vnil) => h
+      case vcons k a rest =>
+        (h: Eq (Vec (Vec Nat (succ k)) (succ k))
+            (vcons k a rest) (vcons k a rest)) => h
+    }
+'''),
+      );
+      final term = _binding(env, 'piMatrix').term;
+      expect(_mentionsMatch(term), isTrue);
+      expect(_mentionsTop(term, 'Vec.rec'), isFalse);
+      expect(_mentionsTop(term, 'Vec.ind'), isFalse);
+    });
+
+    test('a dependent-parameter hypothesis refines with the scrutinee', () {
+      final env = checkProgram(
+        pp('''
+$_parameterizedPrelude
+val hypMatrix: (n: Nat) -> (v: Vec (Vec Nat n) n) ->
+    (h: Eq (Vec (Vec Nat n) n) v v) ->
+    Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) =>
+  (h: Eq (Vec (Vec Nat n) n) v v) =>
+    match v returning (Eq (Vec (Vec Nat n) n) v v) {
+      case vnil => h
+      case vcons k a rest => h
+    }
+'''),
+      );
+      expect(_mentionsMatch(_binding(env, 'hypMatrix').term), isTrue);
+    });
+
+    test('wildcard and named index binders refine a hypothesis', () {
+      final env = checkProgram(
+        pp('''
+$_parameterizedPrelude
+val wildHyp: (A: Type) -> (n: Nat) -> (v: Vec A n) ->
+    (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) =>
+    match v returning (Eq Nat n n) {
+      case vnil => h
+      case vcons _ _ rest => h
+    }
+val namedHyp: (A: Type) -> (n: Nat) -> (v: Vec A n) ->
+    (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) =>
+    match v returning (Eq Nat n n) {
+      case vnil => h
+      case vcons k_ _ rest => h
+    }
+'''),
+      );
+      expect(_mentionsMatch(_binding(env, 'wildHyp').term), isTrue);
+      expect(_mentionsMatch(_binding(env, 'namedHyp').term), isTrue);
+    });
+
+    test('a direct wildcard result index keeps the outer index in a '
+        'hypothesis', () {
+      const namedSrc = '''
+$_parameterizedPrelude
+data Idx: Nat -> Type {
+  mkIdx: (k: Nat) -> Idx k;
+}
+val named: (n: Nat) -> (v: Idx n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (n: Nat) => (v: Idx n) => (h: Eq Nat n n) =>
+    match v returning (Eq Nat n n) {
+      case mkIdx k_ => h
+    }
+''';
+      expect(
+        _mentionsMatch(_binding(checkProgram(pp(namedSrc)), 'named').term),
+        isTrue,
+      );
+      const wildSrc = '''
+$_parameterizedPrelude
+data Idx: Nat -> Type {
+  mkIdx: (k: Nat) -> Idx k;
+}
+val wild: (n: Nat) -> (v: Idx n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (n: Nat) => (v: Idx n) => (h: Eq Nat n n) =>
+    match v returning (Eq Nat n n) {
+      case mkIdx _ => h
+    }
+''';
+      expect(() => checkProgram(pp(wildSrc)), throwsA(isA<TypeMismatch>()));
+    });
   });
 }

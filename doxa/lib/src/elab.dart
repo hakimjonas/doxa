@@ -6430,11 +6430,13 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
         // Non-family TMatch arms: refine the expected type and arm context
         // together with the kernel's shared simultaneous substitution. The
         // substitution maps outer scrutinee index variables to the
-        // constructor's result indices and the scrutinee variable to the
-        // parameterized constructor value, for indexed and non-indexed data
-        // alike. This also rebuilds binder types so local hypotheses that
-        // mention the scrutinee or a refined index see the arm's types, and
-        // refines Pi-returning expected types at the arm binder.
+        // constructor's result indices, refines data parameter values and
+        // arm binder types under that index map, and replaces the scrutinee
+        // variable with the constructor value carrying the refined
+        // parameters, for indexed and non-indexed data alike. This also
+        // rebuilds outer binder types so local hypotheses that mention the
+        // scrutinee or a refined index see the arm's types, and refines
+        // Pi-returning expected types at the arm binder.
         //
         // When refinement isn't possible (no expected type, or paramsV
         // unavailable so no teleEnv was built) we fall back to infer-mode

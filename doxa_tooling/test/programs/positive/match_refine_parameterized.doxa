@@ -12,6 +12,11 @@ data Vec[A: Type]: Nat -> Type {
   vcons: (n: Nat) -> A -> Vec A n -> Vec A (succ n);
 }
 
+data T: Nat -> Type {
+  tZero: T zero;
+  tSucc: (n: Nat) -> T n -> T (succ n);
+}
+
 val sameBox: (A: Type) -> (b: Box A) -> Eq (Box A) b b :=
   (A: Type) => (b: Box A) => match b returning Eq (Box A) b b {
     case mkBox x => refl (mkBox x)
@@ -53,6 +58,51 @@ val hypIndex: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq Nat n n) -> Eq Nat
   (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) => match v returning Eq Nat n n {
     case vnil => h
     case vcons k a rest => h
+  }
+
+val sameMatrix: (n: Nat) -> (v: Vec (Vec Nat n) n) -> Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) => match v returning Eq (Vec (Vec Nat n) n) v v {
+    case vnil => refl vnil
+    case vcons k a rest => refl (vcons k a rest)
+  }
+
+val sameDep: (n: Nat) -> (v: Vec (T n) n) -> Eq (Vec (T n) n) v v :=
+  (n: Nat) => (v: Vec (T n) n) => match v returning Eq (Vec (T n) n) v v {
+    case vnil => refl vnil
+    case vcons k a rest => refl (vcons k a rest)
+  }
+
+val piMatrix: (n: Nat)
+-> (v: Vec (Vec Nat n) n) -> (h: Eq (Vec (Vec Nat n) n) v v) -> Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) => match v returning (h: Eq (Vec (Vec Nat n) n) v v)
+  -> Eq (Vec (Vec Nat n) n) v v {
+    case vnil => (h: Eq (Vec (Vec Nat zero) zero) vnil vnil) => h
+    case vcons k a rest => (h: Eq
+      (Vec (Vec Nat (succ k)) (succ k))
+      (vcons k a rest)
+      (vcons k a rest)) => h
+  }
+
+val hypMatrix: (n: Nat)
+-> (v: Vec (Vec Nat n) n) -> (h: Eq (Vec (Vec Nat n) n) v v) -> Eq (Vec (Vec Nat n) n) v v :=
+  (n: Nat) => (v: Vec (Vec Nat n) n) => (h: Eq (Vec (Vec Nat n) n) v v) => match v returning Eq
+    (Vec (Vec Nat n) n)
+    v
+    v {
+    case vnil => h
+    case vcons k a rest => h
+  }
+
+val wildHyp: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) => match v returning Eq Nat n n {
+    case vnil => h
+    case vcons _ _ rest => h
+  }
+
+val namedHyp: (A: Type) -> (n: Nat) -> (v: Vec A n) -> (h: Eq Nat n n) -> Eq Nat n n :=
+  (A: Type) => (n: Nat) => (v: Vec A n) => (h: Eq Nat n n) => match v returning Eq Nat n n {
+    case vnil => h
+    case vcons k_ _ rest => h
   }
 
 val famBox: (A: Type) -> (b: Box A) -> Eq (Box A) b b :=

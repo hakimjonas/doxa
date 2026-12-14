@@ -8496,12 +8496,13 @@ _Step _checkMatchArmStep(
   // substitution apply together for indexed and non-indexed data.
   //
   // The substitution replaces outer scrutinee index variables with the
-  // constructor's result indices and replaces the scrutinee variable with
-  // the parameterized constructor value. Applying both through one
-  // simultaneous level-keyed substitution also rebuilds the outer binder
-  // types, so a local hypothesis that mentions the scrutinee or a refined
-  // index is usable at the arm's refined type, and a Pi-returning expected
-  // type has its body refined at the arm's binder.
+  // constructor's result indices, refines the data parameter values and arm
+  // binder types under that index-only map, and replaces the scrutinee
+  // variable with the constructor value carrying the refined parameters.
+  // The simultaneous refinement rebuilds outer binder types, so a local
+  // hypothesis that mentions the scrutinee or a refined index is usable at
+  // the arm's refined type, and a Pi-returning expected type has its body
+  // refined at the arm's binder.
   final scrutineeV = eval(matchTerm.scrutinee, ctx.env);
   final refined = refineMatchArmExpected(
     ctx: ctx,
@@ -8534,8 +8535,11 @@ _Step _checkMatchArmStep(
 /// Returns the refined expected type (null when [expected] is null) and
 /// the refined arm context. The substitution is simultaneous: outer
 /// scrutinee index variables map to [ctorResultIndexTerms] evaluated
-/// under [teleEnv], and a variable scrutinee maps to
-/// `VConstr(dataName, ctorName, [...paramsV, ...ctorArgNeutrals])`.
+/// under [teleEnv], the data parameter values and arm binder types refine
+/// under that index-only map, and a variable scrutinee maps to
+/// `VConstr(dataName, ctorName, [...refinedParamsV, ...ctorArgNeutrals])`.
+/// The scrutinee replacement is not applied to the parameter values or arm
+/// binder types.
 ({Value? expected, Ctx armCtx}) refineMatchArmExpected({
   required Ctx ctx,
   required Ctx armCtx,
@@ -8550,7 +8554,9 @@ _Step _checkMatchArmStep(
   required List<Term> ctorResultIndexTerms,
   required Env teleEnv,
 }) {
-  final substMap = <int, Value>{};
+  final level = armCtx.level;
+  final env = armCtx.env;
+  final indexMap = <int, Value>{};
   final ctorResultIndicesV = <Value>[
     for (final t in ctorResultIndexTerms) eval(t, teleEnv),
   ];
@@ -8563,15 +8569,27 @@ _Step _checkMatchArmStep(
       scrutIdx: scrutineeIndicesV[i],
       ctorIdx: ctorResultIndicesV[i],
       outerLevel: ctx.level,
-      substMap: substMap,
+      substMap: indexMap,
     );
   }
-  // An unnamed pattern binder is not accessible from the arm body, so a
-  // binder type that mentions an outer index variable refined to a fresh
-  // neutral for it (or a term containing one) would be usable only through
-  // a name the body does not have. Keep the outer index variable in binder
-  // types for those refinements; the expected type still uses the full
-  // constructor-index refinement.
+  // Refine the data parameters under the index substitution, without the
+  // scrutinee entry, so the arm's constructor value and arm binder types
+  // agree with the refined expected type when a parameter mentions a refined
+  // index.
+  final refinedParamsV =
+      indexMap.isEmpty
+          ? paramsV
+          : <Value>[
+            for (final p in paramsV) substNVarsAt(p, indexMap, level, env),
+          ];
+  // An unnamed pattern binder is not accessible from the arm body, so it
+  // must not be substituted directly into binder types: the elaborator's
+  // telescope enrichment already rewrites wildcard index binders to the
+  // scrutinee's actual indices, and rewriting an outer index variable to the
+  // unnamed neutral would disagree with direct uses of that outer variable
+  // (for example a guard match's proof argument). Nested replacements such
+  // as `succ _` keep the expected type and binder types aligned, so only a
+  // direct neutral replacement is kept out of the binder maps.
   final wildcardLevels = <int>{
     for (var k = 0; k < nBinders; k++)
       if (k >= binderNames.length ||
@@ -8579,12 +8597,17 @@ _Step _checkMatchArmStep(
           binderNames[k] == '_')
         armCtx.level - nBinders + k,
   };
-  final contextMap = <int, Value>{...substMap};
+  final binderIndexMap = <int, Value>{...indexMap};
   if (wildcardLevels.isNotEmpty) {
-    contextMap.removeWhere(
-      (_, replacement) => _valueMentionsAnyLevel(replacement, wildcardLevels),
+    binderIndexMap.removeWhere(
+      (_, replacement) =>
+          replacement is VNeutral &&
+          replacement.neutral is NVar &&
+          wildcardLevels.contains((replacement.neutral as NVar).level),
     );
   }
+  final contextMap = <int, Value>{...binderIndexMap};
+  final substMap = <int, Value>{...indexMap};
   if (scrutineeValue is VNeutral && scrutineeValue.neutral is NVar) {
     final scrutLevel = (scrutineeValue.neutral as NVar).level;
     final ctorArgNeutrals = <Value>[
@@ -8592,71 +8615,29 @@ _Step _checkMatchArmStep(
         VNeutral(NVar(armCtx.level - nBinders + k)),
     ];
     final ctorValue = VConstr(dataName, ctorName, [
-      ...paramsV,
+      ...refinedParamsV,
       ...ctorArgNeutrals,
     ]);
     substMap[scrutLevel] = ctorValue;
     contextMap[scrutLevel] = ctorValue;
   }
-  final level = armCtx.level;
-  final env = armCtx.env;
+  if (substMap.isEmpty && indexMap.isEmpty) {
+    return (expected: expected, armCtx: armCtx);
+  }
   return (
     expected:
         expected == null || substMap.isEmpty
             ? expected
             : substNVarsAt(expected, substMap, level, env),
-    armCtx:
-        contextMap.isEmpty
-            ? armCtx
-            : _substNVarsInCtx(armCtx, contextMap, level, env, ctx.level),
+    armCtx: _substNVarsInCtx(
+      armCtx,
+      contextMap,
+      binderIndexMap,
+      level,
+      env,
+      ctx.level,
+    ),
   );
-}
-
-/// True when [value] mentions any absolute level in [levels]. Conservative
-/// for value shapes that cannot be traversed here.
-bool _valueMentionsAnyLevel(Value value, Set<int> levels) {
-  if (levels.isEmpty) return false;
-  final work = <Value>[value];
-  while (work.isNotEmpty) {
-    final current = work.removeLast();
-    if (current is VNeutral) {
-      var n = current.neutral;
-      while (n is NApp) {
-        work.add(n.arg);
-        n = n.fn;
-      }
-      switch (n) {
-        case NVar(level: final level):
-          if (levels.contains(level)) return true;
-        case NProj(:final expr):
-          work.add(expr);
-        case NStuck(:final value):
-          work.add(value);
-        case NMeta() || NTop():
-          break;
-        default:
-          break;
-      }
-      continue;
-    }
-    if (current is VData) {
-      work.addAll(current.args);
-      continue;
-    }
-    if (current is VConstr) {
-      work.addAll(current.args);
-      continue;
-    }
-    if (current is VType ||
-        current is VProp ||
-        current is VSProp ||
-        current is VUnknown) {
-      continue;
-    }
-    // Closures and other uninspected shapes may contain the level.
-    return true;
-  }
-  return false;
 }
 
 /// Walk a (scrutIdx, ctorIdx) pair first-order; record refinements.
@@ -10699,17 +10680,20 @@ Value substNVarAt(
 /// Rebuild [ctx] with [substNVarsAt] applied to each binder type at the arm
 /// context's [armLevel] and [armEnv].
 ///
-/// Shared by the kernel's match-arm check and the elaborator's arm setup:
-/// the type of an outer binder that mentions the scrutinee or a refined
-/// index is refined, while its value, neutral, environment, and level are
-/// preserved. Arm binder types are left as constructed from the constructor
-/// telescope, and a binder that is itself a replacement key keeps its type.
-/// Unchanged nodes are shared. The arm level is used because the refined
-/// type is consulted at the arm, where its Pi binders open at that level
-/// and the constructor-argument neutrals are in scope.
+/// Shared by the kernel's match-arm check and the elaborator's arm setup.
+/// An outer binder type that mentions the scrutinee or a refined index is
+/// rebuilt with [outerReplacements], while an arm binder type built from the
+/// constructor telescope is rebuilt with the index-only [armReplacements]
+/// so the scrutinee replacement stays out of it. A binder that is itself a
+/// replacement key keeps its declared type; values, neutrals, environments,
+/// and levels are preserved, and unchanged nodes are shared. The arm level
+/// is used because the refined type is consulted at the arm, where its Pi
+/// binders open at that level and the constructor-argument neutrals are in
+/// scope.
 Ctx _substNVarsInCtx(
   Ctx ctx,
-  Map<int, Value> replacements,
+  Map<int, Value> outerReplacements,
+  Map<int, Value> armReplacements,
   int armLevel,
   Env armEnv,
   int outerLevel,
@@ -10725,18 +10709,30 @@ Ctx _substNVarsInCtx(
       :final level,
       :final rest,
     ):
-      // Only outer-context binder types are rebuilt: arm binder types are
-      // constructed at the arm from the constructor telescope, and a binder
-      // that is itself a substitution key keeps its declared type because
-      // the variable remains in scope with its original value.
+      // Outer binder types use the full substitution (index refinement plus
+      // scrutinee replacement), skipping a binder that is itself a key so
+      // the bound variable keeps its declared type. Arm binder types are
+      // constructed from the constructor telescope and use only the index
+      // substitution, never the scrutinee replacement.
       final varLevel = level - 1;
-      final newType =
-          varLevel >= outerLevel || replacements.containsKey(varLevel)
-              ? type
-              : substNVarsAt(type, replacements, armLevel, armEnv);
+      final Value newType;
+      if (varLevel >= outerLevel) {
+        newType =
+            armReplacements.isEmpty
+                ? type
+                : substNVarsAt(type, armReplacements, armLevel, armEnv);
+      } else if (outerReplacements.containsKey(varLevel)) {
+        newType = type;
+      } else {
+        newType =
+            outerReplacements.isEmpty
+                ? type
+                : substNVarsAt(type, outerReplacements, armLevel, armEnv);
+      }
       final newRest = _substNVarsInCtx(
         rest,
-        replacements,
+        outerReplacements,
+        armReplacements,
         armLevel,
         armEnv,
         outerLevel,
