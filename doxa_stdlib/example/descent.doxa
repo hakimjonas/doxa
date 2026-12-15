@@ -1,0 +1,16 @@
+// Arithmetic descent from `descent.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/descent.doxa"
+
+val two: Nat := succ (succ zero)
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val positive_two: Lt zero two := ltZeroSucc (succ zero)
+
+val sub_lt: Lt (sub three two) three := subSuccLt two two positive_two
+
+val div_by_sub_four: Eq Nat (divBySub four two positive_two) two := refl two
+
+val div_by_sub_three: Eq Nat (divBySub three two positive_two) two := refl two

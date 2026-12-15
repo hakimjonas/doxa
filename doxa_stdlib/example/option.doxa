@@ -1,0 +1,23 @@
+// Option operations from `option.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/option.doxa"
+
+import "package:doxa_stdlib/stdlib/nat.doxa"
+
+val one: Nat := succ zero
+
+val two: Nat := succ one
+
+val three: Nat := succ two
+
+val some_two: Option Nat := some two
+
+val no_nat: Option Nat := none
+
+val map_check: Eq (Option Nat) (optionMap some_two ((n: Nat) => succ n)) (some three) :=
+  refl (some three)
+
+val map_none: Eq (Option Nat) (optionMap no_nat ((n: Nat) => succ n)) no_nat := refl no_nat
+
+val get_some: Eq Nat (getOrElse some_two zero) two := refl two
+
+val get_none: Eq Nat (getOrElse no_nat zero) zero := refl zero

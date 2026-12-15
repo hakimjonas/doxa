@@ -1,0 +1,17 @@
+// Propositional connectives from `prop.doxa`, instantiated with checked
+// proofs.
+import "package:doxa_stdlib/stdlib/eq.doxa"
+
+import "package:doxa_stdlib/stdlib/prop.doxa"
+
+val both: And (Eq Nat zero zero) (Eq Bool true_ true_) := andIntro (refl zero) (refl true_)
+
+val left: Or (Eq Nat zero zero) (Eq Bool false_ false_) := orIntroL (refl zero)
+
+val right: Or (Eq Nat zero zero) (Eq Bool false_ false_) := orIntroR (refl false_)
+
+val exists_zero: Exists Nat ((n: Nat) => Eq Nat n n) :=
+  exIntro zero ((n: Nat) => Eq Nat n n) (refl zero)
+
+val zero_not_succ: Not (Eq Nat zero (succ zero)) :=
+  notIntro ((h: Eq Nat zero (succ zero)) => succNeZero zero (sym h))

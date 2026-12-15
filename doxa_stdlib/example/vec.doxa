@@ -1,0 +1,26 @@
+// Vector operations from `vec.doxa`, checked on concrete vectors.
+import "package:doxa_stdlib/stdlib/vec.doxa"
+
+val one: Nat := succ zero
+
+val two: Nat := succ one
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val pair: Vec Nat two := vcons one one (vcons zero zero vnil)
+
+val length_check: Eq Nat (vlength pair) two := refl two
+
+val head_check: Eq Nat (vhead pair) one := refl one
+
+val tail_check: Eq (Vec Nat one) (vtail pair) (vcons zero zero vnil) := refl (vcons zero zero vnil)
+
+val append_check: Eq
+  (Vec Nat four)
+  (vappend pair pair)
+  (vcons three one (vcons two zero (vcons one one (vcons zero zero vnil)))) :=
+  refl (vcons three one (vcons two zero (vcons one one (vcons zero zero vnil))))
+
+val appended_length: Eq Nat (vlength (vappend pair pair)) four := refl four

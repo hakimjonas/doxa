@@ -1,0 +1,35 @@
+// List operations from `list.doxa`, checked on a concrete list.
+import "package:doxa_stdlib/stdlib/list.doxa"
+
+val one: Nat := succ zero
+
+val two: Nat := succ one
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val six: Nat := succ (succ (succ (succ (succ (succ zero)))))
+
+val sample: List Nat := cons one (cons two (cons three nil))
+
+val length_check: Eq Nat (length sample) three := refl three
+
+val map_check: Eq
+  (List Nat)
+  (map sample ((n: Nat) => succ n))
+  (cons two (cons three (cons four nil))) := refl (cons two (cons three (cons four nil)))
+
+val fold_check: Eq Nat (fold sample ((x: Nat) => (acc: Nat) => x + acc) zero) six := refl six
+
+val filter_check: Eq (List Nat) (filter sample ((n: Nat) => n <= one)) (cons one nil) :=
+  refl (cons one nil)
+
+val append_check: Eq
+  (List Nat)
+  (append sample (cons zero nil))
+  (cons one (cons two (cons three (cons zero nil)))) :=
+  refl (cons one (cons two (cons three (cons zero nil))))
+
+val reverse_check: Eq (List Nat) (reverse sample) (cons three (cons two (cons one nil))) :=
+  refl (cons three (cons two (cons one nil)))

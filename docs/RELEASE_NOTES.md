@@ -93,7 +93,17 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 The standard library is the separate `doxa_stdlib` package.
 [`doxa_stdlib/README.md`](../doxa_stdlib/README.md) lists its modules, layout,
 and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
-`reverseReverse` outside the export fragment.
+`reverseReverse` outside the export fragment. Runnable examples live in
+`doxa_stdlib/example/` and are indexed by domain in
+[`doxa_stdlib/example/README.md`](../doxa_stdlib/example/README.md): the files
+cover Nat, Bool, Eq, Eqb, List, Vec, Option, Sigma, Prop, Algebra (including
+the Bool, Vec, and Int instances), Int, Rational, Number theory, and the
+`proofs.doxa` starter. Each file is a standalone program that imports by
+package URI and shows concrete checked evaluations;
+`doxa_stdlib/test/examples_test.dart` checks every file through the sibling
+CLI and checks the index against the directory. The examples are outside the
+`rational-v1` fragment and its trust manifest and join the manifest when they
+enter a fragment.
 
 **Tooling**
 - CLI (`doxa`): `check`, `repl`, `lsp`, `fmt`, `export`, `audit`, `compare`,

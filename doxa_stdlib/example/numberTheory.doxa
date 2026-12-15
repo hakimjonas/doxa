@@ -1,0 +1,35 @@
+// Parity, squares, and primality from `natTheory.doxa` and
+// `numberTheory.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/natTheory.doxa"
+
+import "package:doxa_stdlib/stdlib/numberTheory.doxa"
+
+val nine: Nat := succ (succ (succ (succ (succ (succ (succ (succ (succ zero))))))))
+
+val even_two: Eq Bool (even natTwo) true_ := refl true_
+
+val even_three: Eq Bool (even natThree) false_ := refl false_
+
+val twice_three: Eq Nat (twice natThree) natSix := refl natSix
+
+val square_three: Eq Nat (squareNat natThree) nine := refl nine
+
+val half_four: Eq Nat (half natFour) natTwo := refl natTwo
+
+val half_five: Eq Nat (half nFive) natTwo := refl natTwo
+
+val four_is_square: IsSquare natFour := isSquare natTwo
+
+val two_is_prime: Eq Bool (prime natTwo) true_ := refl true_
+
+val three_is_prime: Eq Bool (prime natThree) true_ := primeThree
+
+val four_not_prime: Eq Bool (prime natFour) false_ := notPrimeFour
+
+val five_is_prime: Eq Bool (prime nFive) true_ := primeFive
+
+val three_divides_six: Eq Bool (divides natThree natSix) true_ := refl true_
+
+val four_not_divides_six: Eq Bool (divides natFour natSix) false_ := refl false_
+
+val two_divides_eight: Eq Bool (divides natTwo nEight) true_ := refl true_

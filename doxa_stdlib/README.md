@@ -27,7 +27,10 @@ https://github.com/hakimjonas/doxa#status.
 | — | `caseStudy.doxa` (`sqrt2`; imports `natTheory.doxa`) |
 
 The library conventions are in
-[`docs/DESIGN_PRINCIPLES.md`](../docs/DESIGN_PRINCIPLES.md).
+[`docs/DESIGN_PRINCIPLES.md`](../docs/DESIGN_PRINCIPLES.md). The runnable
+examples and their convention are in [`example/README.md`](example/README.md).
+A new definition or operation adds at least one concrete evaluation in the
+matching example file or in a test, and review checks the rule.
 
 The names and conventions follow prior systems. The type names `Nat`, `Int`,
 and `Rat` and the class hierarchy follow Lean and mathlib. The total division
@@ -52,6 +55,27 @@ There are no symlinks and no per-domain copies.
 registry declaration has a `val <name>_statement` whose body is the declared
 type, annotated with the body's sort. `doxa compare` checks the export type
 against it by the kernel's conversion.
+
+## Examples
+
+[`example/README.md`](example/README.md) states the examples convention and
+indexes the runnable programs. Each file imports the library by package URI and
+passes `doxa check`; `doxa_stdlib/test/examples_test.dart` checks every file
+through the sibling CLI when it is present and checks the index against the
+directory. The files are [`algebra.doxa`](example/algebra.doxa),
+[`algebraBool.doxa`](example/algebraBool.doxa),
+[`algebraVec.doxa`](example/algebraVec.doxa), [`bool.doxa`](example/bool.doxa),
+[`descent.doxa`](example/descent.doxa), [`eq.doxa`](example/eq.doxa),
+[`eqb.doxa`](example/eqb.doxa),
+[`guardDescent.doxa`](example/guardDescent.doxa),
+[`int.doxa`](example/int.doxa), [`list.doxa`](example/list.doxa),
+[`nat.doxa`](example/nat.doxa),
+[`numberTheory.doxa`](example/numberTheory.doxa),
+[`option.doxa`](example/option.doxa), [`prop.doxa`](example/prop.doxa),
+[`proofs.doxa`](example/proofs.doxa),
+[`rational.doxa`](example/rational.doxa), [`sigma.doxa`](example/sigma.doxa),
+and [`vec.doxa`](example/vec.doxa). They are outside the `rational-v1` fragment
+and its trust manifest.
 
 ## Locating the library from Dart
 

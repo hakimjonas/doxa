@@ -105,11 +105,16 @@ test or an example. A definition with a decision procedure has a small-case
 test. The elementary specification connects the computation to the theorems
 that reason about it.
 
-Gap. The tests cover the operations used by the current slices. There is no
-examples convention yet.
-
-Planned. An examples convention for the standard library, with files a reader
-can run.
+Current. The standard-library examples live in `doxa_stdlib/example/` and are
+indexed by domain in `doxa_stdlib/example/README.md`. Each domain file is a
+standalone program that imports the library by package URI and shows the public
+operations with concrete checked evaluations, written as `val` equalities with
+`refl` or as concrete computations. `doxa_stdlib/test/examples_test.dart`
+checks every file through the sibling CLI, asserts the required domain set
+exists, and checks that the index and the directory agree; CI type-checks the
+example files and runs `doxa fmt --check` over them. The examples are outside
+the `rational-v1` fragment and its trust manifest, and they join the manifest
+when they enter a fragment.
 
 ### Proofs are reviewable
 

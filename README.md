@@ -132,6 +132,8 @@ a configuration error instead of falling back to a relative path.
   metavariable rules the kernel enforces.
 - [`doxa_stdlib/README.md`](doxa_stdlib/README.md) describes the standard
   library and its package layout.
+- [`doxa_stdlib/example/README.md`](doxa_stdlib/example/README.md) indexes the
+  runnable standard-library examples with concrete checked evaluations.
 
 Every `doxa` block in this README is a complete program checked by
 `doxa_tooling/test/doc_blocks_test.dart`. A block that needs surrounding
@@ -142,11 +144,11 @@ context carries `<!-- doxa: fragment -->` on the line before its fence.
 ```
 doxa/              kernel library package
 doxa_tooling/      CLI, formatter, REPL, LSP, and browser entry point
-doxa_stdlib/       Doxa standard-library package with the checked sources
+doxa_stdlib/       Doxa standard-library package with checked sources and examples
 editors/           VS Code, Zed, and JetBrains extensions
 tool/grammar/      declarative grammar IR and tree-sitter generator script
 contrib/           generic-editor client configurations
-example/           small checked Doxa program
+example/           small checked Doxa language tour
 ```
 
 ## Editors

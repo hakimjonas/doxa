@@ -1,0 +1,46 @@
+// Natural-number operations from `nat.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/nat.doxa"
+
+val two: Nat := succ (succ zero)
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val five: Nat := succ four
+
+val six: Nat := succ five
+
+val nine: Nat := succ (succ (succ (succ (succ (succ (succ (succ (succ zero))))))))
+
+val plus_check: Eq Nat (two + three) five := refl five
+
+val multiply_check: Eq Nat (two * three) six := refl six
+
+val pow_check: Eq Nat (pow two three) nine := refl nine
+
+val leq_true: Eq Bool (two <= three) true_ := refl true_
+
+val leq_false: Eq Bool (three <= two) false_ := refl false_
+
+val lt_true: Eq Bool (lt two three) true_ := refl true_
+
+val lt_false: Eq Bool (lt three two) false_ := refl false_
+
+val sub_check: Eq Nat (sub five two) three := refl three
+
+val mod_check: Eq Nat (mod five three) two := refl two
+
+val div_check: Eq Nat (div six three) two := refl two
+
+val gcd_check: Eq Nat (gcd six four) two := refl two
+
+val lcm_check: Eq Nat (lcm two three) six := refl six
+
+val divides_true: Eq Bool (divides three six) true_ := refl true_
+
+val divides_false: Eq Bool (divides four six) false_ := refl false_
+
+val coprime_check: Eq Bool (coprime two three) true_ := refl true_
+
+val two_lt_three: Lt two three := ltSucc two
