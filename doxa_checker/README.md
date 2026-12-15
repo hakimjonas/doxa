@@ -20,11 +20,17 @@ Exit codes: 0 on success, 1 on a check failure, 2 on a usage error.
 
 ## What it checks
 
-The checker implements the rules in [`docs/CORE.md`](../docs/CORE.md):
+The checker implements the rules in [`docs/CORE.md`](../docs/CORE.md) for
 artifact shape, canonical core hash, module hashes, the inductive calculus,
 telescopes, result shape, argument sorts, positivity, the derived eliminator,
-conversion, typing, and recursive definitions. It has its own term and value
-representation, environment, conversion, and diagnostics.
+conversion, and typing. For recursive definitions it checks the recursion
+group and metadata shape, the lambda arity, and the unfolding guard. It does
+not yet verify strict-subterm decrease or the mutual-block unguarded-edge
+graph, and it does not reject with `RecursionUnverified`; see section 8.4 of
+[`docs/CORE.md`](../docs/CORE.md) and "Known gaps" in
+[`docs/PROOF_ASSISTANT_ROADMAP.md`](../docs/PROOF_ASSISTANT_ROADMAP.md). It has
+its own term and value representation, environment, conversion, and
+diagnostics.
 
 ## Status
 
@@ -33,7 +39,7 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment passes all 420 declarations in about three seconds.
+The rational-v1 fragment passes all 638 declarations.
 Iota fires under a branch equation: a stuck match, recursor application, or
 recursive definition whose scrutinee or decreasing argument is a neutral
 reduces when an in-scope equation identifies that neutral with a constructor.
@@ -95,12 +101,12 @@ cannot read the target level. A term closure is inspected for the free level;
 an opaque function closure reports that it may read the level, so the eager
 path runs. A skipped binder keeps its original closure, so applying it
 evaluates the same term against the same captured values. The direct cost test
-drops from 8,388,609 visits to under 2,000, and the fragment passes 420
-declarations in about three seconds. `test/substitution_bound_test.dart` pins
+drops from 8,388,609 visits to under 2,000, and the fragment passes 638
+declarations. `test/substitution_bound_test.dart` pins
 the skip, the eager fallback, and the agreement with the eager substitution on
 lambdas, matches, projections, constructors, and both checker call sites.
 
 The `checker` job in `.github/workflows/ci.yml` runs the tests, analysis, and
 format check in this package, builds the CLI, exports `rational.doxa`, and
-requires `doxa_checker: OK` with 420 declarations. The job is part of the
+requires `doxa_checker: OK` with `declarations: 638`. The job is part of the
 `test` aggregate, so a checker failure fails the build.

@@ -927,26 +927,29 @@ parameter, recorded as `{"group":id,"decreasingArg":n,"arity":m}`; a single
 recursive definition is a one-member group. `arity` counts the elaborated
 lambda binders, including implicit type parameters and inserted typeclass
 dictionaries. `decreasingArg` is the position of the designated parameter in
-that telescope. The metadata is not trusted. The checker verifies the
-definition before it is used:
+that telescope.
 
-- the body is a lambda of the declared arity;
-- every self-reference or group-sibling reference is saturated to the callee's
-  arity;
-- the argument at the callee's `decreasingArg` is a strict subterm of the
-  caller's decreasing parameter under the enclosing constructor patterns;
-- the declared type matches the lambda.
+The independent checker validates the recursion metadata and the body's lambda
+arity. `checkGroups` in `doxa_checker/lib/src/checker.dart` checks that a group
+is nonempty, that each group member is a definition whose `recursion.group`
+names that group, that every recursive definition names an existing group and
+appears in its member list, that `arity` is positive, that `decreasingArg`
+lies in `0..arity-1`, and that the body has `arity` lambdas. The checker does
+not verify the strict-subterm decrease for each recursive call or the
+mutual-block unguarded-edge graph, and it does not reject a definition with
+`RecursionUnverified`. `_checkRecursion` sets `def.verified = true` without
+those checks, and evaluation still applies the constructor guard on
+`decreasingArg` described below. The source kernel elaborator performs the
+structural and measured recursion checks and reports `NonStructuralRecursion`
+for a failing call. The independent checker's missing recursion verification
+is a known gap (`docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps"), not a
+completed rule.
 
-A definition that fails the check is refused with `RecursionUnverified` and is
-never unfolded. The kernel's source elaborator reports the corresponding
-`NonStructuralRecursion` for the same call.
-
-For a mutual block, a call edge is guarded when the callee's decreasing
-argument is a strict subterm of the caller's decreasing parameter under the
-enclosing constructor patterns. The unguarded-edge graph must be acyclic. Every
-cycle contains a guarded edge, so the measure decreases around every cycle. The
-checker verifies the graph and each subterm judgment; the group metadata is not
-trusted.
+For a mutual block, the required rule is that a call edge is guarded when the
+callee's decreasing argument is a strict subterm of the caller's decreasing
+parameter under the enclosing constructor patterns, and that the
+unguarded-edge graph is acyclic. The checker does not yet verify the graph or
+the subterm judgments; it checks the group metadata for shape only.
 
 The first fragment's `natWf` and `natWfHelp` are the worked example. `natWf`
 calls `natWfHelp k y h`; the callee's decreasing argument is `h`, a lambda
@@ -955,7 +958,7 @@ unguarded. `natWfHelp` calls `natWf y_` on the `ltSucc y_` pattern; `y_` is a
 strict subterm of `h`, so that edge is guarded. The unguarded graph has no
 cycle.
 
-Conversion unfolds a verified recursive definition only when the application is
+Conversion unfolds a recursive definition only when the application is
 saturated to the definition's arity and the argument at `decreasingArg` is a
 canonical constructor. Otherwise the application is neutral. This is the guard
 the kernel implements for `VFun` in `doxa/lib/src/eval.dart`. A definition with
