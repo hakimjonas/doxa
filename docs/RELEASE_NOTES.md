@@ -96,12 +96,21 @@ and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
 `reverseReverse` outside the export fragment.
 
 **Tooling**
-- CLI (`doxa`): `check`, `repl`, `lsp`, and `fmt`
+- CLI (`doxa`): `check`, `repl`, `lsp`, `fmt`, `export`, `audit`, `compare`,
+  `review`, and `trust`
 - Interactive REPL (`doxa repl`): `:type`, `:norm`, `:browse`, `:search`,
   `:goal`, `:step`, `:undo`, `:print`, `:qed`, and `:abort`
 - LSP language server (`doxa lsp`): hover, go-to-definition, completion, diagnostics
 - WasmGC browser demo (`doxa_tooling/web/doxa_check.wasm`)
 - Structured JSON output for programmatic consumers
+- The export semantic layer carries tactic blocks and source recursion
+  records; `doxa trust` writes and verifies the checked-in per-declaration
+  manifest `docs/trust/rational-v1.json` (638 declarations, 24 modules) with
+  own opaque, quotient, and SProp flags, tactic blocks, recursion records, and
+  transitive `restsOn` entries. `doxa review`, the LSP, and the VS Code and
+  JetBrains review panels show the same fields and compare them in `--diff`.
+  The manifest covers the rational-v1 fragment first; the remaining modules
+  join when they enter a fragment.
 
 **Surface syntax**
 - ML-family surface: `fun`, `val`, `data`, `match`, `import`, `theorem`

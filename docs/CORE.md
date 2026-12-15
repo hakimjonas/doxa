@@ -434,9 +434,10 @@ The semantic layer is for review tools. It carries the source declaration kind
 (`val`, `fun`, `theorem`, `type`, `data`, `typeclass`, `impl`), class
 membership, the optional statement id and `statementHash` (a canonical hash of
 the declaration's type), the source module and byte span, docs and registry
-references, and display strings such as the pretty-printed type and normal
-form. Class and instance records live here, with references to their core
-definitions. The semantic layer may change without changing the core.
+references, display strings such as the pretty-printed type and normal form,
+and the optional source-level trust fields `tacticBlocks` and `recursion`
+(section 7.4). Class and instance records live here, with references to their
+core definitions. The semantic layer may change without changing the core.
 
 ## 7. Schema v2
 
@@ -694,12 +695,76 @@ Class and instance records have the same shape with `kind` `typeclass` and
 `impl`. Their dictionary inductive, projection definitions, and dictionary
 value are ordinary core declarations; the semantic record names their ids.
 
+Two optional fields carry source-level trust data that the core does not
+carry. They are present only when non-default: `tacticBlocks` is omitted when
+the declaration has no tactic block, and `recursion` is omitted when the
+declaration has neither core recursion metadata nor a source termination
+annotation. Consumers treat an absent field as an empty list or as null. The
+source declaration that owns the body carries the data: a top-level `val`,
+`fun`, or `theorem` record carries its own body; an `impl` record carries the
+tactic blocks from all of its method bodies. Generated projections and
+dictionary data declarations do not repeat the source record's fields.
+
+`tacticBlocks` is an array of `{"kind":kind,"span":{"start":n,"end":n}}`
+records, sorted by `(span.start, span.end, kind)`. `kind` is:
+
+- `headline` for a body that is a single `by` block;
+- `nested` for any other `by` block inside a term;
+- `decreasing_by` for a `decreasing_by { ... }` block. A `decreasing_by`
+  block is not also recorded as `nested`.
+
+For example, `doxa_stdlib/stdlib/descent/divBySub` has:
+
+```json
+{
+  "tacticBlocks":[
+    {"kind":"decreasing_by","span":{"start":1745,"end":1792}}
+  ],
+  "recursion":{
+    "form":"decreases",
+    "argument":null,
+    "explicit":null,
+    "measure":"m",
+    "decreasingBy":{"start":1745,"end":1792},
+    "encoding":"acc-rect",
+    "group":null,
+    "decreasingArg":null,
+    "arity":null
+  }
+}
+```
+
+A headline theorem has one `{"kind":"headline","span":{"start":n,"end":n}}`
+tactic block entry and no `recursion` field.
+
+`recursion` is one object with these fields:
+
+| Field | Meaning |
+|---|---|
+| `form` | `struct` for structural recursion or a `{struct x}` annotation, `decreases` for a `decreases (...)` annotation |
+| `argument` | for `struct`, the annotated argument or the default first value parameter; null for `decreases` |
+| `explicit` | for `struct`, true for `{struct x}` and false for the default argument; null for `decreases` |
+| `measure` | for `decreases`, the measure expression source text; several components are joined with `", "`; null otherwise |
+| `decreasingBy` | the `decreasing_by` block span, or null |
+| `encoding` | the automatic encoding name when core recursion metadata is absent, else null: `lexicographic-tuple`, `guard-match`, `nested-measured-match`, or `acc-rect` |
+| `group` | the core recursion group id when core recursion exists, else null |
+| `decreasingArg` | the core decreasing argument position when core recursion exists, else null |
+| `arity` | the core elaborated lambda arity when core recursion exists, else null |
+
+An automatically encoded function has no core recursion metadata; its
+`recursion` object still records the source form, measure, and encoding. A
+source declaration with `{struct x}` and no recursion also keeps a `recursion`
+record with null core metadata.
+
 ### 7.5 Determinism
 
 Two runs on the same inputs produce byte-identical output. The rules are:
 
 - `core.declarations` and `semantic.declarations` are sorted by `id` in
   Unicode code point order.
+- `semantic.declarations[*].tacticBlocks` is sorted by
+  `(span.start, span.end, kind)`; optional semantic fields are omitted when
+  empty or null.
 - `modules` is sorted by `id`; `capabilities` is sorted; `skipped` is sorted by
   `(module, declaration or "", reason)`.
 - Graph keys and each edge list are sorted.

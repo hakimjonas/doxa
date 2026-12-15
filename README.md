@@ -120,6 +120,8 @@ a configuration error instead of falling back to a relative path.
   of the standard library against the review rules.
 - [`docs/STATEMENTS.md`](docs/STATEMENTS.md) is the headline statement
   registry.
+- [`docs/trust/rational-v1.json`](docs/trust/rational-v1.json) is the
+  checked-in per-declaration trust manifest for the `rational-v1` fragment.
 - [`docs/tutorial.md`](docs/tutorial.md) introduces the language through
   checked examples.
 - [`docs/proof-guide.md`](docs/proof-guide.md) describes the natural-number
@@ -152,7 +154,8 @@ example/           small checked Doxa program
 The VS Code extension is in [`editors/vscode/`](editors/vscode/). Build and
 package it with the commands in that directory's `package.json`. Its
 `Doxa: Show Review` command saves the active file and opens a panel with the
-declaration's statement, source outline, dependencies, trust flags, and the
+declaration's statement, source outline, dependencies, trust flags, tactic
+blocks, recursion form and measure, transitive `restsOn` entries, and the
 goals at the cursor. The language server's `doxa/review` request returns the
 same data. The JetBrains review panel is in
 [`editors/jetbrains/`](editors/jetbrains/); the Zed extension has no review UI

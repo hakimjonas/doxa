@@ -6,6 +6,54 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Per-declaration trust records and manifest**
+
+- The export semantic layer now carries the source-level trust data the core
+  does not carry. A semantic declaration emits `tacticBlocks` (each with
+  `headline`, `nested`, or `decreasing_by` kind and byte span) and `recursion`
+  (source form `struct` or `decreases`, argument or measure text,
+  `decreasing_by` span, and automatic encoding name `lexicographic-tuple`,
+  `guard-match`, `nested-measured-match`, or `acc-rect`; plus core
+  `group`, `decreasingArg`, and `arity` when core recursion exists) only when
+  non-default. Implementations and dictionary data do not repeat their source
+  declaration's fields; an `impl` record carries its method bodies' tactic
+  blocks. `docs/CORE.md` section 7.4 states the fields and the
+  absence-as-empty convention.
+- Added `doxa trust --export FILE --out FILE` and
+  `doxa trust --export FILE --verify FILE`. The checked-in manifest is
+  `docs/trust/rational-v1.json` for the first fragment: 638 declaration records
+  in 24 modules, sorted by id, one per line, with `trust` (opaque, quotient,
+  SProp), `tacticBlocks`, `recursion`, and transitive trust-bearing `restsOn`
+  entries with kinds. `formatVersion` is 1, `fragment` is `rational-v1`, and
+  `coreSha256` is `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`.
+  `--verify` regenerates the manifest from the export and exits 1 naming the
+  first drifted declaration and field; CI runs it after the export. The
+  manifest covers the rational-v1 fragment first; `option.doxa`, the 13
+  package facades, other fragments,
+  `doxa_stdlib/lib/spec/statements.doxa`, and the examples are a later step.
+- `doxa review`, the `doxa/review` LSP result, the VS Code review panel, and
+  the JetBrains Doxa Review tool window now show `tacticBlocks`, `recursion`,
+  and `restsOn` alongside the existing trust flags. `doxa review --diff`
+  compares tactic blocks (added, removed, changed), recursion, and `restsOn`,
+  and no longer carries the "tacticBlockHeadline is source-level and is not
+  compared" note. Review format 1 is unchanged because the fields are
+  additive; an older export without the semantic fields reviews with empty
+  tactic blocks, null recursion, and `restsOn` from the core flags.
+- The rational-v1 core hash, 638 declarations, 24 modules, 35 groups, audit
+  (15 entries, no findings), compare lock (55/55), independent checker output
+  (638 declarations: 27 inductives, 611 definitions, 35 groups), and checker
+  fixture core data are unchanged. The export file SHA-256 moves from
+  `14bceecf77e0242d9a4de94ace23de34fc40e09da6745b40eaef6daae2f3d9d3`
+  to
+  `1625914c1e15e2d16951f46bd10f69fadb34c94f0b754c487dc568323c0208f5`
+  from the semantic additions; the toy export golden is refreshed. Tests:
+  `doxa_tooling/test/trust_manifest_test.dart`,
+  `doxa_tooling/test/export_test.dart`,
+  `doxa_tooling/test/review_test.dart`,
+  `doxa_tooling/test/lsp_review_test.dart`,
+  `editors/vscode/test/extension.test.js`, and
+  `editors/jetbrains/src/test/kotlin/doxa/lang/DoxaReviewTextTest.kt`.
+
 **Expected-type class projections**
 
 - A class projection with no explicit method binders after the class

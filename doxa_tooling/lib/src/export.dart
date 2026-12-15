@@ -283,6 +283,8 @@ final class _ExportLoader {
   final Map<String, Map<String, Object?>?> bindingClass = {};
   final Map<String, String> dataSemanticKind = {};
   final Map<String, Map<String, Object?>?> dataClass = {};
+  final Map<String, List<Map<String, Object?>>> sourceTacticBlocks = {};
+  final Map<String, Map<String, Object?>> sourceRecursion = {};
 
   late final _LoadedModule preludeModule;
   late final List<TopBinding> preludeBindings;
@@ -635,7 +637,6 @@ final class _ExportLoader {
           dataModule[d.name] = m.id;
         }
         _classRegistry = {..._classRegistry, ...produced.classRegistry};
-        _recordSemantic(m, decl, inlinedData, finalized);
         final group = produced.corecursiveGroup;
         if (group != null && group.members.isNotEmpty) {
           final first =
@@ -649,6 +650,7 @@ final class _ExportLoader {
           }
           groupMembers[groupId] = members..sort();
         }
+        _recordSemantic(m, decl, inlinedData, finalized);
         _bindings = [..._bindings, ...finalized];
         for (final b in finalized) {
           _bindingByName[b.name] = b;
@@ -843,9 +845,12 @@ final class _ExportLoader {
   };
 
   Map<String, Object?> _semanticData(_LoadedModule m, DataDecl d) {
+    final id = '${m.id}/${d.name}';
     final typeJson = _term(d.sort, d.name);
+    final tacticBlocks = sourceTacticBlocks[id];
+    final recursion = sourceRecursion[id];
     return {
-      'id': '${m.id}/${d.name}',
+      'id': id,
       'kind': dataSemanticKind[d.name] ?? 'data',
       'class': dataClass[d.name],
       'statementId': null,
@@ -858,6 +863,9 @@ final class _ExportLoader {
         'type': prettyTermCompact(_stripNames(d.sort)),
         'normalForm': null,
       },
+      if (tacticBlocks != null && tacticBlocks.isNotEmpty)
+        'tacticBlocks': tacticBlocks,
+      if (recursion != null) 'recursion': recursion,
     };
   }
 
@@ -869,8 +877,11 @@ final class _ExportLoader {
         'no semantic kind for ${m.id}/${b.name}',
       );
     }
+    final id = '${m.id}/${b.name}';
+    final tacticBlocks = sourceTacticBlocks[id];
+    final recursion = sourceRecursion[id];
     return {
-      'id': '${m.id}/${b.name}',
+      'id': id,
       'kind': kind,
       'class': bindingClass[b.name],
       'statementId': null,
@@ -883,6 +894,9 @@ final class _ExportLoader {
         'type': prettyTermCompact(_stripNames(b.type)),
         'normalForm': prettyTermCompact(_stripNames(b.term)),
       },
+      if (tacticBlocks != null && tacticBlocks.isNotEmpty)
+        'tacticBlocks': tacticBlocks,
+      if (recursion != null) 'recursion': recursion,
     };
   }
 
@@ -988,6 +1002,7 @@ final class _ExportLoader {
     List<DataDecl> producedData,
     List<TopBinding> finalized,
   ) {
+    _recordSourceTrust(m, decl, finalized);
     final kind = decl.kind;
     String? bindingKind;
     String? dataKind;
@@ -1054,6 +1069,404 @@ final class _ExportLoader {
     if (bindingKind == null) return;
     for (final b in finalized) {
       bindingSemanticKind[b.name] = bindingKind;
+    }
+  }
+
+  void _recordSourceTrust(
+    _LoadedModule m,
+    SDecl decl,
+    List<TopBinding> finalized,
+  ) {
+    final bindingsByName = {for (final b in finalized) b.name: b};
+    final kind = decl.kind;
+    switch (kind) {
+      case SValKind(:final name, :final body):
+        final id = '${m.id}/$name';
+        final blocks = <Map<String, Object?>>[];
+        _collectExprTacticBlocks(body, blocks, headline: body.kind is SByKind);
+        _sortAndStoreBlocks(id, blocks);
+      case SFunKind():
+        _recordFunTrust(
+          m,
+          kind,
+          bindingsByName[kind.name],
+          headlineAllowed: true,
+        );
+      case SFunBlockKind(:final members):
+        for (final member in members) {
+          _recordFunTrust(
+            m,
+            member.fun,
+            bindingsByName[member.fun.name],
+            headlineAllowed: false,
+          );
+        }
+      case STypeclassKind(:final name, :final methods):
+        final id = '${m.id}/$name';
+        final blocks = <Map<String, Object?>>[];
+        for (final method in methods) {
+          final body = method.defaultBody;
+          if (body != null) {
+            _collectExprTacticBlocks(body, blocks, headline: false);
+          }
+        }
+        _sortAndStoreBlocks(id, blocks);
+      case SImplKind(:final members):
+        for (final binding in finalized) {
+          final id = '${m.id}/${binding.name}';
+          final blocks = <Map<String, Object?>>[];
+          for (final member in members) {
+            _collectFunBlocks(member, blocks, headlineAllowed: false);
+          }
+          _sortAndStoreBlocks(id, blocks);
+        }
+      case STypeAliasKind():
+      case SDataKind():
+      case SDataBlockKind():
+      case SImportKind():
+        break;
+    }
+  }
+
+  void _recordFunTrust(
+    _LoadedModule m,
+    SFunKind fun,
+    TopBinding? binding, {
+    required bool headlineAllowed,
+  }) {
+    final id = '${m.id}/${fun.name}';
+    final blocks = <Map<String, Object?>>[];
+    _collectFunBlocks(fun, blocks, headlineAllowed: headlineAllowed);
+    _sortAndStoreBlocks(id, blocks);
+    final recursion = _funRecursion(m, fun, binding);
+    if (recursion != null) sourceRecursion[id] = recursion;
+  }
+
+  void _collectFunBlocks(
+    SFunKind fun,
+    List<Map<String, Object?>> blocks, {
+    required bool headlineAllowed,
+  }) {
+    _collectExprTacticBlocks(fun.body, blocks, headline: headlineAllowed);
+    final decreasingBy = fun.decreasingBy;
+    if (decreasingBy != null) {
+      blocks.add(_tacticBlock('decreasing_by', decreasingBy.span));
+      _visitChildren(
+        decreasingBy,
+        (child) => _walkForTacticBlocks(child, blocks),
+      );
+    }
+  }
+
+  void _collectExprTacticBlocks(
+    SExpr expr,
+    List<Map<String, Object?>> blocks, {
+    required bool headline,
+  }) {
+    if (headline && expr.kind is SByKind) {
+      blocks.add(_tacticBlock('headline', expr.span));
+      _visitChildren(expr, (child) => _walkForTacticBlocks(child, blocks));
+      return;
+    }
+    _walkForTacticBlocks(expr, blocks);
+  }
+
+  void _walkForTacticBlocks(SExpr expr, List<Map<String, Object?>> blocks) {
+    if (expr.kind is SByKind) {
+      blocks.add(_tacticBlock('nested', expr.span));
+      _visitChildren(expr, (child) => _walkForTacticBlocks(child, blocks));
+      return;
+    }
+    _visitChildren(expr, (child) => _walkForTacticBlocks(child, blocks));
+  }
+
+  Map<String, Object?> _tacticBlock(String kind, DoxaSpan span) => {
+    'kind': kind,
+    'span': _spanJson(span),
+  };
+
+  Map<String, Object?> _spanJson(DoxaSpan span) => {
+    'start': span.start,
+    'end': span.end,
+  };
+
+  void _sortAndStoreBlocks(String id, List<Map<String, Object?>> blocks) {
+    if (blocks.isEmpty) return;
+    final seen = <String>{};
+    final unique = [
+      for (final block in blocks)
+        if (seen.add(canonicalJson(block))) block,
+    ];
+    unique.sort((a, b) {
+      final aSpan = a['span']! as Map<String, Object?>;
+      final bSpan = b['span']! as Map<String, Object?>;
+      final startCompare = (aSpan['start']! as int).compareTo(
+        bSpan['start']! as int,
+      );
+      if (startCompare != 0) return startCompare;
+      final endCompare = (aSpan['end']! as int).compareTo(bSpan['end']! as int);
+      if (endCompare != 0) return endCompare;
+      return (a['kind']! as String).compareTo(b['kind']! as String);
+    });
+    sourceTacticBlocks[id] = unique;
+  }
+
+  Map<String, Object?>? _funRecursion(
+    _LoadedModule m,
+    SFunKind fun,
+    TopBinding? binding,
+  ) {
+    final decreasing = binding?.recDecreasingArg;
+    final group = binding == null ? null : groupOf[binding.name];
+    final coreRecursion = decreasing != null || group != null;
+    final hasSource =
+        fun.decreases != null ||
+        fun.decreasingBy != null ||
+        fun.structAnn != null;
+    if (!hasSource && !coreRecursion) return null;
+
+    final isDecreases = fun.decreases != null || fun.decreasingBy != null;
+    final String form;
+    String? argument;
+    bool? explicit;
+    String? measureText;
+    Map<String, Object?>? decreasingBySpan;
+    String? encoding;
+
+    if (isDecreases) {
+      form = 'decreases';
+      final decreases = fun.decreases;
+      if (decreases != null) {
+        measureText = decreases
+            .map((expr) => _sourceSlice(m.text, expr.span))
+            .where((text) => text.isNotEmpty)
+            .join(', ');
+        if (measureText.isEmpty) measureText = null;
+      }
+      final decreasingBy = fun.decreasingBy;
+      if (decreasingBy != null) {
+        decreasingBySpan = _spanJson(decreasingBy.span);
+      }
+      if (!coreRecursion && decreases != null) {
+        if (decreases.length >= 2) {
+          encoding = 'lexicographic-tuple';
+        } else if (decreases.length == 1) {
+          if (_hasNestedMeasuredMatch(fun)) {
+            encoding = 'nested-measured-match';
+          } else if (fun.decreasingBy != null && _hasGuardMatch(fun.body)) {
+            encoding = 'guard-match';
+          } else {
+            encoding = 'acc-rect';
+          }
+        }
+      }
+    } else {
+      form = 'struct';
+      explicit = fun.structAnn != null;
+      argument =
+          fun.structAnn ?? (fun.params.isNotEmpty ? fun.params.first.$1 : null);
+    }
+
+    return {
+      'form': form,
+      'argument': argument,
+      'explicit': explicit,
+      'measure': measureText,
+      'decreasingBy': decreasingBySpan,
+      'encoding': encoding,
+      'group': coreRecursion ? group : null,
+      'decreasingArg': coreRecursion ? decreasing : null,
+      'arity': coreRecursion ? binding?.recArity : null,
+    };
+  }
+
+  String _sourceSlice(String text, DoxaSpan span) {
+    if (span.isSynthetic ||
+        span.start < 0 ||
+        span.end < span.start ||
+        span.end > text.length) {
+      return '';
+    }
+    // Parser spans stop before a parenthesized atom's closing delimiter, so
+    // balance trailing parentheses inside the source slice.
+    var end = span.end;
+    var balance = _parenBalance(text, span.start, end);
+    while (balance > 0 && end < text.length) {
+      final char = text[end];
+      if (char == ')') {
+        end++;
+        balance--;
+      } else if (char == ' ' || char == '\t' || char == '\n' || char == '\r') {
+        end++;
+      } else {
+        break;
+      }
+    }
+    return text.substring(span.start, end).trim();
+  }
+
+  int _parenBalance(String text, int start, int end) {
+    var balance = 0;
+    for (var i = start; i < end; i++) {
+      final char = text[i];
+      if (char == '(') {
+        balance++;
+      } else if (char == ')') {
+        balance--;
+      }
+    }
+    return balance;
+  }
+
+  bool _hasNestedMeasuredMatch(SFunKind fun) {
+    final decreases = fun.decreases;
+    if (decreases == null || decreases.length != 1) return false;
+    final measureNames = <String>{};
+    _collectIdentNames(decreases.single, measureNames);
+    final paramNames = {for (final p in fun.params) p.$1};
+    var found = false;
+
+    void walk(SExpr expr, Set<String> measuredAncestors) {
+      if (found) return;
+      final kind = expr.kind;
+      if (kind is SMatchKind) {
+        final scrutineeKind = kind.scrutinee.kind;
+        var addsMeasured = false;
+        if (scrutineeKind is SIdentKind) {
+          final name = scrutineeKind.name;
+          if (measuredAncestors.contains(name)) {
+            found = true;
+            return;
+          }
+          if (paramNames.contains(name) && measureNames.contains(name)) {
+            addsMeasured = true;
+          }
+        }
+        walk(kind.scrutinee, measuredAncestors);
+        if (kind.motive != null) walk(kind.motive!, measuredAncestors);
+        for (final arm in kind.cases) {
+          if (arm is SMatchCase) {
+            final next =
+                addsMeasured
+                    ? {
+                      ...measuredAncestors,
+                      ...arm.binders.where((binder) => binder != '_'),
+                    }
+                    : measuredAncestors;
+            walk(arm.body, next);
+          } else {
+            walk(arm.body, measuredAncestors);
+          }
+        }
+        return;
+      }
+      _visitChildren(expr, (child) => walk(child, measuredAncestors));
+    }
+
+    walk(fun.body, const <String>{});
+    return found;
+  }
+
+  bool _hasGuardMatch(SExpr expr) {
+    final kind = expr.kind;
+    if (kind is SMatchKind &&
+        kind.scrutinee.kind is! SIdentKind &&
+        kind.cases.any(
+          (arm) =>
+              arm is SMatchCase && arm.binders.any((binder) => binder != '_'),
+        )) {
+      return true;
+    }
+    var found = false;
+    _visitChildren(expr, (child) {
+      if (!found && _hasGuardMatch(child)) found = true;
+    });
+    return found;
+  }
+
+  void _collectIdentNames(SExpr expr, Set<String> out) {
+    final kind = expr.kind;
+    if (kind is SIdentKind) out.add(kind.name);
+    _visitChildren(expr, (child) => _collectIdentNames(child, out));
+  }
+
+  void _visitChildren(SExpr expr, void Function(SExpr) visit) {
+    switch (expr.kind) {
+      case SIdentKind():
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+      case SCalcHoleKind():
+        return;
+      case SDotKind(:final qualifier):
+        visit(qualifier);
+      case SEqKind(:final lhs, :final rhs):
+      case SAppendKind(:final lhs, :final rhs):
+        visit(lhs);
+        visit(rhs);
+      case SAppKind(:final fn, :final arg):
+        visit(fn);
+        visit(arg);
+      case SLamKind(:final domain, :final body):
+        if (domain != null) visit(domain);
+        visit(body);
+      case SLetKind(:final domain, :final bound, :final body):
+        if (domain != null) visit(domain);
+        visit(bound);
+        visit(body);
+      case SPiKind(:final domain, :final codomain):
+        visit(domain);
+        visit(codomain);
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        visit(scrutinee);
+        if (motive != null) visit(motive);
+        for (final arm in cases) {
+          visit(arm.body);
+        }
+      case SQuotKind(:final carrier, :final relation):
+        visit(carrier);
+        visit(relation);
+      case SQuotMkKind(:final arg):
+        visit(arg);
+      case SQuotLiftKind(:final fn, :final proof):
+        visit(fn);
+        visit(proof);
+      case SQuotSoundKind(:final proof):
+        visit(proof);
+      case SQuotIndKind(:final proof):
+        visit(proof);
+      case SCalcKind(:final steps):
+        for (final step in steps) {
+          visit(step.lhs);
+          visit(step.rhs);
+          visit(step.proof);
+        }
+      case SIntersectionKind(:final constraints):
+        for (final constraint in constraints) {
+          visit(constraint);
+        }
+      case SByKind(:final steps):
+        for (final alternative in steps) {
+          for (final step in alternative) {
+            switch (step) {
+              case STacticExact(:final expr):
+                visit(expr);
+              case STacticApply(:final expr):
+                visit(expr);
+              case STacticRewrite(:final expr):
+                visit(expr);
+              case STacticSimp(:final lemmas):
+                for (final lemma in lemmas) {
+                  visit(lemma);
+                }
+              case STacticHave(:final type, :final proof):
+                visit(type);
+                if (proof != null) visit(proof);
+              default:
+                break;
+            }
+          }
+        }
     }
   }
 

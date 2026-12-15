@@ -14,6 +14,10 @@ data Nat: Type {
 }
 val id : (A: Type) -> A -> A := by { intro A; intro x; exact x }
 val plain : Eq Nat zero zero := refl zero
+fun down(n: Nat): Nat := match n {
+  case zero => zero
+  case succ m => down m
+}
 ''';
 
 String _uri(File file) => file.uri.toString();
@@ -96,6 +100,14 @@ void main() {
       'sprop': false,
       'tacticBlockHeadline': true,
     });
+    final tacticBlocks =
+        (declaration['tacticBlocks'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+    expect(tacticBlocks, hasLength(1));
+    expect(tacticBlocks.single['kind'], 'headline');
+    expect((tacticBlocks.single['span'] as Map)['start'], isA<int>());
+    expect(declaration['recursion'], isNull);
+    expect(declaration['restsOn'], isEmpty);
 
     final blocks = result['proofState'] as List<dynamic>;
     expect(blocks, hasLength(1));
@@ -119,7 +131,31 @@ void main() {
       'sprop': false,
       'tacticBlockHeadline': false,
     });
+    expect(_declaration(result, 'plain')['tacticBlocks'], isEmpty);
+    expect(_declaration(result, 'plain')['recursion'], isNull);
+    expect(_declaration(result, 'plain')['restsOn'], isEmpty);
     expect(result['proofState'], isEmpty);
+  });
+
+  test('reports recursion and restsOn for a recursive declaration', () {
+    final handler = _openHandler(uri, _source);
+
+    final response = handler.handle(_reviewRequest(8, uri));
+    final result = response!['result'] as Map<String, dynamic>;
+    final down = _declaration(result, 'down');
+    expect(down['tacticBlocks'], isEmpty);
+    expect(down['recursion'], {
+      'form': 'struct',
+      'argument': 'n',
+      'explicit': false,
+      'measure': null,
+      'decreasingBy': null,
+      'encoding': null,
+      'group': 'review_probe/group/down',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+    expect(down['restsOn'], isEmpty);
   });
 
   test('a position inside the by block returns that block', () {
@@ -154,6 +190,7 @@ void main() {
     ];
     expect(ids, contains('review_probe/id'));
     expect(ids, contains('review_probe/plain'));
+    expect(ids, contains('review_probe/down'));
     expect(result['proofState'], hasLength(1));
   });
 

@@ -1749,10 +1749,43 @@ of identity proofs is not derivable, and it is not even statable since
 
 ## 16. Reviewing a development
 
+`doxa export` writes the declaration export. Its semantic layer carries each
+source declaration's source kind, module, span, display strings, and the
+source-level trust fields: the tactic blocks with their kind and span, and the
+recursion form and measure. `doxa trust` derives the checked-in
+per-declaration trust manifest from the export alone:
+
+```sh
+doxa export --out /tmp/doxa-export doxa_stdlib/lib/stdlib/rational.doxa
+doxa trust --export /tmp/doxa-export/export.json --out docs/trust/rational-v1.json
+doxa trust --export /tmp/doxa-export/export.json --verify docs/trust/rational-v1.json
+```
+
+`docs/trust/rational-v1.json` is the checked-in manifest for the `rational-v1`
+fragment: 638 declarations in 24 modules, sorted by id, with one declaration
+per line. Each record has `id`, `kind`, `module`, `trust` (`opaque`,
+`quotient`, `sprop`), `tacticBlocks` (`kind` and byte `span`), `recursion`
+(the source form and measure, with the core recursion group, decreasing
+argument, and arity when core recursion exists), and `restsOn` (the transitive
+trust-bearing declaration ids reachable from the declaration, each with the
+kinds that make it trust-bearing). A tactic block or a `decreasing_by` block
+makes a declaration trust-bearing; `restsOn` excludes the declaration itself.
+The kinds are `opaque`, `quotient`, `sprop`, `tacticBlock`, and
+`decreasingBy`; each entry's `kinds` array is sorted alphabetically. A
+declaration whose only tactic block is a `decreasing_by` block has both
+`tacticBlock` and `decreasingBy`.
+`doxa trust --verify` exits 1 and names the first drifted declaration and field
+when the checked-in file differs from regeneration. CI runs this verification
+after the fragment export. The manifest starts with the `rational-v1` fragment;
+`option.doxa`, the 13 package facades, other fragments,
+`doxa_stdlib/lib/spec/statements.doxa`, and the examples join a manifest when
+those modules enter a fragment. Section 7.4 of [`CORE.md`](CORE.md) states the
+semantic field schema.
+
 `doxa review` reads the export and the audit for a file and prints a review
 report. The same data is available in the editor through the `doxa/review`
-request and the VS Code `Doxa: Show Review` panel; the JetBrains and Zed
-clients are follow-ups.
+request, the VS Code `Doxa: Show Review` panel, and the JetBrains Doxa Review
+tool window. The Zed extension uses `doxa review`.
 
 ```sh
 doxa review doxa_stdlib/lib/stdlib/rational.doxa
@@ -1767,17 +1800,24 @@ The report has five parts:
 2. Dependencies: the direct dependencies from the export graph, the strongly
    connected component, and the declaration's recursion-group id when it has
    one.
-3. Trust flags: opaque, quotient, SProp, and tactic-block headline. The first
-   three use the audit's trust-surface predicates. The tactic-block flag is
-   source-level: it is true when the proof body is a single `by` block.
+3. Trust: the opaque, quotient, SProp, and tactic-block headline flags, the
+   tactic blocks (headline, nested, or `decreasing_by`, with kind and span),
+   the recursion record (form, argument or measure, `decreasing_by` span,
+   automatic encoding, and core group metadata), and the `restsOn` entries
+   with their kinds. The first three flags use the audit's trust-surface
+   predicates. The headline flag is true when the declaration has a tactic
+   block of kind `headline`. An older export without the semantic trust fields
+   falls back to empty tactic blocks, null recursion, and the source-derived
+   headline flag.
 4. Outline: the named steps the source exposes. The first slice reads local
    `val` bindings, `calc` steps, and `have` steps. It does not fabricate
    steps. When the source is not available, as for an imported declaration, it
    says so and leaves the dependencies and kind visible.
 5. Diff: with `--diff`, the report compares the current export with a previous
    export. It reports statement-hash changes, added and removed dependencies,
-   and trust-flag changes. The tactic-block flag is source-level and is not
-   compared. Without `--diff`, the diff is skipped.
+   existing trust-flag changes, tactic-block added, removed, and changed
+   entries, recursion changes, and `restsOn` changes. Without `--diff`, the
+   diff is skipped.
 
 `--json` emits canonical JSON (sorted keys, no insignificant whitespace) for
 review format 1. The object has `formatVersion`, `file`, `fragment`, `export`,
@@ -1785,20 +1825,24 @@ review format 1. The object has `formatVersion`, `file`, `fragment`, `export`,
 and `declarations`. `audit` has `source`, `registry`, `coreSha256`,
 `matchesExport`, `surface`, `findings`, and `reason`. Each declaration has
 `id`, `kind`, `module`, `statement` (`type`, `hash`), `dependencies`, `scc`,
-`group`, `trust` (`opaque`, `quotient`, `sprop`, `tacticBlockHeadline`), and
-`outline` (`source`, `steps`). The `diff` object has `status`, `previous`,
-`statementChanges`, `dependencyChanges`, `trustChanges`,
-`addedDeclarations`, `removedDeclarations`, and `notes`.
+`group`, `trust` (`opaque`, `quotient`, `sprop`, `tacticBlockHeadline`),
+`tacticBlocks`, `recursion`, `restsOn`, and `outline` (`source`, `steps`). The
+`diff` object has `status`, `previous`, `statementChanges`,
+`dependencyChanges`, `trustChanges`, `addedDeclarations`,
+`removedDeclarations`, and `notes`. A `trustChanges` entry for an existing flag
+has `id`, `flag`, `from`, and `to`; a tactic-block change has `id`, `flag`
+(`tacticBlocks`), `from`, `to`, `added`, `removed`, and `changed`; recursion
+and `restsOn` changes have `id`, `flag`, `from`, and `to`. The new fields are
+additive, so `reviewFormatVersion` remains 1.
 
 `--export` and `--audit` consume existing artifacts instead of generating
 them. `--export` takes an `export.json`; `--audit` takes the trust manifest
 written by `doxa audit`. The default export is an in-process artifact. For
-`rational.doxa` it is
-the `rational-v1` export; for another file it is a `review-v1` export. The
-`review-v1` export enables the core schema's reserved quotient and SProp tags
-so a review can see those trust flags. The normal `doxa export` keeps its
-existing fragment diagnostics. `Quot.ind` has no reserved export tag and
-remains outside the review export.
+`rational.doxa` it is the `rational-v1` export; for another file it is a
+`review-v1` export. The `review-v1` export enables the core schema's reserved
+quotient and SProp tags so a review can see those trust flags. The normal
+`doxa export` keeps its existing fragment diagnostics. `Quot.ind` has no
+reserved export tag and remains outside the review export.
 
 ### Review in the editor
 
@@ -1814,19 +1858,27 @@ The request is explicit; the server does not send it on edit.
 sending the request. The VS Code `Doxa: Show Review` command does that: it
 saves the active `.doxa` file, sends `doxa/review` with the cursor position,
 and opens a panel with the statement and hash, the `val`/`calc`/`have`
-outline, the dependencies and SCC, the trust flags, and the goals. The diff
-stays optional in this slice. The panel warns when the open buffer differs
-from the saved file.
+outline, the dependencies and SCC, the trust flags, the tactic blocks, the
+recursion form and measure, the `restsOn` entries, and the goals. The panel
+shows the diff status when a diff is present. The panel warns when the open
+buffer differs from the saved file.
 
-The request is editor-agnostic. The JetBrains connector can call
-`sendRequestAsync('doxa/review', ...)` but has no review panel; the Zed
-extension has no custom panel. Both are follow-ups.
+The JetBrains Doxa Review tool window renders the same `doxa/review` result as
+a text report, including the tactic blocks, recursion record, `restsOn`
+entries, and diff status. The Zed extension has no custom panel; `doxa review`
+is its client.
 
-The implementation is `doxa_tooling/lib/src/review.dart` and
-`doxa_tooling/lib/src/lsp/handler.dart`. The tests are
+The implementation is `doxa_tooling/lib/src/review.dart`,
+`doxa_tooling/lib/src/trust.dart`, and
+`doxa_tooling/lib/src/lsp/handler.dart`. The trust manifest schema is in
+[`CORE.md`](CORE.md) section 7.4, and the generation and verification commands
+are `doxa trust --export FILE --out FILE` and
+`doxa trust --export FILE --verify FILE`. The tests are
 `doxa_tooling/test/review_test.dart`,
-`doxa_tooling/test/lsp_review_test.dart`, and
-`editors/vscode/test/extension.test.js`.
+`doxa_tooling/test/trust_manifest_test.dart`,
+`doxa_tooling/test/lsp_review_test.dart`,
+`editors/vscode/test/extension.test.js`, and
+`editors/jetbrains/src/test/kotlin/doxa/lang/DoxaReviewTextTest.kt`.
 
 ---
 

@@ -26,15 +26,17 @@ import 'export.dart'
         exportFragment,
         moduleIdForPath,
         rationalModules;
+import 'trust.dart'
+    show
+        computeRestsOn,
+        coreIsOpaque,
+        coreIsQuotient,
+        coreIsSProp,
+        semanticRecursion,
+        semanticTacticBlocks;
 
 /// The review JSON shape version.
 const int reviewFormatVersion = 1;
-
-/// Quotient term tags reserved by the core schema.
-const Set<String> _quotientTags = {'quot', 'quotMk', 'quotLift', 'quotSound'};
-
-/// The SProp term tag.
-const Set<String> _spropTags = {'sprop'};
 
 /// A review input or format failure.
 final class ReviewError implements Exception {
@@ -436,14 +438,26 @@ Map<String, Object?> _declarationRecord({
   final display = _asObject(semantic['display'], 'display of "$id"');
   final type = display['type'];
   final sourceDeclaration = sourceDecls[id];
+  final tacticBlocks = semanticTacticBlocks(semantic);
+  final hasSemanticTacticBlocks = semantic['tacticBlocks'] is List;
+  final tacticBlockHeadline =
+      hasSemanticTacticBlocks
+          ? tacticBlocks.any((block) => block['kind'] == 'headline')
+          : sourceDeclaration != null &&
+              _tacticBlockHeadline(sourceDeclaration.kind);
   final trust = {
-    'opaque': core['opaque'] == true,
-    'quotient': _containsAnyTag(core, _quotientTags),
-    'sprop': _containsAnyTag(core, _spropTags),
-    'tacticBlockHeadline':
-        sourceDeclaration != null &&
-        _tacticBlockHeadline(sourceDeclaration.kind),
+    'opaque': coreIsOpaque(core),
+    'quotient': coreIsQuotient(core),
+    'sprop': coreIsSProp(core),
+    'tacticBlockHeadline': tacticBlockHeadline,
   };
+  final recursion = semanticRecursion(semantic);
+  final restsOn = computeRestsOn(
+    coreById: view.coreById,
+    semanticById: view.semanticById,
+    edges: view.edges,
+    id: id,
+  );
 
   return {
     'id': id,
@@ -457,6 +471,9 @@ Map<String, Object?> _declarationRecord({
     'scc': sccs[id],
     'group': _groupOf(core),
     'trust': trust,
+    'tacticBlocks': tacticBlocks,
+    'recursion': recursion,
+    'restsOn': restsOn,
     'outline': _outlineFor(sourceDeclaration, sourceText),
   };
 }
@@ -767,6 +784,53 @@ Map<String, Object?> _diff({
         trustChanges.add({'id': id, 'flag': flag, 'from': from, 'to': to});
       }
     }
+
+    final previousBlocks = semanticTacticBlocks(previousSemantic);
+    final currentBlocks = semanticTacticBlocks(currentSemantic);
+    if (canonicalJson(previousBlocks) != canonicalJson(currentBlocks)) {
+      final blockDiff = _tacticBlockDiff(previousBlocks, currentBlocks);
+      trustChanges.add({
+        'id': id,
+        'flag': 'tacticBlocks',
+        'from': previousBlocks,
+        'to': currentBlocks,
+        'added': blockDiff.added,
+        'removed': blockDiff.removed,
+        'changed': blockDiff.changed,
+      });
+    }
+
+    final previousRecursion = semanticRecursion(previousSemantic);
+    final currentRecursion = semanticRecursion(currentSemantic);
+    if (canonicalJson(previousRecursion) != canonicalJson(currentRecursion)) {
+      trustChanges.add({
+        'id': id,
+        'flag': 'recursion',
+        'from': previousRecursion,
+        'to': currentRecursion,
+      });
+    }
+
+    final previousRestsOn = computeRestsOn(
+      coreById: previous.coreById,
+      semanticById: previous.semanticById,
+      edges: previous.edges,
+      id: id,
+    );
+    final currentRestsOn = computeRestsOn(
+      coreById: current.coreById,
+      semanticById: current.semanticById,
+      edges: current.edges,
+      id: id,
+    );
+    if (canonicalJson(previousRestsOn) != canonicalJson(currentRestsOn)) {
+      trustChanges.add({
+        'id': id,
+        'flag': 'restsOn',
+        'from': previousRestsOn,
+        'to': currentRestsOn,
+      });
+    }
   }
 
   final addedDeclarations = [
@@ -790,31 +854,79 @@ Map<String, Object?> _diff({
     'trustChanges': trustChanges,
     'addedDeclarations': addedDeclarations,
     'removedDeclarations': removedDeclarations,
-    'notes': const ['tacticBlockHeadline is source-level and is not compared'],
+    'notes': const <String>[],
   };
 }
 
-bool _trustFlag(Map<String, Object?> core, String flag) => switch (flag) {
-  'opaque' => core['opaque'] == true,
-  'quotient' => _containsAnyTag(core, _quotientTags),
-  'sprop' => _containsAnyTag(core, _spropTags),
-  _ => false,
-};
-
-bool _containsAnyTag(Object? root, Set<String> tags) {
-  final stack = <Object?>[root];
-  while (stack.isNotEmpty) {
-    final node = stack.removeLast();
-    if (node is Map) {
-      final tag = node['tag'];
-      if (tag is String && tags.contains(tag)) return true;
-      stack.addAll(node.values);
-    } else if (node is List) {
-      stack.addAll(node);
+({
+  List<Map<String, Object?>> added,
+  List<Map<String, Object?>> removed,
+  List<Map<String, Object?>> changed,
+})
+_tacticBlockDiff(
+  List<Map<String, Object?>> previous,
+  List<Map<String, Object?>> current,
+) {
+  final previousByKey = {
+    for (final block in previous) canonicalJson(block): block,
+  };
+  final currentByKey = {
+    for (final block in current) canonicalJson(block): block,
+  };
+  final removed = [
+    for (final block in previous)
+      if (!currentByKey.containsKey(canonicalJson(block))) block,
+  ];
+  final added = [
+    for (final block in current)
+      if (!previousByKey.containsKey(canonicalJson(block))) block,
+  ];
+  final addedBySpan = <String, List<Map<String, Object?>>>{};
+  for (final block in added) {
+    addedBySpan.putIfAbsent(canonicalJson(block['span']), () => []).add(block);
+  }
+  final changed = <Map<String, Object?>>[];
+  final remainingRemoved = <Map<String, Object?>>[];
+  for (final old in removed) {
+    final sameSpan = addedBySpan[canonicalJson(old['span'])];
+    if (sameSpan != null && sameSpan.isNotEmpty) {
+      changed.add({'from': old, 'to': sameSpan.removeAt(0)});
+    } else {
+      remainingRemoved.add(old);
     }
   }
-  return false;
+  final remainingAdded = [for (final blocks in addedBySpan.values) ...blocks];
+  remainingAdded.sort(_compareTacticBlockEntries);
+  remainingRemoved.sort(_compareTacticBlockEntries);
+  changed.sort(
+    (a, b) => _compareTacticBlockEntries(
+      a['from']! as Map<String, Object?>,
+      b['from']! as Map<String, Object?>,
+    ),
+  );
+  return (added: remainingAdded, removed: remainingRemoved, changed: changed);
 }
+
+int _compareTacticBlockEntries(Map<String, Object?> a, Map<String, Object?> b) {
+  final aSpan = a['span'];
+  final bSpan = b['span'];
+  if (aSpan is Map && bSpan is Map) {
+    final startCompare = (aSpan['start'] as int).compareTo(
+      bSpan['start'] as int,
+    );
+    if (startCompare != 0) return startCompare;
+    final endCompare = (aSpan['end'] as int).compareTo(bSpan['end'] as int);
+    if (endCompare != 0) return endCompare;
+  }
+  return '${a['kind'] ?? ''}'.compareTo('${b['kind'] ?? ''}');
+}
+
+bool _trustFlag(Map<String, Object?> core, String flag) => switch (flag) {
+  'opaque' => coreIsOpaque(core),
+  'quotient' => coreIsQuotient(core),
+  'sprop' => coreIsSProp(core),
+  _ => false,
+};
 
 List<String> _directDependencies(Map<String, List<String>> edges, String id) =>
     [
@@ -960,6 +1072,21 @@ String _summary(Map<String, Object?> json) {
       'SProp ${_yesNo(trust['sprop'])}, '
       'tactic-block headline ${_yesNo(trust['tacticBlockHeadline'])}',
     );
+    final tacticBlocks =
+        _asList(
+          declaration['tacticBlocks'] ?? const <Object?>[],
+          'tacticBlocks',
+        ).cast<Map<String, Object?>>();
+    buffer.writeln('  tactic blocks: ${_formatTacticBlocks(tacticBlocks)}');
+    buffer.writeln(
+      '  recursion: ${_formatRecursion(declaration['recursion'])}',
+    );
+    final restsOn =
+        _asList(
+          declaration['restsOn'] ?? const <Object?>[],
+          'restsOn',
+        ).cast<Map<String, Object?>>();
+    buffer.writeln('  restsOn: ${_formatRestsOn(restsOn)}');
     _writeOutline(buffer, _asObject(declaration['outline'], 'outline'));
   }
 
@@ -1045,12 +1172,132 @@ void _writeChanges(StringBuffer buffer, String label, Object? changes) {
         '+[${added.join(', ')}] -[${removed.join(', ')}]',
       );
     } else {
-      buffer.writeln(
-        '    - ${change['id']}: ${change['flag']} '
-        '${change['from']} -> ${change['to']}',
-      );
+      final flag = change['flag'];
+      if (flag == 'tacticBlocks') {
+        final added =
+            _asList(
+              change['added'] ?? const <Object?>[],
+              'added',
+            ).cast<Map<String, Object?>>();
+        final removed =
+            _asList(
+              change['removed'] ?? const <Object?>[],
+              'removed',
+            ).cast<Map<String, Object?>>();
+        final changed =
+            _asList(
+              change['changed'] ?? const <Object?>[],
+              'changed',
+            ).cast<Map<String, Object?>>();
+        final parts = <String>[];
+        if (added.isNotEmpty) {
+          parts.add('+[${_formatTacticBlocks(added)}]');
+        }
+        if (removed.isNotEmpty) {
+          parts.add('-[${_formatTacticBlocks(removed)}]');
+        }
+        if (changed.isNotEmpty) {
+          parts.add(
+            '~[${changed.map((entry) {
+              final from = _asObject(entry['from'], 'tactic block change');
+              final to = _asObject(entry['to'], 'tactic block change');
+              return '${_formatTacticBlock(from)} -> ${_formatTacticBlock(to)}';
+            }).join(', ')}]',
+          );
+        }
+        buffer.writeln(
+          '    - ${change['id']}: tacticBlocks ${parts.join(' ')}',
+        );
+      } else if (flag == 'recursion') {
+        buffer.writeln(
+          '    - ${change['id']}: recursion '
+          '${_formatRecursion(change['from'])} -> '
+          '${_formatRecursion(change['to'])}',
+        );
+      } else if (flag == 'restsOn') {
+        final from =
+            _asList(
+              change['from'] ?? const <Object?>[],
+              'restsOn',
+            ).cast<Map<String, Object?>>();
+        final to =
+            _asList(
+              change['to'] ?? const <Object?>[],
+              'restsOn',
+            ).cast<Map<String, Object?>>();
+        buffer.writeln(
+          '    - ${change['id']}: restsOn '
+          '${_formatRestsOn(from)} -> ${_formatRestsOn(to)}',
+        );
+      } else {
+        buffer.writeln(
+          '    - ${change['id']}: $flag '
+          '${change['from']} -> ${change['to']}',
+        );
+      }
     }
   }
+}
+
+String _formatTacticBlock(Map<String, Object?> block) {
+  final kind = block['kind'] ?? 'unknown';
+  final span = _asObjectOrNull(block['span']);
+  if (span == null) return '$kind';
+  return '$kind ${span['start']}..${span['end']}';
+}
+
+String _formatTacticBlocks(List<Map<String, Object?>> blocks) {
+  if (blocks.isEmpty) return 'none';
+  return blocks.map(_formatTacticBlock).join(', ');
+}
+
+String _formatRecursion(Object? value) {
+  final record = _asObjectOrNull(value);
+  if (record == null) return 'none';
+  final form = record['form'];
+  final parts = <String>[];
+  if (form == 'struct') {
+    parts.add('struct ${record['argument'] ?? '?'}');
+    parts.add(record['explicit'] == true ? 'explicit' : 'default');
+  } else if (form == 'decreases') {
+    parts.add('decreases');
+    final measure = record['measure'];
+    if (measure is String) parts.add('measure $measure');
+    final decreasingBy = _asObjectOrNull(record['decreasingBy']);
+    if (decreasingBy != null) {
+      parts.add(
+        'decreasing_by ${decreasingBy['start']}..${decreasingBy['end']}',
+      );
+    }
+    final encoding = record['encoding'];
+    if (encoding is String) parts.add('encoding $encoding');
+  } else {
+    parts.add('${form ?? 'unknown'}');
+  }
+  final group = record['group'];
+  if (group is String) {
+    parts.add('group $group');
+    if (record['decreasingArg'] != null) {
+      parts.add('decreasingArg ${record['decreasingArg']}');
+    }
+    if (record['arity'] != null) {
+      parts.add('arity ${record['arity']}');
+    }
+  }
+  return parts.join(', ');
+}
+
+String _formatRestsOn(List<Map<String, Object?>> entries) {
+  if (entries.isEmpty) return 'none';
+  return entries
+      .map((entry) {
+        final id = entry['id'];
+        final kinds = entry['kinds'];
+        final kindText =
+            kinds is List ? kinds.map((kind) => '$kind').join(', ') : '';
+        return '$id (${kindText.isEmpty ? '?' : kindText})';
+      })
+      .join(', ');
 }
 
 String _yesNo(Object? value) => value == true ? 'yes' : 'no';

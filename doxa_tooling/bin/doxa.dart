@@ -32,6 +32,8 @@ import 'package:doxa_tooling/src/lsp/transport.dart'
 import 'package:doxa_tooling/src/repl.dart'
     show ReplSession, ReplDeclResult, ReplExprResult, ReplError, ReplMeta;
 import 'package:doxa_tooling/src/review.dart' show ReviewError, reviewFile;
+import 'package:doxa_tooling/src/trust.dart'
+    show TrustError, verifyTrustManifestFile, writeTrustManifestFile;
 import 'package:doxa_tooling/src/web_check.dart';
 import 'package:rumil/rumil.dart';
 
@@ -54,6 +56,10 @@ Future<void> main(List<String> args) async {
   }
   if (args.isNotEmpty && args[0] == 'audit') {
     _runAudit(args);
+    return;
+  }
+  if (args.isNotEmpty && args[0] == 'trust') {
+    _runTrust(args);
     return;
   }
   if (args.isNotEmpty && args[0] == 'compare') {
@@ -244,6 +250,81 @@ void _runAudit(List<String> args) {
     stdout.write(result.summary);
     exit(strict && result.findings.isNotEmpty ? 1 : 0);
   } on AuditError catch (error) {
+    stderr.writeln('doxa: ${error.kind}: ${error.message}');
+    exit(1);
+  } on FileSystemException catch (error) {
+    stderr.writeln('doxa: ${error.message}');
+    exit(1);
+  }
+}
+
+/// Run the per-declaration trust manifest command.
+void _runTrust(List<String> args) {
+  String? exportPath;
+  String? outPath;
+  String? verifyPath;
+
+  String? valueAt(int index) {
+    if (index + 1 >= args.length) return null;
+    return args[index + 1];
+  }
+
+  for (var i = 1; i < args.length; i++) {
+    switch (args[i]) {
+      case '--export':
+        exportPath = valueAt(i);
+        if (exportPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--out':
+        outPath = valueAt(i);
+        if (outPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      case '--verify':
+        verifyPath = valueAt(i);
+        if (verifyPath == null) {
+          _usage();
+          exit(2);
+        }
+        i++;
+      default:
+        _usage();
+        exit(2);
+    }
+  }
+
+  if (exportPath == null || (outPath == null) == (verifyPath == null)) {
+    _usage();
+    exit(2);
+  }
+
+  try {
+    if (outPath != null) {
+      final result = writeTrustManifestFile(
+        exportPath: exportPath,
+        outPath: outPath,
+      );
+      stdout.writeln(
+        'trust manifest: ${result.declarationCount} declarations '
+        '(${result.fragment}) written to $outPath',
+      );
+      exit(0);
+    }
+    final result = verifyTrustManifestFile(
+      exportPath: exportPath,
+      manifestPath: verifyPath!,
+    );
+    stdout.writeln(
+      'trust manifest: OK (${result.declarationCount} declarations, '
+      '${result.fragment})',
+    );
+    exit(0);
+  } on TrustError catch (error) {
     stderr.writeln('doxa: ${error.kind}: ${error.message}');
     exit(1);
   } on FileSystemException catch (error) {
@@ -453,6 +534,16 @@ void _usage() {
   stderr.writeln(
     '  trust manifest. --strict exits 1 when the audit has findings.',
   );
+  stderr.writeln('');
+  stderr.writeln('  doxa trust --export FILE --out FILE | --verify FILE');
+  stderr.writeln('');
+  stderr.writeln(
+    '  Write or verify the checked-in per-declaration trust manifest',
+  );
+  stderr.writeln(
+    '  derived from the export. --verify exits 1 and names the first',
+  );
+  stderr.writeln('  drifted declaration or field on mismatch.');
   stderr.writeln('');
   stderr.writeln(
     '  doxa compare --spec FILE --trust FILE --hashes FILE [--update] '

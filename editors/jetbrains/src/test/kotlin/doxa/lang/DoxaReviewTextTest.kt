@@ -41,6 +41,20 @@ class DoxaReviewTextTest {
                   "sprop": false,
                   "tacticBlockHeadline": true
                 },
+                "tacticBlocks": [
+                  {"kind": "headline", "span": {"start": 36, "end": 60}}
+                ],
+                "recursion": {
+                  "form": "struct",
+                  "argument": "n",
+                  "explicit": false,
+                  "group": "review_probe/group/id",
+                  "decreasingArg": 0,
+                  "arity": 1
+                },
+                "restsOn": [
+                  {"id": "review_probe/helper", "kinds": ["tacticBlock", "decreasingBy"]}
+                ],
                 "outline": {
                   "source": "source",
                   "steps": [
@@ -94,6 +108,9 @@ class DoxaReviewTextTest {
                     "tacticBlockHeadline yes",
             ),
         )
+        assertTrue(text, text.contains("tactic blocks: headline 36..60"))
+        assertTrue(text, text.contains("recursion: struct n, default, group review_probe/group/id, decreasingArg 0, arity 1"))
+        assertTrue(text, text.contains("restsOn: review_probe/helper (tacticBlock, decreasingBy)"))
         assertTrue(text, text.contains("dependencies: review_probe/Nat, prelude/Eq"))
         assertTrue(text, text.contains("scc: review_probe/id"))
         assertTrue(text, text.contains("group: review_probe/id"))

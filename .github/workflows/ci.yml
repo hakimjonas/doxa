@@ -83,6 +83,11 @@ jobs:
             --registry docs/STATEMENTS.md \
             --out /tmp/doxa-export/trust.json --strict
 
+      - name: doxa trust manifest verification
+        run: |
+          /tmp/doxa trust --export /tmp/doxa-export/export.json \
+            --verify docs/trust/rational-v1.json
+
       - name: doxa compare
         run: |
           /tmp/doxa compare \

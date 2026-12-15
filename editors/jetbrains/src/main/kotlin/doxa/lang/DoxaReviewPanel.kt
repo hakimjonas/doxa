@@ -23,7 +23,8 @@ import javax.swing.JPanel
  *
  * One text area renders the `doxa/review` result for the caret, using the
  * same fields the VS Code review panel shows (statement, hash, trust flags,
- * dependencies, SCC, group, outline, goals, diff). The request goes through
+ * tactic blocks, recursion record, restsOn entries, dependencies, SCC, group,
+ * outline, goals, diff). The request goes through
  * [DoxaLspConnector.sendRequestAsync], so the action never blocks the UI
  * thread.
  */

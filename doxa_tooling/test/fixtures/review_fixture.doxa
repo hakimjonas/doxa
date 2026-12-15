@@ -45,3 +45,5 @@ val outlinedVal: Eq Nat zero zero := {
   val h: Eq Nat zero zero := refl zero;
   h
   }
+
+val useByRefl: Eq Nat zero zero := byRefl

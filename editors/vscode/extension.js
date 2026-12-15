@@ -201,6 +201,66 @@ function outlineStepHtml(step) {
   return `<span class="step-kind">${escapeHtml(kind)}</span> ${name}${type}${proof}`;
 }
 
+function formatTacticBlock(block) {
+  if (!block || typeof block !== 'object') {
+    return 'unknown';
+  }
+  const kind = escapeHtml(block.kind || 'unknown');
+  const span = block.span;
+  if (!span || typeof span !== 'object') {
+    return kind;
+  }
+  return `${kind} ${escapeHtml(span.start)}..${escapeHtml(span.end)}`;
+}
+
+function formatRecursion(recursion) {
+  if (!recursion || typeof recursion !== 'object') {
+    return 'none';
+  }
+  const parts = [];
+  if (recursion.form === 'struct') {
+    parts.push(`struct ${recursion.argument ?? '?'}`);
+    parts.push(recursion.explicit ? 'explicit' : 'default');
+  } else if (recursion.form === 'decreases') {
+    parts.push('decreases');
+    if (typeof recursion.measure === 'string') {
+      parts.push(`measure ${recursion.measure}`);
+    }
+    const decreasingBy = recursion.decreasingBy;
+    if (decreasingBy && typeof decreasingBy === 'object') {
+      parts.push(
+        `decreasing_by ${decreasingBy.start}..${decreasingBy.end}`,
+      );
+    }
+    if (typeof recursion.encoding === 'string') {
+      parts.push(`encoding ${recursion.encoding}`);
+    }
+  } else {
+    parts.push(`${recursion.form ?? 'unknown'}`);
+  }
+  if (typeof recursion.group === 'string') {
+    parts.push(`group ${recursion.group}`);
+    if (recursion.decreasingArg !== null && recursion.decreasingArg !== undefined) {
+      parts.push(`decreasingArg ${recursion.decreasingArg}`);
+    }
+    if (recursion.arity !== null && recursion.arity !== undefined) {
+      parts.push(`arity ${recursion.arity}`);
+    }
+  }
+  return parts.join(', ');
+}
+
+function formatRestsOn(entry) {
+  if (!entry || typeof entry !== 'object') {
+    return 'unknown';
+  }
+  const id = escapeHtml(entry.id || 'unknown');
+  const kinds = Array.isArray(entry.kinds)
+    ? entry.kinds.map(escapeHtml).join(', ')
+    : '';
+  return `${id} (${kinds || '?'})`;
+}
+
 function reviewBodyHtml(result) {
   if (!result || !result.review) {
     return '<p class="empty">No review data. Place the cursor in a declaration and run the command again.</p>';
@@ -245,6 +305,27 @@ function reviewBodyHtml(result) {
         ['opaque', 'quotient', 'sprop', 'tacticBlockHeadline']
           .map(flag => `${escapeHtml(flag)} ${trust[flag] ? 'yes' : 'no'}`)
           .join(' \u00b7 ') +
+        '</div>',
+    );
+    const tacticBlocks = declaration.tacticBlocks || [];
+    parts.push(
+      '<div class="field"><span class="label">tactic blocks</span> ' +
+        (tacticBlocks.length
+          ? tacticBlocks.map(formatTacticBlock).join(', ')
+          : 'none') +
+        '</div>',
+    );
+    parts.push(
+      '<div class="field"><span class="label">recursion</span> ' +
+        escapeHtml(formatRecursion(declaration.recursion)) +
+        '</div>',
+    );
+    const restsOn = declaration.restsOn || [];
+    parts.push(
+      '<div class="field"><span class="label">restsOn</span> ' +
+        (restsOn.length
+          ? restsOn.map(formatRestsOn).join(', ')
+          : 'none') +
         '</div>',
     );
     const dependencies = declaration.dependencies || [];

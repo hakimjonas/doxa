@@ -295,6 +295,26 @@ async function main() {
             sprop: false,
             tacticBlockHeadline: true,
           },
+          tacticBlocks: [
+            {
+              kind: 'headline',
+              span: { start: 36, end: 60 },
+            },
+          ],
+          recursion: {
+            form: 'struct',
+            argument: 'n',
+            explicit: false,
+            group: 'proof/group/id',
+            decreasingArg: 0,
+            arity: 1,
+          },
+          restsOn: [
+            {
+              id: 'proof/helper',
+              kinds: ['tacticBlock', 'decreasingBy'],
+            },
+          ],
           outline: {
             source: 'source',
             steps: [
@@ -337,6 +357,9 @@ async function main() {
   assert.match(reviewPanel.webview.html, /hRefl/);
   assert.match(reviewPanel.webview.html, /doxa_stdlib\/stdlib\/prelude\/Eq/);
   assert.match(reviewPanel.webview.html, /tacticBlockHeadline yes/);
+  assert.match(reviewPanel.webview.html, /headline 36\.\.60/);
+  assert.match(reviewPanel.webview.html, /struct n, default/);
+  assert.match(reviewPanel.webview.html, /proof\/helper \(tacticBlock, decreasingBy\)/);
   assert.match(reviewPanel.webview.html, /<span class="name">A<\/span>/);
   assert.match(reviewPanel.webview.html, /A -&gt; A/);
 
