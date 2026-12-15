@@ -1,0 +1,12 @@
+// Dependent pairs from `sigma.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/sigma.doxa"
+
+import "package:doxa_stdlib/stdlib/vec.doxa"
+
+val one: Nat := succ zero
+
+val two: Nat := succ one
+
+val pair: Sigma Nat ((n: Nat) => Vec Nat n) := sigmaPair two (vcons one one (vcons zero zero vnil))
+
+val witness: Sigma Nat ((n: Nat) => Nat) := sigmaPair zero one

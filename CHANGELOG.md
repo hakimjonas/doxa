@@ -6,6 +6,32 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Standard-library examples convention**
+
+- Added the examples convention and index in
+  `doxa_stdlib/example/README.md`. The domain files import the library by
+  package URI and show the public operations with concrete checked
+  evaluations: `nat.doxa`, `bool.doxa`, `eq.doxa`, `eqb.doxa` (`eqb.doxa`
+  and `eqbInstances.doxa`), `list.doxa`, `vec.doxa`, `option.doxa`,
+  `sigma.doxa`, `prop.doxa`, `algebra.doxa`, `algebraBool.doxa`,
+  `algebraVec.doxa`, `int.doxa`, `rational.doxa`, `numberTheory.doxa`
+  (`natTheory.doxa` and `numberTheory.doxa`), `descent.doxa`,
+  `guardDescent.doxa`, and the existing `proofs.doxa` starter. A new
+  definition or operation adds at least one concrete evaluation in the
+  matching example file or in a test.
+- Added `doxa_stdlib/test/examples_test.dart`. It checks every
+  `doxa_stdlib/example/*.doxa` file through the sibling `doxa_tooling/` CLI
+  when present (and skips the check in a standalone package checkout),
+  asserts the required domain files exist, and checks that the README index
+  and the directory agree. The examples stay outside the `rational-v1`
+  fragment and `docs/trust/rational-v1.json`.
+- Updated `docs/DESIGN_PRINCIPLES.md` ("Definitions compute"),
+  `doxa_stdlib/README.md` (Examples section), the root `README.md` docs list
+  and layout, `docs/tutorial.md`, and `docs/RELEASE_NOTES.md` to describe the
+  convention and point at the index. `example/README.md` now shows the
+  measured `OK: 60 declarations checked` output for `example/proofs.doxa` and
+  links the standard-library examples.
+
 **Per-declaration trust records and manifest**
 
 - The export semantic layer now carries the source-level trust data the core

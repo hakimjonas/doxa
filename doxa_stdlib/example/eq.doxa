@@ -1,0 +1,18 @@
+// Equality lemmas from `eq.doxa`, checked on concrete Nat equalities.
+import "package:doxa_stdlib/stdlib/eq.doxa"
+
+import "package:doxa_stdlib/stdlib/nat.doxa"
+
+val two: Nat := succ (succ zero)
+
+val plus_check: Eq Nat (zero + two) two := refl two
+
+val sym_check: Eq Nat two (zero + two) := sym plus_check
+
+val trans_check: Eq Nat (zero + two) (zero + two) := trans plus_check (sym plus_check)
+
+val cong_check: Eq Nat (succ (zero + two)) (succ two) := cong ((n: Nat) => succ n) plus_check
+
+val cong2_check: Eq Nat (zero + two + (zero + two)) (two + two) := cong2 plus plus_check plus_check
+
+val subst_check: Eq Nat (subst ((n: Nat) => Nat) plus_check two) two := refl two

@@ -2,7 +2,9 @@
 
 [`proofs.doxa`](proofs.doxa) is a compact tour of the language. It imports
 the natural-number, list, and vector definitions from the standard library
-and proves several small theorems about them.
+and proves several small theorems about them. The runnable standard-library
+examples that import the library by package URI are indexed in
+[`../doxa_stdlib/example/README.md`](../doxa_stdlib/example/README.md).
 
 Check it with the CLI:
 
@@ -13,7 +15,7 @@ doxa_tooling/build/doxa check example/proofs.doxa
 Expected output:
 
 ```
-OK: 59 declarations checked
+OK: 60 declarations checked
 ```
 
 What the example demonstrates:

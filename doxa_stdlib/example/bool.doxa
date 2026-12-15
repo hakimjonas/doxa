@@ -1,0 +1,18 @@
+// Boolean operations from `bool.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/bool.doxa"
+
+val and_true_true: Eq Bool (and_ true_ true_) true_ := refl true_
+
+val and_false_true: Eq Bool (and_ false_ true_) false_ := refl false_
+
+val or_false_true: Eq Bool (or_ false_ true_) true_ := refl true_
+
+val or_true_false: Eq Bool (or_ true_ false_) true_ := refl true_
+
+val not_true: Eq Bool (not_ true_) false_ := refl false_
+
+val not_false: Eq Bool (not_ false_) true_ := refl true_
+
+val if_true: Eq Bool (if_ true_ false_ true_) false_ := refl false_
+
+val if_false: Eq Bool (if_ false_ false_ true_) true_ := refl true_

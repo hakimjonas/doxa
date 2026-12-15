@@ -1,0 +1,68 @@
+// Integer arithmetic, comparisons, division, and modulo from `int.doxa`,
+// checked on concrete values.
+import "package:doxa_stdlib/stdlib/int.doxa"
+
+val two: Nat := succ (succ zero)
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val five: Nat := succ four
+
+val intZero: Int := pos zero
+
+val intOne: Int := pos (succ zero)
+
+val intTwo: Int := pos two
+
+val intThree: Int := pos three
+
+val intFour: Int := pos four
+
+val intFive: Int := pos five
+
+val intSix: Int := pos (succ five)
+
+val intMinusOne: Int := neg zero
+
+val intMinusTwo: Int := neg (succ zero)
+
+val intMinusThree: Int := neg (succ (succ zero))
+
+val plus_check: Eq Int (intPlus intTwo intThree) intFive := refl intFive
+
+val plus_cancel_check: Eq Int (intPlus intTwo intMinusTwo) intZero := refl intZero
+
+val negate_check: Eq Int (intNegate intTwo) intMinusTwo := refl intMinusTwo
+
+val sub_check: Eq Int (intSub intThree intOne) intTwo := refl intTwo
+
+val multiply_check: Eq Int (intMultiply intTwo intThree) intSix := refl intSix
+
+val multiply_neg_check: Eq Int (intMultiply intMinusOne intThree) intMinusThree :=
+  refl intMinusThree
+
+val leq_true: Eq Bool (intLeq intMinusTwo intOne) true_ := refl true_
+
+val leq_false: Eq Bool (intLeq intTwo intOne) false_ := refl false_
+
+val eqb_true: Eq Bool (intEqb intTwo intTwo) true_ := refl true_
+
+val eqb_false: Eq Bool (intEqb intTwo intThree) false_ := refl false_
+
+val abs_check: Eq Nat (intAbs intMinusTwo) two := refl two
+
+val sign_true: Eq Bool (intSign intTwo) true_ := refl true_
+
+val sign_false: Eq Bool (intSign intMinusTwo) false_ := refl false_
+
+val div_exact: Eq Int (intDiv intSix intThree) intTwo := refl intTwo
+
+val div_truncate: Eq Int (intDiv intFour intThree) intOne := refl intOne
+
+val mod_remainder: Eq Int (intMod intFour intThree) intOne := refl intOne
+
+val mod_zero: Eq Int (intMod intSix intThree) intZero := refl intZero
+
+val div_by_zero: Eq Int (intDiv intSix intZero) intZero := refl intZero

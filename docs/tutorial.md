@@ -356,6 +356,11 @@ the resolver does not fall back to a relative path. The standard library
 sources under `doxa_stdlib/lib/stdlib/` can still be imported by relative
 path.
 
+Runnable evaluations of the standard-library operations are in
+[`doxa_stdlib/example/`](../doxa_stdlib/example/README.md), indexed by domain.
+Each file imports by package URI and passes `doxa check` as a standalone
+program.
+
 The library also ships a domain facade per area. The algebra facade re-exports
 `algebra.doxa` together with the extension modules `algebraBool.doxa`,
 `algebraVec.doxa`, and `algebraInt.doxa`, and `rational.doxa`, so one import

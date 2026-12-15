@@ -1,0 +1,22 @@
+// Boolean algebra instances from `algebraBool.doxa`, checked on concrete
+// values.
+import "package:doxa_stdlib/stdlib/algebraBool.doxa"
+
+val xor_check: Eq Bool (xor true_ true_) false_ := refl false_
+
+val xor_false_true: Eq Bool (xor false_ true_) true_ := refl true_
+
+val sum_bool_check: Eq Bool (sum Bool (cons true_ (cons true_ (cons false_ nil)))) false_ :=
+  refl false_
+
+val square_bool_check: Eq Bool (square Bool true_) true_ := refl true_
+
+val add_comm_group_check: Eq Bool (AddCommGroup.add true_ false_) true_ := refl true_
+
+val comm_ring_add_check: Eq Bool (CommRing.add true_ true_) false_ := refl false_
+
+val comm_ring_multiply_check: Eq Bool (CommRing.multiply true_ true_) true_ := refl true_
+
+val bool_one: Bool := CommRing.one
+
+val bool_one_check: Eq Bool CommRing.one true_ := refl true_

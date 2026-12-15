@@ -1,0 +1,43 @@
+// Rational normalization, arithmetic, ordering, and equality from
+// `rational.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/rational.doxa"
+
+val two: Nat := succ (succ zero)
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val normalized_num: Eq Int (ratNum (ratNorm (pos two) four)) (pos (succ zero)) :=
+  refl (pos (succ zero))
+
+val normalized_den: Eq Nat (ratDen (ratNorm (pos two) four)) two := refl two
+
+val normalized_zero: Eq Rat (ratNorm (pos zero) four) ratZero := refl ratZero
+
+val projections_num: Eq Int (ratNum ratTwo) (pos two) := refl (pos two)
+
+val projections_den: Eq Nat (ratDen ratTwo) (succ zero) := refl (succ zero)
+
+val add_check: Eq Rat (ratAdd ratOne ratOne) ratTwo := refl ratTwo
+
+val negate_check: Eq Rat (ratNegate (ratOfInt (neg zero))) ratOne := refl ratOne
+
+val sub_check: Eq Rat (ratSub (ratOfInt (pos three)) ratOne) ratTwo := refl ratTwo
+
+val multiply_check: Eq Rat (ratMultiply ratTwo ratTwo) (ratOfInt (pos four)) :=
+  refl (ratOfInt (pos four))
+
+val eqb_true: Eq Bool (ratEqb (ratAdd ratOne ratOne) ratTwo) true_ := refl true_
+
+val eqb_false: Eq Bool (ratEqb ratOne ratTwo) false_ := refl false_
+
+val leq_true: Eq Bool (ratLeq ratOne ratTwo) true_ := refl true_
+
+val leq_false: Eq Bool (ratLeq ratOne ratZero) false_ := refl false_
+
+val equals_check: Eq Bool (ratTwo == ratTwo) true_ := refl true_
+
+val operator_same: Eq Bool (ratOne == ratOne) true_ := refl true_
+
+val operator_diff: Eq Bool (ratOne == ratTwo) false_ := refl false_

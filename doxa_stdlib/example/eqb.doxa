@@ -1,0 +1,29 @@
+// The Eqb class, its instances, and `==`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/eqb.doxa"
+
+import "package:doxa_stdlib/stdlib/eqbInstances.doxa"
+
+val one: Nat := succ zero
+
+val two: Nat := succ one
+
+val nat_same: Eq Bool (two == two) true_ := refl true_
+
+val nat_diff: Eq Bool (two == one) false_ := refl false_
+
+val bool_same: Eq Bool (true_ == true_) true_ := refl true_
+
+val bool_diff: Eq Bool (false_ == true_) false_ := refl false_
+
+val list_same: Eq Bool (cons one nil == cons one nil) true_ := refl true_
+
+val list_diff: Eq Bool (cons one nil == cons zero nil) false_ := refl false_
+
+val nested_list_same: Eq Bool (cons (cons one nil) nil == cons (cons one nil) nil) true_ :=
+  refl true_
+
+val projection_same: Eq Bool (Eqb.equals two two) true_ := refl true_
+
+val operator_same: Eq Bool (two == two) true_ := refl true_
+
+val operator_diff: Eq Bool (two == one) false_ := refl false_

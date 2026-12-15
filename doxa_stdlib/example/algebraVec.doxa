@@ -1,0 +1,27 @@
+// Pointwise vector algebra from `algebraVec.doxa`, checked on concrete
+// vectors.
+import "package:doxa_stdlib/stdlib/algebraVec.doxa"
+
+val one: Nat := succ zero
+
+val two: Nat := succ one
+
+val replicate_check: Eq (Vec Nat two) (vreplicate two one) (vcons one one (vcons zero one vnil)) :=
+  refl (vcons one one (vcons zero one vnil))
+
+val map_check: Eq
+  (Vec Nat two)
+  (vmap two ((n: Nat) => succ n) vecNatTwo)
+  (vcons one two (vcons zero one vnil)) := refl (vcons one two (vcons zero one vnil))
+
+val add_check: Eq (Vec Nat two) (AddMonoid.add vecNatTwo vecNatSwap) vecNatSum := refl vecNatSum
+
+val negate_check: Eq (Vec Int two) (vnegate Int two vecIntTwo) vecIntNeg := refl vecIntNeg
+
+val sum_check: Eq (Vec Nat two) (sum (Vec Nat two) (cons vecNatTwo (cons vecNatSwap nil))) vecNatSum :=
+  refl vecNatSum
+
+val product_check: Eq
+  (Vec Nat two)
+  (product (Vec Nat two) (cons vecNatTwo (cons vecNatSwap nil)))
+  (vcons one zero (vcons zero zero vnil)) := refl (vcons one zero (vcons zero zero vnil))

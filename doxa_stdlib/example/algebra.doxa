@@ -1,0 +1,44 @@
+// Algebra classes, instances, folds, and expected-type projections, checked
+// on concrete Nat and Int values.
+import "package:doxa_stdlib/stdlib/algebra.doxa"
+
+import "package:doxa_stdlib/stdlib/algebraInt.doxa"
+
+val two: Nat := succ (succ zero)
+
+val three: Nat := succ two
+
+val five: Nat := succ (succ three)
+
+val six: Nat := succ five
+
+val add_check: Eq Nat (AddMonoid.add two three) five := refl five
+
+val multiply_check: Eq Nat (Monoid.multiply two three) six := refl six
+
+val sum_check: Eq Nat (sum Nat (cons two (cons three nil))) five := refl five
+
+val sum_via_comm_check: Eq Nat (sumViaComm Nat (cons two (cons three nil))) five := refl five
+
+val monoid_one_nat: Nat := Monoid.one
+
+val monoid_one_nat_check: Eq Nat Monoid.one (succ zero) := refl (succ zero)
+
+val add_zero_nat: Nat := AddMonoid.addZero
+
+val add_zero_nat_check: Eq Nat AddMonoid.addZero zero := refl zero
+
+val ring_one_int: Int := Ring.one
+
+val ring_one_int_check: Eq Int Ring.one (pos (succ zero)) := refl (pos (succ zero))
+
+val monoid_one_int_check: Eq Int Monoid.one (pos (succ zero)) := refl (pos (succ zero))
+
+val double_check: Eq Int (double Int intTwo) intFour := refl intFour
+
+val neg_twice_check: Eq Int (negTwice Int (pos (succ zero))) (pos (succ zero)) :=
+  refl (pos (succ zero))
+
+val square_check: Eq Int (square Int intTwo) intFour := refl intFour
+
+val product_check: Eq Int (product Int (cons intTwo (cons intThree nil))) intSix := refl intSix

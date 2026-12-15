@@ -1,0 +1,18 @@
+// Guarded descent from `guardDescent.doxa`, checked on concrete values.
+import "package:doxa_stdlib/stdlib/guardDescent.doxa"
+
+val two: Nat := succ (succ zero)
+
+val three: Nat := succ two
+
+val four: Nat := succ three
+
+val six: Nat := succ (succ (succ (succ (succ (succ zero)))))
+
+val div_six_three: Eq Nat (divGuard six three) two := refl two
+
+val mod_six_four: Eq Nat (modGuard six four) two := refl two
+
+val div_three_four: Eq Nat (divGuard three four) zero := refl zero
+
+val mod_three_four: Eq Nat (modGuard three four) three := refl three
