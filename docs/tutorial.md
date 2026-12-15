@@ -323,7 +323,11 @@ val example : Nat := idImp (succ zero)
 The solver uses Miller-pattern unification to solve omitted arguments from
 the surrounding type information. The formatter and the term display keep the
 braces on an implicit binder: an implicit lambda prints as
-`{A: Type} => body` and an implicit Pi as `{A: Type} -> body`.
+`{A: Type} => body` and an implicit Pi as `{A: Type} -> body`. The current
+solver's limits and the agreed direction (complete Miller pattern unification
+with postponed constraints; full higher-order unification outside the pattern
+fragment remains a principled undecidable boundary) are in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2.
 
 ---
 
@@ -1326,6 +1330,9 @@ This slice has these limits:
   with `NoInstanceFound`, naming the class and type. A chain past the bound is
   reported with `InstanceSearchDepthExceeded`.
 
+These limits describe current behavior. The agreed typeclass-system direction
+is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 10.
+
 ### The algebra library
 
 The standard library ships monoids, commutative monoids, additive groups,
@@ -1569,7 +1576,10 @@ carrier terms `Prop` and `Type`, each at `Type 1`, give a quotient at `Type 1`;
 form against `Prop`, `Type`, or `Type 1` reports `expected <sort>, found
 Unknown`. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
 because the prelude `Eq[A: Type]` is fixed at `Type 0`; the limitation is the
-monomorphic `Eq` universe, not the quotient carrier.
+monomorphic `Eq` universe, not the quotient carrier. Current behavior is as
+described above. The agreed direction for universe polymorphism, quotient
+sorts, and quotient export and independent-checker support is in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 6 and 7.
 
 ---
 
@@ -1730,7 +1740,11 @@ normally. The source imports `proofs.doxa` for `Acc`, `natWf`, `ltRel`,
 `ltSucc`, and `ltTrans`. A tuple with a `decreasing_by` block, a compound
 measure, a measure that does not name the two parameters in order, a non-Nat
 parameter, a dependent return type, a `by` block in the body, and a call shape
-the builder cannot classify keep the guarded path.
+the builder cannot classify keep the guarded path. These limits describe
+current behavior. The agreed direction for general lexicographic encoding,
+measured mutual blocks, general typed measures, and recursion-aware tactics is
+in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; independent-checker
+recursion verification is item 12.
 
 ---
 
@@ -1870,7 +1884,9 @@ written by `doxa audit`. The default export is an in-process artifact. For
 quotient and SProp tags so a review can see those trust flags. The normal
 `doxa export` keeps its existing fragment diagnostics and refuses every
 quotient form. `Quot.ind` has no reserved export tag, so a file whose closure
-uses it cannot be exported or reviewed.
+uses it cannot be exported or reviewed. The agreed direction for quotient
+export and independent-checker support is in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 7 and 9.
 
 ### Review in the editor
 
@@ -1894,7 +1910,8 @@ buffer differs from the saved file.
 The JetBrains Doxa Review tool window renders the same `doxa/review` result as
 a text report, including the tactic blocks, recursion record, `restsOn`
 entries, and diff status. The Zed extension has no custom panel; `doxa review`
-is its client.
+is its client. The agreed direction for human-facing tooling and editor work is
+in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 11.
 
 The implementation is `doxa_tooling/lib/src/review.dart`,
 `doxa_tooling/lib/src/trust.dart`, and
@@ -1919,3 +1936,5 @@ are `doxa trust --export FILE --out FILE` and
   `plus_zero_right`, `lengthAppend`, `succNeZero`, and `vlengthIndex`.
 - The [interactive proof mode](#9b-interactive-proof-mode) lets you
   construct proofs step by step in the REPL.
+- [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) records the agreed decisions on
+  documented limits and the prioritized capability and usability map.

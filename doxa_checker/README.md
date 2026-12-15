@@ -28,7 +28,9 @@ group and metadata shape, the lambda arity, and the unfolding guard. It does
 not yet verify strict-subterm decrease or the mutual-block unguarded-edge
 graph, and it does not reject with `RecursionUnverified`; see section 8.4 of
 [`docs/CORE.md`](../docs/CORE.md) and "Known gaps" in
-[`docs/PROOF_ASSISTANT_ROADMAP.md`](../docs/PROOF_ASSISTANT_ROADMAP.md). It has
+[`docs/PROOF_ASSISTANT_ROADMAP.md`](../docs/PROOF_ASSISTANT_ROADMAP.md). The
+gap and its agreed disposition are in
+[`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md) item 12. It has
 its own term and value representation, environment, conversion, and
 diagnostics.
 

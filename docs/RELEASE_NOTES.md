@@ -124,7 +124,12 @@ enter a fragment.
   records, and transitive `restsOn` entries. `doxa review`, the LSP, and the
   VS Code and JetBrains review panels show the same fields and compare them in
   `--diff`. The manifest covers the rational-v1 fragment first; the remaining
-  modules join when they enter a fragment.
+  modules join when they enter a fragment. The agreed direction for
+  package-wide fragment and manifest coverage is in
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 9; current behavior is as
+  described here. The current fragment, editor, and packaging limits and their
+  agreed dispositions are in `LIMIT_DECISIONS.md` items 9 and 11; the
+  publishing hold stands.
 
 **Surface syntax**
 - ML-family surface: `fun`, `val`, `data`, `match`, `import`, `theorem`
@@ -245,29 +250,44 @@ checked, over a checked relation. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in
 the feature list and the known limitations below.
 
+The recursion limits in this document describe current behavior. The agreed
+direction for general lexicographic encoding, measured mutual blocks, general
+typed measures, and recursion-aware tactics is in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; the independent checker's
+recursion verification gap is item 12. The agreed typeclass-system direction
+is item 10; current typeclass behavior is unchanged.
+
 ## What Doxa does not include
 
 These are design non-goals, not omissions:
 
 - Homotopy Type Theory, Cubical Type Theory, univalence
-- Full higher-order unification (pattern fragment only)
+- Full higher-order unification outside the pattern fragment, a principled
+  undecidable boundary
 - Classical axioms (LEM, choice, extensionality) baked into the kernel
 - Effects, IO, or mutable state in the object language
 - Extraction to functional programming languages
-- Universe polymorphism over level variables (concrete `Type n` levels and
-  cumulativity are supported)
+
+The documented limits in "Known limitations" are not design non-goals; their
+agreed dispositions and the proposed priority map are in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## Known limitations
 
 - **Universe polymorphism**: the kernel has a hierarchy of concrete levels
   (`Type 0 : Type 1 : ...`) with cumulativity, and conversion is strict on
   levels. It has no quantification over universe variables. Library code is
-  written at concrete levels. `docs/SPEC_COVERAGE.md` lists the level tests
-  under a "Universe polymorphism" heading; those tests exercise concrete
-  levels, not polymorphism.
+  written at concrete levels. `docs/SPEC_COVERAGE.md` maps the universe
+  clauses in "Terms and sorts" (`doxa/test/subtype_test.dart`); those tests
+  exercise concrete levels, not polymorphism. The agreed direction is to
+  implement universe polymorphism with a universe-polymorphic `Eq` and the
+  quotient-sort interaction ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6);
+  current behavior is unchanged.
 - **Mutual block parameter telescopes**: a block whose members do not share
   one parameter telescope gets no combined heads; its per-member recursors
-  remain. A per-member parameter form is an owner decision.
+  remain. A per-member parameter form is a documented limit; the agreed
+  disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+  item 1).
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
   `(x: A) -> (y: A) -> Prop`; the quotient sorts at the carrier's `Type` level,
   and `mk`, `lift`, `Quot.sound`, and `Quot.ind` are checked and compute.
@@ -281,7 +301,17 @@ These are design non-goals, not omissions:
   `Quot.sound` are restricted to `Type 0` (a higher-sort lift fails at its
   compatibility proof), and the kernel has no universe polymorphism. The
   quotient-surface tests are in
-  `doxa_tooling/test/quotient_surface_test.dart`.
+  `doxa_tooling/test/quotient_surface_test.dart`. Quotient export and
+  independent-checker support are not implemented; the agreed direction for
+  quotients, universe polymorphism, and quotient sorts is in
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 6 and 7.
+- **Pattern unification**: the solver handles the restricted pattern fragment
+  documented in `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1 and
+  `docs/KERNEL_INVARIANTS.md`; general pattern unification beyond it is not
+  implemented. Full higher-order unification outside the pattern fragment
+  remains a principled undecidable boundary. The agreed direction is complete
+  Miller pattern unification with flex-flex intersection, pruning, and
+  postponed constraints ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2).
 - **Typeclass instance targets**: an instance may target a type constructor
   applied to distinct instance parameters (`impl[A: Eqb] Eqb[List A]`).
   Closed target arguments such as `impl Eqb[List Nat]` are rejected with
@@ -297,7 +327,12 @@ These are design non-goals, not omissions:
   methods declared earlier in the class, and the forward-reference check scans
   `by` blocks (`doxa/test/typeclass_elab_test.dart:615`). An instance method
   body does not see the instance being defined; recursion is expressed through
-  a top-level `fun`, which is subject to the structural-recursion rule.
+  a top-level `fun`, which is subject to the structural-recursion rule. The
+  agreed typeclass-system direction (multiple superclasses, unification-based
+  target matching, explicit overlap policy, cycle-aware search, dependency-order
+  resolution, and postponed constraints) is in
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 10; current behavior is as
+  described above.
 
 ## Installation
 
@@ -316,4 +351,5 @@ dart run doxa check myfile.doxa
 - [Tutorial](tutorial.md)
 - [SPEC coverage audit](SPEC_COVERAGE.md)
 - [Standard library](../doxa_stdlib/README.md)
+- [Limit decisions and capability map](LIMIT_DECISIONS.md)
 - [Proof examples](../example/proofs.doxa)

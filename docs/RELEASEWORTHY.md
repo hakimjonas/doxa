@@ -149,7 +149,8 @@ prelude declares `Eq[A: Type]` with its carrier at `Type 0`
 (`doxa_stdlib/lib/stdlib/prelude.doxa:17`), so `lift`'s result type and
 `Quot.sound` are restricted to `Type 0` even though the quotient carrier is
 not, and the kernel has no universe polymorphism (`docs/RELEASE_NOTES.md`
-"What Doxa does not include"). The quotient tests are
+"Known limitations"; agreed direction in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+item 6). The quotient tests are
 `doxa/test/quotient_test.dart` and
 `doxa_tooling/test/quotient_surface_test.dart`.
 The termination surface covers structural recursion, a parameter measure, a
@@ -384,12 +385,20 @@ or the mutual-block unguarded-edge graph and does not implement
 `RecursionUnverified` (`docs/CORE.md` section 8.4;
 `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps").
 
-The termination track is closed to the documented limits. Structural
-recursion, the parameter measure, the sum measure, the `decreasing_by` block,
-a proof-parameter side condition for a general `sub m n` measure, a guard
-match on a Type-sorted decision, an automated plain two-parameter
-lexicographic tuple, and the nested measured match lowered to `Nat.rec` are
+The agreed dispositions for the documented limits and the proposed priority map
+are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md). The items below describe
+current behavior and the delivered surface; an agreed future item is not
 delivered.
+
+The delivered termination surface is closed to the documented limits.
+Structural recursion, the parameter measure, the sum measure, the
+`decreasing_by` block, a proof-parameter side condition for a general
+`sub m n` measure, a guard match on a Type-sorted decision, an automated plain
+two-parameter lexicographic tuple, and the nested measured match lowered to
+`Nat.rec` are delivered. The broader termination direction agreed in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (general lexicographic
+encoding, measured mutual blocks, general typed measures, and recursion-aware
+tactics) is planned work, not delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
@@ -531,6 +540,9 @@ Parked. The hold stands.
 - [`AGENTS.md`](../AGENTS.md) records the publishing hold and the agent rules.
 - [`docs/DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) records the design
   principles and the trust pipeline.
+- [`docs/LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) records the agreed
+  dispositions for documented limits and the prioritized capability and
+  usability map.
 - [`docs/PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md) records the dated
   principles audit.
 - [`docs/STATEMENTS.md`](STATEMENTS.md) records the headline statements.

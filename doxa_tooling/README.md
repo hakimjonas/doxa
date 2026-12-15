@@ -47,7 +47,9 @@ exits 1 naming the first drifted declaration and field on mismatch. CI runs
 the verification after the fragment export. The manifest covers the
 rational-v1 fragment first; `option.doxa`, the 13 package facades, other
 fragments, `doxa_stdlib/lib/spec/statements.doxa`, and the examples join a
-manifest when those modules enter a fragment.
+manifest when those modules enter a fragment. The agreed direction for
+package-wide manifest coverage is in
+[`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md) item 9.
 
 `doxa audit` reads that export and `docs/STATEMENTS.md` and writes
 `DIR/trust.json`:
