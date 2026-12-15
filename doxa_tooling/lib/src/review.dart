@@ -1271,6 +1271,9 @@ String _formatRecursion(Object? value) {
     }
     final encoding = record['encoding'];
     if (encoding is String) parts.add('encoding $encoding');
+    if (record['nestedMeasuredMatch'] == true) {
+      parts.add('nested measured match');
+    }
   } else {
     parts.add('${form ?? 'unknown'}');
   }

@@ -212,6 +212,9 @@ object DoxaReviewText {
                     )
                 }
                 text(record["encoding"])?.let { parts.add("encoding $it") }
+                if (record["nestedMeasuredMatch"] == true) {
+                    parts.add("nested measured match")
+                }
             }
             else -> parts.add(text(record["form"]) ?: "unknown")
         }

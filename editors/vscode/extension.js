@@ -235,6 +235,9 @@ function formatRecursion(recursion) {
     if (typeof recursion.encoding === 'string') {
       parts.push(`encoding ${recursion.encoding}`);
     }
+    if (recursion.nestedMeasuredMatch === true) {
+      parts.push('nested measured match');
+    }
   } else {
     parts.push(`${recursion.form ?? 'unknown'}`);
   }

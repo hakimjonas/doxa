@@ -367,6 +367,75 @@ void main() {
     expect(byRefl.summary, contains('tactic blocks: headline '));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
+  test('the human report shows a nested measured match', () {
+    const path = 'test/programs/positive/wf_nested_sub.doxa';
+    final result = reviewFile(path: path, declaration: 'subMeasure');
+    expect(result.summary, contains('recursion: decreases'));
+    expect(result.summary, contains('measure sub m (succ zero)'));
+    expect(result.summary, contains('encoding acc-rect'));
+    expect(result.summary, contains('nested measured match'));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the diff reports a nested measured match change', () {
+    final tempDir = Directory.systemTemp.createTempSync('doxa-review-nested-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    const path = 'test/programs/positive/wf_nested_sub.doxa';
+    final source = SourceFile(
+      filename: path,
+      text: File(path).readAsStringSync(),
+    );
+    final rootModule = moduleIdForPath(path);
+    final exported = exportFragment(
+      root: source,
+      allowedModules: {...rationalModules, rootModule},
+      fragmentName: 'review-v1',
+      outDir: tempDir,
+      allowReservedTerms: true,
+    );
+    final artifact = jsonDecode(exported.text) as Map<String, Object?>;
+    final semantic =
+        (artifact['semantic']! as Map<String, Object?>)['declarations']!
+            as List<Object?>;
+    final record = semantic.cast<Map<String, Object?>>().firstWhere(
+      (entry) => entry['id'] == '$rootModule/subMeasure',
+    );
+    final recursion = (record['recursion']! as Map).cast<String, Object?>();
+    recursion.remove('nestedMeasuredMatch');
+    final previousPath = '${tempDir.path}/previous.json';
+    File(previousPath).writeAsStringSync(jsonEncode(artifact));
+
+    final json = _review(
+      path,
+      declaration: 'subMeasure',
+      previous: previousPath,
+    );
+    final diff = json['diff']! as Map<String, Object?>;
+    final trustChanges =
+        (diff['trustChanges']! as List).cast<Map<String, Object?>>();
+    final change = trustChanges.singleWhere(
+      (entry) => entry['flag'] == 'recursion',
+    );
+    final from = (change['from']! as Map).cast<String, Object?>();
+    final to = (change['to']! as Map).cast<String, Object?>();
+    expect(from.containsKey('nestedMeasuredMatch'), isFalse);
+    expect(to['nestedMeasuredMatch'], isTrue);
+
+    final result = reviewFile(
+      path: path,
+      declaration: 'subMeasure',
+      previousExportPath: previousPath,
+    );
+    final changeLine = result.summary
+        .split('\n')
+        .firstWhere(
+          (line) => line.contains('$rootModule/subMeasure: recursion '),
+        );
+    final sides = changeLine.split(' -> ');
+    expect(sides, hasLength(2));
+    expect(sides.first, isNot(contains('nested measured match')));
+    expect(sides.last, contains('nested measured match'));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('the diff compares tactic blocks and restsOn from semantic data', () {
     final tempDir = Directory.systemTemp.createTempSync('doxa-review-trust-');
     addTearDown(() => tempDir.deleteSync(recursive: true));

@@ -62,6 +62,40 @@ class DoxaReviewTextTest {
                     {"kind": "exact", "name": "x", "type": null, "proof": "term"}
                   ]
                 }
+              },
+              {
+                "id": "review_probe/subMeasure",
+                "kind": "fun",
+                "statement": {
+                  "type": "(m: Nat) -> Nat",
+                  "hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+                },
+                "dependencies": ["review_probe/Nat"],
+                "scc": null,
+                "group": null,
+                "trust": {
+                  "opaque": false,
+                  "quotient": false,
+                  "sprop": false,
+                  "tacticBlockHeadline": false
+                },
+                "tacticBlocks": [
+                  {"kind": "decreasing_by", "span": {"start": 10, "end": 20}}
+                ],
+                "recursion": {
+                  "form": "decreases",
+                  "argument": null,
+                  "explicit": null,
+                  "measure": "sub m (succ zero)",
+                  "decreasingBy": {"start": 10, "end": 20},
+                  "encoding": "acc-rect",
+                  "nestedMeasuredMatch": true,
+                  "group": null,
+                  "decreasingArg": null,
+                  "arity": null
+                },
+                "restsOn": [],
+                "outline": {"source": "none", "steps": []}
               }
             ],
             "diff": {"status": "present"}
@@ -111,6 +145,13 @@ class DoxaReviewTextTest {
         assertTrue(text, text.contains("tactic blocks: headline 36..60"))
         assertTrue(text, text.contains("recursion: struct n, default, group review_probe/group/id, decreasingArg 0, arity 1"))
         assertTrue(text, text.contains("restsOn: review_probe/helper (tacticBlock, decreasingBy)"))
+        assertTrue(
+            text,
+            text.contains(
+                "recursion: decreases, measure sub m (succ zero), " +
+                    "decreasing_by 10..20, encoding acc-rect, nested measured match",
+            ),
+        )
         assertTrue(text, text.contains("dependencies: review_probe/Nat, prelude/Eq"))
         assertTrue(text, text.contains("scc: review_probe/id"))
         assertTrue(text, text.contains("group: review_probe/id"))
