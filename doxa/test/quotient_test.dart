@@ -723,22 +723,19 @@ void main() {
 
     // --- Quotient singleton elimination / Lean 3 soundness tests ---
 
-    test(
-      'Quot.lift into Type with Prop carrier succeeds (quotients are Type-sorted)',
-      () {
-        // `(a: Prop) => (b: Prop) => a` is Prop-valued, so it is a
-        // relation on Prop.
-        const q = TQuot(TProp(), TLam(TProp(), TLam(TProp(), TBound(1))));
-        const ctx = CNil.withRegistries(dataDecls: [], topBindings: {});
-        final qType = infer(ctx, q);
-        expect(qType, isA<VType>());
-        // The carrier sort is VType(LLevel(1)) (Prop : Type 1), so the quotient sorts at Type 1.
-        expect((qType as VType).level, equals(const LLevel(1)));
-      },
-    );
+    test('Quot with carrier term Prop (the sort) infers at Type 1', () {
+      // `(a: Prop) => (b: Prop) => a` is Prop-valued, so it is a
+      // relation on Prop.
+      const q = TQuot(TProp(), TLam(TProp(), TLam(TProp(), TBound(1))));
+      const ctx = CNil.withRegistries(dataDecls: [], topBindings: {});
+      final qType = infer(ctx, q);
+      expect(qType, isA<VType>());
+      // The carrier sort is VType(LLevel(1)) (Prop : Type 1), so the quotient sorts at Type 1.
+      expect((qType as VType).level, equals(const LLevel(1)));
+    });
 
     test(
-      'Quot with Prop carrier is Type-sorted, not Prop-sorted (Lean 3 fix is architectural)',
+      'Quot with carrier term Prop (the sort) is Type-sorted, not Prop-sorted',
       () {
         const q = TQuot(TProp(), TLam(TProp(), TLam(TProp(), TBound(1))));
         const ctx = CNil.withRegistries(dataDecls: [], topBindings: {});

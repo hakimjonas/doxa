@@ -30,17 +30,20 @@ Doxa requires Dart 3.7 or later.
   `*` tighter than `+`, both tighter than the comparisons, left-associative
   arithmetic, and non-associative comparisons. Each operator expands to one of
   those four names and resolves like any other name.
-- Quotients: `Quot(A, R)` with a checked relation, `mk` in check mode, `lift`
-  with a checked compatibility proof, the propositional `Quot.sound`, and
-  `Quot.ind` as a check-mode propositional elimination. Carriers and lift
-  results are at `Type 0`.
+- Quotients: `Quot(A, R)` with a checked relation, sorting at a `Type`
+  carrier's level; `mk` in check mode; `lift` with a checked compatibility
+  proof; the propositional `Quot.sound`; and `Quot.ind` as a check-mode
+  propositional elimination. `mk` and `Quot.ind` work for higher-sort `Type`
+  quotients; a carrier whose own type is `Prop` has no surface sort (`Unknown`).
+  `lift`'s result type and `Quot.sound` are restricted to `Type 0` because the
+  prelude `Eq[A: Type]` is fixed at `Type 0`.
 - Typeclasses with class-qualified projections (`Class.method`), instance
   search, explicit type arguments, parameterised instances, superclasses with
   the derived parent dictionary, local dictionaries, and multi-parameter
   classes. A bare method name resolves through the current class or a local
   dictionary's class, then a top-level binding of that name, then a unique
   declaring class; an ambiguous one reports `AmbiguousClassMethod`. Default
-  method bodies are not supported; see [`SPEC.md`](SPEC.md#typeclasses).
+  method bodies are supported; see [`SPEC.md`](SPEC.md#typeclasses).
 - The standard-library package, with `Nat`, `Bool`, `List`, `Option`, `Vec`,
   `Sigma`, `Int`, `Rational`, equality, the `Eqb` class and its instances,
   the algebra classes (`AddMonoid`, `AddCommMonoid`, `AddGroup`,

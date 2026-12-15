@@ -92,10 +92,10 @@ checks are:
 - Constructor telescopes are well formed under the parameters and the preceding
   arguments.
 
-The first fragment is expected to pass these checks. The standard library's
-`Sigma` declaration, outside the fragment, did not: it took `B` as an index and
-as a constructor argument, so `Sigma.sigmaPair` carried a `Type 1` field in a
-`Type 0` inductive. It is now the parameterized pair
+The first fragment passes these checks. The standard library's `Sigma`
+declaration is in the fragment. Its earlier index form took `B` as an index
+and as a constructor argument, so `Sigma.sigmaPair` carried a `Type 1` field
+in a `Type 0` inductive. It is now the parameterized pair
 `Sigma[A: Type, B: A -> Type]`, and the checker accepts it. The kernel's
 `_elabDataCtors` in `doxa/lib/src/elab.dart` performs these checks and raises
 the two diagnostics.
@@ -247,9 +247,18 @@ eliminator is what the schema encodes as a `recursor` head in section 7.
 
 ### 2.4 Quotients
 
-The schema reserves quotient type formation, injection, elimination, and the
-soundness proof. The first fragment does not use them. A quotient form in the
-fragment is an export error, not a skipped declaration.
+The kernel implements quotient type formation, injection, `lift`, the
+soundness proof, and the propositional eliminator `Quot.ind`. The schema
+reserves term tags for formation, injection, `lift`, and `Quot.sound`
+(section 4); `Quot.ind` has no reserved tag. The first fragment does not use
+quotients. A quotient form in the fragment is an `ExportQuotientOutOfFragment`
+error, not a skipped declaration. The normal export refuses every quotient
+form; the review export enables the four reserved tags, but `Quot.ind` still
+fails with `ExportQuotientOutOfFragment`, so a file whose closure uses
+`Quot.ind` cannot be reviewed. The independent checker rejects the reserved
+quotient terms and the `quotients` and `quotient-elim` capabilities
+(`UnsupportedTerm` and `UnsupportedCapability`), so no artifact containing
+quotient forms can be independently checked.
 
 ## 3. Universes
 
@@ -1061,13 +1070,10 @@ The prelude is always part of the fragment. Every module's import list includes
 
 This increment does not provide:
 
-- an independent checker;
-- a statement registry or comparator;
 - a Lean, Coq, Agda, or Dedukti translation;
-- `Quot.ind` or a propositional quotient eliminator;
 - quotient or `SProp` declarations in the first fragment;
-- universe polymorphism beyond the schema's `var` slot;
-- proof search, tactic recording, or a proof-term pretty-printer.
+- a reserved export tag for `Quot.ind`;
+- universe polymorphism beyond the schema's `var` slot.
 
 ## 12. Doc-block hygiene
 
@@ -1075,5 +1081,5 @@ This document has no executable `doxa` blocks. Its examples are `json` and
 `text` fences, so `doxa_tooling/test/doc_blocks_test.dart` does not check them.
 If a `doxa` example is added later, it is marked with
 `<!-- doxa: fragment -->` when it cannot stand alone, and `docs/CORE.md` is
-added to the `_documents` list in that test. Until then the doc-block counts
-stay at 52 checked and 19 fragments.
+added to the `_documents` list in that test. The current doc-block counts are
+reported by `doxa_tooling/test/doc_blocks_test.dart`.
