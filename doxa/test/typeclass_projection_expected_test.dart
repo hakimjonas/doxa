@@ -1,6 +1,6 @@
-/// Expected-type class projections: zero-argument class methods check against
-/// a known result type, solve the class parameters from it, then resolve the
-/// dictionary.
+/// Expected-type class projections: projections with no explicit method
+/// binders after the class parameters check against a known result type,
+/// solve the class parameters from it, then resolve the dictionary.
 library;
 
 import 'package:doxa/src/check.dart' show TypeMismatch;
@@ -8,6 +8,7 @@ import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/surface.dart';
+import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
@@ -373,9 +374,100 @@ val bad: Nat -> Nat := Endo.id
         throwsA(isA<TypeMismatch>()),
       );
     });
+
+    test('a concrete function type class parameter is not an unsolved '
+        'meta', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass F[A: Type] {
+  fun f(): A;
+}
+val fnValue: Nat -> Nat := {
+  val d: F[Nat -> Nat] := mkF ((x: Nat) => x);
+  F.f
+}
+val applied: Nat := fnValue zero
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'applied')), 'zero');
+    });
   });
 
   group('failure diagnostics and preserved forms', () {
+    test('a structured unsolved class parameter is not accepted', () {
+      final source = _program('''
+typeclass C[A: Type] {
+  fun get(): A;
+}
+impl [A: Type] C[List A] {
+  fun get(): List A := nil;
+}
+fun take{A: Type}(x: List A): Nat := zero
+val bad := take C.get
+''');
+      final use = source.indexOf('C.get');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'C')
+              .having((e) => e.targetType, 'targetType', 'List _')
+              .having((e) => e.span.start, 'span start', use),
+        ),
+      );
+    });
+
+    test(
+      'a later argument does not rescue a structured unsolved parameter',
+      () {
+        final source = _program('''
+typeclass C[A: Type] {
+  fun get(): A;
+}
+impl [A: Type] C[List A] {
+  fun get(): List A := nil;
+}
+fun take2{A: Type}(x: List A, y: A): Nat := zero
+val both := take2 C.get zero
+''');
+        final use = source.indexOf('C.get');
+        expect(
+          () => checkProgram(pp(source)),
+          throwsA(
+            isA<NoInstanceFound>()
+                .having((e) => e.className, 'className', 'C')
+                .having((e) => e.targetType, 'targetType', 'List _')
+                .having((e) => e.span.start, 'span start', use),
+          ),
+        );
+      },
+    );
+
+    test('an unannotated projection reference keeps its implicit Pi type', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Monoid[A: Type] {
+  fun one(): A;
+}
+val ref := Monoid.one
+'''),
+        ),
+      );
+
+      final binding = env.bindings.firstWhere((b) => b.name == 'ref');
+      expect(binding.term, const TTop('Monoid.one'));
+      final pA = binding.type as TPi;
+      expect(pA.icit, Icit.implicit);
+      final pInst = pA.codomain as TPi;
+      expect(pInst.icit, Icit.implicit);
+      expect(pInst.domain, isA<TData>());
+      expect((pInst.domain as TData).name, 'Monoid');
+    });
+
     test('a missing instance names the concrete target at the projection '
         'span', () {
       final source = _program('''

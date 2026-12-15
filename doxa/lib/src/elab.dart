@@ -4055,6 +4055,20 @@ bool _hasUnsolvedMetaHead(Value value) {
   return neutral is NMeta;
 }
 
+/// True when [value] contains an unsolved metavariable anywhere.
+///
+/// Reifies [value] at the current context level so data and constructor
+/// arguments, neutral spines, and Pi/lambda closures are all inspected
+/// precisely. Solved metavariables are inlined before the scan, so a
+/// concrete function type is not mistaken for an unsolved closure.
+bool _containsUnsolvedMetaPrecise(_ElabState state, Value value) {
+  final metas = state.ctx.metas;
+  if (metas == null) return false;
+  final quoted = quoteWithMetas(state.ctx.level, value, metas);
+  final inlined = inlineSolvedMetas(quoted, metas, outerDepth: state.ctx.level);
+  return firstMetaIdIn(inlined) != null;
+}
+
 /// A class projection reference resolved for check-mode elaboration.
 typedef _ProjectionRef =
     ({
@@ -4227,7 +4241,7 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
     for (final value in classMetaValues) _forceInstanceArg(state, value),
   ];
   final target = VData(ref.classInfo.className, solvedParams);
-  if (solvedParams.any(_hasUnsolvedMetaHead)) {
+  if (solvedParams.any((value) => _containsUnsolvedMetaPrecise(state, value))) {
     throw NoInstanceFound(
       ref.classInfo.className,
       _renderInstanceGoal(state, target),

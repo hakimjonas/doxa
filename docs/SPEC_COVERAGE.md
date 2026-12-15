@@ -62,7 +62,7 @@ the reason is noted in the gaps section.
 | Typeclasses | Projections are named `Class.method`; two classes may declare the same field name | `doxa/test/typeclass_elab_test.dart`, `doxa/test/typeclass_namespace_test.dart` | "two classes may share a method name", "two classes declare the same method and keep both projections" | Yes |
 | Typeclasses | A qualified projection works in a term and a type and inherits from a parent | `doxa/test/typeclass_namespace_test.dart` | "Class.method resolves a projection in a term and a type", "a subclass-qualified name resolves to the parent projection" | Yes |
 | Typeclasses | A bare method name resolves through the current class or a local dictionary's class, then a top-level binding, then a unique class; otherwise `AmbiguousClassMethod` | `doxa/test/typeclass_namespace_test.dart`, `doxa_tooling/test/typeclass_surface_test.dart` | "a constrained parameter selects its class projection", "a local dictionary selects its class projection", "a unique declaring class resolves without a local dictionary", "an ambiguous bare name names the candidate classes", "an ambiguous bare method name reports the diagnostic", "a unique class does not override a top-level function", "a local dictionary selects the class method over the top level", "the Nat multiply and the class multiply keep their own uses", "a top-level function wins over the class projections", "a local dictionary selects its class addComm", "the bare addComm is ambiguous across the declaring classes", "the class-qualified addComm and multiplyComm resolve" | Yes |
-| Typeclasses | A zero-argument class projection solves the class parameters from a known expected type before resolving the dictionary; an undetermined parameter or missing instance reports `NoInstanceFound`, and explicit-argument projections keep the application rule | `doxa/test/typeclass_projection_expected_test.dart`, `doxa_tooling/test/programs_test.dart` | "qualified projections check and reduce in every check position", "a unique declaring class resolves a bare method name", "a constrained parameter or block dictionary supplies the local dictionary", "an ambiguous bare method name stays AmbiguousClassMethod", "a parent projection resolves directly and through a subclass", "a derived parent instance is found from a local child dictionary", "a two-parameter class solves both parameters from the result", "an undetermined second parameter reports NoInstanceFound", "a result independent of the class parameter does not guess an instance", "a local dictionary still resolves an undetermined parameter", "a Pi-returning method keeps the surface method-binder reading", "a missing instance names the concrete target at the projection span", "a meta-typed argument position keeps the unsolved target failure", "an explicit-argument projection as a value keeps its mismatch", "a nested projection keeps its unsolved inner failure", "Positive programs (must type-check)" (`typeclass_projection_expected.doxa`) | Yes |
+| Typeclasses | A class projection with no explicit method binders after the class parameters solves the class parameters from a known expected type before resolving the dictionary; a local dictionary can determine an undetermined parameter, an unresolved parameter or missing instance reports `NoInstanceFound`, an unannotated reference keeps its implicit Pi type, and explicit-binder projections keep the application rule | `doxa/test/typeclass_projection_expected_test.dart`, `doxa_tooling/test/typeclass_surface_test.dart`, `doxa_tooling/test/programs_test.dart` | "qualified projections check and reduce in every check position", "a unique declaring class resolves a bare method name", "a constrained parameter or block dictionary supplies the local dictionary", "an ambiguous bare method name stays AmbiguousClassMethod", "a parent projection resolves directly and through a subclass", "a derived parent instance is found from a local child dictionary", "a two-parameter class solves both parameters from the result", "an undetermined second parameter reports NoInstanceFound", "a result independent of the class parameter does not guess an instance", "a local dictionary still resolves an undetermined parameter", "a Pi-returning method keeps the surface method-binder reading", "a concrete function type class parameter is not an unsolved meta", "a structured unsolved class parameter is not accepted", "a later argument does not rescue a structured unsolved parameter", "an unannotated projection reference keeps its implicit Pi type", "a missing instance names the concrete target at the projection span", "a meta-typed argument position keeps the unsolved target failure", "an explicit-argument projection as a value keeps its mismatch", "a nested projection keeps its unsolved inner failure", "an accepted expected-type projection program exports cleanly", "Positive programs (must type-check)" (`typeclass_projection_expected.doxa`) | Yes |
 | Typeclasses | A local dictionary supplies a call in its scope | `doxa/test/typeclass_completion_test.dart` | "a local val of the dictionary type supplies the instance", "a local subclass dictionary derives its parent", "a local dictionary supplies the block tail", "a local subclass dictionary supplies the block tail" | Yes |
 | Typeclasses | A class's law fields read the current class first, then its parents | `doxa/test/typeclass_namespace_test.dart`, `doxa/test/typeclass_laws_test.dart` | "a law reads its own method, then a parent method", "a law field names an operation declared earlier", "a law that references a later method is rejected", "the commutative laws name the parent operations", "the instance fields reduce through the dictionaries" | Yes |
 | Typeclasses | `Ring`, `AddCommMonoid`, `AddCommGroup`, and `CommRing` with the `Int` instances and the `square` exercise | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_tooling/test/typeclass_surface_test.dart`, `doxa_tooling/test/fixtures/comm_ring_int.doxa` | "a ring checks the square and the qualified projections", "a commutative ring checks the commutative reductions" | Yes |
@@ -215,22 +215,33 @@ Nat/vector mismatches and the wildcard cases, and
 `doxa_tooling/test/match_kernel_test.dart` covers
 `ScrutineeTypeMismatchesArm` directly.
 
-The zero-argument class-projection gap is closed. For a class projection whose
-method has no explicit parameters, a known expected type solves the class
-parameters from the result type before the dictionary is resolved: a local
-dictionary or constrained parameter supplies the dictionary first, then
-instance search including the derived parent search, and the projection
-reduces to the instance field. A multi-parameter class solves the parameters
-the expected type determines and reports `NoInstanceFound` for an undetermined
-parameter instead of guessing an instance. A missing instance at a concrete
-expected type names the class and concrete target at the projection span; an
-ambiguous bare name stays `AmbiguousClassMethod`; an explicit-argument
-projection as a value and a nested projection keep their previous diagnostics.
-A zero-argument method written as a Pi keeps the surface method-binder reading.
-`doxa/test/typeclass_projection_expected_test.dart` checks the qualified and
-bare forms, local and constrained dictionaries, superclass and derived parent
-projections, multi-parameter classes, the failure diagnostics, and the
-preserved explicit and nested forms, and
+The class-projection gap for projections with no explicit method binders is
+closed. A class projection with no explicit method binders after the class
+parameters solves the class parameters from a known expected type before the
+dictionary is resolved: a local dictionary or constrained parameter supplies
+the dictionary first and can determine an undetermined class parameter, then
+instance search including the derived parent search runs on the solved target,
+and the projection reduces to the instance field. A class parameter value containing an unsolved meta
+anywhere, including inside a data argument, is undetermined; a later argument
+does not rescue it, so `take2 C.get zero` fails at `C.get` as on 38bde52. A
+concrete function-type class parameter with a local dictionary still checks,
+and the closure inspection is not conservative. A multi-parameter class solves
+the parameters the expected type determines and reports `NoInstanceFound` for
+an undetermined parameter instead of guessing an instance. A missing instance
+at a concrete expected type names the class and concrete target at the
+projection span; an ambiguous bare name stays `AmbiguousClassMethod`; an
+explicit-argument projection as a value and a nested projection keep their
+previous diagnostics. An unannotated projection reference keeps the
+projection's implicit Pi type and runs no search. A method declared with an
+arrow result type, such as `fun id(): A -> A`, has its leading arrow read as an
+explicit method binder, so the rule does not apply and the existing
+`TypeMismatch` remains. `doxa/test/typeclass_projection_expected_test.dart`
+checks the qualified and bare forms, local and constrained dictionaries,
+superclass and derived parent projections, multi-parameter classes, the
+structured-meta rejection, the concrete function-type parameter, the
+unannotated reference, the failure diagnostics, and the preserved explicit and
+nested forms; `doxa_tooling/test/typeclass_surface_test.dart` checks that an
+accepted expected-type projection program exports cleanly, and
 `doxa_tooling/test/programs/positive/typeclass_projection_expected.doxa`
 checks the standard-library forms through `doxa check`. The rational fragment
 declaration counts, core hash, audit, compare, and statement lock are

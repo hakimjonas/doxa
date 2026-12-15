@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:doxa/src/source.dart';
+import 'package:doxa_tooling/src/export.dart';
 import 'package:test/test.dart';
 
 import '../bin/doxa.dart' show checkSource;
@@ -175,6 +176,37 @@ val twice_two: Eq Nat (multiply (succ zero) (succ zero)) (succ zero) :=
 ''';
       final r = runSource(src);
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('an accepted expected-type projection program exports cleanly', () {
+      const src = '''
+data Nat: Type { zero: Nat; succ: Nat -> Nat; }
+typeclass Monoid[A: Type] {
+  fun multiply(x: A, y: A): A;
+  fun one(): A;
+}
+impl Monoid[Nat] {
+  fun multiply(x: Nat, y: Nat): Nat := zero;
+  fun one(): Nat := succ zero;
+}
+val directOne: Nat := Monoid.one
+fun needNat(x: Nat): Nat := x
+val argOne: Nat := needNat Monoid.one
+val lambdaOne: (x: Nat) -> Nat := (x: Nat) => Monoid.one
+val eqOne: Eq Nat Monoid.one (succ zero) := refl (succ zero)
+''';
+      final dir = Directory.systemTemp.createTempSync(
+        'doxa-projection-export-',
+      );
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final filename = '${dir.path}/projection_export.doxa';
+      final result = exportFragment(
+        root: SourceFile(filename: filename, text: src),
+        allowedModules: {moduleIdForPath(filename)},
+        fragmentName: 'toy-v1',
+        outDir: dir,
+      );
+      expect(result.declarationCount, greaterThan(0));
     });
 
     test('a missing instance carets the call site, not the class', () {

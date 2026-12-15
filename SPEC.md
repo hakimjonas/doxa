@@ -839,14 +839,21 @@ projection binds the class parameters implicitly, then the method's explicit
 arguments, then the dictionary as an implicit binder after them; its body
 applies the dictionary field to the explicit arguments.
 
-For a projection whose method has no explicit parameters, a known expected type
-determines the class parameters from the method's result type before the
-dictionary is resolved. The dictionary is then supplied by a local dictionary
-or by instance search on the solved target, with the local dictionary first.
-Without an expected type, or when a class parameter remains undetermined, the
-search reports `NoInstanceFound` instead of choosing an instance. A class with
-several parameters solves the parameters the expected type determines and does
-not guess the rest. A projection whose method has explicit parameters keeps the
+A class projection with no explicit method binders after the class parameters
+checks against a known expected type before the dictionary is resolved. The
+expected type determines the class parameters from the projection's result
+type. A local dictionary or constrained parameter can determine an undetermined
+class parameter before the search fails; otherwise the dictionary comes from
+instance search on the solved target, with the local dictionary first. Where
+implicit insertion runs and a class parameter is not determined by the expected
+type or a local dictionary, the search reports `NoInstanceFound` instead of
+choosing an instance. A class with several parameters solves the parameters
+the expected type determines and does not guess the rest. An unannotated
+projection reference such as `val ref := Monoid.one` keeps the projection's
+implicit Pi type and runs no search. A method declared with an arrow result
+type, such as `fun id(): A -> A`, has its leading arrow read as an explicit
+method binder, so its projection has an explicit method binder and the existing
+`TypeMismatch` remains. A projection with explicit method binders keeps the
 application rule: the explicit arguments solve the class parameters first, and
 the dictionary follows.
 
