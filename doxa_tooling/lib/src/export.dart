@@ -1247,18 +1247,8 @@ final class _ExportLoader {
       if (decreasingBy != null) {
         decreasingBySpan = _spanJson(decreasingBy.span);
       }
-      if (!coreRecursion && decreases != null) {
-        if (decreases.length >= 2) {
-          encoding = 'lexicographic-tuple';
-        } else if (decreases.length == 1) {
-          if (_hasNestedMeasuredMatch(fun)) {
-            encoding = 'nested-measured-match';
-          } else if (fun.decreasingBy != null && _hasGuardMatch(fun.body)) {
-            encoding = 'guard-match';
-          } else {
-            encoding = 'acc-rect';
-          }
-        }
+      if (!coreRecursion && binding != null) {
+        encoding = binding.terminationEncoding;
       }
     } else {
       form = 'struct';
@@ -1274,6 +1264,8 @@ final class _ExportLoader {
       'measure': measureText,
       'decreasingBy': decreasingBySpan,
       'encoding': encoding,
+      if (!coreRecursion && binding != null && binding.nestedMeasuredMatch)
+        'nestedMeasuredMatch': true,
       'group': coreRecursion ? group : null,
       'decreasingArg': coreRecursion ? decreasing : null,
       'arity': coreRecursion ? binding?.recArity : null,
@@ -1316,78 +1308,6 @@ final class _ExportLoader {
       }
     }
     return balance;
-  }
-
-  bool _hasNestedMeasuredMatch(SFunKind fun) {
-    final decreases = fun.decreases;
-    if (decreases == null || decreases.length != 1) return false;
-    final measureNames = <String>{};
-    _collectIdentNames(decreases.single, measureNames);
-    final paramNames = {for (final p in fun.params) p.$1};
-    var found = false;
-
-    void walk(SExpr expr, Set<String> measuredAncestors) {
-      if (found) return;
-      final kind = expr.kind;
-      if (kind is SMatchKind) {
-        final scrutineeKind = kind.scrutinee.kind;
-        var addsMeasured = false;
-        if (scrutineeKind is SIdentKind) {
-          final name = scrutineeKind.name;
-          if (measuredAncestors.contains(name)) {
-            found = true;
-            return;
-          }
-          if (paramNames.contains(name) && measureNames.contains(name)) {
-            addsMeasured = true;
-          }
-        }
-        walk(kind.scrutinee, measuredAncestors);
-        if (kind.motive != null) walk(kind.motive!, measuredAncestors);
-        for (final arm in kind.cases) {
-          if (arm is SMatchCase) {
-            final next =
-                addsMeasured
-                    ? {
-                      ...measuredAncestors,
-                      ...arm.binders.where((binder) => binder != '_'),
-                    }
-                    : measuredAncestors;
-            walk(arm.body, next);
-          } else {
-            walk(arm.body, measuredAncestors);
-          }
-        }
-        return;
-      }
-      _visitChildren(expr, (child) => walk(child, measuredAncestors));
-    }
-
-    walk(fun.body, const <String>{});
-    return found;
-  }
-
-  bool _hasGuardMatch(SExpr expr) {
-    final kind = expr.kind;
-    if (kind is SMatchKind &&
-        kind.scrutinee.kind is! SIdentKind &&
-        kind.cases.any(
-          (arm) =>
-              arm is SMatchCase && arm.binders.any((binder) => binder != '_'),
-        )) {
-      return true;
-    }
-    var found = false;
-    _visitChildren(expr, (child) {
-      if (!found && _hasGuardMatch(child)) found = true;
-    });
-    return found;
-  }
-
-  void _collectIdentNames(SExpr expr, Set<String> out) {
-    final kind = expr.kind;
-    if (kind is SIdentKind) out.add(kind.name);
-    _visitChildren(expr, (child) => _collectIdentNames(child, out));
   }
 
   void _visitChildren(SExpr expr, void Function(SExpr) visit) {

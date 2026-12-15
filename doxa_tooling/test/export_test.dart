@@ -679,7 +679,7 @@ void main() {
       final recursion = record['recursion']! as Map<String, Object?>;
       expect(recursion['form'], 'decreases');
       expect(recursion['measure'], 'm');
-      expect(recursion['encoding'], 'guard-match');
+      expect(recursion['encoding'], 'acc-rect');
       final block =
           (record['tacticBlocks']! as List).cast<Map<String, Object?>>().single;
       expect(block['kind'], 'decreasing_by');
@@ -860,7 +860,8 @@ val plain: Nat := zero
     final recursion = subMeasure['recursion']! as Map<String, Object?>;
     expect(recursion['form'], 'decreases');
     expect(recursion['measure'], 'sub m (succ zero)');
-    expect(recursion['encoding'], 'nested-measured-match');
+    expect(recursion['encoding'], 'acc-rect');
+    expect(recursion['nestedMeasuredMatch'], isTrue);
     expect(recursion['decreasingBy'], isNotNull);
     final block =
         (subMeasure['tacticBlocks']! as List)
@@ -869,6 +870,57 @@ val plain: Nat := zero
     expect(block['kind'], 'decreasing_by');
     expect(block['span'], recursion['decreasingBy']);
   });
+
+  test(
+    'an unrelated match in a decreasing_by body does not change encoding',
+    () {
+      final dir = Directory.systemTemp.createTempSync('doxa-export-unrelated-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = 'test/fixtures/export/trust_unrelated_match_$pid.doxa';
+      final file = File(path);
+      addTearDown(() {
+        if (file.existsSync()) file.deleteSync();
+      });
+      const text = '''
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+
+fun withUnrelatedMatch(m: Nat): Nat decreases (m) decreasing_by {
+  exact subStepLt m_
+  } := match m {
+  case zero => match plus zero zero {
+    case zero => zero
+    case succ k => k
+  }
+  case succ m_ => succ (withUnrelatedMatch (sub (succ m_) (succ zero)))
+}
+''';
+      file.writeAsStringSync(text);
+      final rootModule = moduleIdForPath(path);
+      final result = exportFragment(
+        root: SourceFile(filename: path, text: text),
+        allowedModules: {...rationalModules, rootModule},
+        fragmentName: 'toy-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result);
+      final record = _semantic(artifact, '$rootModule/withUnrelatedMatch');
+      final recursion = record['recursion']! as Map<String, Object?>;
+      expect(recursion['form'], 'decreases');
+      expect(recursion['measure'], 'm');
+      expect(recursion['encoding'], 'acc-rect');
+      expect(recursion.containsKey('nestedMeasuredMatch'), isFalse);
+      expect(recursion['decreasingBy'], isNotNull);
+      expect(
+        ((record['tacticBlocks']! as List).single as Map)['kind'],
+        'decreasing_by',
+      );
+    },
+  );
 
   test('a skipped module drops its corecursive group', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-lex-');

@@ -12,13 +12,16 @@ project is ready.
   does not carry. A semantic declaration emits `tacticBlocks` (each with
   `headline`, `nested`, or `decreasing_by` kind and byte span) and `recursion`
   (source form `struct` or `decreases`, argument or measure text,
-  `decreasing_by` span, and automatic encoding name `lexicographic-tuple`,
-  `guard-match`, `nested-measured-match`, or `acc-rect`; plus core
-  `group`, `decreasingArg`, and `arity` when core recursion exists) only when
-  non-default. Implementations and dictionary data do not repeat their source
-  declaration's fields; an `impl` record carries its method bodies' tactic
-  blocks. `docs/CORE.md` section 7.4 states the fields and the
-  absence-as-empty convention.
+  `decreasing_by` span, and core `group`, `decreasingArg`, and `arity` when
+  core recursion exists) only when non-default. The recursion `encoding`
+  reports the elaboration path: `acc-rect` for the single-measure measured
+  encoder, `lexicographic-tuple` for the two-parameter lexicographic encoder,
+  and null on the guarded recursive path. A nested measured match lowered to
+  a dependent `Nat.rec` or `Nat.ind` is recorded separately as
+  `nestedMeasuredMatch: true`. Implementations and dictionary data do not
+  repeat their source declaration's fields; an `impl` record carries its
+  method bodies' tactic blocks. `docs/CORE.md` section 7.4 states the fields
+  and the absence-as-empty convention.
 - Added `doxa trust --export FILE --out FILE` and
   `doxa trust --export FILE --verify FILE`. The checked-in manifest is
   `docs/trust/rational-v1.json` for the first fragment: 638 declaration records
@@ -45,8 +48,10 @@ project is ready.
   fixture core data are unchanged. The export file SHA-256 moves from
   `14bceecf77e0242d9a4de94ace23de34fc40e09da6745b40eaef6daae2f3d9d3`
   to
-  `1625914c1e15e2d16951f46bd10f69fadb34c94f0b754c487dc568323c0208f5`
-  from the semantic additions; the toy export golden is refreshed. Tests:
+  `77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20`
+  from the semantic additions; the checked-in manifest SHA-256 is
+  `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d`, and
+  the toy export golden is refreshed. Tests:
   `doxa_tooling/test/trust_manifest_test.dart`,
   `doxa_tooling/test/export_test.dart`,
   `doxa_tooling/test/review_test.dart`,

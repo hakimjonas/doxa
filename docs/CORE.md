@@ -708,8 +708,11 @@ dictionary data declarations do not repeat the source record's fields.
 `tacticBlocks` is an array of `{"kind":kind,"span":{"start":n,"end":n}}`
 records, sorted by `(span.start, span.end, kind)`. `kind` is:
 
-- `headline` for a body that is a single `by` block;
-- `nested` for any other `by` block inside a term;
+- `headline` for a top-level `val`, `fun`, or `theorem` whose body is a
+  single `by` block;
+- `nested` for any other `by` block inside a term. An `impl` method body or a
+  mutual-block member body is `nested`, because the exported declaration is
+  not itself a single `by` block;
 - `decreasing_by` for a `decreasing_by { ... }` block. A `decreasing_by`
   block is not also recorded as `nested`.
 
@@ -746,13 +749,21 @@ tactic block entry and no `recursion` field.
 | `explicit` | for `struct`, true for `{struct x}` and false for the default argument; null for `decreases` |
 | `measure` | for `decreases`, the measure expression source text; several components are joined with `", "`; null otherwise |
 | `decreasingBy` | the `decreasing_by` block span, or null |
-| `encoding` | the automatic encoding name when core recursion metadata is absent, else null: `lexicographic-tuple`, `guard-match`, `nested-measured-match`, or `acc-rect` |
+| `encoding` | the elaboration path when core recursion metadata is absent, else null: `acc-rect` for the single-measure measured encoder, `lexicographic-tuple` for the two-parameter lexicographic encoder; null on the guarded recursive path |
+| `nestedMeasuredMatch` | true when the measured encoder lowered a nested match on a measured pattern binder to `Nat.rec` or `Nat.ind`; omitted otherwise |
 | `group` | the core recursion group id when core recursion exists, else null |
 | `decreasingArg` | the core decreasing argument position when core recursion exists, else null |
 | `arity` | the core elaborated lambda arity when core recursion exists, else null |
 
 An automatically encoded function has no core recursion metadata; its
 `recursion` object still records the source form, measure, and encoding. A
+function encoded by the single-measure measured encoder has
+`"encoding":"acc-rect"`, including one that also lowers a nested measured match
+with `"nestedMeasuredMatch":true`, as in
+`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`'s `subMeasure`. A
+two-parameter lexicographic function has
+`"encoding":"lexicographic-tuple"`. A function that stayed on the guarded
+recursive path keeps its core group metadata and has `"encoding":null`. A
 source declaration with `{struct x}` and no recursion also keeps a `recursion`
 record with null core metadata.
 

@@ -150,7 +150,7 @@ void main() {
       expect(recursion['form'], 'decreases');
       expect(recursion['measure'], 'm');
       expect(recursion['decreasingBy'], isNotNull);
-      expect(recursion['encoding'], 'guard-match');
+      expect(recursion['encoding'], 'acc-rect');
       final blocks =
           (record['tacticBlocks']! as List).cast<Map<String, Object?>>();
       expect(blocks.single['kind'], 'decreasing_by');

@@ -1865,6 +1865,23 @@ final class TopBinding {
   /// When true, this binding is opaque (never unfolds during conversion).
   final bool isOpaque;
 
+  /// The automatic termination encoding selected for a `fun` binding.
+  ///
+  /// `acc-rect` for a single-measure function encoded by
+  /// `_encodeMeasuredFun`, `lexicographic-tuple` for a two-parameter
+  /// lexicographic function encoded by `_encodeLexFun`, and null when the
+  /// function stayed on the guarded recursive path or has no termination
+  /// encoding. This is semantic metadata for export; the core term does not
+  /// inspect it.
+  final String? terminationEncoding;
+
+  /// Whether `_MeasureEncodingRewriter._recursorMatch` lowered a nested
+  /// match on the measured parameter to a dependent `Nat.rec` or `Nat.ind`.
+  ///
+  /// Semantic provenance only; false when the rewriter did not lower a
+  /// nested measured match.
+  final bool nestedMeasuredMatch;
+
   /// When true, this binding is a mutual-block pre-binding.
   ///
   /// `_elabFunBlock` pass 1 registers a member's signature before any
@@ -1883,6 +1900,8 @@ final class TopBinding {
     this.recDecreasingArg,
     this.recArity,
     this.isOpaque = false,
+    this.terminationEncoding,
+    this.nestedMeasuredMatch = false,
     this.isPreBinding = false,
   });
 }
@@ -2523,6 +2542,8 @@ List<TopBinding> _finalizeDeclBindings(
         recDecreasingArg: b.recDecreasingArg,
         recArity: b.recArity,
         isOpaque: b.isOpaque,
+        terminationEncoding: b.terminationEncoding,
+        nestedMeasuredMatch: b.nestedMeasuredMatch,
       ),
   ];
 }
@@ -8883,7 +8904,22 @@ TopBinding _elabFun(
     final encoded = automated[m.fun.name];
     final kind = encoded?.kind ?? m.fun;
     try {
-      elaborated.add(_elabFun(scratchEnv, m.span, kind, metas: metas));
+      final built = _elabFun(scratchEnv, m.span, kind, metas: metas);
+      elaborated.add(
+        encoded == null
+            ? built
+            : TopBinding(
+              name: built.name,
+              type: built.type,
+              term: built.term,
+              span: built.span,
+              recDecreasingArg: built.recDecreasingArg,
+              recArity: built.recArity,
+              isOpaque: built.isOpaque,
+              terminationEncoding: encoded.encoding,
+              nestedMeasuredMatch: encoded.nestedMeasuredMatch,
+            ),
+      );
     } on TacticFailed catch (e) {
       if (encoded != null && encoded.obligation != null) {
         throw DecreasesProofFailed(
@@ -8987,6 +9023,8 @@ TopBinding _elabFun(
         recDecreasingArg: elaboratedDecreasing,
         recArity: arity,
         isOpaque: b.isOpaque,
+        terminationEncoding: b.terminationEncoding,
+        nestedMeasuredMatch: b.nestedMeasuredMatch,
       ),
     );
   }
@@ -9439,8 +9477,19 @@ void _validateArbitraryMeasure(SFunKind kind, SExpr measure) {
 /// retain the guarded recursive path.
 /// An encoded measured function plus the obligation text of its
 /// `decreasing_by` block, for a diagnostic when the block fails.
+///
+/// [encoding] names the elaborator path that produced [kind]: `acc-rect`
+/// for `_encodeMeasuredFun` and `lexicographic-tuple` for `_encodeLexFun`.
+/// [nestedMeasuredMatch] records whether the measured rewriter lowered a
+/// nested match on the measured parameter with `_recursorMatch`.
 typedef _EncodedFun =
-    ({SFunKind kind, String? obligation, List<String> binders});
+    ({
+      SFunKind kind,
+      String? obligation,
+      List<String> binders,
+      String encoding,
+      bool nestedMeasuredMatch,
+    });
 
 _EncodedFun _encodeMeasuredFun(
   TopEnv topEnv,
@@ -9680,6 +9729,8 @@ _EncodedFun _encodeMeasuredFun(
     ),
     obligation: rewriter.obligationText,
     binders: rewriter.obligationBinders,
+    encoding: 'acc-rect',
+    nestedMeasuredMatch: rewriter.nestedMeasuredMatch,
   );
 }
 
@@ -9888,6 +9939,8 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
     ),
     obligation: null,
     binders: const <String>[],
+    encoding: 'lexicographic-tuple',
+    nestedMeasuredMatch: false,
   );
 }
 
@@ -10577,6 +10630,10 @@ final class _MeasureEncodingRewriter {
   /// The binders in scope at the block's call site.
   List<String> obligationBinders = const [];
 
+  /// Whether `_recursorMatch` lowered a nested match on the measured
+  /// parameter to a dependent `Nat.rec` or `Nat.ind`.
+  bool nestedMeasuredMatch = false;
+
   /// The number of recursive call sites the rewriter lowered.
   int get callSites => _callSites;
 
@@ -11049,6 +11106,7 @@ final class _MeasureEncodingRewriter {
       succCase,
       newScrutinee,
     ]);
+    nestedMeasuredMatch = true;
     return _encApply(recursorTerm, [
       _encApply(_encId('eqSelf'), [_encId(scrutineeName)]),
     ]);

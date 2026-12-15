@@ -1765,11 +1765,15 @@ doxa trust --export /tmp/doxa-export/export.json --verify docs/trust/rational-v1
 fragment: 638 declarations in 24 modules, sorted by id, with one declaration
 per line. Each record has `id`, `kind`, `module`, `trust` (`opaque`,
 `quotient`, `sprop`), `tacticBlocks` (`kind` and byte `span`), `recursion`
-(the source form and measure, with the core recursion group, decreasing
-argument, and arity when core recursion exists), and `restsOn` (the transitive
-trust-bearing declaration ids reachable from the declaration, each with the
-kinds that make it trust-bearing). A tactic block or a `decreasing_by` block
-makes a declaration trust-bearing; `restsOn` excludes the declaration itself.
+(the source form and measure, the core recursion group, decreasing argument,
+and arity when core recursion exists, and the source `encoding`: `acc-rect`
+for the single-measure measured encoder, `lexicographic-tuple` for the
+two-parameter lexicographic encoder, or null on the guarded recursive path;
+`nestedMeasuredMatch: true` records a nested measured match lowered to
+`Nat.rec` or `Nat.ind`), and `restsOn` (the transitive trust-bearing
+declaration ids reachable from the declaration, each with the kinds that make
+it trust-bearing). A tactic block or a `decreasing_by` block makes a
+declaration trust-bearing; `restsOn` excludes the declaration itself.
 The kinds are `opaque`, `quotient`, `sprop`, `tacticBlock`, and
 `decreasingBy`; each entry's `kinds` array is sorted alphabetically. A
 declaration whose only tactic block is a `decreasing_by` block has both
@@ -1803,12 +1807,14 @@ The report has five parts:
 3. Trust: the opaque, quotient, SProp, and tactic-block headline flags, the
    tactic blocks (headline, nested, or `decreasing_by`, with kind and span),
    the recursion record (form, argument or measure, `decreasing_by` span,
-   automatic encoding, and core group metadata), and the `restsOn` entries
-   with their kinds. The first three flags use the audit's trust-surface
-   predicates. The headline flag is true when the declaration has a tactic
-   block of kind `headline`. An older export without the semantic trust fields
-   falls back to empty tactic blocks, null recursion, and the source-derived
-   headline flag.
+   encoding, optional `nestedMeasuredMatch`, and core group metadata), and the
+   `restsOn` entries with their kinds. A headline tactic block is a top-level
+   `val`, `fun`, or `theorem` body that is a single `by` block; an `impl`
+   method body or a mutual-block member body is nested. The first three flags
+   use the audit's trust-surface predicates. The headline flag is true when
+   the declaration has a tactic block of kind `headline`. An older export
+   without the semantic trust fields falls back to empty tactic blocks, null
+   recursion, and the source-derived headline flag.
 4. Outline: the named steps the source exposes. The first slice reads local
    `val` bindings, `calc` steps, and `have` steps. It does not fabricate
    steps. When the source is not available, as for an imported declaration, it
