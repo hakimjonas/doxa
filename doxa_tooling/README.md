@@ -1,8 +1,9 @@
 # doxa_tooling
 
 `doxa_tooling` provides the `doxa` command-line executable for checking,
-exporting, and formatting Doxa files, an interactive REPL, and an LSP server.
-It depends on the `doxa` kernel package.
+exporting, auditing, reviewing, and formatting Doxa files, writing and
+verifying the trust manifest, an interactive REPL, and an LSP server. It
+depends on the `doxa` kernel package.
 
 Status: experimental; there is no current release. doxa 0.8.4 was published to
 pub.dev and retracted the same day, and doxa_tooling and doxa_stdlib have never
@@ -23,7 +24,30 @@ dart run bin/doxa.dart export --out /tmp/doxa-export \
 
 `doxa export` writes `DIR/export.json` in the schema from `docs/CORE.md`,
 including the declaration dependency graph, mutual groups, and the semantic
-layer. The current fragment is the import closure of `rational.doxa`.
+layer. The semantic layer carries the source-level trust fields
+`tacticBlocks` and `recursion` when non-default. The current fragment is the
+import closure of `rational.doxa`.
+
+`doxa trust` derives the checked-in per-declaration trust manifest from the
+export alone:
+
+```sh
+dart run bin/doxa.dart trust --export /tmp/doxa-export/export.json \
+  --out ../docs/trust/rational-v1.json
+dart run bin/doxa.dart trust --export /tmp/doxa-export/export.json \
+  --verify ../docs/trust/rational-v1.json
+```
+
+`docs/trust/rational-v1.json` has one record per rational-v1 declaration
+(638 records in 24 modules), sorted by id, with the own opaque, quotient, and
+SProp flags, tactic blocks, recursion record, and transitive trust-bearing
+`restsOn` entries with their kinds (`opaque`, `quotient`, `sprop`,
+`tacticBlock`, and `decreasingBy`). `--verify` regenerates the manifest and
+exits 1 naming the first drifted declaration and field on mismatch. CI runs
+the verification after the fragment export. The manifest covers the
+rational-v1 fragment first; `option.doxa`, the 13 package facades, other
+fragments, `doxa_stdlib/lib/spec/statements.doxa`, and the examples join a
+manifest when those modules enter a fragment.
 
 `doxa audit` reads that export and `docs/STATEMENTS.md` and writes
 `DIR/trust.json`:
@@ -42,7 +66,7 @@ whose class is `Ring` and whose target is `Rat`, not to the class declaration
 itself. It prints a summary on stdout. `--strict` exits 1 when the findings
 list is non-empty; without it the command is report-only and exits 0.
 
-The trust manifest has this shape:
+The audit manifest written by `doxa audit` has this shape:
 
 ```json
 {

@@ -52,10 +52,12 @@ records the claims, `doxa_stdlib/lib/spec/statements.doxa` records the
 statement terms, and `doxa compare` checks both the hash and the kernel's
 conversion of the export type against the specification body.
 
-Current for VS Code. The `doxa/review` request returns the statement, the
-source-level proof outline, the dependencies and SCC, the trust flags, and the
-goals at the cursor, and the `Doxa: Show Review` panel displays them together.
-The JetBrains and Zed clients are follow-ups.
+Current for VS Code and JetBrains. The `doxa/review` request returns the
+statement, the source-level proof outline, the dependencies and SCC, the trust
+flags, the tactic blocks, the recursion form and measure, the transitive
+`restsOn` entries, and the goals at the cursor. The VS Code `Doxa: Show Review`
+panel and the JetBrains Doxa Review tool window display them. The Zed extension
+uses `doxa review`.
 
 ### No hidden trust
 
@@ -65,16 +67,33 @@ Rule. A change that adds an `opaque` declaration, a quotient use, or a
 headline proof that is only a tactic block names it in the PR body. A
 user-visible addition of that kind also appears in the CHANGELOG.
 
-Current. `doxa audit` reads the export and
+Current for the rational-v1 fragment. `doxa audit` reads the export and
 [`STATEMENTS.md`](STATEMENTS.md), checks registry coverage, dependency
-closure, the trust surface, and recursion groups, and writes a trust manifest.
-The surface check covers opaque declarations, quotient forms, and SProp forms
-in the registry entries' closures. The PR record and the docs remain the record
-for changes outside those closures. The dated snapshot is
+closure, the trust surface, and recursion groups, and writes a registry-closure
+trust manifest. The surface check covers opaque declarations, quotient forms,
+and SProp forms in the registry entries' closures. The dated snapshot is
 [`PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md).
 
-Planned. A checked-in trust manifest per package, and a per-declaration trust
-record that also lists tactic blocks and recursion measures.
+The first step of the per-declaration trust record is in place. `doxa export`
+writes each source declaration's tactic blocks (headline, nested, and
+`decreasing_by`, with byte spans) and source recursion form, argument, measure,
+`decreasing_by` span, and automatic encoding into the semantic layer;
+[`CORE.md`](CORE.md) section 7.4 states the schema. `doxa trust` derives
+[`trust/rational-v1.json`](trust/rational-v1.json) from the export alone. The
+manifest has one record per rational-v1 declaration (638 records in 24
+modules), sorted by id, with the own opaque, quotient, and SProp flags, the
+tactic blocks, the recursion record, and transitive trust-bearing `restsOn`
+entries with their kinds. CI regenerates the manifest and fails on drift, and
+a PR diff shows changed declarations. `doxa review`, the `doxa/review` request,
+and the VS Code and JetBrains panels show the same fields and compare the new
+trust changes in `--diff`. The registry-closure audit keeps its existing
+findings; a new tactic block or trust use is visible in the manifest diff.
+
+Planned. The remaining standard-library modules outside rational-v1 (the
+standalone `option.doxa` and the 13 package facades), other fragments,
+`doxa_stdlib/lib/spec/statements.doxa`, and the examples join the checked-in
+manifest when those modules enter a fragment; a package-wide manifest follows
+at that point.
 
 ### Definitions compute
 
@@ -156,9 +175,10 @@ Rule. A PR body states which principles the change serves and any deviation.
 Review checks the statement, the name, the docs, the examples, and the trust
 notes.
 
-Current for VS Code. The review panel shows the dependencies and the
-statement hash next to the goals; the CLI comparison is in place. The
-JetBrains and Zed views are follow-ups.
+Current for VS Code and JetBrains. The review panels show the dependencies and
+the statement hash next to the goals, with the tactic blocks, recursion record,
+and `restsOn` entries; the CLI comparison is in place. The Zed extension uses
+`doxa review`.
 
 ## The trust pipeline
 
@@ -167,7 +187,9 @@ Steps 1 through 3 are in place. Their order follows the dependencies.
 1. Declaration export and dependency graph, extending the `--json` output with
    a version and a dependency graph. In place as `doxa export`.
 2. Audit and trust manifest. In place as `doxa audit`, which checks the
-   registry against the export and writes the manifest.
+   registry against the export and writes the registry-closure manifest, and
+   as `doxa trust`, which writes and verifies the checked-in per-declaration
+   trust manifest `docs/trust/rational-v1.json`.
 3. Statement registry and comparator. In place as the reviewed specification
    module `doxa_stdlib/lib/spec/statements.doxa`, a specification-derived lock,
    and a conversion check: `doxa compare` decodes the export type and compares

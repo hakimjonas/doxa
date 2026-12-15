@@ -14,12 +14,10 @@ import 'package:crypto/crypto.dart';
 
 import 'core_term.dart';
 import 'export.dart' show canonicalJson;
+import 'trust.dart' show coreIsOpaque, coreIsQuotient, coreIsSProp;
 
 /// The trust-manifest format version.
 const int auditFormatVersion = 1;
-
-/// Quotient term tags reserved by the core schema.
-const Set<String> _quotientTags = {'quot', 'quotMk', 'quotLift', 'quotSound'};
 
 /// A fatal audit input failure.
 final class AuditError implements Exception {
@@ -273,7 +271,7 @@ AuditResult auditArtifact({
           'message': 'module "$module" is not in the fragment manifest',
         });
       }
-      if (declaration['opaque'] == true) {
+      if (coreIsOpaque(declaration)) {
         trustSurfaceClean = false;
         findings.add({
           'kind': 'trust-surface',
@@ -282,7 +280,7 @@ AuditResult auditArtifact({
           'message': 'opaque declaration',
         });
       }
-      if (_containsAnyTag(declaration, _quotientTags)) {
+      if (coreIsQuotient(declaration)) {
         trustSurfaceClean = false;
         findings.add({
           'kind': 'trust-surface',
@@ -291,7 +289,7 @@ AuditResult auditArtifact({
           'message': 'quotient form',
         });
       }
-      if (_containsAnyTag(declaration, const {'sprop'})) {
+      if (coreIsSProp(declaration)) {
         trustSurfaceClean = false;
         findings.add({
           'kind': 'trust-surface',
@@ -386,9 +384,9 @@ AuditResult auditArtifact({
   var quotient = 0;
   var sprop = 0;
   for (final declaration in exportData.coreById.values) {
-    if (declaration['opaque'] == true) opaque++;
-    if (_containsAnyTag(declaration, _quotientTags)) quotient++;
-    if (_containsAnyTag(declaration, const {'sprop'})) sprop++;
+    if (coreIsOpaque(declaration)) opaque++;
+    if (coreIsQuotient(declaration)) quotient++;
+    if (coreIsSProp(declaration)) sprop++;
   }
 
   final surface = <String, Object?>{
@@ -1085,21 +1083,6 @@ String _moduleOf(String id, _ExportData data) {
 String _bareName(String id) {
   final slash = id.lastIndexOf('/');
   return slash < 0 ? id : id.substring(slash + 1);
-}
-
-bool _containsAnyTag(Object? root, Set<String> tags) {
-  final stack = <Object?>[root];
-  while (stack.isNotEmpty) {
-    final node = stack.removeLast();
-    if (node is Map) {
-      final tag = node['tag'];
-      if (tag is String && tags.contains(tag)) return true;
-      stack.addAll(node.values);
-    } else if (node is List) {
-      stack.addAll(node);
-    }
-  }
-  return false;
 }
 
 bool _sameSet(Set<String> a, Set<String> b) =>

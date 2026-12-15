@@ -295,6 +295,26 @@ async function main() {
             sprop: false,
             tacticBlockHeadline: true,
           },
+          tacticBlocks: [
+            {
+              kind: 'headline',
+              span: { start: 36, end: 60 },
+            },
+          ],
+          recursion: {
+            form: 'struct',
+            argument: 'n',
+            explicit: false,
+            group: 'proof/group/id',
+            decreasingArg: 0,
+            arity: 1,
+          },
+          restsOn: [
+            {
+              id: 'proof/helper',
+              kinds: ['tacticBlock', 'decreasingBy'],
+            },
+          ],
           outline: {
             source: 'source',
             steps: [
@@ -302,8 +322,45 @@ async function main() {
             ],
           },
         },
+        {
+          id: 'proof/subMeasure',
+          kind: 'fun',
+          statement: {
+            type: '(m: Nat) -> Nat',
+            hash: 'b'.repeat(64),
+          },
+          dependencies: ['doxa_stdlib/stdlib/nat/Nat'],
+          scc: null,
+          group: null,
+          trust: {
+            opaque: false,
+            quotient: false,
+            sprop: false,
+            tacticBlockHeadline: false,
+          },
+          tacticBlocks: [
+            {
+              kind: 'decreasing_by',
+              span: { start: 10, end: 20 },
+            },
+          ],
+          recursion: {
+            form: 'decreases',
+            argument: null,
+            explicit: null,
+            measure: 'sub m (succ zero)',
+            decreasingBy: { start: 10, end: 20 },
+            encoding: 'acc-rect',
+            nestedMeasuredMatch: true,
+            group: null,
+            decreasingArg: null,
+            arity: null,
+          },
+          restsOn: [],
+          outline: { source: 'none', steps: [] },
+        },
       ],
-      diff: { status: 'skipped', reason: 'no previous export' },
+      diff: { status: 'present' },
     },
     proofState: [
       {
@@ -337,6 +394,11 @@ async function main() {
   assert.match(reviewPanel.webview.html, /hRefl/);
   assert.match(reviewPanel.webview.html, /doxa_stdlib\/stdlib\/prelude\/Eq/);
   assert.match(reviewPanel.webview.html, /tacticBlockHeadline yes/);
+  assert.match(reviewPanel.webview.html, /headline 36\.\.60/);
+  assert.match(reviewPanel.webview.html, /struct n, default/);
+  assert.match(reviewPanel.webview.html, /proof\/helper \(tacticBlock, decreasingBy\)/);
+  assert.match(reviewPanel.webview.html, /encoding acc-rect, nested measured match/);
+  assert.match(reviewPanel.webview.html, /diff: present/);
   assert.match(reviewPanel.webview.html, /<span class="name">A<\/span>/);
   assert.match(reviewPanel.webview.html, /A -&gt; A/);
 

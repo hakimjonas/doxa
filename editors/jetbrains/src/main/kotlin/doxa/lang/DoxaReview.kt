@@ -48,8 +48,9 @@ object DoxaReview {
  *
  * The fields are the ones the VS Code review panel shows: the file and
  * fragment, the declaration count, the unsaved-buffer warning, each
- * declaration's statement and hash, its trust flags, dependencies, SCC,
- * group, and outline steps, the goals at the cursor, and the diff status.
+ * declaration's statement and hash, its trust flags, tactic blocks, recursion
+ * form and measure, transitive restsOn entries, dependencies, SCC, group, and
+ * outline steps, the goals at the cursor, and the diff status.
  */
 object DoxaReviewText {
     /** The empty state: no review result to show. */
@@ -99,6 +100,15 @@ object DoxaReviewText {
             val trust = asObject(declaration["trust"])
             out.append("  trust: ")
                 .append(trustFlags(trust))
+                .append('\n')
+            out.append("  tactic blocks: ")
+                .append(formatTacticBlocks(asList(declaration["tacticBlocks"])))
+                .append('\n')
+            out.append("  recursion: ")
+                .append(formatRecursion(asObject(declaration["recursion"])))
+                .append('\n')
+            out.append("  restsOn: ")
+                .append(formatRestsOn(asList(declaration["restsOn"])))
                 .append('\n')
             out.append("  dependencies: ")
                 .append(joinText(asList(declaration["dependencies"])))
@@ -173,6 +183,61 @@ object DoxaReviewText {
         if (trust == null) return flags.joinToString(" · ") { "$it no" }
         return flags.joinToString(" · ") { "$it ${if (trust[it] == true) "yes" else "no"}" }
     }
+
+    private fun formatTacticBlock(block: Map<*, *>): String {
+        val kind = text(block["kind"]) ?: "unknown"
+        val span = asObject(block["span"]) ?: return kind
+        return "$kind ${numberText(span["start"])}..${numberText(span["end"])}"
+    }
+
+    private fun formatTacticBlocks(blocks: List<*>): String {
+        val rendered = blocks.mapNotNull { asObject(it)?.let(::formatTacticBlock) }
+        return if (rendered.isEmpty()) "none" else rendered.joinToString(", ")
+    }
+
+    private fun formatRecursion(record: Map<*, *>?): String {
+        if (record == null) return "none"
+        val parts = mutableListOf<String>()
+        when (text(record["form"])) {
+            "struct" -> {
+                parts.add("struct ${text(record["argument"]) ?: "?"}")
+                parts.add(if (record["explicit"] == true) "explicit" else "default")
+            }
+            "decreases" -> {
+                parts.add("decreases")
+                text(record["measure"])?.let { parts.add("measure $it") }
+                asObject(record["decreasingBy"])?.let {
+                    parts.add(
+                        "decreasing_by ${numberText(it["start"])}..${numberText(it["end"])}",
+                    )
+                }
+                text(record["encoding"])?.let { parts.add("encoding $it") }
+                if (record["nestedMeasuredMatch"] == true) {
+                    parts.add("nested measured match")
+                }
+            }
+            else -> parts.add(text(record["form"]) ?: "unknown")
+        }
+        text(record["group"])?.let { group ->
+            parts.add("group $group")
+            asNumber(record["decreasingArg"])?.let { parts.add("decreasingArg $it") }
+            asNumber(record["arity"])?.let { parts.add("arity $it") }
+        }
+        return parts.joinToString(", ")
+    }
+
+    private fun formatRestsOn(entries: List<*>): String {
+        val rendered = entries.mapNotNull { entry ->
+            val obj = asObject(entry) ?: return@mapNotNull null
+            val id = text(obj["id"]) ?: "?"
+            val kinds = asList(obj["kinds"]).mapNotNull { text(it) }
+            val kindText = if (kinds.isEmpty()) "?" else kinds.joinToString(", ")
+            "$id ($kindText)"
+        }
+        return if (rendered.isEmpty()) "none" else rendered.joinToString(", ")
+    }
+
+    private fun numberText(value: Any?): String = asNumber(value)?.toString() ?: "?"
 
     private fun joinText(values: List<*>): String {
         val rendered = values.mapNotNull { text(it) }

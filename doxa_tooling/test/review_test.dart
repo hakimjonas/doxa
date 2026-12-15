@@ -58,6 +58,9 @@ void main() {
       'sprop': false,
       'tacticBlockHeadline': false,
     });
+    expect(plain['tacticBlocks'], isEmpty);
+    expect(plain['recursion'], isNull);
+    expect(plain['restsOn'], isEmpty);
 
     expect(
       (_declaration(json, 'opaqueZero')['trust']! as Map)['opaque'],
@@ -65,14 +68,42 @@ void main() {
     );
     expect((_declaration(json, 'inject')['trust']! as Map)['quotient'], isTrue);
     expect((_declaration(json, 'UnitS')['trust']! as Map)['sprop'], isTrue);
+    final byRefl = _declaration(json, 'byRefl');
+    expect((byRefl['trust']! as Map)['tacticBlockHeadline'], isTrue);
+    final byReflBlocks =
+        (byRefl['tacticBlocks']! as List).cast<Map<String, Object?>>();
+    expect(byReflBlocks, hasLength(1));
+    expect(byReflBlocks.single['kind'], 'headline');
+    final byReflSpan = byReflBlocks.single['span']! as Map<String, Object?>;
+    final fixtureText = File(_fixture).readAsStringSync();
     expect(
-      (_declaration(json, 'byRefl')['trust']! as Map)['tacticBlockHeadline'],
-      isTrue,
+      fixtureText
+          .substring(byReflSpan['start']! as int, byReflSpan['end']! as int)
+          .trim(),
+      startsWith('by {'),
     );
+    expect(_declaration(json, 'useByRefl')['restsOn'], [
+      {
+        'id': 'review_fixture/byRefl',
+        'kinds': ['tacticBlock'],
+      },
+    ]);
 
     final countdown = _declaration(json, 'countdown');
     expect(countdown['group'], 'review_fixture/group/countdown');
     expect(countdown['scc'], contains('review_fixture/countdown'));
+    expect(countdown['recursion'], {
+      'form': 'struct',
+      'argument': 'n',
+      'explicit': false,
+      'measure': null,
+      'decreasingBy': null,
+      'encoding': null,
+      'group': 'review_fixture/group/countdown',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+    expect(countdown['restsOn'], isEmpty);
 
     final have =
         ((_declaration(json, 'outlinedHave')['outline']! as Map)['steps']!
@@ -119,6 +150,9 @@ void main() {
         'tactic-block headline no',
       ),
     );
+    expect(result.summary, contains('tactic blocks: none'));
+    expect(result.summary, contains('recursion: none'));
+    expect(result.summary, contains('restsOn: none'));
     expect(result.summary, contains('outline: none found in the source.'));
   });
 
@@ -155,6 +189,14 @@ void main() {
         .replaceFirst(
           'opaque val opaqueZero: Nat := zero',
           'val opaqueZero: Nat := zero',
+        )
+        .replaceFirst(
+          'theorem byRefl: Eq Nat zero zero := by {\n  refl\n  }',
+          'theorem byRefl: Eq Nat zero zero := refl zero',
+        )
+        .replaceFirst(
+          'fun countdown(n: Nat): Nat := match n {',
+          'fun countdown(n: Nat): Nat {struct n} := match n {',
         );
     expect(changed, isNot(original));
     tempFile.writeAsStringSync(changed);
@@ -181,10 +223,43 @@ void main() {
     expect(opaque['flag'], 'opaque');
     expect(opaque['from'], isTrue);
     expect(opaque['to'], isFalse);
-    expect(
-      diff['notes'],
-      contains('tacticBlockHeadline is source-level and is not compared'),
+
+    final tacticChange = trust.firstWhere(
+      (change) =>
+          change['id'] == '$root/byRefl' && change['flag'] == 'tacticBlocks',
     );
+    final removedBlocks =
+        (tacticChange['removed']! as List).cast<Map<String, Object?>>();
+    expect(removedBlocks, hasLength(1));
+    expect(removedBlocks.single['kind'], 'headline');
+    expect(tacticChange['added'], isEmpty);
+    expect(tacticChange['changed'], isEmpty);
+
+    final recursionChange = trust.firstWhere(
+      (change) =>
+          change['id'] == '$root/countdown' && change['flag'] == 'recursion',
+    );
+    expect(
+      (recursionChange['from']! as Map<String, Object?>)['explicit'],
+      isFalse,
+    );
+    expect(
+      (recursionChange['to']! as Map<String, Object?>)['explicit'],
+      isTrue,
+    );
+
+    final restsOnChange = trust.firstWhere(
+      (change) =>
+          change['id'] == '$root/useByRefl' && change['flag'] == 'restsOn',
+    );
+    expect(restsOnChange['from'], [
+      {
+        'id': '$root/byRefl',
+        'kinds': ['tacticBlock'],
+      },
+    ]);
+    expect(restsOnChange['to'], isEmpty);
+    expect(diff['notes'], isEmpty);
 
     final previousArtifact =
         jsonDecode(File(previous).readAsStringSync()) as Map<String, Object?>;
@@ -225,7 +300,7 @@ void main() {
     );
     expect(
       sha256.convert(utf8.encode(result.text)).toString(),
-      '14bceecf77e0242d9a4de94ace23de34fc40e09da6745b40eaef6daae2f3d9d3',
+      '77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20',
     );
     expect(result.declarationCount, 638);
     final json = jsonDecode(result.text) as Map<String, Object?>;
@@ -274,6 +349,221 @@ void main() {
     );
   });
 
+  test('the human report shows recursion, tactic blocks, and restsOn', () {
+    final nested = reviewFile(path: _fixture, declaration: 'useByRefl');
+    expect(
+      nested.summary,
+      contains('restsOn: review_fixture/byRefl (tacticBlock)'),
+    );
+    final countdown = reviewFile(path: _fixture, declaration: 'countdown');
+    expect(
+      countdown.summary,
+      contains(
+        'recursion: struct n, default, '
+        'group review_fixture/group/countdown, decreasingArg 0, arity 1',
+      ),
+    );
+    final byRefl = reviewFile(path: _fixture, declaration: 'byRefl');
+    expect(byRefl.summary, contains('tactic blocks: headline '));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the human report shows a nested measured match', () {
+    const path = 'test/programs/positive/wf_nested_sub.doxa';
+    final result = reviewFile(path: path, declaration: 'subMeasure');
+    expect(result.summary, contains('recursion: decreases'));
+    expect(result.summary, contains('measure sub m (succ zero)'));
+    expect(result.summary, contains('encoding acc-rect'));
+    expect(result.summary, contains('nested measured match'));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the diff reports a nested measured match change', () {
+    final tempDir = Directory.systemTemp.createTempSync('doxa-review-nested-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    const path = 'test/programs/positive/wf_nested_sub.doxa';
+    final source = SourceFile(
+      filename: path,
+      text: File(path).readAsStringSync(),
+    );
+    final rootModule = moduleIdForPath(path);
+    final exported = exportFragment(
+      root: source,
+      allowedModules: {...rationalModules, rootModule},
+      fragmentName: 'review-v1',
+      outDir: tempDir,
+      allowReservedTerms: true,
+    );
+    final artifact = jsonDecode(exported.text) as Map<String, Object?>;
+    final semantic =
+        (artifact['semantic']! as Map<String, Object?>)['declarations']!
+            as List<Object?>;
+    final record = semantic.cast<Map<String, Object?>>().firstWhere(
+      (entry) => entry['id'] == '$rootModule/subMeasure',
+    );
+    final recursion = (record['recursion']! as Map).cast<String, Object?>();
+    recursion.remove('nestedMeasuredMatch');
+    final previousPath = '${tempDir.path}/previous.json';
+    File(previousPath).writeAsStringSync(jsonEncode(artifact));
+
+    final json = _review(
+      path,
+      declaration: 'subMeasure',
+      previous: previousPath,
+    );
+    final diff = json['diff']! as Map<String, Object?>;
+    final trustChanges =
+        (diff['trustChanges']! as List).cast<Map<String, Object?>>();
+    final change = trustChanges.singleWhere(
+      (entry) => entry['flag'] == 'recursion',
+    );
+    final from = (change['from']! as Map).cast<String, Object?>();
+    final to = (change['to']! as Map).cast<String, Object?>();
+    expect(from.containsKey('nestedMeasuredMatch'), isFalse);
+    expect(to['nestedMeasuredMatch'], isTrue);
+
+    final result = reviewFile(
+      path: path,
+      declaration: 'subMeasure',
+      previousExportPath: previousPath,
+    );
+    final changeLine = result.summary
+        .split('\n')
+        .firstWhere(
+          (line) => line.contains('$rootModule/subMeasure: recursion '),
+        );
+    final sides = changeLine.split(' -> ');
+    expect(sides, hasLength(2));
+    expect(sides.first, isNot(contains('nested measured match')));
+    expect(sides.last, contains('nested measured match'));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('the diff compares tactic blocks and restsOn from semantic data', () {
+    final tempDir = Directory.systemTemp.createTempSync('doxa-review-trust-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final source = SourceFile(
+      filename: _fixture,
+      text: File(_fixture).readAsStringSync(),
+    );
+    final exported = exportFragment(
+      root: source,
+      allowedModules: {...rationalModules, moduleIdForPath(_fixture)},
+      fragmentName: 'review-v1',
+      outDir: tempDir,
+      allowReservedTerms: true,
+    );
+    final original = exported.text;
+
+    Map<String, Object?> artifactWithByRefl(
+      void Function(Map<String, Object?> record) mutate,
+    ) {
+      final artifact = jsonDecode(original) as Map<String, Object?>;
+      final semantic =
+          (artifact['semantic']! as Map<String, Object?>)['declarations']!
+              as List<Object?>;
+      final record = semantic.cast<Map<String, Object?>>().firstWhere(
+        (entry) => entry['id'] == 'review_fixture/byRefl',
+      );
+      mutate(record);
+      return artifact;
+    }
+
+    final removedPath = '${tempDir.path}/removed.json';
+    File(removedPath).writeAsStringSync(
+      jsonEncode(artifactWithByRefl((record) => record.remove('tacticBlocks'))),
+    );
+    final removedJson = _review(_fixture, previous: removedPath);
+    final removedDiff = removedJson['diff']! as Map<String, Object?>;
+    final removedTrust =
+        (removedDiff['trustChanges']! as List).cast<Map<String, Object?>>();
+    final addedChange = removedTrust.firstWhere(
+      (change) =>
+          change['id'] == 'review_fixture/byRefl' &&
+          change['flag'] == 'tacticBlocks',
+    );
+    final addedBlocks =
+        (addedChange['added']! as List).cast<Map<String, Object?>>();
+    expect(addedBlocks, hasLength(1));
+    expect(addedBlocks.single['kind'], 'headline');
+    expect(addedChange['removed'], isEmpty);
+    expect(addedChange['changed'], isEmpty);
+    final restsOnChange = removedTrust.firstWhere(
+      (change) =>
+          change['id'] == 'review_fixture/useByRefl' &&
+          change['flag'] == 'restsOn',
+    );
+    expect(restsOnChange['from'], isEmpty);
+    expect(restsOnChange['to'], [
+      {
+        'id': 'review_fixture/byRefl',
+        'kinds': ['tacticBlock'],
+      },
+    ]);
+
+    final changedPath = '${tempDir.path}/changed.json';
+    File(changedPath).writeAsStringSync(
+      jsonEncode(
+        artifactWithByRefl((record) {
+          final blocks =
+              (record['tacticBlocks']! as List).cast<Map<String, Object?>>();
+          final span = blocks.single['span'];
+          record['tacticBlocks'] = [
+            {'kind': 'nested', 'span': span},
+          ];
+        }),
+      ),
+    );
+    final changedJson = _review(_fixture, previous: changedPath);
+    final changedDiff = changedJson['diff']! as Map<String, Object?>;
+    final changedTrust =
+        (changedDiff['trustChanges']! as List).cast<Map<String, Object?>>();
+    final kindChange = changedTrust.firstWhere(
+      (change) =>
+          change['id'] == 'review_fixture/byRefl' &&
+          change['flag'] == 'tacticBlocks',
+    );
+    expect(kindChange['added'], isEmpty);
+    expect(kindChange['removed'], isEmpty);
+    final changedBlocks =
+        (kindChange['changed']! as List).cast<Map<String, Object?>>();
+    expect(changedBlocks, hasLength(1));
+    final changedPair = changedBlocks.single;
+    expect((changedPair['from']! as Map<String, Object?>)['kind'], 'nested');
+    expect((changedPair['to']! as Map<String, Object?>)['kind'], 'headline');
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('an older export without semantic trust fields still reviews', () {
+    final tempDir = Directory.systemTemp.createTempSync('doxa-review-old-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final source = SourceFile(
+      filename: _fixture,
+      text: File(_fixture).readAsStringSync(),
+    );
+    final exported = exportFragment(
+      root: source,
+      allowedModules: {...rationalModules, moduleIdForPath(_fixture)},
+      fragmentName: 'review-v1',
+      outDir: tempDir,
+      allowReservedTerms: true,
+    );
+    final artifact = jsonDecode(exported.text) as Map<String, Object?>;
+    final semantic =
+        (artifact['semantic']! as Map<String, Object?>)['declarations']!
+            as List<Object?>;
+    for (final value in semantic) {
+      final record = (value as Map).cast<String, Object?>();
+      record.remove('tacticBlocks');
+      record.remove('recursion');
+    }
+    final oldPath = '${tempDir.path}/old.json';
+    File(oldPath).writeAsStringSync(jsonEncode(artifact));
+    final result = reviewFile(path: _fixture, exportPath: oldPath);
+    final json = jsonDecode(result.text) as Map<String, Object?>;
+    final byRefl = _declaration(json, 'byRefl');
+    expect((byRefl['trust']! as Map)['tacticBlockHeadline'], isTrue);
+    expect(byRefl['tacticBlocks'], isEmpty);
+    expect(byRefl['recursion'], isNull);
+    expect(_declaration(json, 'useByRefl')['restsOn'], isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('the CLI emits the review JSON', () async {
     final result = await Process.run(Platform.resolvedExecutable, [
       'run',
@@ -289,5 +579,8 @@ void main() {
     final plain = _declaration(json, 'plain');
     expect(plain['statement'], isA<Map<String, Object?>>());
     expect((plain['trust']! as Map)['opaque'], isFalse);
+    expect(plain['tacticBlocks'], isEmpty);
+    expect(plain['recursion'], isNull);
+    expect(plain['restsOn'], isEmpty);
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

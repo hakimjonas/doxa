@@ -365,6 +365,18 @@ void main() {
       ],
     });
     expect(impl['statementHash'], hasLength(64));
+    expect(_semantic(artifact, 'toy/double')['recursion'], {
+      'form': 'struct',
+      'argument': 't',
+      'explicit': false,
+      'measure': null,
+      'decreasingBy': null,
+      'encoding': null,
+      'group': 'toy/group/double',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+    expect(_semantic(artifact, 'toy/answer').containsKey('recursion'), isFalse);
 
     final second = Directory.systemTemp.createTempSync('doxa-export-hash-');
     addTearDown(() => second.deleteSync(recursive: true));
@@ -621,7 +633,294 @@ void main() {
     });
     expect(edges[natWf], contains(natWfHelp));
     expect(edges[natWfHelp], contains(natWf));
+
+    final even0 = _semantic(json, 'doxa_stdlib/stdlib/natTheory/even0');
+    final even0Blocks =
+        (even0['tacticBlocks']! as List).cast<Map<String, Object?>>();
+    expect(even0Blocks, hasLength(1));
+    expect(even0Blocks.single['kind'], 'headline');
+    final even0Span = even0Blocks.single['span']! as Map<String, Object?>;
+    final natTheorySource =
+        File('../doxa_stdlib/lib/stdlib/natTheory.doxa').readAsStringSync();
+    expect(
+      natTheorySource
+          .substring(even0Span['start']! as int, even0Span['end']! as int)
+          .trim(),
+      startsWith('by {'),
+    );
+    final modStepLt = _semantic(json, 'doxa_stdlib/stdlib/proofs/modStepLt');
+    final modStepBlocks =
+        (modStepLt['tacticBlocks']! as List).cast<Map<String, Object?>>();
+    expect(modStepBlocks, hasLength(2));
+    expect(modStepBlocks.map((block) => block['kind']), everyElement('nested'));
+
+    final divBySub = _semantic(json, 'doxa_stdlib/stdlib/descent/divBySub');
+    final divBySubRecursion = divBySub['recursion']! as Map<String, Object?>;
+    expect(divBySubRecursion['form'], 'decreases');
+    expect(divBySubRecursion['measure'], 'm');
+    expect(divBySubRecursion['encoding'], 'acc-rect');
+    expect(divBySubRecursion['group'], isNull);
+    final divBySubBlock =
+        (divBySub['tacticBlocks']! as List).cast<Map<String, Object?>>().single;
+    expect(divBySubBlock['kind'], 'decreasing_by');
+    expect(divBySubBlock['span'], divBySubRecursion['decreasingBy']);
+    final descentSource =
+        File('../doxa_stdlib/lib/stdlib/descent.doxa').readAsStringSync();
+    final divSpan = divBySubBlock['span']! as Map<String, Object?>;
+    expect(
+      descentSource
+          .substring(divSpan['start']! as int, divSpan['end']! as int)
+          .trim(),
+      startsWith('decreasing_by'),
+    );
+
+    for (final name in ['divGuard', 'modGuard']) {
+      final record = _semantic(json, 'doxa_stdlib/stdlib/guardDescent/$name');
+      final recursion = record['recursion']! as Map<String, Object?>;
+      expect(recursion['form'], 'decreases');
+      expect(recursion['measure'], 'm');
+      expect(recursion['encoding'], 'acc-rect');
+      final block =
+          (record['tacticBlocks']! as List).cast<Map<String, Object?>>().single;
+      expect(block['kind'], 'decreasing_by');
+      expect(block['span'], recursion['decreasingBy']);
+    }
+
+    expect(_semantic(json, 'doxa_stdlib/stdlib/proofs/ltLeq')['recursion'], {
+      'form': 'struct',
+      'argument': 'h',
+      'explicit': true,
+      'measure': null,
+      'decreasingBy': null,
+      'encoding': null,
+      'group': 'doxa_stdlib/stdlib/proofs/group/ltLeq',
+      'decreasingArg': 2,
+      'arity': 3,
+    });
+    expect(_semantic(json, 'doxa_stdlib/stdlib/proofs/natWf')['recursion'], {
+      'form': 'struct',
+      'argument': 'n',
+      'explicit': false,
+      'measure': null,
+      'decreasingBy': null,
+      'encoding': null,
+      'group': 'doxa_stdlib/stdlib/proofs/group/natWf',
+      'decreasingArg': 0,
+      'arity': 1,
+    });
+    expect(
+      _semantic(
+        json,
+        'doxa_stdlib/stdlib/eqbInstances/equalsList',
+      )['recursion'],
+      {
+        'form': 'struct',
+        'argument': 'xs',
+        'explicit': true,
+        'measure': null,
+        'decreasingBy': null,
+        'encoding': null,
+        'group': 'doxa_stdlib/stdlib/eqbInstances/group/equalsList',
+        'decreasingArg': 1,
+        'arity': 4,
+      },
+    );
+    final ratAdd = _semantic(json, 'doxa_stdlib/stdlib/rational/ratAdd');
+    expect(ratAdd.containsKey('tacticBlocks'), isFalse);
+    expect(ratAdd.containsKey('recursion'), isFalse);
   });
+
+  test('source trust fields attach to the owning declaration', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-trust-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/trust_semantic.doxa';
+    const text = '''
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+typeclass Show[A: Type] {
+  fun show(x: A): Nat;
+}
+
+impl Show[Nat] {
+  fun show(x: Nat): Nat := by {
+    exact x
+    };
+}
+
+fun direct(x: Nat): Nat := by { exact x }
+
+fun nested(x: Nat): Nat := match x {
+  case zero => by { exact zero }
+  case succ y => y
+}
+
+val plain: Nat := zero
+''';
+    File(path).writeAsStringSync(text);
+    final rootModule = moduleIdForPath(path);
+    final result = exportFragment(
+      root: SourceFile(filename: path, text: text),
+      allowedModules: {rootModule, preludeModuleId},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+    );
+    final artifact = _json(result);
+    final impl = _semantic(artifact, '$rootModule/_impl_Show_Nat');
+    final implBlocks =
+        (impl['tacticBlocks']! as List).cast<Map<String, Object?>>();
+    expect(implBlocks, hasLength(1));
+    expect(implBlocks.single['kind'], 'nested');
+    final implSpan = implBlocks.single['span']! as Map<String, Object?>;
+    expect(
+      text.substring(implSpan['start']! as int, implSpan['end']! as int).trim(),
+      startsWith('by {'),
+    );
+    expect(
+      _semantic(artifact, '$rootModule/Show').containsKey('tacticBlocks'),
+      isFalse,
+    );
+    expect(
+      _semantic(artifact, '$rootModule/Show.show').containsKey('tacticBlocks'),
+      isFalse,
+    );
+    final direct = _semantic(artifact, '$rootModule/direct');
+    expect(
+      ((direct['tacticBlocks']! as List).single as Map)['kind'],
+      'headline',
+    );
+    final nested = _semantic(artifact, '$rootModule/nested');
+    expect(((nested['tacticBlocks']! as List).single as Map)['kind'], 'nested');
+    expect(
+      _semantic(artifact, '$rootModule/plain').containsKey('tacticBlocks'),
+      isFalse,
+    );
+    final semantic =
+        (artifact['semantic']! as Map<String, Object?>)['declarations']!
+            as List<Object?>;
+    final withBlocks = [
+      for (final value in semantic)
+        if (value is Map && value.containsKey('tacticBlocks')) value['id'],
+    ];
+    expect(
+      withBlocks,
+      unorderedEquals([
+        '$rootModule/_impl_Show_Nat',
+        '$rootModule/direct',
+        '$rootModule/nested',
+      ]),
+    );
+  });
+
+  test('auto-encoded functions name their encoding', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-encoded-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const lexPath = 'test/programs/positive/wf_lex.doxa';
+    final lexRoot = moduleIdForPath(lexPath);
+    final lex = exportFragment(
+      root: _source(lexPath),
+      allowedModules: {...rationalModules, lexRoot},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+      write: false,
+    );
+    final lexArtifact = _json(lex);
+    final ackRecursion =
+        _semantic(lexArtifact, '$lexRoot/ack')['recursion']!
+            as Map<String, Object?>;
+    expect(ackRecursion['form'], 'decreases');
+    expect(ackRecursion['measure'], 'm, n');
+    expect(ackRecursion['encoding'], 'lexicographic-tuple');
+    expect(ackRecursion['group'], isNull);
+    expect(ackRecursion['decreasingArg'], isNull);
+    expect(ackRecursion['arity'], isNull);
+    final holdBRecursion =
+        _semantic(lexArtifact, '$lexRoot/holdB')['recursion']!
+            as Map<String, Object?>;
+    expect(holdBRecursion['form'], 'decreases');
+    expect(holdBRecursion['measure'], 'b, a');
+    expect(holdBRecursion['encoding'], isNull);
+    expect(holdBRecursion['group'], '$lexRoot/group/holdB');
+    expect(holdBRecursion['decreasingArg'], 1);
+    expect(holdBRecursion['arity'], 2);
+
+    const nestedPath = 'test/programs/positive/wf_nested_sub.doxa';
+    final nestedRoot = moduleIdForPath(nestedPath);
+    final nested = exportFragment(
+      root: _source(nestedPath),
+      allowedModules: {...rationalModules, nestedRoot},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+      write: false,
+    );
+    final nestedArtifact = _json(nested);
+    final subMeasure = _semantic(nestedArtifact, '$nestedRoot/subMeasure');
+    final recursion = subMeasure['recursion']! as Map<String, Object?>;
+    expect(recursion['form'], 'decreases');
+    expect(recursion['measure'], 'sub m (succ zero)');
+    expect(recursion['encoding'], 'acc-rect');
+    expect(recursion['nestedMeasuredMatch'], isTrue);
+    expect(recursion['decreasingBy'], isNotNull);
+    final block =
+        (subMeasure['tacticBlocks']! as List)
+            .cast<Map<String, Object?>>()
+            .single;
+    expect(block['kind'], 'decreasing_by');
+    expect(block['span'], recursion['decreasingBy']);
+  });
+
+  test(
+    'an unrelated match in a decreasing_by body does not change encoding',
+    () {
+      final dir = Directory.systemTemp.createTempSync('doxa-export-unrelated-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = 'test/fixtures/export/trust_unrelated_match_$pid.doxa';
+      final file = File(path);
+      addTearDown(() {
+        if (file.existsSync()) file.deleteSync();
+      });
+      const text = '''
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/measureLemmas.doxa"
+
+fun withUnrelatedMatch(m: Nat): Nat decreases (m) decreasing_by {
+  exact subStepLt m_
+  } := match m {
+  case zero => match plus zero zero {
+    case zero => zero
+    case succ k => k
+  }
+  case succ m_ => succ (withUnrelatedMatch (sub (succ m_) (succ zero)))
+}
+''';
+      file.writeAsStringSync(text);
+      final rootModule = moduleIdForPath(path);
+      final result = exportFragment(
+        root: SourceFile(filename: path, text: text),
+        allowedModules: {...rationalModules, rootModule},
+        fragmentName: 'toy-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result);
+      final record = _semantic(artifact, '$rootModule/withUnrelatedMatch');
+      final recursion = record['recursion']! as Map<String, Object?>;
+      expect(recursion['form'], 'decreases');
+      expect(recursion['measure'], 'm');
+      expect(recursion['encoding'], 'acc-rect');
+      expect(recursion.containsKey('nestedMeasuredMatch'), isFalse);
+      expect(recursion['decreasingBy'], isNotNull);
+      expect(
+        ((record['tacticBlocks']! as List).single as Map)['kind'],
+        'decreasing_by',
+      );
+    },
+  );
 
   test('a skipped module drops its corecursive group', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-lex-');
