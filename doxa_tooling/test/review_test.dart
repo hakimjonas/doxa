@@ -225,7 +225,7 @@ void main() {
     );
     expect(
       sha256.convert(utf8.encode(result.text)).toString(),
-      '4c068f8b555d329b20db2ed9668b90e934eb7239c9d28d525bedfa396db9b8f8',
+      '14bceecf77e0242d9a4de94ace23de34fc40e09da6745b40eaef6daae2f3d9d3',
     );
     expect(result.declarationCount, 638);
     final json = jsonDecode(result.text) as Map<String, Object?>;

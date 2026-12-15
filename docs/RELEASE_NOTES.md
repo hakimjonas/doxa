@@ -113,17 +113,29 @@ and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
   (`Class.method`), superclasses with the derived parent dictionary,
   multi-parameter classes, local dictionaries, parameterised instances with
   linear targets, constrained parameters with trailing dictionary arguments,
-  and depth-bounded instance search. The standard library provides `Eqb`
-  instances for `Nat`, `Bool`, and `List`, and the algebra classes
-  `AddMonoid`, `AddCommMonoid`, `AddGroup`, `AddCommGroup`, `Monoid`,
-  `CommMonoid`, `Ring`, and `CommRing` with `Nat` and `List` instances,
-  `AddMonoid[Int]`, `AddCommMonoid[Int]`, `AddGroup[Int]`, `AddCommGroup[Int]`,
-  `Ring[Int]`, and `CommRing[Int]`, plus `sum`, `sumViaComm`, `double`,
-  `negTwice`, and `square`. A class has one superclass, so `CommRing` is a
-  `Ring` and not an `AddCommGroup`, and `AddCommMonoid` is separate from
-  `AddCommGroup`. Default method bodies are supported; a default fills an
-  omitted instance method and may reference a superclass method and methods
-  declared earlier in the class. See [`SPEC.md`](../SPEC.md#typeclasses).
+  and depth-bounded instance search. A class projection with no explicit
+  method binders after the class parameters solves the class parameters from a
+  known expected type before the dictionary is resolved, so `Monoid.one`,
+  `AddMonoid.addZero`, and `Ring.one` work as standalone values where the
+  result type is known, qualified or through a unique bare name. A local
+  dictionary or constrained parameter can determine an undetermined class
+  parameter before the search fails; where implicit insertion runs and a class
+  parameter is not determined by the expected type or a local dictionary, the
+  search reports `NoInstanceFound` naming the class and target. An unannotated
+  projection reference keeps its implicit Pi type and runs no search. A method
+  declared with an arrow result type, such as `fun id(): A -> A`, has its
+  leading arrow read as an explicit method binder, so the rule does not apply.
+  The standard library provides `Eqb` instances for `Nat`, `Bool`, and `List`,
+  and the algebra classes `AddMonoid`, `AddCommMonoid`, `AddGroup`,
+  `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, and `CommRing` with `Nat` and
+  `List` instances, `AddMonoid[Int]`, `AddCommMonoid[Int]`, `AddGroup[Int]`,
+  `AddCommGroup[Int]`, `Ring[Int]`, and `CommRing[Int]`, plus `sum`,
+  `sumViaComm`, `double`, `negTwice`, and `square`. A class has one superclass,
+  so `CommRing` is a `Ring` and not an `AddCommGroup`, and `AddCommMonoid` is
+  separate from `AddCommGroup`. Default method bodies are supported; a default
+  fills an omitted instance method and may reference a superclass method and
+  methods declared earlier in the class. See
+  [`SPEC.md`](../SPEC.md#typeclasses).
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
   `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,

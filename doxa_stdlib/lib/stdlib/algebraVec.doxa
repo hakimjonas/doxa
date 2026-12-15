@@ -670,11 +670,9 @@ val vecBoolTwo: Vec Bool (succ (succ zero)) := vcons (succ zero) false_ (vcons z
 val vecNatAdd: Eq (Vec Nat (succ (succ zero))) (AddMonoid.add vecNatTwo vecNatSwap) vecNatSum :=
   refl vecNatSum
 // The zero vector at `Vec Nat (succ (succ zero))`, reached through `sum`, which
-// projects `addZero` from the instance. A standalone `AddMonoid.addZero`
-// application does not elaborate: the projection binds the class parameter and
-// the dictionary implicitly, and elaboration runs instance search before the
-// expected type can solve the parameter. `sum` pins the class parameter from
-// its list argument.
+// projects `addZero` from the instance. A standalone `AddMonoid.addZero` checks
+// when the expected type determines the class parameter, and `sum` pins the
+// parameter from its list argument.
 
 val vecNatZero: Eq
   (Vec Nat (succ (succ zero)))

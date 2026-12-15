@@ -384,13 +384,6 @@ legs, not their order.
    - a per-member parameter form for a block whose members do not share one
      telescope (`docs/SPEC_COVERAGE.md` "Gaps";
      `doxa_tooling/test/mutual_data_test.dart`);
-   - a class projection whose only arguments are implicit cannot be applied
-     standalone: `AddMonoid.addZero`, `Monoid.one`, and `Ring.one` bind the
-     class parameter and the dictionary implicitly, and elaboration runs
-     instance search before the expected type can solve the parameter, so it
-     reports `No instance of typeclass "..." found for type "_"`. A value of
-     that shape is exercised through a call that pins the type, such as `sum` or
-     `product` over a concrete list.
 2. **Guard matches.** Delivered for a Type-sorted decision.
    `LtDecision`'s `ltYes` branch binds `hpos : Lt zero n`, and the
    `decreasing_by` block uses it

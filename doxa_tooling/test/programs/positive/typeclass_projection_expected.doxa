@@ -1,0 +1,30 @@
+// Zero-argument class projections checked where the expected type determines
+// the class parameter: declaration annotations, an argument, a lambda body,
+// equality endpoints, and a block tail. The standard library instances supply
+// the dictionaries, and each projection reduces to the instance field.
+import "../../../../doxa_stdlib/lib/stdlib/algebra.doxa"
+
+val oneNat: Nat := Monoid.one
+
+val zeroList: List Nat := AddMonoid.addZero
+
+val oneInt: Int := Ring.one
+
+fun needNat(x: Nat): Nat := x
+
+val argOne: Nat := needNat Monoid.one
+
+val lambdaOne: (x: Nat) -> Nat := (x: Nat) => Monoid.one
+
+val lambdaApplied: Nat := lambdaOne zero
+
+val blockOne: Nat := {
+  val marker: Nat := zero;
+  Monoid.one
+  }
+
+val eqNatOne: Eq Nat Monoid.one (succ zero) := refl (succ zero)
+
+val eqListZero: Eq (List Nat) AddMonoid.addZero nil := refl nil
+
+val eqIntOne: Eq Int Ring.one (pos (succ zero)) := refl (pos (succ zero))
