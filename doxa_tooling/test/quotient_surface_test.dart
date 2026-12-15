@@ -103,6 +103,80 @@ val q: Type := Quot(Pair, sameSum)
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
+    test('a Type 1 quotient forms at Type 1', () {
+      final r = runSource('''
+$_pairPrelude
+fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
+
+val q: Type 1 := Quot(Prop, relProp)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('mk works at a Type 1 quotient', () {
+      final r = runSource('''
+$_pairPrelude
+fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
+
+val q: Quot(Prop, relProp) := mk (Eq Nat zero zero)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('Quot.ind works at a Type 1 quotient into Prop', () {
+      final r = runSource('''
+$_pairPrelude
+fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
+
+val total: (q: Quot(Prop, relProp)) -> Eq Nat zero zero :=
+  Quot.ind ((A: Prop) => refl zero)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('lift from a Type 1 carrier into a Type 0 result checks', () {
+      final r = runSource('''
+$_pairPrelude
+fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
+
+val liftNat: Quot(Prop, relProp) -> Nat :=
+  lift((A: Prop) => zero,
+       (x: Prop) => (y: Prop) => (h: relProp x y) => refl zero)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('lift into Type is rejected through the compatibility proof', () {
+      final r = runSource('''
+$_pairPrelude
+fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
+
+val liftType: Quot(Prop, relProp) -> Type :=
+  lift((A: Prop) => Nat,
+       (x: Prop) => (y: Prop) => (h: relProp x y) => refl zero)
+''');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('quotient lift function does not respect the relation'),
+      );
+      expect(r.stderr, contains('Eq Type Nat Nat'));
+    });
+
+    test('Quot.sound is rejected on a Type 1 quotient', () {
+      final r = runSource('''
+$_pairPrelude
+fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
+
+val soundProp: (x: Prop) -> (y: Prop) -> relProp x y ->
+    Eq (Quot(Prop, relProp)) (mk x) (mk y) :=
+  (x: Prop) => (y: Prop) => (h: relProp x y) => Quot.sound h
+''');
+      expect(r.code, 1);
+      expect(r.stderr, contains('error: type mismatch'));
+      expect(r.stderr, contains('expected Type, found Type 1'));
+    });
+
     test('mk checks against the expected quotient type', () {
       final r = runSource('''
 $_pairPrelude

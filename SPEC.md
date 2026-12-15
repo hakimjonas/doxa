@@ -240,11 +240,12 @@ concrete goals only: a goal with a free variable is outside it, and the
 symbolic stages above handle it. The literal stage never rewrites or guesses a
 symbolic goal.
 
-The number-theory layer is outside the rational fragment in
+The number-theory layer is in the rational fragment in
 `doxa_stdlib/lib/stdlib/natTheory.doxa`. It supplies `even`, `square`,
 `half`, `IsSquare`, the quadratic-descent lemmas, and the small prime facts.
 `caseStudy.doxa` imports it and keeps only the `sqrt2` statement and proof;
-`rational.doxa` does not import it, so the export is unchanged.
+`rational.doxa` imports `natTheory.doxa`, `caseStudy.doxa`, and
+`numberTheory.doxa`.
 
 Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments. A constructor application in argument position solves its data parameters from the enclosing Pi domain when that domain is a data type whose parameter prefix contains no unsolved metavariables, before the constructor's explicit arguments are checked.
 
@@ -430,8 +431,8 @@ A wrong proof, or a block that leaves a subgoal, fails with a diagnostic that
 names the obligation and the available binders.
 
 A proof parameter supplies a side condition. The block runs in the step's
-local context, so a `Lt` or `Leq` parameter is in scope. The non-fragment
-module `doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt` from
+local context, so a `Lt` or `Leq` parameter is in scope. The module
+`doxa_stdlib/lib/stdlib/descent.doxa` proves `subSuccLt` from
 `subLtSucc` and defines `divBySub`. The checked block below restates both:
 
 ```doxa
@@ -463,7 +464,7 @@ Type-sorted. A match on the Prop-sorted `Or` cannot drive a `Nat`: `Prop`
 does not eliminate into `Type`, so a match on `Or` whose body computes a
 `Nat` is rejected with a Prop-elimination error. `Bool.ind` has the same
 restriction: it eliminates a `Bool` into `Prop`, not into `Type`. The
-non-fragment module `doxa_stdlib/lib/stdlib/guardDescent.doxa` defines a
+module `doxa_stdlib/lib/stdlib/guardDescent.doxa` defines a
 Type-sorted decision and the two functions below:
 
 ```doxa
@@ -729,9 +730,9 @@ legal and is reached qualified, as in `A.mk` or `C.mk`.
 `Quot(A, R)` forms a type when `A` is a type and `R` inhabits
 `(x: A) -> (y: A) -> Prop`; the relation is checked, so a non-relation is
 rejected at its own span. The quotient's sort is the carrier's sort: `A` at
-`Type n` gives `Quot(A, R)` at `Type n`, and a carrier at `Prop` gives
-`Type 1`. Quotients are never `Prop`-sorted, which is what keeps
-proof-irrelevant elimination out of the construction.
+`Type n` gives `Quot(A, R)` at `Type n`, a carrier at `Prop` keeps the `Prop`
+sort, and the carrier `Prop` or `Type`, each at `Type 1`, gives a quotient at
+`Type 1`. Quotient formation, `mk`, and `Quot.ind` work at these sorts.
 
 `mk` injects an element. It is a check-mode form: the expected type must be
 `Quot(A, R)`, and the argument is checked against `A`. Infer mode has no rule,
@@ -745,15 +746,21 @@ check-mode form, against a function type whose domain is a quotient. With
 reported as `QuotFnNotRespectingRelation`. The result type `B` may not
 depend on the quotient element: the elimination returns a type fixed in
 advance, and a dependent codomain is rejected with
-`QuotLiftNeedsConstantResult`. Infer mode has no rule
+`QuotLiftNeedsConstantResult`. The result type `B` must live at `Type 0`: the
+compatibility proof uses the prelude `Eq B (f x) (f y)`, whose carrier is at
+`Type 0`, so a higher-sort result fails at the compatibility proof with
+`QuotFnNotRespectingRelation`. Infer mode has no rule
 (`QuotLiftInInferMode`).
 
 `Quot.sound h` proves `Eq (Quot A R) (mk a) (mk b)` from `h : R a b`. The
 equation is propositional: `mk a` and `mk b` are definitionally equal only
 when `a` and `b` are. Two injections of related but distinct elements are
 equal only through `Quot.sound` and its transports, so a function that does
-not respect the relation cannot be used to distinguish them. `Quot.sound`
-takes its two elements from the expected equality and is a check-mode form
+not respect the relation cannot be used to distinguish them. The equation's
+carrier is `Quot A R` at `Type 0`, because the prelude declares `Eq[A: Type]`
+with its carrier parameter at `Type 0`; on a higher-sort quotient the expected
+equality is rejected at its type with a type mismatch. `Quot.sound` takes its
+two elements from the expected equality and is a check-mode form
 (`QuotSoundInInferMode`).
 
 `Quot.ind h` is the dependent elimination into `Prop`. It is a check-mode form
@@ -773,8 +780,12 @@ proof-irrelevant, so different proofs of the same result do not distinguish
 the eliminators. Two `Quot.sound` proofs are equal by proof irrelevance
 because the equation is a proposition.
 
-The carrier of a quotient and the result type of a `lift` are at `Type 0` in
-this slice, because `Eq`'s carrier parameter is at `Type 0`. Elimination into
+`Quot(A, R)` sorts at the carrier's sort, and `mk` and `Quot.ind` work at
+higher sorts. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
+because the prelude declares `Eq[A: Type]` with its carrier parameter at
+`Type 0`; the restriction is the monomorphic `Eq` universe, not the quotient
+carrier. A `lift` whose result type lives above `Type 0` fails at its
+compatibility proof, whose equation is `Eq B (f x) (f y)`. Elimination into
 `Prop` is sound without a relation-respect proof: the kernel has definitional
 proof irrelevance (SPEC §8.2), so any two proofs of a proposition are
 definitionally equal, and the transport along `Quot.sound` is trivial at the

@@ -93,7 +93,7 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 The standard library is the separate `doxa_stdlib` package.
 [`doxa_stdlib/README.md`](../doxa_stdlib/README.md) lists its modules, layout,
 and `package:` usage. `listLemmas.doxa` supplies `reverseAppend` and
-`reverseReverse` outside the export fragment. Runnable examples live in
+`reverseReverse` in the rational fragment. Runnable examples live in
 `doxa_stdlib/example/` and are indexed by domain in
 [`doxa_stdlib/example/README.md`](../doxa_stdlib/example/README.md): the files
 cover Nat, Bool, Eq, Eqb, List, Vec, Option, Sigma, Prop, Algebra (including
@@ -181,13 +181,13 @@ enter a fragment.
   metas/unification, inductive types, pattern matching, structural recursion,
   quotient types, SProp, records, let-blocks, subtypes/cumulativity,
   Prop elimination, and tactic infrastructure
-- 20 negative test programs verifying error diagnostics
-- 66 positive test programs exercising the full language
+- 22 negative test programs verifying error diagnostics
+- 74 positive test programs exercising the full language
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 59 blocks
-  and skips 21 marked fragments
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 76 blocks,
+  skips 24 marked fragments, and skips 2 marked reproducers
 
 ## Recursion measures
 
@@ -222,22 +222,24 @@ and `ltTrans`; a sum measure also needs `plusLtSucc`. A missing binding is a
 diagnostic. `doxa_tooling/test/programs/positive/wf_automation.doxa` holds the
 automated `swap` and `down` values. `wf_arithmetic.doxa` holds the automated
 sum measure. `wf_decreasing_by.doxa` holds the block-driven sub step; its proof
-`subStepLt` lives in `measureLemmas.doxa`, outside the fragment.
+`subStepLt` lives in `measureLemmas.doxa`, in the rational fragment.
 `wf_nested_sub.doxa` holds the pure nested sub measure, lowered to `Nat.rec`.
 `wf_encoding.doxa` keeps the hand-written foundation and the parameter-free
 encoding as the documented negative. Without a block, a recursor step binder
-and a nested match on a named parameter keep the guarded recursive path; a
-lexicographic tuple also keeps that path. With a block, a second call site and
-a nested arm that cannot lower to a two-arm Nat recursor are rejected with a
-diagnostic; the block is not silently ignored. The lexicographic encoding is
-the next increment.
+and a nested match on a named parameter keep the guarded recursive path. A
+plain two-parameter Nat lexicographic tuple is encoded automatically as
+`lexicographic-tuple`; only a tuple the builder does not express keeps the
+guarded path. With a block, a second call site and a nested arm that cannot
+lower to a two-arm Nat recursor are rejected with a diagnostic; the block is
+not silently ignored.
 
 ## 1.0.0 scope
 
 The termination surface covers structural recursion, the parameter measure,
-the automated sum measure, the `decreasing_by` proof surface, and the
-dependent lowering of nested measured matches. The lexicographic tuple still
-uses the guarded recursive path; its automated encoding is out of scope.
+the automated sum measure, the `decreasing_by` proof surface, the dependent
+lowering of nested measured matches, and the automated encoding of a plain
+two-parameter Nat lexicographic tuple as `lexicographic-tuple`. Only a tuple
+the builder does not express keeps the guarded recursive path.
 Quotients were completed: `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
 checked, over a checked relation. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in
@@ -267,11 +269,16 @@ These are design non-goals, not omissions:
   one parameter telescope gets no combined heads; its per-member recursors
   remain. A per-member parameter form is an owner decision.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
-  `(x: A) -> (y: A) -> Prop`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
-  checked and compute. `Quot.ind` checks against a propositional family and
-  computes (`doxa/test/quotient_test.dart:855`). One limit remains: the
-  carrier and a lift's result type are at `Type 0`, because `Eq`'s carrier
-  parameter is at `Type 0`.
+  `(x: A) -> (y: A) -> Prop`; the quotient sorts at the carrier's sort, and
+  `mk`, `lift`, `Quot.sound`, and `Quot.ind` are checked and compute.
+  `Quot.ind` checks against a propositional family and computes
+  (`doxa/test/quotient_test.dart:852`). `mk` and `Quot.ind` work for
+  higher-sort quotients. The limit is the monomorphic prelude `Eq[A: Type]` at
+  `Type 0` (`doxa_stdlib/lib/stdlib/prelude.doxa:17`): `lift`'s result type
+  and `Quot.sound` are restricted to `Type 0` (a higher-sort lift fails at
+  its compatibility proof), and the kernel has no universe polymorphism. The
+  quotient-surface tests are in
+  `doxa_tooling/test/quotient_surface_test.dart`.
 - **Typeclass instance targets**: an instance may target a type constructor
   applied to distinct instance parameters (`impl[A: Eqb] Eqb[List A]`).
   Closed target arguments such as `impl Eqb[List Nat]` are rejected with

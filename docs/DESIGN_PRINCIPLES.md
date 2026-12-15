@@ -124,8 +124,9 @@ Rule. Changed `.doxa` files pass `doxa fmt`. Proofs use named intermediate
 steps rather than a single unreadable term. Section comments state what a block
 proves.
 
-Planned. Improvements to the pretty-printer and semantic diffs between proof
-versions.
+Delivered. Semantic diffs between exports are available through
+`doxa review --diff`, which reports statement-hash, dependency, trust-flag,
+tactic-block, recursion, and `restsOn` changes.
 
 ### Stable, documented formats
 
@@ -139,7 +140,8 @@ export` writes the versioned declaration artifact specified in
 [`CORE.md`](CORE.md) section 7, including the dependency graph, recursion
 groups, and the semantic review layer.
 
-Planned. An independent checker for the exported fragment.
+Current. An independent checker for the exported fragment is in
+`doxa_checker/`; it accepts the 638-declaration `rational-v1` artifact.
 
 ### History in docs, not identifiers
 
@@ -187,7 +189,7 @@ and `restsOn` entries; the CLI comparison is in place. The Zed extension uses
 
 ## The trust pipeline
 
-Steps 1 through 3 are in place. Their order follows the dependencies.
+Steps 1 through 4 are in place. Their order follows the dependencies.
 
 1. Declaration export and dependency graph, extending the `--json` output with
    a version and a dependency graph. In place as `doxa export`.
@@ -199,7 +201,9 @@ Steps 1 through 3 are in place. Their order follows the dependencies.
    module `doxa_stdlib/lib/spec/statements.doxa`, a specification-derived lock,
    and a conversion check: `doxa compare` decodes the export type and compares
    it with the statement body under the specification module's environment.
-4. Independent checker and inert checking. Planned.
+4. Independent checker and inert checking. In place as `doxa_checker/`; it
+   reads only the export and checks the 638-declaration `rational-v1`
+   artifact.
 
 The criteria for an external result are:
 

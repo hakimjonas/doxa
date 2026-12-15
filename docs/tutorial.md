@@ -1300,8 +1300,10 @@ This slice has these limits:
   two classes may declare the same field name. A bare name that two classes
   could supply and no local dictionary or top-level binding selects is rejected
   with `AmbiguousClassMethod`.
-- Method default bodies are not implemented. Every instance supplies every
-  method, and a missing method is rejected with `MissingInstanceMethod`.
+- A method without a class default requires an instance body; a missing
+  method is rejected with `MissingInstanceMethod`. A default fills an omitted
+  method and may reference a superclass method and methods declared earlier in
+  the class.
 - For a single-parameter class, a target is a bare type constructor or a type
   constructor applied to distinct instance parameters. For a multi-parameter
   class, each target position is one of those two forms and the positions may
@@ -1410,8 +1412,8 @@ val ringMultiplyLaw : Eq Int (pos (succ zero)) (pos (succ zero)) :=
 ```
 
 The three law values take their values from the instance fields; the two
-additive laws reduce at two and the multiply law at one. Default method bodies
-are not present.
+additive laws reduce at two and the multiply law at one. The library classes
+do not use default method bodies.
 
 The Boolean carrier is a second small instance set in the rational
 fragment. `algebraBool.doxa` declares `CommMonoid[Bool]` under `and`,
@@ -1550,10 +1552,15 @@ compatibility proof has type
 respect the relation is rejected there. `computes` closes by `refl` because
 the elimination computes: `lift f h (mk p)` is `f p` definitionally.
 
-The carrier and the result of a lift both live in `Type 0` in this slice,
-because `Eq`'s carrier parameter is at `Type 0`. There is no propositional
-eliminator (`Quot.ind`), so a property cannot yet be proved of an arbitrary
-quotient element; `lift` covers the value-level use.
+`Quot.ind` is the propositional elimination. The form `Quot.ind h` is a
+check-mode form against `(q: Quot(A, R)) -> P q`, with a proposition-valued
+motive `P`; its proof `h` must inhabit `(a: A) -> P (mk a)`, and a Type-sorted
+motive is rejected with `QuotIndNeedsPropResult`. The elimination computes:
+applied to `mk a`, `Quot.ind h` reduces to `h a`. `Quot(A, R)` sorts at the
+carrier's sort, and `mk` and `Quot.ind` work for higher-sort quotients.
+`lift`'s result type and `Quot.sound` are restricted to `Type 0` because the
+prelude `Eq[A: Type]` is fixed at `Type 0`; the limitation is the monomorphic
+`Eq` universe, not the quotient carrier.
 
 ---
 
@@ -1852,8 +1859,9 @@ written by `doxa audit`. The default export is an in-process artifact. For
 `rational.doxa` it is the `rational-v1` export; for another file it is a
 `review-v1` export. The `review-v1` export enables the core schema's reserved
 quotient and SProp tags so a review can see those trust flags. The normal
-`doxa export` keeps its existing fragment diagnostics. `Quot.ind` has no
-reserved export tag and remains outside the review export.
+`doxa export` keeps its existing fragment diagnostics and refuses every
+quotient form. `Quot.ind` has no reserved export tag, so a file whose closure
+uses it cannot be exported or reviewed.
 
 ### Review in the editor
 

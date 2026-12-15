@@ -207,4 +207,23 @@ val u7: Eq Int m6 m6 :=
     );
     expect(r.code, 0, reason: 'stderr: ${r.stderr}');
   });
+
+  test('intLeqRefl checks through match and returning match forms', () {
+    final r = runSource('''
+import "../doxa_stdlib/lib/stdlib/int.doxa"
+
+val byMatch: (a: Int) -> Eq Bool (intLeq a a) true_ :=
+  (a: Int) => match a {
+    case pos n => leqRefl n
+    case neg n => leqRefl n
+  }
+
+val byMatchReturning: (a: Int) -> Eq Bool (intLeq a a) true_ :=
+  (a: Int) => match a returning Eq Bool (intLeq a a) true_ {
+    case pos n => leqRefl n
+    case neg n => leqRefl n
+  }
+''');
+    expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+  });
 }
