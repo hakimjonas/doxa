@@ -374,10 +374,15 @@ classes and extend the library.
 ### Next
 
 The rational track is closed: the ring laws are proved and `Ring[Rat]` and
-`CommRing[Rat]` are instances. The trust pipeline is complete: the declaration
+`CommRing[Rat]` are instances. The trust pipeline is in place: the declaration
 export, the audit trust manifest, the reviewed statement specification and
-lock, the comparator, and the independent checker are in place. Default method
-bodies and `Quot.ind` are in.
+lock, the comparator, and the independent checker. Default method bodies and
+`Quot.ind` are in. The independent checker's recursion verification is an open
+leg: it checks recursion group and metadata shape, lambda arity, and the
+constructor unfolding guard, but it does not yet verify strict-subterm decrease
+or the mutual-block unguarded-edge graph and does not implement
+`RecursionUnverified` (`docs/CORE.md` section 8.4;
+`docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps").
 
 The termination track is closed to the documented limits. Structural
 recursion, the parameter measure, the sum measure, the `decreasing_by` block,
