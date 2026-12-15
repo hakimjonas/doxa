@@ -729,10 +729,15 @@ legal and is reached qualified, as in `A.mk` or `C.mk`.
 
 `Quot(A, R)` forms a type when `A` is a type and `R` inhabits
 `(x: A) -> (y: A) -> Prop`; the relation is checked, so a non-relation is
-rejected at its own span. The quotient's sort is the carrier's sort: `A` at
-`Type n` gives `Quot(A, R)` at `Type n`, a carrier at `Prop` keeps the `Prop`
-sort, and the carrier `Prop` or `Type`, each at `Type 1`, gives a quotient at
-`Type 1`. Quotient formation, `mk`, and `Quot.ind` work at these sorts.
+rejected at its own span. The surface elaborator sorts the quotient at a
+`Type` carrier's level: `A` at `Type n` gives `Quot(A, R)` at `Type n`, and
+the carrier terms `Prop` and `Type`, each at `Type 1`, give a quotient at
+`Type 1`. A carrier whose own type is `Prop` has no surface sort: the
+elaborator returns `Unknown`, so checking `Quot(A, R)` against `Prop`, `Type`,
+or `Type 1` reports `expected <sort>, found Unknown`. The kernel's `infer`
+accepts a `Prop` carrier and sorts such a quotient at `Prop`; the surface form
+does not claim a sort for that carrier. Quotient formation, `mk`, and
+`Quot.ind` work at the `Type` carrier levels above.
 
 `mk` injects an element. It is a check-mode form: the expected type must be
 `Quot(A, R)`, and the argument is checked against `A`. Infer mode has no rule,
@@ -780,8 +785,9 @@ proof-irrelevant, so different proofs of the same result do not distinguish
 the eliminators. Two `Quot.sound` proofs are equal by proof irrelevance
 because the equation is a proposition.
 
-`Quot(A, R)` sorts at the carrier's sort, and `mk` and `Quot.ind` work at
-higher sorts. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
+`Quot(A, R)` sorts at the carrier's `Type` level, and `mk` and `Quot.ind`
+work at higher `Type` sorts; a carrier whose own type is `Prop` is the surface
+limit above. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
 because the prelude declares `Eq[A: Type]` with its carrier parameter at
 `Type 0`; the restriction is the monomorphic `Eq` universe, not the quotient
 carrier. A `lift` whose result type lives above `Type 0` fails at its

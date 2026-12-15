@@ -50,9 +50,12 @@ items. The cycle-free subset (the 11 base modules plus `natTheory`,
 `measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`,
 together with `algebraInt` and `algebraVec`) is in the fragment and exports
 638 declarations in 24 modules and 35 groups with 15 audit entries, the
-55-statement lock, and 638 checked declarations. The ten type package facades
-remain outside the fragment; the exporter's module-id fallback now gives them
-distinct ids when the `doxa_stdlib` package config is unavailable.
+55-statement lock, and 638 checked declarations. The 13 package facades remain
+outside the fragment: the `Algebra` and `Rational` facades and the eleven
+domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`, `Nat`, `Option`, `Proofs`,
+`Prop`, `Sigma`, `Vec`). The exporter's module-id fallback gives
+facade modules distinct ids when the `doxa_stdlib` package config is
+unavailable.
 `algebraVec`'s checker out-of-memory is fixed by the stuck-recursor spine
 change, and the quote memo and iterative application bring the v1
 638-declaration artifact to 5.6 s and 909 MB. `intBase` is removed and
@@ -112,7 +115,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-15)
 
-Verified on 2026-12-15: kernel 1027 tests, tooling 1071 tests, checker 81
+Verified on 2026-12-15: kernel 1027 tests, tooling 1072 tests, checker 81
 tests, and stdlib 6 tests; the doc-block run checks 76 blocks, 24 fragments,
 and 2 reproducers. The fragment export is
 `77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20`
@@ -138,9 +141,11 @@ The declaration-boundary audit is closed. The remaining limits concern
 completeness. Solved metavariables are validated at the solve site, and the
 implemented rules are specified in [`SPEC.md`](../SPEC.md).
 Quotient construction, `mk`, `Quot.ind`, and soundness are checked;
-`Quot(A, R)` sorts at the carrier's sort and `mk` and `Quot.ind` work for
-higher-sort quotients. The Eq universe is monomorphic: the prelude declares
-`Eq[A: Type]` with its carrier at `Type 0`
+`Quot(A, R)` sorts at the carrier's `Type` level and `mk` and `Quot.ind` work
+for higher-sort `Type` quotients. A carrier whose own type is `Prop` has no
+surface sort (`Unknown`), so checking it against `Prop`, `Type`, or `Type 1`
+reports `expected <sort>, found Unknown`. The Eq universe is monomorphic: the
+prelude declares `Eq[A: Type]` with its carrier at `Type 0`
 (`doxa_stdlib/lib/stdlib/prelude.doxa:17`), so `lift`'s result type and
 `Quot.sound` are restricted to `Type 0` even though the quotient carrier is
 not, and the kernel has no universe polymorphism (`docs/RELEASE_NOTES.md`
@@ -408,7 +413,8 @@ legs, not their order.
 3. **Checker `Acc.rect` support and skipped groups.** `Acc.rect` is supported
    and already exercised by the fragment
    (`doxa_stdlib/lib/stdlib/descent.doxa`,
-   `doxa_stdlib/lib/stdlib/guardDescent.doxa`). A synthetic `toy-v1` artifact
+   `doxa_stdlib/lib/stdlib/guardDescent.doxa`, including `divBySub`,
+   `divGuard`, and `modGuard`). A synthetic `toy-v1` artifact
    with an `Acc` accessibility value and an `Acc.rect` definition checks
    through the existing generic derived-recursor path
    (`doxa_checker/test/fixtures/acc_rect.export.json`,
@@ -419,9 +425,10 @@ legs, not their order.
    no `wf_lex/group/holdB`, and the independent checker accepts it
    (`doxa_tooling/lib/src/export.dart`, `doxa_tooling/test/export_test.dart`).
    The remaining item is whether to onboard a lexicographic function into the
-   rational fragment; that would add an `Acc.rect` application and change the
-   export and statement lock, so it is a separate owner decision, and the
-   current fragment is unchanged.
+   rational fragment; that would add a lexicographically encoded function using
+   the nested `Acc.rect` scheme, with the corresponding export and
+   statement-lock changes, so it is a separate owner decision, and the current
+   fragment is unchanged.
 4. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
@@ -449,11 +456,15 @@ legs, not their order.
    `algebraBool.doxa`, `algebraVec.doxa`, `algebraInt.doxa`, and
    `rational.doxa`, so one package import supplies the classes, the `Bool`,
    `Vec A n`, and `Int`/`Rat` instances, and `product`. The facade remains
-   outside the fragment; it imports `rational.doxa`, the fragment root. The
-   type facades (`Bool`, `Vec`, `Rational`) stay type surfaces. The 24-module
-   subset is onboarded; the excluded modules (`option`, the `Algebra` and
-   `Rational` facades, and the ten type package facades) remain outside for
-   the reasons in the roadmap's onboarding row. The prime and divisibility layer is delivered in
+   outside the fragment; it imports `rational.doxa`, the fragment root. The 13
+   package facades remain outside the fragment: the `Algebra` and `Rational`
+   facades and the eleven domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`,
+   `Nat`, `Option`, `Proofs`, `Prop`, `Sigma`, `Vec`). The
+   `Rational` facade re-exports `rational.doxa`, the fragment root, so
+   importing it brings the fragment modules including `Nat` and `sum` into
+   scope; it is not a type-only surface. The 24-module subset is onboarded;
+   the excluded modules are `option.doxa` and the 13 package facades, which
+   remain outside for the reasons in the roadmap's onboarding rows. The prime and divisibility layer is delivered in
    `doxa_stdlib/lib/stdlib/numberTheory.doxa` and is in the fragment. The refl
    equation-argument finding is delivered
    (`doxa/test/bare_refl_equation_test.dart`); an underdetermined equation is

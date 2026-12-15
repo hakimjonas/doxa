@@ -103,7 +103,7 @@ val q: Type := Quot(Pair, sameSum)
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('a Type 1 quotient forms at Type 1', () {
+    test('a quotient with carrier term Prop (the sort) forms at Type 1', () {
       final r = runSource('''
 $_pairPrelude
 fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
@@ -113,7 +113,7 @@ val q: Type 1 := Quot(Prop, relProp)
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('mk works at a Type 1 quotient', () {
+    test('mk works at a quotient with carrier term Prop (the sort)', () {
       final r = runSource('''
 $_pairPrelude
 fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
@@ -123,19 +123,24 @@ val q: Quot(Prop, relProp) := mk (Eq Nat zero zero)
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('Quot.ind works at a Type 1 quotient into Prop', () {
-      final r = runSource('''
+    test(
+      'Quot.ind works at a quotient with carrier term Prop (the sort) into Prop',
+      () {
+        final r = runSource('''
 $_pairPrelude
 fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
 
 val total: (q: Quot(Prop, relProp)) -> Eq Nat zero zero :=
   Quot.ind ((A: Prop) => refl zero)
 ''');
-      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
-    });
+        expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      },
+    );
 
-    test('lift from a Type 1 carrier into a Type 0 result checks', () {
-      final r = runSource('''
+    test(
+      'lift from a quotient with carrier term Prop (the sort) into a Type 0 result checks',
+      () {
+        final r = runSource('''
 $_pairPrelude
 fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
 
@@ -143,7 +148,22 @@ val liftNat: Quot(Prop, relProp) -> Nat :=
   lift((A: Prop) => zero,
        (x: Prop) => (y: Prop) => (h: relProp x y) => refl zero)
 ''');
-      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+        expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      },
+    );
+
+    test('a carrier whose type is Prop is rejected with found Unknown', () {
+      for (final sort in ['Type', 'Prop', 'Type 1']) {
+        final r = runSource('''
+$_pairPrelude
+fun relP(x: Eq Nat zero zero, y: Eq Nat zero zero): Prop := Eq Nat zero zero
+
+val q: $sort := Quot(Eq Nat zero zero, relP)
+''');
+        expect(r.code, 1, reason: 'sort: $sort');
+        expect(r.stderr, contains('error: type mismatch'));
+        expect(r.stderr, contains('expected $sort, found Unknown'));
+      }
     });
 
     test('lift into Type is rejected through the compatibility proof', () {
@@ -163,8 +183,10 @@ val liftType: Quot(Prop, relProp) -> Type :=
       expect(r.stderr, contains('Eq Type Nat Nat'));
     });
 
-    test('Quot.sound is rejected on a Type 1 quotient', () {
-      final r = runSource('''
+    test(
+      'Quot.sound is rejected on a quotient with carrier term Prop (the sort)',
+      () {
+        final r = runSource('''
 $_pairPrelude
 fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
 
@@ -172,10 +194,11 @@ val soundProp: (x: Prop) -> (y: Prop) -> relProp x y ->
     Eq (Quot(Prop, relProp)) (mk x) (mk y) :=
   (x: Prop) => (y: Prop) => (h: relProp x y) => Quot.sound h
 ''');
-      expect(r.code, 1);
-      expect(r.stderr, contains('error: type mismatch'));
-      expect(r.stderr, contains('expected Type, found Type 1'));
-    });
+        expect(r.code, 1);
+        expect(r.stderr, contains('error: type mismatch'));
+        expect(r.stderr, contains('expected Type, found Type 1'));
+      },
+    );
 
     test('mk checks against the expected quotient type', () {
       final r = runSource('''

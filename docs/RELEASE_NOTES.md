@@ -269,14 +269,17 @@ These are design non-goals, not omissions:
   one parameter telescope gets no combined heads; its per-member recursors
   remain. A per-member parameter form is an owner decision.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
-  `(x: A) -> (y: A) -> Prop`; the quotient sorts at the carrier's sort, and
-  `mk`, `lift`, `Quot.sound`, and `Quot.ind` are checked and compute.
+  `(x: A) -> (y: A) -> Prop`; the quotient sorts at the carrier's `Type` level,
+  and `mk`, `lift`, `Quot.sound`, and `Quot.ind` are checked and compute.
   `Quot.ind` checks against a propositional family and computes
   (`doxa/test/quotient_test.dart:852`). `mk` and `Quot.ind` work for
-  higher-sort quotients. The limit is the monomorphic prelude `Eq[A: Type]` at
-  `Type 0` (`doxa_stdlib/lib/stdlib/prelude.doxa:17`): `lift`'s result type
-  and `Quot.sound` are restricted to `Type 0` (a higher-sort lift fails at
-  its compatibility proof), and the kernel has no universe polymorphism. The
+  higher-sort `Type` quotients. A carrier whose own type is `Prop` has no
+  surface sort: the elaborator returns `Unknown`, so checking it against
+  `Prop`, `Type`, or `Type 1` reports `expected <sort>, found Unknown`. The
+  limit is the monomorphic prelude `Eq[A: Type]` at `Type 0`
+  (`doxa_stdlib/lib/stdlib/prelude.doxa:17`): `lift`'s result type and
+  `Quot.sound` are restricted to `Type 0` (a higher-sort lift fails at its
+  compatibility proof), and the kernel has no universe polymorphism. The
   quotient-surface tests are in
   `doxa_tooling/test/quotient_surface_test.dart`.
 - **Typeclass instance targets**: an instance may target a type constructor

@@ -384,9 +384,14 @@ val intProduct_eq : Eq Int intProduct (pos (succ (succ zero))) :=
 ```
 
 `algebraVec.doxa` and `algebraInt.doxa` are in the rational fragment, and the
-facade imports `rational.doxa`, the fragment root. The facade remains outside
-the fragment; the type facades (`Bool`, `Vec`, `Rational`) stay type surfaces,
-and their algebra instances are reached through the algebra facade.
+facade imports `rational.doxa`, the fragment root. The 13 package facades
+remain outside the fragment: the `Algebra` and `Rational` facades and the
+eleven domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`, `Nat`, `Option`,
+`Proofs`, `Prop`, `Sigma`, `Vec`). The `Rational` facade re-exports
+`rational.doxa`, the fragment root, so importing it brings the fragment
+modules including `Nat` and `sum` into scope; it is not a type-only surface.
+The domain facades re-export their domain files, and their algebra instances
+are reached through the algebra facade.
 
 ---
 
@@ -1557,10 +1562,14 @@ check-mode form against `(q: Quot(A, R)) -> P q`, with a proposition-valued
 motive `P`; its proof `h` must inhabit `(a: A) -> P (mk a)`, and a Type-sorted
 motive is rejected with `QuotIndNeedsPropResult`. The elimination computes:
 applied to `mk a`, `Quot.ind h` reduces to `h a`. `Quot(A, R)` sorts at the
-carrier's sort, and `mk` and `Quot.ind` work for higher-sort quotients.
-`lift`'s result type and `Quot.sound` are restricted to `Type 0` because the
-prelude `Eq[A: Type]` is fixed at `Type 0`; the limitation is the monomorphic
-`Eq` universe, not the quotient carrier.
+carrier's `Type` level: `A` at `Type n` gives the quotient at `Type n`, and the
+carrier terms `Prop` and `Type`, each at `Type 1`, give a quotient at `Type 1`;
+`mk` and `Quot.ind` work at those `Type` levels. A carrier whose own type is
+`Prop` has no surface sort: the elaborator returns `Unknown`, and checking the
+form against `Prop`, `Type`, or `Type 1` reports `expected <sort>, found
+Unknown`. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
+because the prelude `Eq[A: Type]` is fixed at `Type 0`; the limitation is the
+monomorphic `Eq` universe, not the quotient carrier.
 
 ---
 

@@ -723,7 +723,7 @@ void main() {
 
     // --- Quotient singleton elimination / Lean 3 soundness tests ---
 
-    test('Quot with a Prop carrier infers at Type 1', () {
+    test('Quot with carrier term Prop (the sort) infers at Type 1', () {
       // `(a: Prop) => (b: Prop) => a` is Prop-valued, so it is a
       // relation on Prop.
       const q = TQuot(TProp(), TLam(TProp(), TLam(TProp(), TBound(1))));
@@ -735,7 +735,7 @@ void main() {
     });
 
     test(
-      'Quot with Prop carrier is Type-sorted, not Prop-sorted (Lean 3 fix is architectural)',
+      'Quot with carrier term Prop (the sort) is Type-sorted, not Prop-sorted',
       () {
         const q = TQuot(TProp(), TLam(TProp(), TLam(TProp(), TBound(1))));
         const ctx = CNil.withRegistries(dataDecls: [], topBindings: {});

@@ -90,10 +90,12 @@ trust changes in `--diff`. The registry-closure audit keeps its existing
 findings; a new tactic block or trust use is visible in the manifest diff.
 
 Planned. The remaining standard-library modules outside rational-v1 (the
-standalone `option.doxa` and the 13 package facades), other fragments,
-`doxa_stdlib/lib/spec/statements.doxa`, and the examples join the checked-in
-manifest when those modules enter a fragment; a package-wide manifest follows
-at that point.
+standalone `option.doxa` and the 13 package facades: the `Algebra` and
+`Rational` facades and the eleven domain facades `Bool`, `Eqb`, `Eq`, `Int`,
+`List`, `Nat`, `Option`, `Proofs`, `Prop`, `Sigma`, and `Vec`), other
+fragments, `doxa_stdlib/lib/spec/statements.doxa`, and the examples join the
+checked-in manifest when those modules enter a fragment; a package-wide
+manifest follows at that point.
 
 ### Definitions compute
 
