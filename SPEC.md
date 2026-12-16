@@ -673,7 +673,9 @@ The block heads are ordinary flat top-level names. A dotted reference such as
 `Even.Odd.rec` resolves by flattening the dotted name and looking it up in the
 top-level bindings; no namespace entry is added. A block whose members have
 different parameter telescopes gets no combined heads; its per-member heads
-remain. A per-member parameter form for that shape is an owner decision. A
+remain. A per-member parameter form for that shape is a documented limit; the
+agreed disposition is in [`docs/LIMIT_DECISIONS.md`](docs/LIMIT_DECISIONS.md)
+item 1. A
 family `match` over a mutual member keeps the per-member recursor, because its
 arms cover the scrutinee's constructors only.
 

@@ -238,3 +238,12 @@ probably breadth.
 A change to a convention updates this document and the rules in
 [`AGENTS.md`](../AGENTS.md). The release bar in
 [`RELEASEWORTHY.md`](RELEASEWORTHY.md) does not change with this document.
+
+Limits follow the same rule. A documented limit stays only when the calculus,
+soundness, a deliberate readability or verifiability trade-off, an external
+platform or API constraint, or an owner hold requires it. Cost and current
+usage determine the order of work only. [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+records the agreed dispositions for documented limits and the proposed
+capability and usability map; current behavior remains as specified until an
+implementation lands. This document states the human-facing direction; the
+release bar in [`RELEASEWORTHY.md`](RELEASEWORTHY.md) is separate.

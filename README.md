@@ -14,6 +14,12 @@ have never been published. Publishing is on hold until the project is ready.
 The bar a release must meet is
 [`docs/RELEASEWORTHY.md`](docs/RELEASEWORTHY.md).
 
+Doxa aims for capability comparable to other proof assistants without a
+deadline. Cost and current usage affect the order of work only. Current limits,
+the agreed dispositions for them, and the proposed priority map are in
+[`docs/LIMIT_DECISIONS.md`](docs/LIMIT_DECISIONS.md); the human-facing direction
+is in [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md).
+
 ## Requirements
 
 Doxa requires Dart 3.7 or later.
@@ -119,6 +125,9 @@ a configuration error instead of falling back to a relative path.
   the implemented typing rules.
 - [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md) states the design
   principles for the kernel, the tooling, and the library.
+- [`docs/LIMIT_DECISIONS.md`](docs/LIMIT_DECISIONS.md) records the agreed
+  decisions on documented limits and the prioritized capability and usability
+  map.
 - [`docs/PRINCIPLES_AUDIT.md`](docs/PRINCIPLES_AUDIT.md) records a dated audit
   of the standard library against the review rules.
 - [`docs/STATEMENTS.md`](docs/STATEMENTS.md) is the headline statement

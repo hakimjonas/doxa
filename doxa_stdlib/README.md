@@ -30,7 +30,10 @@ The library conventions are in
 [`docs/DESIGN_PRINCIPLES.md`](../docs/DESIGN_PRINCIPLES.md). The runnable
 examples and their convention are in [`example/README.md`](example/README.md).
 A new definition or operation adds at least one concrete evaluation in the
-matching example file or in a test, and review checks the rule.
+matching example file or in a test, and review checks the rule. Current library
+scope is described here; the agreed dispositions for documented limits and the
+proposed capability map are in
+[`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md).
 
 The names and conventions follow prior systems. The type names `Nat`, `Int`,
 and `Rat` and the class hierarchy follow Lean and mathlib. The total division

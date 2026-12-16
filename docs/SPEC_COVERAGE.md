@@ -87,8 +87,13 @@ shape's skip is tested in `mutual_data_test`.
 
 **Different parameter telescopes.** A block whose members do not share one
 parameter telescope gets no combined heads; its per-member heads remain. A
-per-member parameter form for that shape is an owner decision.
-`doxa_tooling/test/mutual_data_test.dart` checks the skip.
+per-member parameter form for that shape is a documented limit; the agreed
+disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+item 1). `doxa_tooling/test/mutual_data_test.dart` checks the skip.
+
+The agreed dispositions for the documented limits, including the different
+telescope shape and the quotient universe boundary, are in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current behavior is unchanged.
 
 ## Closed gaps
 

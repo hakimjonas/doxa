@@ -8,8 +8,8 @@ normative for the surface language and the elaborator.
 This document is the first-increment design. The current artifact state, with
 the measured test counts and the export and checker status, is in
 [`README.md`](../README.md) and
-[`docs/RELEASEWORTHY.md`](RELEASEWORTHY.md). The non-goals in section 11 scope
-that increment.
+[`docs/RELEASEWORTHY.md`](RELEASEWORTHY.md). The scope limits in section 11
+define that increment.
 
 ## 1. Purpose
 
@@ -1069,7 +1069,7 @@ same form as the rest of the export.
 The prelude is always part of the fragment. Every module's import list includes
 `doxa_stdlib/stdlib/prelude`, because its names are ambient in the kernel.
 
-## 11. Non-goals
+## 11. Scope limits of this increment
 
 This increment does not provide:
 
@@ -1077,6 +1077,11 @@ This increment does not provide:
 - quotient or `SProp` declarations in the first fragment;
 - a reserved export tag for `Quot.ind`;
 - universe polymorphism beyond the schema's `var` slot.
+
+These are limits of the first-increment design, not permanent project non-goals.
+The agreed dispositions for documented limits and the prioritized capability
+and usability map are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current
+behavior stays as described here until an implementation lands.
 
 ## 12. Doc-block hygiene
 
