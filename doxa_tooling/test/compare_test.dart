@@ -47,6 +47,63 @@ StatementSpec _statement(
   body: body ?? const TProp(),
 );
 
+Map<String, Object?> _projectionPiJson(String field) => {
+  'tag': 'pi',
+  'icit': 'explicit',
+  'domain': {'tag': 'data', 'id': 'mod/Rec', 'args': <Object?>[]},
+  'codomain': {
+    'tag': 'proj',
+    'expr': {'tag': 'bound', 'index': 0},
+    'field': field,
+  },
+};
+
+Term _projectionPi(String field) =>
+    TPi(const TData('Rec', <Term>[]), TProj(const TBound(0), field));
+
+Map<String, Object?> _natMatchPiJson() => {
+  'tag': 'pi',
+  'icit': 'explicit',
+  'domain': {'tag': 'data', 'id': 'mod/Nat', 'args': <Object?>[]},
+  'codomain': {
+    'tag': 'match',
+    'scrutinee': {'tag': 'bound', 'index': 0},
+    'motive': null,
+    'cases': [
+      {
+        'ctor': 'zero',
+        'nBinders': 0,
+        'body': {
+          'tag': 'ctor',
+          'data': 'mod/Nat',
+          'name': 'zero',
+          'args': <Object?>[],
+        },
+      },
+      {
+        'ctor': 'succ',
+        'nBinders': 1,
+        'body': {'tag': 'bound', 'index': 0},
+      },
+    ],
+  },
+};
+
+Term _natMatchPi({bool succZeroArm = false}) => TPi(
+  const TData('Nat', <Term>[]),
+  TMatch(const TBound(0), null, [
+    TMatchCase(
+      'zero',
+      0,
+      succZeroArm
+          ? const TConstr('Nat', 'succ', [TConstr('Nat', 'zero', <Term>[])])
+          : const TConstr('Nat', 'zero', <Term>[]),
+      const <String?>[],
+    ),
+    const TMatchCase('succ', 1, TBound(0), <String?>[null]),
+  ]),
+);
+
 String _lock(
   Map<String, String> declarations, {
   String fragment = 'test-v1',
@@ -251,6 +308,98 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('a stuck projection over a neutral binder converts', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement('a', _hashA, body: _projectionPi('_super')),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _projectionPiJson('_super')},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, isEmpty);
+      expect(result.counts['matched'], 1);
+    });
+
+    test('a projection mismatch reports both pretty-printed terms', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement('a', _hashA, body: _projectionPi('other')),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _projectionPiJson('_super')},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], '(_a: Rec) -> _a._super');
+      expect(finding['specType'], '(_a: Rec) -> _a.other');
+      expect(finding['message'], contains('conversion failed'));
+      expect(result.counts['mismatched'], 1);
+    });
+
+    test('a projection does not convert with a non-projection term', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement(
+            'a',
+            _hashA,
+            body: const TPi(TData('Rec', <Term>[]), TBound(0)),
+          ),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _projectionPiJson('_super')},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], '(_a: Rec) -> _a._super');
+      expect(finding['specType'], '(_a: Rec) -> _a');
+      expect(result.counts['mismatched'], 1);
+    });
+
+    test('a stuck match over a neutral scrutinee converts', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA, body: _natMatchPi())},
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _natMatchPiJson()},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, isEmpty);
+      expect(result.counts['matched'], 1);
+    });
+
+    test('a match mismatch reports both pretty-printed terms', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement('a', _hashA, body: _natMatchPi(succZeroArm: true)),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _natMatchPiJson()},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], contains('match _a'));
+      expect(finding['specType'], contains('match _a'));
+      expect(finding['exportType'], isNot(finding['specType']));
+      expect(finding['message'], contains('conversion failed'));
+      expect(result.counts['mismatched'], 1);
     });
   });
 

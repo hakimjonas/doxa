@@ -1,5 +1,4 @@
-/// The core term decoder: tags, name resolution, malformed input, and the
-/// match/projection guard for statement types.
+/// The core term decoder: tags, name resolution, and malformed input.
 library;
 
 import 'package:doxa/doxa.dart';
@@ -39,7 +38,7 @@ void main() {
     expect(pi, const TPi(TData('Nat', <Term>[]), TData('Nat', <Term>[])));
   });
 
-  test('decodes match and projection nodes for the guard', () {
+  test('decodes match and projection nodes', () {
     final match = decodeCoreTerm({
       'tag': 'match',
       'scrutinee': {
@@ -57,22 +56,19 @@ void main() {
         },
       ],
     });
-    expect(containsMatchOrProjection(match), isTrue);
+    expect(
+      match,
+      const TMatch(TConstr('Nat', 'zero', <Term>[]), null, [
+        TMatchCase('zero', 0, TProp(), <String?>[]),
+      ]),
+    );
 
     final projection = decodeCoreTerm({
       'tag': 'proj',
       'expr': {'tag': 'name', 'id': 'doxa_stdlib/stdlib/rational/ratZero'},
       'field': 'num',
     });
-    expect(containsMatchOrProjection(projection), isTrue);
-
-    final pi = decodeCoreTerm({
-      'tag': 'pi',
-      'icit': 'explicit',
-      'domain': {'tag': 'prop'},
-      'codomain': {'tag': 'prop'},
-    });
-    expect(containsMatchOrProjection(pi), isFalse);
+    expect(projection, const TProj(TTop('ratZero'), 'num'));
   });
 
   test('a malformed term is a CoreTermError', () {
