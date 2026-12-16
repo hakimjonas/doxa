@@ -19,11 +19,13 @@ project is ready.
   `rational-v1` slice and its output unchanged. While scanning
   `doxa_stdlib/lib/stdlib`, `prelude.doxa` is not added as a root; the embedded
   prelude remains the prelude module record.
-- Added the checked-in package-wide manifest `docs/trust/stdlib.json` for
-  fragment `stdlib`: 641 declaration records in 38 modules, with core hash
+- Added the checked-in package-wide trust manifest `docs/trust/stdlib.json` for
+  fragment `stdlib`: 641 declaration records across 25 declaration-bearing
+  modules, with core hash
   `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` and
   SHA-256 `2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483`.
-  The package-wide export covers all 38 `.doxa` files under
+  The package-wide export manifest has 38 module records, including 13
+  declaration-free facades; the export covers all 38 `.doxa` files under
   `doxa_stdlib/lib/stdlib` (25 top-level files and 13 facades), with 641
   declarations (28 inductives, 613 definitions) and 35 groups; `option.doxa`
   contributes `Option`, `optionMap`, and `getOrElse`, and the 13 facades are

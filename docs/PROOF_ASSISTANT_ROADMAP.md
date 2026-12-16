@@ -40,7 +40,7 @@ roadmap is the order of the work that meets it.
 | Export (rational-v1 slice) | 638 declarations, 1.23 MB; file SHA-256 `77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export (package-wide `stdlib`) | 641 declarations, 38 modules; file SHA-256 `ca8caf0dad0b87bb20ba4fa88c655cdeff5f6116b28d3bdfe95ee9a1f3026124` | `doxa export --out ... --fragment stdlib doxa_stdlib/lib/stdlib` |
 | Trust manifest (rational-v1) | 638 declarations, 24 modules; SHA-256 `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d` | `docs/trust/rational-v1.json` |
-| Trust manifest (`stdlib`) | 641 declarations, 38 modules; SHA-256 `2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483` | `docs/trust/stdlib.json` |
+| Trust manifest (`stdlib`) | 641 declaration records across 25 declaration-bearing modules; the export manifest has 38 module records including 13 declaration-free facades; SHA-256 `2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483` | `docs/trust/stdlib.json` |
 | Export core hash (rational-v1) | `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289` | `export.json`, `manifest.coreSha256` |
 | Export core hash (`stdlib`) | `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` | `export.json`, `manifest.coreSha256` |
 | Independent checker | OK for `rational-v1` (638: 27 inductives, 611 definitions, 35 groups; 51 derived recursors; 1.36 s reported) and `stdlib` (641: 28 inductives, 613 definitions, 35 groups; 53 derived recursors) | `doxa_checker/bin/doxa_checker.dart --export ... --root .` |

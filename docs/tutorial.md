@@ -1804,12 +1804,14 @@ doxa trust --export /tmp/doxa-stdlib/export.json --verify docs/trust/stdlib.json
 ```
 
 `docs/trust/rational-v1.json` is the checked-in manifest for the stable
-`rational-v1` slice: 638 declarations in 24 modules, sorted by id, with one
-declaration per line. `docs/trust/stdlib.json` is the checked-in manifest for
-the package-wide `stdlib` fragment: 641 declarations in 38 modules, including
-`option.doxa` and 13 declaration-free facade module records, with fragment
-`stdlib`. The embedded prelude is the prelude record; `prelude.doxa` is not
-added as a root during the directory scan. Each record has `id`, `kind`,
+`rational-v1` slice: 638 declaration records across 24 declaration-bearing
+modules, sorted by id, with one declaration per line. `docs/trust/stdlib.json`
+is the checked-in trust manifest for the package-wide `stdlib` fragment: 641
+declaration records across 25 declaration-bearing modules, with fragment
+`stdlib`. The package-wide export manifest has 38 module records, including 13
+declaration-free facade module records and `option.doxa`. The embedded prelude
+is the prelude record; `prelude.doxa` is not added as a root during the
+directory scan. Each record has `id`, `kind`,
 `module`, `trust` (`opaque`, `quotient`, `sprop`), `tacticBlocks` (`kind` and
 byte `span`), `recursion` (the source form and measure, the core recursion
 group, decreasing argument, and arity when core recursion exists, and the

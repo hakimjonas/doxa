@@ -82,10 +82,12 @@ writes each source declaration's tactic blocks (headline, nested, and
 [`CORE.md`](CORE.md) section 7.4 states the schema. `doxa trust` derives
 [`trust/rational-v1.json`](trust/rational-v1.json) and
 [`trust/stdlib.json`](trust/stdlib.json) from the export alone. The
-rational-v1 slice manifest has one record per declaration (638 records in 24
-modules); the package-wide `stdlib` manifest has 641 records in 38 modules and
-includes `option.doxa` and 13 declaration-free facade module records. Each
-record is sorted by id and carries the own opaque, quotient, and SProp flags,
+rational-v1 slice manifest has one record per declaration (638 records across
+24 declaration-bearing modules); the package-wide `stdlib` trust manifest has
+641 declaration records across 25 declaration-bearing modules; the package-wide
+export manifest has 38 module records, including 13 declaration-free facades.
+Each record is sorted by id and carries the own opaque, quotient, and SProp
+flags,
 the tactic blocks, the recursion record, and transitive trust-bearing
 `restsOn` entries with their kinds. CI regenerates both manifests and fails on
 drift, and a PR diff shows changed declarations. `doxa review`, the

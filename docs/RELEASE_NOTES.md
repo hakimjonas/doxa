@@ -120,12 +120,15 @@ checked programs outside the exported fragments and their trust manifests.
   `nestedMeasuredMatch: true`. `doxa trust` writes and verifies the checked-in
   per-declaration manifests with own opaque, quotient, and SProp flags, tactic
   blocks, recursion records, and transitive `restsOn` entries:
-  `docs/trust/rational-v1.json` (638 declarations, 24 modules, the stable
-  legacy slice) and `docs/trust/stdlib.json` (641 declarations, 38 modules,
-  fragment `stdlib`). The package-wide `stdlib` export covers all 38 `.doxa`
-  files under `doxa_stdlib/lib/stdlib`, including `option.doxa` and 13
-  declaration-free facade module records, with 641 declarations (28 inductives,
-  613 definitions), 35 groups, and 15 audit entries with no findings. `doxa
+  `docs/trust/rational-v1.json` (638 declaration records across 24
+  declaration-bearing modules, the stable legacy slice) and
+  `docs/trust/stdlib.json` (641 declaration records across 25
+  declaration-bearing modules, fragment `stdlib`). The package-wide `stdlib`
+  export manifest has 38 module records, including 13 declaration-free
+  facades; the export covers all 38 `.doxa` files under
+  `doxa_stdlib/lib/stdlib`, including `option.doxa`, with 641 declarations
+  (28 inductives, 613 definitions), 35 groups, and 15 audit entries with no
+  findings. `doxa
   export --out DIR --fragment NAME PATH [PATH ...]` accepts any non-empty
   fragment name and file or directory roots; directories expand recursively in
   sorted canonical path order. The independent checker accepts any non-empty

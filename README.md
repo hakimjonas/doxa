@@ -159,7 +159,8 @@ programs; neither is part of the library manifest.
   checked-in per-declaration trust manifest for the `rational-v1` slice.
 - [`docs/trust/stdlib.json`](docs/trust/stdlib.json) is the checked-in
   per-declaration trust manifest for the package-wide `stdlib` fragment
-  (641 declarations in 38 modules).
+  (641 declaration records across 25 declaration-bearing modules; the export
+  manifest has 38 module records, including 13 declaration-free facades).
 - [`docs/tutorial.md`](docs/tutorial.md) introduces the language through
   checked examples.
 - [`docs/proof-guide.md`](docs/proof-guide.md) describes the natural-number

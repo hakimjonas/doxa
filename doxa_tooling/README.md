@@ -55,9 +55,12 @@ dart run bin/doxa.dart trust --export /tmp/doxa-stdlib/export.json \
 ```
 
 `docs/trust/rational-v1.json` has one record per rational-v1 declaration
-(638 records in 24 modules), and `docs/trust/stdlib.json` has one record per
-package-wide declaration (641 records in 38 modules, fragment `stdlib`). Each
-record is sorted by id and carries the own opaque, quotient, and SProp flags,
+(638 records across 24 declaration-bearing modules), and
+`docs/trust/stdlib.json` has one record per package-wide declaration (641
+declaration records across 25 declaration-bearing modules, fragment `stdlib`);
+the package-wide export manifest has 38 module records, including 13
+declaration-free facades. Each record is sorted by id and carries the own
+opaque, quotient, and SProp flags,
 tactic blocks, recursion record, and transitive trust-bearing `restsOn`
 entries with their kinds (`opaque`, `quotient`, `sprop`, `tacticBlock`, and
 `decreasingBy`). `--verify` regenerates the manifest and exits 1 naming the
