@@ -6,6 +6,25 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Independent checker recursion verification**
+
+- `doxa_checker/lib/src/recursion.dart` verifies the structural recursion
+  guard for guarded recursive definitions (`recursion` metadata present) and
+  rejects failures with `RecursionUnverified`. It checks fully applied
+  same-group calls whose designated argument is a strict subterm of the
+  caller's designated parameter, introduces strict subterms for match pattern
+  binders and recursor method constructor binders, rejects unapplied and
+  under-applied references and unguarded self-calls, and rejects cycles in the
+  unguarded cross-member graph while accepting acyclic mutual groups.
+- Definitions with core recursion null remain ordinary terms checked by
+  typing and conversion, including encoded `Acc.rect` and lexicographic-tuple
+  definitions. A null-recursion definition whose body refers to its own
+  declaration id is rejected with `RecursionUnverified`.
+- `doxa_checker/test/recursion_test.dart` adds positive and negative guard
+  tests plus a checked copy of the 638-declaration fragment. The checker tests
+  grow from 81 to 93. The fragment export, core hash, trust manifest,
+  statement lock, and declaration and group counts are unchanged.
+
 **Comparator projection conversion and Vec statement lock**
 
 - `doxa compare` now evaluates the export type and the specification statement

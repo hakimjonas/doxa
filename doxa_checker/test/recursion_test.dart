@@ -1,0 +1,491 @@
+/// Independent structural-recursion guard tests.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:doxa_checker/doxa_checker.dart';
+import 'package:doxa_checker/src/artifact.dart' show canonicalJson;
+import 'package:doxa_checker/src/term.dart';
+import 'package:test/test.dart';
+
+Map<String, Object?> _term(Term term) => switch (term) {
+  TType(:final level) => {
+    'tag': 'type',
+    'level': {'tag': 'const', 'value': level},
+  },
+  TProp() => {'tag': 'prop'},
+  TSProp() => {'tag': 'sprop'},
+  TBound(:final index) => {'tag': 'bound', 'index': index},
+  TTop(:final name) => {'tag': 'name', 'id': name},
+  TApp(:final fn, :final arg) => {
+    'tag': 'app',
+    'fn': _term(fn),
+    'arg': _term(arg),
+  },
+  TLam(:final domain, :final body, :final implicit) => {
+    'tag': 'lam',
+    'icit': implicit ? 'implicit' : 'explicit',
+    'domain': _term(domain),
+    'body': _term(body),
+  },
+  TPi(:final domain, :final codomain, :final implicit) => {
+    'tag': 'pi',
+    'icit': implicit ? 'implicit' : 'explicit',
+    'domain': _term(domain),
+    'codomain': _term(codomain),
+  },
+  TData(:final name, :final args) => {
+    'tag': 'data',
+    'id': name,
+    'args': [for (final arg in args) _term(arg)],
+  },
+  TConstr(:final dataName, :final ctorName, :final args) => {
+    'tag': 'ctor',
+    'data': dataName,
+    'name': ctorName,
+    'args': [for (final arg in args) _term(arg)],
+  },
+  TRec(:final dataName, :final motiveSort, :final branches) => {
+    'tag': 'recursor',
+    'inductive': dataName,
+    'motiveSort': motiveSort == null ? null : _term(motiveSort),
+    'branches': branches,
+  },
+  TMutualRec(
+    :final members,
+    :final member,
+    :final motiveSorts,
+    :final branches,
+  ) =>
+    {
+      'tag': 'mutualRecursor',
+      'members': members,
+      'member': member,
+      'motiveSorts': [
+        for (final sort in motiveSorts) sort == null ? null : _term(sort),
+      ],
+      'branches': branches,
+    },
+  TMatch(:final scrutinee, :final motive, :final cases) => {
+    'tag': 'match',
+    'scrutinee': _term(scrutinee),
+    'motive': motive == null ? null : _term(motive),
+    'cases': [
+      for (final arm in cases)
+        {
+          'ctor': arm.ctorName,
+          'nBinders': arm.nBinders,
+          'body': _term(arm.body),
+        },
+    ],
+  },
+  TProj(:final expr, :final field) => {
+    'tag': 'proj',
+    'expr': _term(expr),
+    'field': field,
+  },
+};
+
+Map<String, Object?> _natDecl() => {
+  'id': 'test/Nat',
+  'kind': 'inductive',
+  'params': <Object?>[],
+  'indices': <Object?>[],
+  'sort': _term(const TType(0)),
+  'paramsCovariant': <Object?>[],
+  'constructors': [
+    {
+      'name': 'zero',
+      'type': _term(const TData('test/Nat', <Term>[])),
+      'resultParams': <Object?>[],
+    },
+    {
+      'name': 'succ',
+      'type': _term(
+        const TPi(TData('test/Nat', <Term>[]), TData('test/Nat', <Term>[])),
+      ),
+      'resultParams': <Object?>[],
+    },
+  ],
+};
+
+Map<String, Object?> _defDecl(
+  String bare, {
+  required Term type,
+  required Term body,
+  String? group,
+  int? decreasingArg,
+  int? arity,
+}) => {
+  'id': 'test/$bare',
+  'kind': 'definition',
+  'type': _term(type),
+  'body': _term(body),
+  'opaque': false,
+  'recursion':
+      group == null
+          ? null
+          : {'group': group, 'decreasingArg': decreasingArg, 'arity': arity},
+};
+
+Map<String, Object?> _artifact(
+  List<Map<String, Object?>> declarations,
+  List<Map<String, Object?>> groups,
+) {
+  final core = {'declarations': declarations};
+  final hash = sha256.convert(utf8.encode(canonicalJson(core))).toString();
+  return {
+    'manifest': {
+      'formatVersion': 1,
+      'fragment': 'toy-v1',
+      'capabilities': <Object?>['inductives', 'match-sugar'],
+      'coreSha256': hash,
+      'modules': <Object?>[],
+      'skipped': <Object?>[],
+      'graph': {'modules': <String, Object?>{}, 'edges': <String, Object?>{}},
+      'groups': groups,
+    },
+    'core': core,
+    'semantic': {'declarations': <Object?>[]},
+  };
+}
+
+Term _nat() => const TData('test/Nat', <Term>[]);
+Term _zero() => const TConstr('test/Nat', 'zero', <Term>[]);
+Term _succ(Term arg) => TConstr('test/Nat', 'succ', <Term>[arg]);
+Term _top(String bare) => TTop('test/$bare');
+Term _natFun() => TPi(_nat(), _nat());
+Term _lamNat(Term body) => TLam(_nat(), body);
+TApp _app(Term fn, Term arg) => TApp(fn, arg);
+TApp _apply(Term fn, List<Term> args) {
+  var result = fn;
+  for (final arg in args) {
+    result = TApp(result, arg);
+  }
+  return result as TApp;
+}
+
+Map<String, Object?> _singleGroup(String bare) => {
+  'id': 'test/group/$bare',
+  'members': <String>[bare],
+};
+
+void _run(Map<String, Object?> artifact) {
+  final dir = Directory.systemTemp.createTempSync('doxa_recursion-');
+  addTearDown(() {
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+  final file = File('${dir.path}/artifact.json')
+    ..writeAsStringSync(jsonEncode(artifact));
+  checkArtifact(loadArtifact(file.path));
+}
+
+void _expectUnverified(
+  Map<String, Object?> artifact, {
+  required String declaration,
+  String? messageContains,
+}) {
+  final dir = Directory.systemTemp.createTempSync('doxa_recursion-');
+  addTearDown(() {
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+  final file = File('${dir.path}/artifact.json')
+    ..writeAsStringSync(jsonEncode(artifact));
+  expect(
+    () => checkArtifact(loadArtifact(file.path)),
+    throwsA(
+      isA<CheckerError>()
+          .having((error) => error.kind, 'kind', 'RecursionUnverified')
+          .having((error) => error.rule, 'rule', 'CORE 8.4')
+          .having((error) => error.declaration, 'declaration', declaration)
+          .having(
+            (error) => error.message,
+            'message',
+            messageContains == null ? anything : contains(messageContains),
+          ),
+    ),
+  );
+}
+
+Map<String, Object?> _recursiveDouble() {
+  final body = _lamNat(
+    TMatch(const TBound(0), null, [
+      const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+      MatchCase('succ', 1, _succ(_succ(_app(_top('double'), const TBound(0))))),
+    ]),
+  );
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'double',
+        type: _natFun(),
+        body: body,
+        group: 'test/group/double',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [_singleGroup('double')],
+  );
+}
+
+Map<String, Object?> _mutualAcyclic() {
+  final f = _lamNat(
+    TMatch(const TBound(0), null, [
+      const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+      MatchCase('succ', 1, _app(_top('g'), const TBound(1))),
+    ]),
+  );
+  final g = _lamNat(
+    TMatch(const TBound(0), null, [
+      const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+      MatchCase('succ', 1, _app(_top('f'), const TBound(0))),
+    ]),
+  );
+  const group = {
+    'id': 'test/group/mutual',
+    'members': <String>['f', 'g'],
+  };
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'f',
+        type: _natFun(),
+        body: f,
+        group: 'test/group/mutual',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+      _defDecl(
+        'g',
+        type: _natFun(),
+        body: g,
+        group: 'test/group/mutual',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [group],
+  );
+}
+
+Map<String, Object?> _mutualCycle() {
+  final f = _lamNat(_app(_top('g'), const TBound(0)));
+  final g = _lamNat(_app(_top('f'), const TBound(0)));
+  const group = {
+    'id': 'test/group/mutual',
+    'members': <String>['f', 'g'],
+  };
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'f',
+        type: _natFun(),
+        body: f,
+        group: 'test/group/mutual',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+      _defDecl(
+        'g',
+        type: _natFun(),
+        body: g,
+        group: 'test/group/mutual',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [group],
+  );
+}
+
+Map<String, Object?> _recursorDefinition({required bool passConstructor}) {
+  final motive = _lamNat(_nat());
+  final base = _zero();
+  final stepBody = _succ(_app(_top('rec'), TBound(passConstructor ? 1 : 0)));
+  final step = TLam(_nat(), TLam(_nat(), stepBody));
+  final recursor = _apply(
+    const TRec('test/Nat', branches: <String>['zero', 'succ']),
+    [motive, base, step, const TBound(0)],
+  );
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'rec',
+        type: _natFun(),
+        body: _lamNat(recursor),
+        group: 'test/group/rec',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [_singleGroup('rec')],
+  );
+}
+
+void main() {
+  test('the toy recursive double passes the guard verifier', () {
+    final artifact = loadArtifact('test/fixtures/toy.export.json');
+    checkArtifact(artifact);
+    expect(artifact.globals.defs['toy/double']!.verified, isTrue);
+  });
+
+  test('the rational fragment checks with the guard verifier', () {
+    final artifact = loadArtifact(
+      'test/fixtures/rational.export.json',
+      root: '..',
+    );
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'rational-v1');
+    expect(summary.declarations, 638);
+    expect(summary.inductives, 27);
+    expect(summary.definitions, 611);
+    expect(summary.groups, 35);
+    var recursive = 0;
+    for (final def in artifact.globals.defs.values) {
+      if (!def.recursive) continue;
+      recursive++;
+      expect(def.verified, isTrue, reason: def.id);
+    }
+    expect(recursive, 37);
+  });
+
+  test('a self-call passing the designated parameter unchanged fails', () {
+    final artifact = _artifact(
+      [
+        _natDecl(),
+        _defDecl(
+          'loop',
+          type: _natFun(),
+          body: _lamNat(_app(_top('loop'), const TBound(0))),
+          group: 'test/group/loop',
+          decreasingArg: 0,
+          arity: 1,
+        ),
+      ],
+      [_singleGroup('loop')],
+    );
+    _expectUnverified(
+      artifact,
+      declaration: 'test/loop',
+      messageContains: 'not guarded',
+    );
+  });
+
+  test('a self-call passing a constructor subterm succeeds', () {
+    _run(_recursiveDouble());
+  });
+
+  test('an unapplied recursive reference fails', () {
+    final artifact = _artifact(
+      [
+        _natDecl(),
+        _defDecl(
+          'loop',
+          type: _natFun(),
+          body: _lamNat(_app(TLam(_natFun(), _zero()), _top('loop'))),
+          group: 'test/group/loop',
+          decreasingArg: 0,
+          arity: 1,
+        ),
+      ],
+      [_singleGroup('loop')],
+    );
+    _expectUnverified(
+      artifact,
+      declaration: 'test/loop',
+      messageContains: 'not a fully applied call',
+    );
+  });
+
+  test('an under-applied recursive call fails', () {
+    final arityTwoType = TPi(_nat(), _natFun());
+    final body = TLam(
+      _nat(),
+      TLam(
+        _nat(),
+        _app(TLam(_natFun(), _zero()), _app(_top('f'), const TBound(1))),
+      ),
+    );
+    final artifact = _artifact(
+      [
+        _natDecl(),
+        _defDecl(
+          'f',
+          type: arityTwoType,
+          body: body,
+          group: 'test/group/f',
+          decreasingArg: 0,
+          arity: 2,
+        ),
+      ],
+      [_singleGroup('f')],
+    );
+    _expectUnverified(
+      artifact,
+      declaration: 'test/f',
+      messageContains: 'under-applied',
+    );
+  });
+
+  test('an acyclic unguarded mutual graph is accepted', () {
+    final artifact = _mutualAcyclic();
+    _run(artifact);
+    // Reload to inspect the verified flags set by the check.
+    final dir = Directory.systemTemp.createTempSync('doxa_recursion-');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final file = File('${dir.path}/artifact.json')
+      ..writeAsStringSync(jsonEncode(artifact));
+    final loaded = loadArtifact(file.path);
+    checkArtifact(loaded);
+    expect(loaded.globals.defs['test/f']!.verified, isTrue);
+    expect(loaded.globals.defs['test/g']!.verified, isTrue);
+  });
+
+  test('an unguarded mutual cycle fails', () {
+    _expectUnverified(
+      _mutualCycle(),
+      declaration: 'test/g',
+      messageContains: 'test/f',
+    );
+  });
+
+  test('a non-recursive definition with a self-reference fails', () {
+    final artifact = _artifact([
+      _natDecl(),
+      _defDecl('self', type: _natFun(), body: _top('self')),
+    ], const []);
+    _expectUnverified(
+      artifact,
+      declaration: 'test/self',
+      messageContains: 'references itself',
+    );
+  });
+
+  test('an encoded Acc.rect definition checks with null recursion', () {
+    final artifact = loadArtifact('test/fixtures/acc_rect.export.json');
+    final summary = checkArtifact(artifact);
+    expect(summary.groups, 0);
+    expect(artifact.globals.defs['acc_rect/accRectToy']!.recursive, isFalse);
+  });
+
+  test('a recursor method constructor binder is a strict subterm', () {
+    _run(_recursorDefinition(passConstructor: true));
+  });
+
+  test('a recursor method IH binder is not a strict subterm', () {
+    _expectUnverified(
+      _recursorDefinition(passConstructor: false),
+      declaration: 'test/rec',
+      messageContains: 'not guarded',
+    );
+  });
+}

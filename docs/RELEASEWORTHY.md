@@ -115,7 +115,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-16)
 
-Verified on 2026-12-16: kernel 1027 tests, tooling 1077 tests, checker 81
+Verified on 2026-12-16: kernel 1027 tests, tooling 1077 tests, checker 93
 tests, and stdlib 6 tests; the doc-block run checks 76 blocks, 24 fragments,
 and 2 reproducers. The fragment export is
 `77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20`
@@ -124,7 +124,10 @@ and 2 reproducers. The fragment export is
 manifest `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d`).
 The audit has 15 entries with no findings, `doxa compare --strict` matches
 59/59 statements with the 59-entry lock, and the independent checker accepts
-638 declarations (27 inductives, 611 definitions, 35 groups; 1.36 s reported).
+638 declarations (27 inductives, 611 definitions, 35 groups; 1.36 s reported)
+after verifying the structural guard rule for all 35 recursion groups (37
+recursive definitions); encoded well-founded recursion stays on the ordinary
+typing and conversion path.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:852`).
 Parser recovery keeps a malformed declaration from hiding its neighbours:
 `parseProgram` returns the recovered declarations with the parse errors, the CST
@@ -378,11 +381,12 @@ The rational track is closed: the ring laws are proved and `Ring[Rat]` and
 `CommRing[Rat]` are instances. The trust pipeline is in place: the declaration
 export, the audit trust manifest, the reviewed statement specification and
 lock, the comparator, and the independent checker. Default method bodies and
-`Quot.ind` are in. The independent checker's recursion verification is an open
-leg: it checks recursion group and metadata shape, lambda arity, and the
-constructor unfolding guard, but it does not yet verify strict-subterm decrease
-or the mutual-block unguarded-edge graph and does not implement
-`RecursionUnverified` (`docs/CORE.md` section 8.4;
+`Quot.ind` are in. The independent checker verifies the recursion guard:
+`checkGroups` checks recursion group and metadata shape and lambda arity, and
+`doxa_checker/lib/src/recursion.dart` verifies strict-subterm decrease and the
+mutual-block unguarded-edge graph, rejects failures with `RecursionUnverified`,
+and leaves encoded well-founded recursion on the ordinary typing and
+conversion path (`docs/CORE.md` section 8.4;
 `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps").
 
 The agreed dispositions for the documented limits and the proposed priority map

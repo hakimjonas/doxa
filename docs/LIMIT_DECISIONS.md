@@ -208,14 +208,16 @@ and Phase 30; `editors/`; `.github/workflows/ci.yml`.
 
 ### 12. Independent checker recursion verification
 
-Decision: the gap is acknowledged. The checker validates recursion group and
-metadata shape, lambda arity, and the unfolding guard; it does not verify
-strict-subterm decrease or the mutual-block unguarded-edge graph and does not
+Decision: the gap was acknowledged. The checker validates recursion group and
+metadata shape, lambda arity, and the unfolding guard; it did not verify
+strict-subterm decrease or the mutual-block unguarded-edge graph and did not
 implement `RecursionUnverified`. The documentation correction merged in
-PR #150 (`90f3fc5`); implementation of the verification remains open and
-belongs to the trust-pipeline work. The design must decide whether the checker
-implements the recursion rule or whether encoded well-founded terms remove
-guarded recursion from checked artifacts.
+PR #150 (`90f3fc5`). Status: the hybrid contract is implemented in
+`doxa_checker/lib/src/recursion.dart`; the checker verifies the strict-subterm
+guard rule for guarded recursive definitions and rejects failures with
+`RecursionUnverified`, while definitions with null core recursion, including
+encoded well-founded terms, remain ordinary terms checked by typing and
+conversion.
 
 Anchors: [`CORE.md`](CORE.md) section 8.4;
 `doxa_checker/lib/src/checker.dart` (`_checkRecursion`, `checkGroups`);

@@ -4,6 +4,7 @@ library;
 import 'artifact.dart';
 import 'diagnostic.dart';
 import 'env.dart';
+import 'recursion.dart';
 import 'term.dart';
 import 'value.dart';
 
@@ -484,6 +485,7 @@ final class _Checker {
   }
 
   void checkDefinitions() {
+    verifyRecursion(globals);
     for (final def in globals.defs.values) {
       try {
         final ctx = Ctx(const <Value>[], const <Value>[], globals);
@@ -499,9 +501,6 @@ final class _Checker {
         }
         final expected = eval(def.type, ctx.env);
         checkType(ctx, def.body, expected, declaration: def.id);
-        if (def.recursive) {
-          _checkRecursion(def);
-        }
       } on CheckerError catch (error) {
         if (error.declaration != null) rethrow;
         throw CheckerError(
@@ -514,12 +513,6 @@ final class _Checker {
         );
       }
     }
-  }
-
-  void _checkRecursion(TopDef def) {
-    // The structural guard is checked in a later pass. For now the
-    // metadata and the lambda arity are validated by checkGroups.
-    def.verified = true;
   }
 }
 

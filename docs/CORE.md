@@ -930,26 +930,39 @@ dictionaries. `decreasingArg` is the position of the designated parameter in
 that telescope.
 
 The independent checker validates the recursion metadata and the body's lambda
-arity. `checkGroups` in `doxa_checker/lib/src/checker.dart` checks that a group
-is nonempty, that each group member is a definition whose `recursion.group`
-names that group, that every recursive definition names an existing group and
-appears in its member list, that `arity` is positive, that `decreasingArg`
-lies in `0..arity-1`, and that the body has `arity` lambdas. The checker does
-not verify the strict-subterm decrease for each recursive call or the
-mutual-block unguarded-edge graph, and it does not reject a definition with
-`RecursionUnverified`. `_checkRecursion` sets `def.verified = true` without
-those checks, and evaluation still applies the constructor guard on
-`decreasingArg` described below. The source kernel elaborator performs the
-structural and measured recursion checks and reports `NonStructuralRecursion`
-for a failing call. The independent checker's missing recursion verification
-is a known gap (`docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps"), not a
-completed rule.
+arity in `checkGroups` in `doxa_checker/lib/src/checker.dart`: a group is
+nonempty, each group member is a definition whose `recursion.group` names that
+group, every recursive definition names an existing group and appears in its
+member list, `arity` is positive, `decreasingArg` lies in `0..arity-1`, and the
+body has `arity` leading lambdas. The checker then verifies the structural
+guard in `doxa_checker/lib/src/recursion.dart` for every definition whose core
+record carries recursion (`{group, decreasingArg, arity}`). A group member that
+fails the guard rule is rejected with `RecursionUnverified` (CORE 8.4). The
+checker sets `def.verified = true` only after the whole group passes.
 
-For a mutual block, the required rule is that a call edge is guarded when the
-callee's decreasing argument is a strict subterm of the caller's decreasing
-parameter under the enclosing constructor patterns, and that the
-unguarded-edge graph is acyclic. The checker does not yet verify the graph or
-the subterm judgments; it checks the group metadata for shape only.
+A call is a fully applied application spine whose head is a `name` node for a
+member of the same group. The callee's argument at its `decreasingArg` must be
+a strict subterm of the caller's designated parameter. The designated
+parameter is not a strict subterm of itself. An unapplied group reference, an
+under-applied or over-applied call, and an unguarded self-call are rejected
+with `RecursionUnverified`. The checker tracks strict subterms by absolute de
+Bruijn binder level. Pattern binders introduced by matching on the designated
+parameter or a strict subterm are strict subterms in that arm. For a recursor
+application, the method binders for the constructor arguments are strict
+subterms when the scrutinee is the designated parameter or a strict subterm,
+and induction-hypothesis binders are not. The checker walks match, lambda, Pi,
+application, projection, and recursor forms. A recursive body shape that it
+cannot interpret fails closed with `RecursionUnverified`, naming the
+declaration and the shape. Unguarded cross-member calls form a directed graph;
+a cycle in that graph is rejected with `RecursionUnverified` naming the
+participating caller and callee, and an acyclic graph is accepted.
+
+Definitions whose core `recursion` field is null are ordinary terms checked by
+typing and conversion, with no guard-rule special case. This includes encoded
+well-founded recursion such as `Acc.rect` and lexicographic-tuple terms. A
+definition with null core recursion whose body contains a `name` node for its
+own declaration id is rejected with `RecursionUnverified`; a reference from one
+definition to a different recursive definition is not rejected on that ground.
 
 The first fragment's `natWf` and `natWfHelp` are the worked example. `natWf`
 calls `natWfHelp k y h`; the callee's decreasing argument is `h`, a lambda
