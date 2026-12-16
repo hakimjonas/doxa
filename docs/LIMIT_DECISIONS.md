@@ -208,17 +208,20 @@ and Phase 30; `editors/`; `.github/workflows/ci.yml`.
 
 ### 12. Independent checker recursion verification
 
-Decision: the gap is acknowledged. The checker validates recursion group and
-metadata shape, lambda arity, and the unfolding guard; it does not verify
-strict-subterm decrease or the mutual-block unguarded-edge graph and does not
+Decision: the gap was acknowledged. The checker validates recursion group and
+metadata shape, lambda arity, and the unfolding guard; it did not verify
+strict-subterm decrease or the mutual-block unguarded-edge graph and did not
 implement `RecursionUnverified`. The documentation correction merged in
-PR #150 (`90f3fc5`); implementation of the verification remains open and
-belongs to the trust-pipeline work. The design must decide whether the checker
-implements the recursion rule or whether encoded well-founded terms remove
-guarded recursion from checked artifacts.
+PR #150 (`90f3fc5`). Status: the hybrid contract is implemented in
+`doxa_checker/lib/src/recursion.dart`; the checker verifies the strict-subterm
+guard rule for guarded recursive definitions and rejects failures with
+`RecursionUnverified`, while definitions with null core recursion, including
+encoded well-founded terms, remain ordinary terms checked by typing and
+conversion.
 
 Anchors: [`CORE.md`](CORE.md) section 8.4;
-`doxa_checker/lib/src/checker.dart` (`_checkRecursion`, `checkGroups`);
+`doxa_checker/lib/src/recursion.dart`;
+`doxa_checker/lib/src/checker.dart` (`checkGroups`);
 `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps".
 
 ## Prioritized capability and usability map
@@ -231,11 +234,11 @@ readability, then human-facing product work, with dependencies noted.
 ### First: trust-pipeline foundation
 
 1. **Independent checker recursion verification (item 12).** The independent
-   checker cannot yet confirm the termination rules for recursive definitions.
-   This is a credibility prerequisite for checking the fragment and for
-   trusting any encoded or guarded recursion work. Decide whether to implement
-   the recursion verifier or to remove guarded recursion from checked terms
-   through encoding.
+   checker verifies the termination rules for guarded recursive definitions
+   under the hybrid contract; encoded well-founded recursion remains on the
+   ordinary typing and conversion path. The credibility prerequisite for
+   checking the fragment and for trusting encoded or guarded recursion work is
+   met, and the remaining termination work is tracked with items 3-5.
 2. **Comparator projection conversion and the four Vec locks (item 8).** Small
    and bounded, and it closes an existing statement-lock exception and removes
    a syntactic obstacle to future class-dependent statements.

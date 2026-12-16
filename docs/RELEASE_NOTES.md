@@ -253,9 +253,13 @@ the feature list and the known limitations below.
 The recursion limits in this document describe current behavior. The agreed
 direction for general lexicographic encoding, measured mutual blocks, general
 typed measures, and recursion-aware tactics is in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; the independent checker's
-recursion verification gap is item 12. The agreed typeclass-system direction
-is item 10; current typeclass behavior is unchanged.
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; that work remains the
+planned direction. The independent checker verifies the structural recursion
+guard under the hybrid contract: guarded recursive definitions are checked
+against the strict-subterm rule, and definitions with null core recursion,
+including encoded well-founded recursion, stay on the ordinary typing and
+conversion path. The agreed typeclass-system direction is item 10; current
+typeclass behavior is unchanged.
 
 ## What Doxa does not include
 
