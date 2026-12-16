@@ -387,15 +387,15 @@ val intProduct_eq : Eq Int intProduct (pos (succ (succ zero))) :=
   refl (pos (succ (succ zero)))
 ```
 
-`algebraVec.doxa` and `algebraInt.doxa` are in the rational fragment, and the
-facade imports `rational.doxa`, the fragment root. The 13 package facades
-remain outside the fragment: the `Algebra` and `Rational` facades and the
-eleven domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`, `Nat`, `Option`,
-`Proofs`, `Prop`, `Sigma`, `Vec`). The `Rational` facade re-exports
-`rational.doxa`, the fragment root, so importing it brings the fragment
-modules including `Nat` and `sum` into scope; it is not a type-only surface.
-The domain facades re-export their domain files, and their algebra instances
-are reached through the algebra facade.
+`algebraVec.doxa` and `algebraInt.doxa` are in the stable `rational-v1`
+slice, and the algebra facade imports `rational.doxa`. The 13 package facades
+(`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`, `Option`, `Proofs`,
+`Prop`, `Rational`, `Sigma`, and `Vec`) are declaration-free module records in
+the package-wide `stdlib` fragment; they are outside the `rational-v1` slice.
+The `Rational` facade re-exports `rational.doxa`, so importing it brings the
+library modules including `Nat` and `sum` into scope; it is not a type-only
+surface. The domain facades re-export their domain files, and their algebra
+instances are reached through the algebra facade.
 
 ---
 
@@ -1787,39 +1787,54 @@ of identity proofs is not derivable, and it is not even statable since
 `doxa export` writes the declaration export. Its semantic layer carries each
 source declaration's source kind, module, span, display strings, and the
 source-level trust fields: the tactic blocks with their kind and span, and the
-recursion form and measure. `doxa trust` derives the checked-in
-per-declaration trust manifest from the export alone:
+recursion form and measure. The single-file command keeps the stable
+`rational-v1` slice; the generic form accepts any non-empty fragment name and
+file or directory roots. A directory expands recursively to `.doxa` files in
+sorted canonical path order, and every loaded module in the root import closure
+is included. `doxa trust` derives the checked-in per-declaration trust
+manifests from the export alone:
 
 ```sh
 doxa export --out /tmp/doxa-export doxa_stdlib/lib/stdlib/rational.doxa
 doxa trust --export /tmp/doxa-export/export.json --out docs/trust/rational-v1.json
 doxa trust --export /tmp/doxa-export/export.json --verify docs/trust/rational-v1.json
+doxa export --out /tmp/doxa-stdlib --fragment stdlib doxa_stdlib/lib/stdlib
+doxa trust --export /tmp/doxa-stdlib/export.json --out docs/trust/stdlib.json
+doxa trust --export /tmp/doxa-stdlib/export.json --verify docs/trust/stdlib.json
 ```
 
-`docs/trust/rational-v1.json` is the checked-in manifest for the `rational-v1`
-fragment: 638 declarations in 24 modules, sorted by id, with one declaration
-per line. Each record has `id`, `kind`, `module`, `trust` (`opaque`,
-`quotient`, `sprop`), `tacticBlocks` (`kind` and byte `span`), `recursion`
-(the source form and measure, the core recursion group, decreasing argument,
-and arity when core recursion exists, and the source `encoding`: `acc-rect`
-for the single-measure measured encoder, `lexicographic-tuple` for the
-two-parameter lexicographic encoder, or null on the guarded recursive path;
-`nestedMeasuredMatch: true` records a nested measured match lowered to
-`Nat.rec` or `Nat.ind`), and `restsOn` (the transitive trust-bearing
-declaration ids reachable from the declaration, each with the kinds that make
-it trust-bearing). A tactic block or a `decreasing_by` block makes a
-declaration trust-bearing; `restsOn` excludes the declaration itself.
-The kinds are `opaque`, `quotient`, `sprop`, `tacticBlock`, and
-`decreasingBy`; each entry's `kinds` array is sorted alphabetically. A
-declaration whose only tactic block is a `decreasing_by` block has both
-`tacticBlock` and `decreasingBy`.
-`doxa trust --verify` exits 1 and names the first drifted declaration and field
-when the checked-in file differs from regeneration. CI runs this verification
-after the fragment export. The manifest starts with the `rational-v1` fragment;
-`option.doxa`, the 13 package facades, other fragments,
-`doxa_stdlib/lib/spec/statements.doxa`, and the examples join a manifest when
-those modules enter a fragment. Section 7.4 of [`CORE.md`](CORE.md) states the
-semantic field schema.
+`docs/trust/rational-v1.json` is the checked-in manifest for the stable
+`rational-v1` slice: 638 declaration records across 24 declaration-bearing
+modules, sorted by id, with one declaration per line. `docs/trust/stdlib.json`
+is the checked-in trust manifest for the package-wide `stdlib` fragment: 641
+declaration records across 25 declaration-bearing modules, with fragment
+`stdlib`. The package-wide export manifest has 38 module records, including 13
+declaration-free facade module records and `option.doxa`. The embedded prelude
+is the prelude record; `prelude.doxa` is not added as a root during the
+directory scan. Each record has `id`, `kind`,
+`module`, `trust` (`opaque`, `quotient`, `sprop`), `tacticBlocks` (`kind` and
+byte `span`), `recursion` (the source form and measure, the core recursion
+group, decreasing argument, and arity when core recursion exists, and the
+source `encoding`: `acc-rect` for the single-measure measured encoder,
+`lexicographic-tuple` for the two-parameter lexicographic encoder, or null on
+the guarded recursive path; `nestedMeasuredMatch: true` records a nested
+measured match lowered to `Nat.rec` or `Nat.ind`), and `restsOn` (the
+transitive trust-bearing declaration ids reachable from the declaration, each
+with the kinds that make it trust-bearing). A tactic block or a
+`decreasing_by` block makes a declaration trust-bearing; `restsOn` excludes
+the declaration itself. The kinds are `opaque`, `quotient`, `sprop`,
+`tacticBlock`, and `decreasingBy`; each entry's `kinds` array is sorted
+alphabetically. A declaration whose only tactic block is a `decreasing_by`
+block has both `tacticBlock` and `decreasingBy`. `doxa trust --verify` exits 1
+and names the first drifted declaration and field when the checked-in file
+differs from regeneration. CI runs this verification for both manifests. The
+statement specification `doxa_stdlib/lib/spec/statements.doxa` is comparator
+input, not library declarations, and the examples are standalone checked
+programs; neither is part of the package-wide manifest. The independent
+checker validates the fragment name structurally: any non-empty name is
+accepted, and an empty or malformed value is rejected with
+`MalformedFragment`. Section 7.4 of [`CORE.md`](CORE.md) states the semantic
+field schema.
 
 `doxa review` reads the export and the audit for a file and prints a review
 report. The same data is available in the editor through the `doxa/review`
@@ -1882,10 +1897,10 @@ written by `doxa audit`. The default export is an in-process artifact. For
 `rational.doxa` it is the `rational-v1` export; for another file it is a
 `review-v1` export. The `review-v1` export enables the core schema's reserved
 quotient and SProp tags so a review can see those trust flags. The normal
-`doxa export` keeps its existing fragment diagnostics and refuses every
-quotient form. `Quot.ind` has no reserved export tag, so a file whose closure
-uses it cannot be exported or reviewed. The agreed direction for quotient
-export and independent-checker support is in
+generic `doxa export --fragment` keeps its existing fragment diagnostics and
+refuses every quotient form. `Quot.ind` has no reserved export tag, so a file
+whose closure uses it cannot be exported or reviewed. The agreed direction for
+quotient export and independent-checker support is in
 [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 7 and 9.
 
 ### Review in the editor

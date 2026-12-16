@@ -1,8 +1,11 @@
-/// Declaration export: `doxa export --out DIR FILE`.
+/// Declaration export: `doxa export --out DIR FILE` and
+/// `doxa export --out DIR --fragment NAME PATH [PATH ...]`.
 ///
-/// Builds the `export.json` artifact from `docs/CORE.md` for the rational
-/// fragment. The exporter drives `elabDecl` and `checkDeclResult` itself so it
-/// can attribute every binding and inductive to the module that produced it.
+/// Builds the `export.json` artifact from `docs/CORE.md`. The single-file
+/// command keeps the rational-v1 allowlist; the generic multi-root command
+/// includes every module in the root import closure. The exporter drives
+/// `elabDecl` and `checkDeclResult` itself so it can attribute every binding
+/// and inductive to the module that produced it.
 library;
 
 import 'dart:convert';
@@ -126,18 +129,130 @@ ExportResult exportFragment({
   required Directory outDir,
   bool write = true,
   bool allowReservedTerms = false,
+}) => _export(
+  roots: [root],
+  allowedModules: allowedModules,
+  fragmentName: fragmentName,
+  outDir: outDir,
+  write: write,
+  allowReservedTerms: allowReservedTerms,
+);
+
+/// Run a generic multi-root export for [roots] and write `DIR/export.json`.
+///
+/// Every module loaded from [roots] and their import closures is part of the
+/// fragment. Shared imports are loaded once. [fragmentName] is any non-empty
+/// manifest fragment name.
+ExportResult exportRoots({
+  required List<SourceFile> roots,
+  required String fragmentName,
+  required Directory outDir,
+  bool write = true,
+  bool allowReservedTerms = false,
+}) => _export(
+  roots: roots,
+  allowedModules: null,
+  fragmentName: fragmentName,
+  outDir: outDir,
+  write: write,
+  allowReservedTerms: allowReservedTerms,
+);
+
+/// Run a generic multi-root export from filesystem [paths].
+///
+/// Each path is a `.doxa` file or a directory. A directory is expanded
+/// recursively to its `.doxa` files in sorted canonical path order. The
+/// standard-library `prelude.doxa` is skipped during directory expansion
+/// because the embedded prelude is the prelude module record.
+ExportResult exportRootPaths({
+  required Iterable<String> paths,
+  required String fragmentName,
+  required Directory outDir,
+  bool write = true,
+  bool allowReservedTerms = false,
 }) {
-  final allowed = {...allowedModules, preludeModuleId};
+  final rootPaths = expandExportRootPaths(paths);
+  return exportRoots(
+    roots: [
+      for (final path in rootPaths)
+        SourceFile(filename: path, text: File(path).readAsStringSync()),
+    ],
+    fragmentName: fragmentName,
+    outDir: outDir,
+    write: write,
+    allowReservedTerms: allowReservedTerms,
+  );
+}
+
+/// Expand [paths] to sorted canonical `.doxa` source paths.
+///
+/// A file path contributes itself. A directory contributes every `.doxa` file
+/// below it recursively, skipping the standard-library prelude source because
+/// the embedded prelude is the prelude module record.
+List<String> expandExportRootPaths(Iterable<String> paths) {
+  final found = <String>{};
+  var supplied = false;
+  for (final path in paths) {
+    supplied = true;
+    final type = FileSystemEntity.typeSync(path, followLinks: true);
+    if (type == FileSystemEntityType.file) {
+      found.add(_canonicalPath(path));
+    } else if (type == FileSystemEntityType.directory) {
+      for (final entity in Directory(
+        path,
+      ).listSync(recursive: true, followLinks: true)) {
+        if (entity is! File || !entity.path.endsWith('.doxa')) continue;
+        if (isStdlibPreludePath(entity.path)) continue;
+        found.add(_canonicalPath(entity.path));
+      }
+    } else {
+      throw ExportError('ExportPathNotFound', 'path not found: $path');
+    }
+  }
+  if (!supplied) {
+    throw const ExportError('ExportNoRoots', 'no root paths supplied');
+  }
+  if (found.isEmpty) {
+    throw const ExportError('ExportNoRoots', 'no .doxa files found');
+  }
+  return found.toList()..sort();
+}
+
+ExportResult _export({
+  required List<SourceFile> roots,
+  required Set<String>? allowedModules,
+  required String fragmentName,
+  required Directory outDir,
+  required bool write,
+  required bool allowReservedTerms,
+}) {
+  if (fragmentName.isEmpty) {
+    throw const ExportError(
+      'ExportInvalidFragment',
+      'fragment name must not be empty',
+    );
+  }
+  if (roots.isEmpty) {
+    throw const ExportError(
+      'ExportNoRoots',
+      'at least one root file is required',
+    );
+  }
+  final allowed =
+      allowedModules == null ? null : {...allowedModules, preludeModuleId};
   final compilerVersion = _readVersion();
   final importState = ImportState();
-  final rootPath = _canonicalPath(root.filename);
-  importState.currentImportPath = root.filename;
-  importState.sourceFiles[root.filename] = root;
+  final orderedRoots = [...roots]..sort(
+    (a, b) => _canonicalPath(a.filename).compareTo(_canonicalPath(b.filename)),
+  );
+  importState.currentImportPath = orderedRoots.first.filename;
+  for (final root in orderedRoots) {
+    importState.sourceFiles[root.filename] = root;
+  }
 
   final loader = _ExportLoader(
     importState,
-    root,
-    rootPath,
+    orderedRoots,
     allowReservedTerms: allowReservedTerms,
   );
   loader.load();
@@ -262,8 +377,7 @@ Failure<ParseError, Object?> _failureFor(Result<ParseError, SProgram> result) {
 
 final class _ExportLoader {
   final ImportState importState;
-  final SourceFile root;
-  final String rootPath;
+  final List<SourceFile> roots;
   final Map<String, _LoadedModule> modules = {};
   final Map<String, String> idToPath = {};
   final List<_LoadedModule> order = [];
@@ -299,11 +413,11 @@ final class _ExportLoader {
 
   _ExportLoader(
     this.importState,
-    this.root,
-    this.rootPath, {
+    this.roots, {
     this.allowReservedTerms = false,
   }) {
-    final isPrelude = isStdlibPreludePath(root.filename);
+    final isPrelude =
+        roots.length == 1 && isStdlibPreludePath(roots.first.filename);
     final prelude = isPrelude ? const PreludeData([], [], {}) : loadPrelude();
     preludeBindings = prelude.bindings;
     preludeDataDecls = prelude.dataDecls;
@@ -320,7 +434,9 @@ final class _ExportLoader {
   }
 
   void load() {
-    _loadFile(rootPath, root, root.programText());
+    for (final source in roots) {
+      _loadFile(_canonicalPath(source.filename), source, source.programText());
+    }
   }
 
   _LoadedModule _loadFile(String path, SourceFile source, SProgram program) {
@@ -395,10 +511,11 @@ final class _ExportLoader {
   }
 
   _Artifact build({
-    required Set<String> allowed,
+    required Set<String>? allowed,
     required String fragmentName,
     required String compilerVersion,
   }) {
+    bool included(_LoadedModule m) => allowed == null || allowed.contains(m.id);
     _subterms.clear();
     _subtermIds.clear();
     _declarationTerms.clear();
@@ -418,11 +535,10 @@ final class _ExportLoader {
       namespaceBindings = _namespaceBindings;
     }
 
-    // Collect declarations from allowed modules.
+    // Collect declarations from included modules.
     final semantics = <Map<String, Object?>>[];
     for (final m in [preludeModule, ...order]) {
-      final inFragment = allowed.contains(m.id);
-      if (!inFragment) continue;
+      if (!included(m)) continue;
       for (final d in m.addedData) {
         inductives.add(_inductiveRecord(m, d));
         semantics.add(_semanticData(m, d));
@@ -441,7 +557,7 @@ final class _ExportLoader {
       }
     }
     for (final m in [preludeModule, ...order]) {
-      if (allowed.contains(m.id)) continue;
+      if (included(m)) continue;
       skipped.add({
         'module': m.id,
         'declaration': null,
@@ -468,7 +584,8 @@ final class _ExportLoader {
       final block = _blockRecursor(b.name);
       if (block == null) continue;
       final module = bindingModule[b.name];
-      if (module == null || !allowed.contains(module)) continue;
+      if (module == null) continue;
+      if (allowed != null && !allowed.contains(module)) continue;
       final memberIds = [
         for (final member in block.members) _recursorId(member),
       ];
@@ -499,7 +616,7 @@ final class _ExportLoader {
     final moduleRecords = <Map<String, Object?>>[];
     final moduleHashes = <String, String>{};
     for (final m in [preludeModule, ...order]) {
-      if (!allowed.contains(m.id)) continue;
+      if (!included(m)) continue;
       final hash = sha256.convert(utf8.encode(m.text)).toString();
       moduleHashes[m.id] = hash;
       moduleRecords.add({'id': m.id, 'path': m.displayPath, 'sha256': hash});
@@ -510,7 +627,7 @@ final class _ExportLoader {
 
     final graphModules = <String, Object?>{};
     for (final m in [preludeModule, ...order]) {
-      if (!allowed.contains(m.id)) continue;
+      if (!included(m)) continue;
       final imports = <String>{...m.importIds};
       if (!identical(m, preludeModule)) imports.add(preludeModuleId);
       final sorted = imports.toList()..sort();
@@ -661,14 +778,14 @@ final class _ExportLoader {
           produced.namespaceBindings,
         );
       } on ElabError catch (e) {
-        final reportSource = importState.sourceFileFor(e.span) ?? root;
+        final reportSource = importState.sourceFileFor(e.span) ?? roots.first;
         throw ExportError(
           'ExportElaborationError',
           reportElabError(reportSource, e, color: const AnsiColor(false)),
         );
       } on DoxaCheckError catch (e) {
         final reportSource =
-            importState.sourceFileFor(const DoxaSpan(-1, -1)) ?? root;
+            importState.sourceFileFor(const DoxaSpan(-1, -1)) ?? roots.first;
         throw ExportError(
           'ExportElaborationError',
           reportCheckError(

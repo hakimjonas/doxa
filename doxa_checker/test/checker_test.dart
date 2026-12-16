@@ -300,17 +300,41 @@ void main() {
     );
   });
 
-  test('an unsupported fragment is rejected', () {
+  test('an arbitrary non-empty fragment name is accepted', () {
     final artifact = _toy();
     final manifest = artifact['manifest']! as Map<String, Object?>;
-    manifest['fragment'] = 'other-v1';
+    manifest['fragment'] = 'stdlib';
+    final loaded = loadArtifact(_write(artifact).path);
+    expect(loaded.fragment, 'stdlib');
+  });
+
+  test('an empty fragment name is rejected', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['fragment'] = '';
     expect(
       () => loadArtifact(_write(artifact).path),
       throwsA(
         isA<CheckerError>().having(
           (error) => error.kind,
           'kind',
-          'UnsupportedFragment',
+          'MalformedFragment',
+        ),
+      ),
+    );
+  });
+
+  test('a missing fragment name is rejected', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest.remove('fragment');
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'MalformedFragment',
         ),
       ),
     );

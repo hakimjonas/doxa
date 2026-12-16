@@ -101,9 +101,8 @@ the Bool, Vec, and Int instances), Int, Rational, Number theory, and the
 `proofs.doxa` starter. Each file is a standalone program that imports by
 package URI and shows concrete checked evaluations;
 `doxa_stdlib/test/examples_test.dart` checks every file through the sibling
-CLI and checks the index against the directory. The examples are outside the
-`rational-v1` fragment and its trust manifest and join the manifest when they
-enter a fragment.
+CLI and checks the index against the directory. The examples are standalone
+checked programs outside the exported fragments and their trust manifests.
 
 **Tooling**
 - CLI (`doxa`): `check`, `repl`, `lsp`, `fmt`, `export`, `audit`, `compare`,
@@ -119,17 +118,28 @@ enter a fragment.
   lexicographic encoder, and null on the guarded recursive path; a nested
   measured match lowered to a dependent `Nat.rec` or `Nat.ind` is recorded as
   `nestedMeasuredMatch: true`. `doxa trust` writes and verifies the checked-in
-  per-declaration manifest `docs/trust/rational-v1.json` (638 declarations, 24
-  modules) with own opaque, quotient, and SProp flags, tactic blocks, recursion
-  records, and transitive `restsOn` entries. `doxa review`, the LSP, and the
-  VS Code and JetBrains review panels show the same fields and compare them in
-  `--diff`. The manifest covers the rational-v1 fragment first; the remaining
-  modules join when they enter a fragment. The agreed direction for
-  package-wide fragment and manifest coverage is in
-  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 9; current behavior is as
-  described here. The current fragment, editor, tooling, and quick-start limits
-  and their agreed dispositions are in `LIMIT_DECISIONS.md` items 9 and 11; the
-  publishing hold stands.
+  per-declaration manifests with own opaque, quotient, and SProp flags, tactic
+  blocks, recursion records, and transitive `restsOn` entries:
+  `docs/trust/rational-v1.json` (638 declaration records across 24
+  declaration-bearing modules, the stable legacy slice) and
+  `docs/trust/stdlib.json` (641 declaration records across 25
+  declaration-bearing modules, fragment `stdlib`). The package-wide `stdlib`
+  export manifest has 38 module records, including 13 declaration-free
+  facades; the export covers all 38 `.doxa` files under
+  `doxa_stdlib/lib/stdlib`, including `option.doxa`, with 641 declarations
+  (28 inductives, 613 definitions), 35 groups, and 15 audit entries with no
+  findings. `doxa
+  export --out DIR --fragment NAME PATH [PATH ...]` accepts any non-empty
+  fragment name and file or directory roots; directories expand recursively in
+  sorted canonical path order. The independent checker accepts any non-empty
+  fragment name and rejects an empty or malformed one. The statement
+  specification is comparator input and the examples are standalone checked
+  programs; neither is part of the package-wide manifest. `doxa review`, the
+  LSP, and the VS Code and JetBrains review panels show the same trust fields
+  and compare them in `--diff`. The current editor, tooling, and quick-start
+  limits and their agreed dispositions are in
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 9 and 11; the publishing
+  hold stands.
 
 **Surface syntax**
 - ML-family surface: `fun`, `val`, `data`, `match`, `import`, `theorem`
@@ -337,6 +347,13 @@ agreed dispositions and the proposed priority map are in
   resolution, and postponed constraints) is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 10; current behavior is as
   described above.
+- **Standard-library manifest scope**: the package-wide `stdlib` fragment
+  covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
+  `option.doxa` and the 13 declaration-free facades. The statement
+  specification `doxa_stdlib/lib/spec/statements.doxa` is comparator input, not
+  a library declaration set, and the examples are standalone checked programs;
+  neither is part of the package-wide manifest. The `rational-v1` slice and its
+  manifest remain checked in unchanged.
 
 ## Installation
 

@@ -6,7 +6,10 @@ definitions and lemmas it depends on, records trust notes, and points to the
 prose entry. The template is in [`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md).
 
 The statements are taken from the declarations and the existing docs. A
-declaration not listed here is not a headline result.
+declaration not listed here is not a headline result. This registry is the
+comparator input and the audit's statement scope, not the declaration scope of
+the package-wide `stdlib` manifest, which covers all 38 canonical library
+files.
 
 ## 1. Division identity and bound
 

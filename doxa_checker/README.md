@@ -35,6 +35,15 @@ the ordinary typing and conversion path. See section 8.4 of
 [`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md). It has its own term
 and value representation, environment, conversion, and diagnostics.
 
+## Fragment validation
+
+Fragment handling is structural. The manifest `fragment` must be a non-empty
+string; any non-empty name is accepted, including `rational-v1`, `toy-v1`,
+`stdlib`, and arbitrary fragment names. A missing, non-string, or empty
+fragment is rejected with `MalformedFragment`. Capabilities are still checked
+against `supportedCapabilities`, so an artifact that declares `quotients`,
+`quotient-elim`, or `sprop` is rejected with `UnsupportedCapability`.
+
 ## Status
 
 Checkpoints A and the conversion/typing path of B are implemented: artifact
@@ -43,7 +52,10 @@ eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
 The rational-v1 fragment passes all 638 declarations with all 35 recursion
-groups verified.
+groups verified. The package-wide `stdlib` fragment passes all 641
+declarations (28 inductives, 613 definitions) with all 35 recursion groups
+verified; its 38 module records include the 13 declaration-free facade modules
+and `option.doxa`.
 Iota fires under a branch equation: a stuck match, recursor application, or
 recursive definition whose scrutinee or decreasing argument is a neutral
 reduces when an in-scope equation identifies that neutral with a constructor.
@@ -112,5 +124,7 @@ lambdas, matches, projections, constructors, and both checker call sites.
 
 The `checker` job in `.github/workflows/ci.yml` runs the tests, analysis, and
 format check in this package, builds the CLI, exports `rational.doxa`, and
-requires `doxa_checker: OK` with `declarations: 638`. The job is part of the
-`test` aggregate, so a checker failure fails the build.
+requires `doxa_checker: OK` with `declarations: 638`. It also exports the
+package-wide `stdlib` fragment and requires `doxa_checker: OK` with
+`declarations: 641` and `groups: 35`. The job is part of the `test` aggregate,
+so a checker failure fails the build.

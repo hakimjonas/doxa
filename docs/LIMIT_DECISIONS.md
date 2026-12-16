@@ -156,10 +156,43 @@ statement specification (comparator input, not library declarations), and the
 examples (standalone checked programs). Update the manifest, CI, checker
 fixtures, counts, hashes, and documentation.
 
+Status: implemented. `doxa export --out DIR FILE` keeps the stable
+`rational-v1` slice and its exact output. `doxa export --out DIR --fragment
+NAME PATH [PATH ...]` is the generic multi-root path: any non-empty fragment
+name, file or directory roots, recursive `.doxa` discovery in sorted canonical
+path order, union of root files and import closures with shared imports
+deduplicated, and every loaded module included with no allowlist. Module-id
+collisions and import cycles keep their existing errors. The standard-library
+prelude remains the embedded prelude module record and `prelude.doxa` is not
+added as a root while scanning `doxa_stdlib/lib/stdlib`. The package-wide
+`stdlib` export covers all 38 `.doxa` files under `doxa_stdlib/lib/stdlib`
+(25 top-level files including `prelude.doxa`, and 13 `package.doxa` facades)
+and produces 641 declarations (28 inductives, 613 definitions) in 38 module
+records and 35 groups, including `option.doxa` (`Option`, `optionMap`,
+`getOrElse`) and 13 declaration-free facade module records; its core hash is
+`cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` and its
+checked-in trust manifest is `docs/trust/stdlib.json` with 641 records and
+fragment `stdlib`. Package-wide audit has 15 entries and no findings; the
+independent checker accepts 641 declarations (28 inductives, 613 definitions,
+35 groups). `rational-v1` remains checked in beside the package-wide manifest
+and unchanged: 638 declarations, 24 modules, 35 groups, and
+`docs/trust/rational-v1.json`. Facades are declaration-free module records;
+`doxa_stdlib/lib/spec/statements.doxa` is comparator input exported through
+the generic import closure, not library declarations; the examples are
+standalone checked programs and neither is part of the package-wide manifest.
+The independent checker validates the manifest fragment structurally and no
+longer has a fragment-name whitelist: any non-empty name is accepted, and an
+empty or malformed name is rejected with `MalformedFragment`. The legacy
+`reason` records keep `module-outside-fragment` for the `rational-v1`
+allowlist and `derived-recursor` for both. The `-v1` suffixes on existing
+names such as `rational-v1` and `toy-v1` are legacy labels.
+
 Anchors: [`DESIGN_PRINCIPLES.md`](DESIGN_PRINCIPLES.md) "No hidden trust";
 [`CORE.md`](CORE.md) section 9; `doxa_tooling/bin/doxa.dart`;
-`doxa_tooling/lib/src/export.dart` (`rationalModules`);
-`doxa_checker/lib/src/artifact.dart` (`supportedFragments`).
+`doxa_tooling/lib/src/export.dart` (`exportRoots`, `exportRootPaths`,
+legacy `rationalModules`); `doxa_tooling/lib/src/compare.dart`;
+`doxa_checker/lib/src/artifact.dart` (`MalformedFragment`);
+`docs/trust/stdlib.json`; `doxa_tooling/test/package_manifest_test.dart`.
 
 ### 10. Typeclass restrictions
 
@@ -242,10 +275,14 @@ readability, then human-facing product work, with dependencies noted.
 2. **Comparator projection conversion and the four Vec locks (item 8).** Small
    and bounded, and it closes an existing statement-lock exception and removes
    a syntactic obstacle to future class-dependent statements.
-3. **Package-wide manifest and generic fragment support (item 9).** Extends
-   visible trust to all canonical library modules including `option.doxa` and
-   makes the export, manifest, and checker usable for the `rational-v1` slice
-   and for arbitrary developments.
+3. **Package-wide manifest and generic fragment support (item 9).** Delivered.
+   Extends visible trust to all 38 canonical library files including
+   `option.doxa` and the 13 declaration-free facades, and makes the export,
+   manifest, and checker usable for the stable `rational-v1` slice and for
+   arbitrary developments through generic fragment names, files, and
+   directories. The package-wide manifest is `docs/trust/stdlib.json` (641
+   records, fragment `stdlib`); `docs/trust/rational-v1.json` remains checked
+   in unchanged.
 4. **Quotient export and checker support (item 7), coordinated with universe
    polymorphism and quotient sorts (item 6).** Quotients already work in the
    kernel but cannot pass the trust pipeline. Coordinate the schema, checker,
@@ -302,8 +339,6 @@ readability, then human-facing product work, with dependencies noted.
 ## Open owner decisions
 
 - Choose the first increment or design proposal to start from the map above.
-- Decide whether `rational-v1` remains checked in beside a package-wide
-  manifest or is superseded by it.
 - Define the scope of "notation and the remaining gated surface" in
   [`RELEASEWORTHY.md`](RELEASEWORTHY.md) item 4.
 - The publishing hold, `VERSION` 0.8.4, and the absence of tags remain until

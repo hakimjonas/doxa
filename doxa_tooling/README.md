@@ -20,15 +20,27 @@ From a source checkout:
 dart run bin/doxa.dart check ../example/proofs.doxa
 dart run bin/doxa.dart export --out /tmp/doxa-export \
   ../doxa_stdlib/lib/stdlib/rational.doxa
+dart run bin/doxa.dart export --out /tmp/doxa-stdlib \
+  --fragment stdlib ../doxa_stdlib/lib/stdlib
 ```
 
 `doxa export` writes `DIR/export.json` in the schema from `docs/CORE.md`,
 including the declaration dependency graph, mutual groups, and the semantic
 layer. The semantic layer carries the source-level trust fields
-`tacticBlocks` and `recursion` when non-default. The current fragment is the
-import closure of `rational.doxa`.
+`tacticBlocks` and `recursion` when non-default. The single-file form
+`doxa export --out DIR FILE` keeps the `rational-v1` slice (638 declarations
+in 24 modules) unchanged. The generic form
+`doxa export --out DIR --fragment NAME PATH [PATH ...]` accepts any non-empty
+fragment name. A path may be a `.doxa` file or a directory; a directory expands
+recursively to its `.doxa` files in sorted canonical path order, and every
+loaded module in the root import closure is included without an allowlist.
+The standard-library prelude source is not added as a root while scanning
+`doxa_stdlib/lib/stdlib`; the embedded prelude is the prelude module record.
+The package-wide `stdlib` export covers 38 modules and 641 declarations
+(28 inductives, 613 definitions, 35 recursion groups), including `option.doxa`
+and 13 declaration-free facade module records.
 
-`doxa trust` derives the checked-in per-declaration trust manifest from the
+`doxa trust` derives the checked-in per-declaration trust manifests from the
 export alone:
 
 ```sh
@@ -36,20 +48,27 @@ dart run bin/doxa.dart trust --export /tmp/doxa-export/export.json \
   --out ../docs/trust/rational-v1.json
 dart run bin/doxa.dart trust --export /tmp/doxa-export/export.json \
   --verify ../docs/trust/rational-v1.json
+dart run bin/doxa.dart trust --export /tmp/doxa-stdlib/export.json \
+  --out ../docs/trust/stdlib.json
+dart run bin/doxa.dart trust --export /tmp/doxa-stdlib/export.json \
+  --verify ../docs/trust/stdlib.json
 ```
 
 `docs/trust/rational-v1.json` has one record per rational-v1 declaration
-(638 records in 24 modules), sorted by id, with the own opaque, quotient, and
-SProp flags, tactic blocks, recursion record, and transitive trust-bearing
-`restsOn` entries with their kinds (`opaque`, `quotient`, `sprop`,
-`tacticBlock`, and `decreasingBy`). `--verify` regenerates the manifest and
-exits 1 naming the first drifted declaration and field on mismatch. CI runs
-the verification after the fragment export. The manifest covers the
-rational-v1 fragment first; `option.doxa`, the 13 package facades, other
-fragments, `doxa_stdlib/lib/spec/statements.doxa`, and the examples join a
-manifest when those modules enter a fragment. The agreed direction for
-package-wide manifest coverage is in
-[`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md) item 9.
+(638 records across 24 declaration-bearing modules), and
+`docs/trust/stdlib.json` has one record per package-wide declaration (641
+declaration records across 25 declaration-bearing modules, fragment `stdlib`);
+the package-wide export manifest has 38 module records, including 13
+declaration-free facades. Each record is sorted by id and carries the own
+opaque, quotient, and SProp flags,
+tactic blocks, recursion record, and transitive trust-bearing `restsOn`
+entries with their kinds (`opaque`, `quotient`, `sprop`, `tacticBlock`, and
+`decreasingBy`). `--verify` regenerates the manifest and exits 1 naming the
+first drifted declaration and field on mismatch. CI runs the verification for
+both manifests. The statement specification
+`doxa_stdlib/lib/spec/statements.doxa` is comparator input, not a library
+module, and the examples are standalone checked programs; neither is part of
+the package-wide manifest.
 
 `doxa audit` reads that export and `docs/STATEMENTS.md` and writes
 `DIR/trust.json`:
@@ -126,10 +145,11 @@ dart run bin/doxa.dart compare \
 `doxa_stdlib/lib/spec/statements.doxa` is the reviewed statement source. Each
 registry declaration has a `val <name>_statement` whose body is the declared
 type. The body's sort is the annotation: `Prop` for the proof statements and
-`Type` for the two impls. The comparator decodes the export type, takes the
-elaborated specification body, and compares them with the kernel's conversion
-under the specification module's environment. The hash check is the fast
-path; the conversion is the semantic check.
+`Type` for the two impls. The comparator exports the specification through the
+generic import-closure path, with no module allowlist, decodes the export type,
+takes the elaborated specification body, and compares them with the kernel's
+conversion under the specification module's environment. The hash check is the
+fast path; the conversion is the semantic check.
 
 `docs/statement-hashes.json` records one SHA-256 per unique declaration in the
 registry's `Declaration` rows, plus the fragment and the specification path:

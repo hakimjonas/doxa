@@ -88,6 +88,19 @@ jobs:
           /tmp/doxa trust --export /tmp/doxa-export/export.json \
             --verify docs/trust/rational-v1.json
 
+      - name: doxa package-wide export and audit
+        run: |
+          /tmp/doxa export --out /tmp/doxa-stdlib \
+            --fragment stdlib doxa_stdlib/lib/stdlib
+          /tmp/doxa audit --export /tmp/doxa-stdlib/export.json \
+            --registry docs/STATEMENTS.md \
+            --out /tmp/doxa-stdlib/trust.json --strict
+
+      - name: doxa package-wide trust manifest verification
+        run: |
+          /tmp/doxa trust --export /tmp/doxa-stdlib/export.json \
+            --verify docs/trust/stdlib.json
+
       - name: doxa compare
         run: |
           /tmp/doxa compare \
@@ -397,6 +410,23 @@ jobs:
           cat /tmp/checker.log
           grep -q '^doxa_checker: OK$' /tmp/checker.log
           grep -q '^declarations: 638 ' /tmp/checker.log
+
+      - name: Export the package-wide stdlib fragment
+        run: |
+          /tmp/doxa export --out /tmp/doxa-stdlib \
+            --fragment stdlib doxa_stdlib/lib/stdlib
+
+      - name: Check the package-wide stdlib fragment (641 declarations)
+        run: |
+          if ! dart run doxa_checker/bin/doxa_checker.dart \
+              --export /tmp/doxa-stdlib/export.json --root . > /tmp/checker-stdlib.log 2>&1; then
+            cat /tmp/checker-stdlib.log
+            exit 1
+          fi
+          cat /tmp/checker-stdlib.log
+          grep -q '^doxa_checker: OK$' /tmp/checker-stdlib.log
+          grep -q '^declarations: 641 ' /tmp/checker-stdlib.log
+          grep -q '^groups: 35$' /tmp/checker-stdlib.log
 
   # Preserve the branch-protection context while requiring every CI job.
   test:

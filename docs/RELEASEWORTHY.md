@@ -44,34 +44,43 @@ tree-sitter grammar pin is checked against the IR hash and the corpus; the
 TextMate and JetBrains keyword mirrors are delivered, and a corpus
 tokenization harness remains a follow-up.
 
-The fragment onboarding and the quick-start guide are separate usability
-items. The cycle-free subset (the 11 base modules plus `natTheory`,
-`caseStudy`, `numberTheory`, `prop`, `algebraBool`, `listLemmas`,
-`measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`,
-together with `algebraInt` and `algebraVec`) is in the fragment and exports
-638 declarations in 24 modules and 35 groups with 15 audit entries, the
-59-statement lock, and 638 checked declarations. The 13 package facades remain
-outside the fragment: the `Algebra` and `Rational` facades and the eleven
-domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`, `Nat`, `Option`, `Proofs`,
-`Prop`, `Sigma`, `Vec`). The exporter's module-id fallback gives
-facade modules distinct ids when the `doxa_stdlib` package config is
-unavailable.
-`algebraVec`'s checker out-of-memory is fixed by the stuck-recursor spine
-change, and the quote memo and iterative application bring the v1
-638-declaration artifact to 5.6 s and 909 MB. `intBase` is removed and
-`option.doxa` declares `optionMap` instead of a bare `map`. `algebraIntRat` is
-split: `product` and the `Int` monoid are in `algebraInt.doxa`, the `Rat`
-monoids are in `rational.doxa`, and `algebraVec` imports `algebraInt`, so the
-import cycle through `rational.doxa` is gone. The registry locks the seven
-`Vec` class dictionaries, the nine projection-free pointwise laws, the four
-standalone superclass-projection lemmas (`vaddNegateLeft`, `vaddNegateRight`,
-`vaddComm`, `vaddCommRing`), and the four `Int`/`Rat` monoid dictionaries
-(15 entries, 59 locked). The comparator evaluates and converts the exported
-`_super` projections through the kernel. The
-quick-start
-guide is not delivered: there is no public `doxa_tooling` install, `doxa` 0.8.4
-is retracted, there is no GitHub release, and the editor marketplaces are on
-hold. The release and publish hold stands.
+The package-wide standard-library fragment and the quick-start guide are
+separate usability items. `doxa export --out DIR --fragment stdlib
+doxa_stdlib/lib/stdlib` covers all 38 `.doxa` files under
+`doxa_stdlib/lib/stdlib` (25 top-level files including `prelude.doxa`, and 13
+`package.doxa` facades). It exports 641 declarations (28 inductives, 613
+definitions) in 38 module records and 35 groups, with 15 audit entries and no
+findings. `option.doxa` contributes `Option`, `optionMap`, and `getOrElse`.
+The 13 facades (`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`,
+`Option`, `Proofs`, `Prop`, `Rational`, `Sigma`, and `Vec`) are
+declaration-free module records; the embedded prelude remains the prelude
+record. `docs/trust/stdlib.json` is the checked-in manifest: 641 records,
+fragment `stdlib`, core hash
+`cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f`. The
+independent checker accepts the package-wide artifact with 641 declarations
+(28 inductives, 613 definitions, 35 groups). The stable `rational-v1` slice
+remains checked in and unchanged: 638 declarations in 24 modules and 35
+groups, manifest `docs/trust/rational-v1.json`, the 59-statement lock, and 638
+checked declarations. The statement specification
+`doxa_stdlib/lib/spec/statements.doxa` is comparator input, and the examples
+are standalone checked programs; neither is part of the package-wide manifest.
+
+The exporter's module-id fallback gives facade modules distinct ids when the
+`doxa_stdlib` package config is unavailable. `algebraVec`'s checker
+out-of-memory is fixed by the stuck-recursor spine change, and the quote memo
+and iterative application bring the v1 638-declaration artifact to 5.6 s and
+909 MB. `intBase` is removed and `option.doxa` declares `optionMap` instead of
+a bare `map`. `algebraIntRat` is split: `product` and the `Int` monoid are in
+`algebraInt.doxa`, the `Rat` monoids are in `rational.doxa`, and `algebraVec`
+imports `algebraInt`, so the import cycle through `rational.doxa` is gone. The
+registry locks the seven `Vec` class dictionaries, the nine projection-free
+pointwise laws, the four standalone superclass-projection lemmas
+(`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`), and the
+four `Int`/`Rat` monoid dictionaries (15 entries, 59 locked). The comparator
+evaluates and converts the exported `_super` projections through the kernel.
+The quick-start guide is not delivered: there is no public `doxa_tooling`
+install, `doxa` 0.8.4 is retracted, there is no GitHub release, and the editor
+marketplaces are on hold. The release and publish hold stands.
 
 ## What it is not
 
@@ -115,19 +124,26 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-16)
 
-Verified on 2026-12-16: kernel 1027 tests, tooling 1077 tests, checker 93
+Verified on 2026-12-16: kernel 1027 tests, tooling 1084 tests, checker 95
 tests, and stdlib 6 tests; the doc-block run checks 76 blocks, 24 fragments,
-and 2 reproducers. The fragment export is
+and 2 reproducers. The package-wide `stdlib` export is
+`ca8caf0dad0b87bb20ba4fa88c655cdeff5f6116b28d3bdfe95ee9a1f3026124`
+(641 declarations, 28 inductives, 613 definitions, 38 modules, 35 groups; core
+hash `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f`;
+trust manifest `docs/trust/stdlib.json` SHA-256
+`2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483`). The
+stable `rational-v1` slice is unchanged at file
 `77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20`
 (638 declarations, 24 modules, and 35 groups; core hash
 `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`; trust
 manifest `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d`).
-The audit has 15 entries with no findings, `doxa compare --strict` matches
-59/59 statements with the 59-entry lock, and the independent checker accepts
-638 declarations (27 inductives, 611 definitions, 35 groups; 1.36 s reported)
-after verifying the structural guard rule for all 35 recursion groups (37
-recursive definitions); encoded well-founded recursion stays on the ordinary
-typing and conversion path.
+Both fragments audit with 15 entries and no findings, `doxa compare --strict`
+matches 59/59 statements with the 59-entry lock, and the independent checker
+accepts 638 declarations for `rational-v1` and 641 declarations
+(28 inductives, 613 definitions, 35 groups) for `stdlib`; a reported rational
+run took 1.36 s. The checker verifies the structural guard rule for all 35
+recursion groups (37 recursive definitions); encoded well-founded recursion
+stays on the ordinary typing and conversion path.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:852`).
 Parser recovery keeps a malformed declaration from hiding its neighbours:
 `parseProgram` returns the recovered declarations with the parse errors, the CST
@@ -473,16 +489,15 @@ legs, not their order.
    `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa`,
    `algebraBool.doxa`, `algebraVec.doxa`, `algebraInt.doxa`, and
    `rational.doxa`, so one package import supplies the classes, the `Bool`,
-   `Vec A n`, and `Int`/`Rat` instances, and `product`. The facade remains
-   outside the fragment; it imports `rational.doxa`, the fragment root. The 13
-   package facades remain outside the fragment: the `Algebra` and `Rational`
-   facades and the eleven domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`,
-   `Nat`, `Option`, `Proofs`, `Prop`, `Sigma`, `Vec`). The
-   `Rational` facade re-exports `rational.doxa`, the fragment root, so
-   importing it brings the fragment modules including `Nat` and `sum` into
-   scope; it is not a type-only surface. The 24-module subset is onboarded;
-   the excluded modules are `option.doxa` and the 13 package facades, which
-   remain outside for the reasons in the roadmap's onboarding rows. The prime and divisibility layer is delivered in
+   `Vec A n`, and `Int`/`Rat` instances, and `product`. The 13 package facades
+   (`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`, `Option`, `Proofs`,
+   `Prop`, `Rational`, `Sigma`, and `Vec`) are declaration-free module records
+   in the package-wide `stdlib` fragment, whose manifest also covers
+   `option.doxa`. The `Rational` facade re-exports `rational.doxa`, so
+   importing it brings the library modules including `Nat` and `sum` into
+   scope; it is not a type-only surface. The stable `rational-v1` slice still
+   exports the 24-module cycle-free subset and 638 declarations. The prime and
+   divisibility layer is delivered in
    `doxa_stdlib/lib/stdlib/numberTheory.doxa` and is in the fragment. The refl
    equation-argument finding is delivered
    (`doxa/test/bare_refl_equation_test.dart`); an underdetermined equation is

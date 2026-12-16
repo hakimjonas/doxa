@@ -9,8 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:doxa/doxa.dart';
 
 import 'core_term.dart';
-import 'export.dart'
-    show canonicalJson, exportFragment, moduleIdForPath, rationalModules;
+import 'export.dart' show canonicalJson, exportRoots, moduleIdForPath;
 
 /// The statement-lock format version.
 const int statementLockFormatVersion = 1;
@@ -561,9 +560,8 @@ _LoadedSpec _loadSpec(String specPath, String fragment) {
     throw CompareError('CompareSpecNotFound', 'file not found: $specPath');
   }
   final moduleId = moduleIdForPath(specPath);
-  final result = exportFragment(
-    root: SourceFile(filename: specPath, text: file.readAsStringSync()),
-    allowedModules: {...rationalModules, moduleId},
+  final result = exportRoots(
+    roots: [SourceFile(filename: specPath, text: file.readAsStringSync())],
     fragmentName: fragment,
     outDir: Directory('.'),
     write: false,
