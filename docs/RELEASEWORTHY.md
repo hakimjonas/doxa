@@ -390,7 +390,7 @@ are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md). The items below describe
 current behavior and the delivered surface; an agreed future item is not
 delivered.
 
-The delivered termination surface is closed to the documented limits.
+The currently delivered termination surface covers the items below.
 Structural recursion, the parameter measure, the sum measure, the
 `decreasing_by` block, a proof-parameter side condition for a general
 `sub m n` measure, a guard match on a Type-sorted decision, an automated plain

@@ -127,8 +127,8 @@ enter a fragment.
   modules join when they enter a fragment. The agreed direction for
   package-wide fragment and manifest coverage is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 9; current behavior is as
-  described here. The current fragment, editor, and packaging limits and their
-  agreed dispositions are in `LIMIT_DECISIONS.md` items 9 and 11; the
+  described here. The current fragment, editor, tooling, and quick-start limits
+  and their agreed dispositions are in `LIMIT_DECISIONS.md` items 9 and 11; the
   publishing hold stands.
 
 **Surface syntax**
