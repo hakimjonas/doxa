@@ -56,7 +56,9 @@ including subsets and permutations, with scope, occurs, and
 handles different metas with non-prefix shared variables, empty
 shared-variable intersection, and projection pruning; same-meta diverging
 spines use the aligned general solution and keep constant approximation as
-the no-aligned-variable fallback. `MetaContext` stores deferred unification
+the no-aligned-variable fallback. Solve-site validation postponement
+restores the candidate snapshot and records a deferred unification equation
+for flex-flex, same-meta, and constant-approximation candidates. `MetaContext` stores deferred unification
 equations and deferred pattern problems with stable ids,
 snapshot/restore, and deterministic retry; `conv`/`subtype` return
 `ConvPostponed` for an undecided equation, and unresolved constraints reject

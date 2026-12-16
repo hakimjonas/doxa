@@ -548,15 +548,25 @@ final class _ConvPairRight extends _Frame {
 
 // --- Conv-sequencing frames (fired when current step is [_YieldC]) ---
 
-/// Sequential AND: if the conv just delivered is Ok, run a second _Conv
-/// [then]; otherwise propagate the mismatch unchanged.
+/// Sequential AND: if the conv just delivered is Ok or postponed, run a
+/// second _Conv [then]; a mismatch short-circuits and propagates unchanged.
+/// A pending result from the first comparison is carried through [then] so
+/// later mismatches dominate and a posteriori success still yields the
+/// postponed obligation.
 ///
 /// Used for Pi-Pi comparison (first compare domains, then compare opened
 /// codomains) and for neutral spine comparison.
 final class _ConvThen extends _Frame {
   final _Conv then;
-  final ConvPostponed? pending;
-  const _ConvThen(this.then, {this.pending});
+  const _ConvThen(this.then);
+}
+
+/// Merge a carried [pending] result with the comparison just delivered:
+/// a mismatch dominates, and otherwise the earlier postponed obligation is
+/// yielded after all later comparisons succeeded.
+final class _ConvMergePending extends _Frame {
+  final ConvPostponed pending;
+  const _ConvMergePending(this.pending);
 }
 
 /// Sequential AND with cross-mode bridge: if the conv just delivered is
@@ -2162,7 +2172,12 @@ Object _drive(
                 final approxResult = _tryConstApproxAtSameMeta(
                   h1.id,
                   args1,
+                  args2,
+                  level,
                   metas,
+                  dataDecls: dataDecls,
+                  topBindings: topBindings,
+                  span: span,
                 );
                 if (approxResult != null) {
                   step = _YieldC(approxResult);
@@ -2626,18 +2641,26 @@ Object _drive(
               }
               if (!casesOk) {
                 step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
-              } else if (deferred != null) {
-                step = _YieldC(deferred);
               } else {
                 // Motives: null matches null (both implicit from
                 // check context); explicit × explicit must convert;
                 // null × explicit is a mismatch (one claimed a
                 // specific return-type family, the other deferred).
+                // Always compare scrutinee and motive even when an arm
+                // comparison was postponed: a later mismatch must
+                // dominate. The deferred obligation is yielded only after
+                // every component succeeds.
                 if (mv1 == null && mv2 == null) {
+                  if (deferred != null) {
+                    stack.add(_ConvMergePending(deferred));
+                  }
                   step = _Conv(sv1, sv2, level);
                 } else if (mv1 == null || mv2 == null) {
                   step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
                 } else {
+                  if (deferred != null) {
+                    stack.add(_ConvMergePending(deferred));
+                  }
                   stack.add(_ConvThen(_Conv(mv1, mv2, level)));
                   step = _Conv(sv1, sv2, level);
                 }
@@ -5220,6 +5243,7 @@ Object _drive(
           case _QMatchArmAfterQuote():
           case _ConvThen():
           case _ConvThenOpen():
+          case _ConvMergePending():
           case _InferLamHaveBodyTerm():
           case _CheckFallbackConvResult():
           case _CheckLamAnnotSubtype():
@@ -5507,6 +5531,7 @@ Object _drive(
           case _ConvPairRight():
           case _ConvThen():
           case _ConvThenOpen():
+          case _ConvMergePending():
           case _InferPiHaveDomType():
           case _InferPiHaveDomV():
           case _InferPiHaveCodType():
@@ -5572,22 +5597,21 @@ Object _drive(
         }
         final frame = stack.removeLast();
         switch (frame) {
-          case _ConvThen(:final then, :final pending):
+          case _ConvThen(:final then):
             if (result is ConvMismatch) {
               step = _YieldC(result);
-            } else if (result is ConvPostponed) {
-              if (pending != null) {
-                step = _YieldC(pending);
-              } else {
-                stack.add(_ConvThen(then, pending: result));
-                step = then;
-              }
             } else {
-              if (pending != null) {
-                step = _YieldC(pending);
-              } else {
-                step = then;
+              if (result is ConvPostponed) {
+                stack.add(_ConvMergePending(result));
               }
+              step = then;
+            }
+
+          case _ConvMergePending(:final pending):
+            if (result is ConvMismatch) {
+              step = _YieldC(result);
+            } else {
+              step = _YieldC(pending);
             }
 
           case _ConvThenOpen(
@@ -5596,17 +5620,19 @@ Object _drive(
             :final level,
             :final asSubtype,
           ):
-            if (result is ConvMismatch || result is ConvPostponed) {
-              // A mismatch short-circuits; a postponed sub-comparison is
-              // propagated rather than opening bodies under an undecided
-              // domain.
+            if (result is ConvMismatch) {
               step = _YieldC(result);
             } else {
-              // Domains matched (for Pi) or bodies matched (for VLam).
-              // Open both sides with a fresh neutral at `level`, then
-              // compare bodies at `level+1`. The asSubtype flag
-              // determines whether the final body comparison is strict
-              // conv or cumulativity-aware subtype.
+              // Domains matched or were postponed. Always open both sides
+              // with a fresh neutral at `level` and compare the bodies at
+              // `level+1`; a later mismatch must dominate the postponed
+              // obligation, which is yielded only after the body
+              // comparison succeeds. The asSubtype flag determines
+              // whether the final body comparison is strict conv or
+              // cumulativity-aware subtype.
+              if (result is ConvPostponed) {
+                stack.add(_ConvMergePending(result));
+              }
               final fresh = VNeutral(NVar(level));
               stack.add(
                 _ConvPairLeft(rightV, fresh, level + 1, asSubtype: asSubtype),
@@ -7205,24 +7231,36 @@ ConvResult? _tryFlexFlexIntersect(
     metas.restore(snapshot);
     return null;
   }
+  bool okA;
+  bool okB;
   try {
-    final okA = checkMetaSolution(
+    okA = checkMetaSolution(
       installMetaContext(entryA.localCtx, metas),
       inlinedA,
       entryA.typeExpected,
     );
-    final okB = checkMetaSolution(
+    okB = checkMetaSolution(
       installMetaContext(entryB.localCtx, metas),
       inlinedB,
       entryB.typeExpected,
     );
-    if (!okA || !okB) {
-      metas.restore(snapshot);
-      return null;
-    }
   } on Object {
     metas.restore(snapshot);
     return null;
+  }
+  if (!okA || !okB) {
+    metas.restore(snapshot);
+    return _postponeEquation(
+      metas: metas,
+      level: level,
+      leftValue: _metaApplicationValue(idA, spineA),
+      rightValue: _metaApplicationValue(idB, spineB),
+      span: span,
+      reason: 'intersection solution validation postponed',
+      localCtx: entryA.localCtx,
+      dataDecls: dataDecls,
+      topBindings: topBindings,
+    );
   }
   metas.solveAll({idA: inlinedA, idB: inlinedB});
   return const ConvOk();
@@ -7338,19 +7376,30 @@ ConvResult? _trySameMetaFlexFlex(
     metas.restore(snapshot);
     return null;
   }
+  bool ok;
   try {
-    final ok = checkMetaSolution(
+    ok = checkMetaSolution(
       installMetaContext(entry.localCtx, metas),
       inlined,
       entry.typeExpected,
     );
-    if (!ok) {
-      metas.restore(snapshot);
-      return null;
-    }
   } on Object {
     metas.restore(snapshot);
     return null;
+  }
+  if (!ok) {
+    metas.restore(snapshot);
+    return _postponeEquation(
+      metas: metas,
+      level: level,
+      leftValue: _metaApplicationValue(id, spineA),
+      rightValue: _metaApplicationValue(id, spineB),
+      span: span,
+      reason: 'same-meta solution validation postponed',
+      localCtx: entry.localCtx,
+      dataDecls: dataDecls,
+      topBindings: topBindings,
+    );
   }
   metas.solve(id, inlined);
   return const ConvOk();
@@ -7361,16 +7410,24 @@ ConvResult? _trySameMetaFlexFlex(
 /// result type; the constant solution discards the spine entirely.
 ConvResult? _tryConstApproxAtSameMeta(
   int id,
-  List<Value> spine,
-  MetaContext metas,
-) {
+  List<Value> args1,
+  List<Value> args2,
+  int level,
+  MetaContext metas, {
+  List<DataDecl>? dataDecls,
+  Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
+}) {
   final entry = metas.lookup(id);
   if (entry is! TermMetaUnsolved) return null;
-  for (final s in spine) {
+  final spineA = args1.reversed.toList();
+  final spineB = args2.reversed.toList();
+  if (spineA.length != spineB.length) return null;
+  for (final s in spineA) {
     if (s is! VNeutral) return null;
     if (s.neutral is! NVar) return null;
   }
-  final n = spine.length;
+  final n = spineA.length;
   final telescope = _telescopeOf(entry.typeExpected);
   if (telescope == null) return null;
   if (n > telescope.domains.length) return null;
@@ -7395,18 +7452,37 @@ ConvResult? _tryConstApproxAtSameMeta(
   } on Object {
     return null;
   }
+  final snapshot = metas.snapshot();
   final auxId = metas.freshTermMeta(auxType, entry.localCtx);
   final solution = _wrapLambdas(domainTerms, TMeta(auxId));
-  if (!_solutionWellScopedUnderCtx(solution, entry.localCtx)) return null;
+  if (!_solutionWellScopedUnderCtx(solution, entry.localCtx)) {
+    metas.restore(snapshot);
+    return null;
+  }
+  bool ok;
   try {
-    final ok = checkMetaSolution(
+    ok = checkMetaSolution(
       installMetaContext(entry.localCtx, metas),
       solution,
       entry.typeExpected,
     );
-    if (!ok) return null;
   } on Object {
+    metas.restore(snapshot);
     return null;
+  }
+  if (!ok) {
+    metas.restore(snapshot);
+    return _postponeEquation(
+      metas: metas,
+      level: level,
+      leftValue: _metaApplicationValue(id, spineA),
+      rightValue: _metaApplicationValue(id, spineB),
+      span: span,
+      reason: 'constant approximation solution validation postponed',
+      localCtx: entry.localCtx,
+      dataDecls: dataDecls,
+      topBindings: topBindings,
+    );
   }
   metas.solve(id, solution);
   return const ConvOk();

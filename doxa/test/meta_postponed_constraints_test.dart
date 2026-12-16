@@ -9,6 +9,8 @@ import 'package:doxa/src/env.dart';
 import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/meta.dart';
 import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/report.dart';
+import 'package:doxa/src/source.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
@@ -192,6 +194,13 @@ void main() {
         caught.withSpan(const DoxaSpan(90, 99)).span,
         const DoxaSpan(10, 14),
       );
+      final report = reportElabError(
+        SourceFile(filename: 'tutorial.doxa', text: ' ' * 100),
+        caught,
+      );
+      expect(report, contains('unsolved postponed constraint'));
+      expect(report, contains('deferred pattern problem'));
+      expect(report, isNot(contains('tactic failed')));
       // The declaration did not enter any environment via checkDeclResult.
       expect(env.bindings, isEmpty);
     });

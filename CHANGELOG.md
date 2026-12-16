@@ -49,13 +49,22 @@ project is ready.
   tests; removal is proposed as a follow-up elaboration increment. The
   rational-v1 and stdlib exports, core hashes, trust manifests, statement
   lock, audit, compare, and independent checker outputs are unchanged.
-  Tests: `doxa/test/meta_unify_test.dart`,
+  Postponed Pi-domain comparisons still compare codomains, and postponed
+  match-arm comparisons still compare motives and scrutinee, with a later
+  mismatch dominating; const approximation restores its validation snapshot
+  on failure; flex-flex and same-meta validation postponement records a
+  deferred unification equation consistently with flex-rigid; and
+  `UnsolvedPostponedConstraint` is a direct `ElabError` with an explicit
+  report and JSON diagnostic kind. Tests:
+  `doxa/test/meta_unify_test.dart`,
   `doxa/test/meta_pattern_general_test.dart`,
   `doxa/test/meta_flex_flex_general_test.dart`,
-  `doxa/test/meta_postponed_constraints_test.dart`; kernel tests grow from
-  1027 to 1052. Documentation: `docs/KERNEL_INVARIANTS.md`,
+  `doxa/test/meta_postponed_constraints_test.dart`,
+  `doxa/test/meta_conversion_postponed_test.dart`; kernel tests grow from
+  1027 to 1061. Documentation: `docs/KERNEL_INVARIANTS.md`,
   `docs/RELEASEWORTHY.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`,
-  `docs/RELEASE_NOTES.md`, and `docs/LIMIT_DECISIONS.md` item 2.
+  `docs/RELEASE_NOTES.md`, `docs/tutorial.md`, and
+  `docs/LIMIT_DECISIONS.md` item 2.
 
 **Generic fragments and the package-wide standard-library manifest**
 

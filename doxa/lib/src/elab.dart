@@ -1250,7 +1250,7 @@ final class ImportPackageNotFound extends ElabError {
 }
 
 /// A tactic block `by { ... }` failed during elaboration.
-class TacticFailed extends ElabError {
+final class TacticFailed extends ElabError {
   /// The failure message from the tactic engine.
   final String message;
 
@@ -1270,10 +1270,7 @@ class TacticFailed extends ElabError {
 ///
 /// The diagnostic carries the constraint kind, the rendered left and
 /// right terms, the still-unsolved metavariable ids, and the origin span.
-/// It extends [TacticFailed] so existing report and JSON error-kind
-/// switches cover it without a tooling change; the constraint details
-/// live in the message and in the dedicated fields.
-final class UnsolvedPostponedConstraint extends TacticFailed {
+final class UnsolvedPostponedConstraint extends ElabError {
   /// The constraint kind.
   final PostponedConstraintKind kind;
 
@@ -1289,6 +1286,20 @@ final class UnsolvedPostponedConstraint extends TacticFailed {
   /// Why the obligation was postponed.
   final String reason;
 
+  /// The source span of the origin site, or the boundary fallback span.
+  @override
+  final DoxaSpan span;
+
+  /// Human-readable constraint kind.
+  String get kindLabel => _constraintKindName(kind);
+
+  /// One-line description of the obligation.
+  String get message {
+    final suffix = reason.isEmpty ? '' : '; $reason';
+    return 'postponed constraint ($kindLabel): '
+        '$left ≡ $right; unsolved metas: $unsolvedMetaIds$suffix';
+  }
+
   /// Creates the diagnostic.
   UnsolvedPostponedConstraint({
     required this.kind,
@@ -1296,13 +1307,8 @@ final class UnsolvedPostponedConstraint extends TacticFailed {
     required this.right,
     required this.unsolvedMetaIds,
     required this.reason,
-    required DoxaSpan span,
-  }) : super(
-         'postponed constraint (${_constraintKindName(kind)}): '
-         '$left ≡ $right; unsolved metas: $unsolvedMetaIds'
-         '${reason.isEmpty ? '' : '; $reason'}',
-         span,
-       );
+    required this.span,
+  });
 
   /// Preserve an existing source span; only a synthetic span is replaced,
   /// matching the innermost-frame-wins discipline of [TypeMismatch].

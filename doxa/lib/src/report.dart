@@ -943,6 +943,27 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         );
         sb.writeln('  head constructor, so the target must be a data type.');
       }
+    case UnsolvedPostponedConstraint(
+      :final kindLabel,
+      :final left,
+      :final right,
+      :final unsolvedMetaIds,
+      :final reason,
+      :final span,
+    ):
+      sb.writeln("${c.error('error')}: unsolved postponed constraint");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  $kindLabel: $left ≡ $right');
+      if (unsolvedMetaIds.isNotEmpty) {
+        sb.writeln(
+          '  unsolved metavariable'
+          '${unsolvedMetaIds.length == 1 ? '' : 's'}: '
+          '${unsolvedMetaIds.join(', ')}',
+        );
+      }
+      if (reason.isNotEmpty) {
+        sb.writeln('  $reason');
+      }
     case TacticFailed(:final message, :final span):
       sb.writeln("${c.error('error')}: tactic failed");
       sb.write(source.formatContext(span, color: c));

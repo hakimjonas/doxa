@@ -143,6 +143,94 @@ void main() {
       expect(metas.solutionOf(m), const TLam(TType(LLevel(0)), TMeta(1)));
     });
 
+    test('const approximation restores snapshot on failed validation', () {
+      final metas = MetaContext();
+      // An artificial domain value with an out-of-scope variable makes
+      // the constant-approximation candidate fail validation.
+      const typeM = VPi(VNeutral(NVar(0)), Closure(ENil(), TType(LLevel(0))));
+      final m = metas.freshTermMeta(typeM, const CNil());
+      final base = eval(TMeta(m), const ENil());
+      final v1 = apply(base, const VNeutral(NVar(0)));
+      final v2 = apply(base, const VNeutral(NVar(1)));
+      final r = conv(2, v1, v2, metas: metas);
+      expect(r, isA<ConvMismatch>());
+      expect(metas.length, 1);
+      expect(metas.constraints, isEmpty);
+      expect(metas.isSolved(m), isFalse);
+    });
+
+    test('flex-flex validation postponement records a deferred equation', () {
+      final metas = MetaContext();
+      final base = CNil.withRegistries(
+        dataDecls: const <DataDecl>[],
+        topBindings: const <String, TopBindingEntry>{},
+        metas: metas,
+      );
+      final ctx1 = base.extend(const VType(LLevel(0)));
+      final k2 = metas.freshTermMeta(const VType(LLevel(0)), ctx1);
+      final m2Type = eval(
+        const TPi(TType(LLevel(0)), TType(LLevel(0))),
+        const ENil(),
+      );
+      final m2 = metas.freshTermMeta(m2Type, const CNil());
+      // A domain that is itself an unsolved non-pattern meta application;
+      // checking a candidate solution against it postpones.
+      final domain = VNeutral(NApp(NMeta(m2), VNeutral(NMeta(k2))));
+      final typeA = VPi(domain, const Closure(ENil(), TType(LLevel(0))));
+      final a = metas.freshTermMeta(typeA, const CNil());
+      final b = metas.freshTermMeta(typeA, const CNil());
+      final r = conv(
+        1,
+        _metaApplied(a, [0]),
+        _metaApplied(b, [0]),
+        metas: metas,
+      );
+      expect(r, isA<ConvPostponed>());
+      expect(metas.isSolved(a), isFalse);
+      expect(metas.isSolved(b), isFalse);
+      expect(metas.constraints, hasLength(1));
+      final c = metas.constraints.single;
+      expect(c.kind, PostponedConstraintKind.deferredUnificationEquation);
+      expect(c.reason, contains('validation postponed'));
+    });
+
+    test('same-meta validation postponement records a deferred equation', () {
+      final metas = MetaContext();
+      final base = CNil.withRegistries(
+        dataDecls: const <DataDecl>[],
+        topBindings: const <String, TopBindingEntry>{},
+        metas: metas,
+      );
+      final ctx1 = base.extend(const VType(LLevel(0)));
+      final k2 = metas.freshTermMeta(const VType(LLevel(0)), ctx1);
+      final m2Type = eval(
+        const TPi(TType(LLevel(0)), TType(LLevel(0))),
+        const ENil(),
+      );
+      final m2 = metas.freshTermMeta(m2Type, const CNil());
+      final domain = VNeutral(NApp(NMeta(m2), VNeutral(NMeta(k2))));
+      final typeM = VPi(
+        domain,
+        const Closure(
+          ENil(),
+          TPi(TType(LLevel(0)), TPi(TType(LLevel(0)), TType(LLevel(0)))),
+        ),
+      );
+      final m = metas.freshTermMeta(typeM, const CNil());
+      final r = conv(
+        3,
+        _metaApplied(m, [0, 1, 2]),
+        _metaApplied(m, [0, 2, 1]),
+        metas: metas,
+      );
+      expect(r, isA<ConvPostponed>());
+      expect(metas.isSolved(m), isFalse);
+      expect(metas.constraints, hasLength(1));
+      final c = metas.constraints.single;
+      expect(c.kind, PostponedConstraintKind.deferredUnificationEquation);
+      expect(c.reason, contains('same-meta solution validation postponed'));
+    });
+
     test('different metas with incompatible domains fail validation', () {
       final metas = MetaContext();
       const nat = VData('Nat', <Value>[]);

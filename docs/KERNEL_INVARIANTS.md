@@ -19,11 +19,14 @@ recorded `typeExpected` before committing:
 
 A failed check does not commit. `_tryUnify` throws the diagnostic from the
 application that triggered the solve after restoring the validation
-snapshot; the flex-flex, same-meta, and const-approximation sites restore
-their snapshot and return `null`, so the caller falls back to the conversion
-mismatch path and the metas stay unsolved. `checkMetaSolution` returns false
-when validation itself becomes undecided because a conversion was postponed;
-a solve site treats that as a failed candidate and does not commit it.
+snapshot. The flex-flex, same-meta, and const-approximation sites restore
+their snapshot before returning; a definite structural or typing failure
+returns `null` so the caller falls back to the conversion mismatch path with
+the metas unsolved. `checkMetaSolution` returns false when validation itself
+becomes undecided because a conversion was postponed; the solve site restores
+its snapshot and records a deferred unification equation for the original
+equation (unless the store is already draining a retry), yielding
+`ConvPostponed` instead of committing the candidate.
 
 `MetaContext.solve` is the trusted inner API. The tactic engine calls it
 directly to commit terms that are open in the goal context; the
@@ -94,11 +97,15 @@ recorded conversion.
 
 `conv` and `subtype` return `ConvPostponed` for an undecided equation
 instead of `ConvOk`. Conversion frames propagate a postponed sub-result
-through sequential comparisons, and a definite mismatch still dominates.
-Callers that can continue elaboration record the obligation and proceed
-under it; callers that cannot propagate or reject it. The kernel
-`check`/`checkMetaSolution` path accepts a postponed step only provisionally
-and reports the outcome as undecided at a solve site or audit.
+through sequential comparisons: a postponed Pi-domain comparison still opens
+and compares the codomains, a postponed match-arm comparison still compares
+the motives and scrutinee, and spine/data/constructor argument chains still
+compare later components. A definite mismatch dominates, and the postponed
+result is yielded only after every component succeeds. Callers that can
+continue elaboration record the obligation and proceed under it; callers
+that cannot propagate or reject it. The kernel `check`/`checkMetaSolution`
+path accepts a postponed step only provisionally and reports the outcome as
+undecided at a solve site or audit.
 
 The store retries pending constraints in allocation order whenever a meta is
 solved or a new constraint is created, repeating while metavariable solves
