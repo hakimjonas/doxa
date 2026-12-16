@@ -124,7 +124,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-16)
 
-Verified on 2026-12-16: kernel 1027 tests, tooling 1084 tests, checker 95
+Verified on 2026-12-16: kernel 1061 tests, tooling 1084 tests, checker 95
 tests, and stdlib 6 tests; the doc-block run checks 76 blocks, 24 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `ca8caf0dad0b87bb20ba4fa88c655cdeff5f6116b28d3bdfe95ee9a1f3026124`
@@ -179,8 +179,16 @@ automated plain two-parameter lexicographic tuple, and the nested measured
 match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
 `doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`). The
-completeness limits are general pattern unification and the SPEC coverage
-limits in [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
+unifier implements the Miller pattern fragment: arbitrary distinct-variable
+spines over a metavariable's real telescope, flex-flex intersection with
+projection pruning, same-meta aligned projection, and postponed constraints
+with declaration and tactic boundary diagnostics (`doxa/test/meta_unify_test.dart`,
+`doxa/test/meta_pattern_general_test.dart`,
+`doxa/test/meta_flex_flex_general_test.dart`,
+`doxa/test/meta_postponed_constraints_test.dart`). Full higher-order
+unification outside the pattern fragment remains a principled undecidable
+boundary, and the completeness limits are that boundary plus the SPEC
+coverage limits in [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
 
 The checker's stuck-recursor reduction is fixed. `_forceRec` returned
 `VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`, so

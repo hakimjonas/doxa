@@ -34,6 +34,164 @@ import 'sem_info.dart';
 import 'term.dart';
 import 'value.dart';
 
+/// The kind of a postponed unification obligation.
+///
+/// [deferredUnificationEquation] records a conversion equation whose
+/// decision is undecided because a flex-flex or flex-rigid step needs a
+/// later metavariable solution. [deferredPatternProblem] records a flex
+/// problem whose spine is not yet a Miller pattern but can become one
+/// after later metavariable solutions. A typeclass obligation added by
+/// the typeclass increment extends this sealed hierarchy without
+/// changing the store API.
+enum PostponedConstraintKind {
+  /// A deferred conversion equation.
+  deferredUnificationEquation,
+
+  /// A deferred pattern problem whose spine is not yet a pattern.
+  deferredPatternProblem,
+}
+
+/// Lifecycle state of a postponed constraint.
+enum PostponedConstraintState {
+  /// The constraint has not been decided yet.
+  pending,
+
+  /// The constraint was discharged and removed from the store.
+  solved,
+
+  /// Retrying the constraint produced a definite mismatch.
+  failed,
+}
+
+/// Result of one retry attempt for a postponed constraint.
+enum ConstraintRetryOutcome {
+  /// The constraint is discharged and can be removed.
+  solved,
+
+  /// The constraint is still undecided.
+  pending,
+
+  /// The constraint now mismatches definitely.
+  failed,
+}
+
+/// Retry callback attached to a postponed constraint by the unifier.
+typedef ConstraintRetry = ConstraintRetryOutcome Function();
+
+/// A unification or pattern obligation deferred to a later boundary.
+///
+/// The hierarchy is sealed so the store API is closed over the checker's
+/// own kinds while additive kinds (such as typeclass obligations) live in
+/// this library. Each constraint keeps the quoted terms, their values,
+/// level and local context, origin span, reason, and lifecycle state.
+sealed class PostponedConstraint {
+  /// Stable allocation id, assigned by [MetaContext.allocateConstraintId].
+  final int id;
+
+  /// The constraint kind.
+  final PostponedConstraintKind kind;
+
+  /// Span of the source site that created the constraint, when known.
+  final DoxaSpan? origin;
+
+  /// Why the constraint was postponed.
+  final String reason;
+
+  /// Conversion level of the recorded values.
+  final int level;
+
+  /// Local context at the recording site.
+  final Ctx localCtx;
+
+  /// Metavariable ids that were unsolved when the constraint was recorded.
+  final List<int> unsolvedMetaIds;
+
+  /// Quoted left side at [level].
+  final Term leftTerm;
+
+  /// Quoted right side at [level].
+  final Term rightTerm;
+
+  /// Left side as a semantic value; retained for retry.
+  final Value leftValue;
+
+  /// Right side as a semantic value; retained for retry.
+  final Value rightValue;
+
+  /// Current lifecycle state.
+  PostponedConstraintState state = PostponedConstraintState.pending;
+
+  /// The side left produced by a failed retry, when [state] is failed.
+  Value? failureGot;
+
+  /// The side left expected by a failed retry, when [state] is failed.
+  Value? failureExpected;
+
+  /// Retry callback installed by the unifier. Null for an inert record.
+  ConstraintRetry? retry;
+
+  /// Creates a constraint record.
+  PostponedConstraint({
+    required this.id,
+    required this.kind,
+    required this.origin,
+    required this.reason,
+    required this.level,
+    required this.localCtx,
+    required this.unsolvedMetaIds,
+    required this.leftTerm,
+    required this.rightTerm,
+    required this.leftValue,
+    required this.rightValue,
+  });
+}
+
+/// A deferred unification equation `left ≡ right`.
+final class DeferredUnificationEquation extends PostponedConstraint {
+  /// Creates a deferred equation.
+  DeferredUnificationEquation({
+    required super.id,
+    required super.origin,
+    required super.reason,
+    required super.level,
+    required super.localCtx,
+    required super.unsolvedMetaIds,
+    required super.leftTerm,
+    required super.rightTerm,
+    required super.leftValue,
+    required super.rightValue,
+  }) : super(kind: PostponedConstraintKind.deferredUnificationEquation);
+}
+
+/// A deferred flex problem whose spine is not yet a Miller pattern.
+final class DeferredPatternProblem extends PostponedConstraint {
+  /// The metavariable head whose spine is not yet a pattern.
+  final int metaId;
+
+  /// The spine values at recording time.
+  final List<Value> spine;
+
+  /// The spine quoted at [level].
+  final List<Term> spineTerms;
+
+  /// Creates a deferred pattern problem.
+  DeferredPatternProblem({
+    required super.id,
+    required super.origin,
+    required super.reason,
+    required super.level,
+    required super.localCtx,
+    required super.unsolvedMetaIds,
+    required super.leftTerm,
+    required super.rightTerm,
+    required super.leftValue,
+    required super.rightValue,
+    required this.metaId,
+    required this.spine,
+    required this.spineTerms,
+  }) : super(kind: PostponedConstraintKind.deferredPatternProblem);
+}
+
 /// An entry in the metavariable context.
 ///
 /// Sealed hierarchy, [LevelMetaEntry]-style variants can be added
@@ -152,6 +310,19 @@ final class MetaContext {
   /// individual entries mutate exactly once (unsolved → solved).
   final List<MetaEntry> _entries = <MetaEntry>[];
 
+  /// The postponed-constraint store, in deterministic allocation order.
+  final List<PostponedConstraint> _constraints = <PostponedConstraint>[];
+
+  /// Next stable constraint id.
+  int _nextConstraintId = 0;
+
+  /// Monotonic counter incremented on every metavariable solve. The
+  /// constraint drain loop uses it to detect progress.
+  int _solveEpoch = 0;
+
+  /// Reentrancy guard for [drainConstraints].
+  bool _drainingConstraints = false;
+
   /// Accumulated semantic metadata for identifier references during
   /// elaboration of the current declaration.
   ///
@@ -169,6 +340,12 @@ final class MetaContext {
   /// list is append-only and survives the solve-once mutation of the
   /// entries themselves.
   List<ProofStateBlock>? proofStateSink;
+
+  /// Span of the source expression currently being elaborated, when the
+  /// elaborator is inside one. The unifier stamps postponed constraints
+  /// with this origin so the declaration-boundary diagnostic points at
+  /// the innermost expression that created the obligation.
+  DoxaSpan? activeSpan;
 
   /// Creates an empty metavariable context.
   MetaContext();
@@ -225,6 +402,106 @@ final class MetaContext {
       entry.localCtx,
       span: entry.span,
     );
+    _solveEpoch++;
+    _requestConstraintDrain();
+  }
+
+  /// Solve several metavariables as one atomic commit, then retry the
+  /// constraint store once. Throws before changing any entry if any id is
+  /// already solved or out of range.
+  void solveAll(Map<int, Term> solutions) {
+    final entries = <int, TermMetaUnsolved>{};
+    for (final entry in solutions.entries) {
+      final current = lookup(entry.key);
+      if (current is! TermMetaUnsolved) {
+        throw StateError(
+          'MetaContext.solveAll(${entry.key}): already solved (entry: $current)',
+        );
+      }
+      entries[entry.key] = current;
+    }
+    for (final entry in solutions.entries) {
+      final unsolved = entries[entry.key]!;
+      _entries[entry.key] = TermMetaSolved(
+        entry.value,
+        unsolved.typeExpected,
+        unsolved.localCtx,
+        span: unsolved.span,
+      );
+    }
+    _solveEpoch++;
+    _requestConstraintDrain();
+  }
+
+  /// The solver progress counter.
+  int get solveEpoch => _solveEpoch;
+
+  /// The next constraint id that will be allocated.
+  int get nextConstraintId => _nextConstraintId;
+
+  /// True while [drainConstraints] is retrying constraints.
+  bool get isDrainingConstraints => _drainingConstraints;
+
+  /// All constraints currently in the store, in allocation order.
+  List<PostponedConstraint> get constraints =>
+      List<PostponedConstraint>.unmodifiable(_constraints);
+
+  /// Allocate the next stable constraint id.
+  int allocateConstraintId() => _nextConstraintId++;
+
+  /// Add a constraint to the store and retry pending constraints.
+  void addConstraint(PostponedConstraint constraint) {
+    _constraints.add(constraint);
+    _requestConstraintDrain();
+  }
+
+  /// Remove [constraint] from the store.
+  void removeConstraint(PostponedConstraint constraint) {
+    _constraints.remove(constraint);
+  }
+
+  void _requestConstraintDrain() {
+    if (_drainingConstraints) return;
+    drainConstraints();
+  }
+
+  /// Retry pending constraints in allocation order until a fixed point.
+  ///
+  /// A solved constraint is removed; a definite mismatch is marked failed;
+  /// a constraint that stays pending with no metavariable progress stops
+  /// the pass. Retrying a constraint can solve other metavariables, which
+  /// bumps [solveEpoch] and causes another pass.
+  void drainConstraints() {
+    if (_drainingConstraints) return;
+    _drainingConstraints = true;
+    try {
+      var changed = true;
+      while (changed) {
+        changed = false;
+        final ordered = List<PostponedConstraint>.of(_constraints)
+          ..sort((a, b) => a.id.compareTo(b.id));
+        for (final constraint in ordered) {
+          if (constraint.state != PostponedConstraintState.pending) continue;
+          if (!_constraints.contains(constraint)) continue;
+          final retry = constraint.retry;
+          if (retry == null) continue;
+          final beforeEpoch = _solveEpoch;
+          final outcome = retry();
+          if (outcome == ConstraintRetryOutcome.solved) {
+            constraint.state = PostponedConstraintState.solved;
+            _constraints.remove(constraint);
+            changed = true;
+          } else if (outcome == ConstraintRetryOutcome.failed) {
+            constraint.state = PostponedConstraintState.failed;
+            changed = true;
+          } else if (_solveEpoch != beforeEpoch) {
+            changed = true;
+          }
+        }
+      }
+    } finally {
+      _drainingConstraints = false;
+    }
   }
 
   @override
@@ -245,7 +522,18 @@ final class MetaContext {
         solved[i] = (_entries[i] as TermMetaSolved).solution;
       }
     }
-    return MetaSnapshot(_entries.length, solved);
+    final constraintList = List<PostponedConstraint>.of(_constraints);
+    final constraintStates = <int, PostponedConstraintState>{
+      for (final c in _constraints) c.id: c.state,
+    };
+    return MetaSnapshot(
+      _entries.length,
+      solved,
+      constraints: constraintList,
+      constraintStates: constraintStates,
+      nextConstraintId: _nextConstraintId,
+      solveEpoch: _solveEpoch,
+    );
   }
 
   /// Restore this context to a previous snapshot state.
@@ -272,14 +560,30 @@ final class MetaContext {
         );
       }
     }
+    // Restore the constraint store: drop constraints allocated after the
+    // snapshot, restore the snapshot's constraint list order, and revert
+    // each constraint's lifecycle state.
+    final liveById = <int, PostponedConstraint>{
+      for (final c in _constraints) c.id: c,
+    };
+    _constraints.clear();
+    for (final c in snap.constraints) {
+      final live = liveById[c.id] ?? c;
+      live.state =
+          snap.constraintStates[c.id] ?? PostponedConstraintState.pending;
+      live.failureGot = null;
+      live.failureExpected = null;
+      _constraints.add(live);
+    }
+    _nextConstraintId = snap.nextConstraintId;
+    _solveEpoch = snap.solveEpoch;
   }
 }
 
 /// A point-in-time capture of [MetaContext] state.
 ///
-/// Records the entries-list length and, for each meta that was solved,
-/// the solution term. On restore, entries are truncated to the recorded
-/// length and each entry's solve state is matched to the snapshot.
+/// Records the entries-list length, the solution term for each meta that
+/// was solved, and the postponed-constraint store.
 final class MetaSnapshot {
   /// The length of the entries list at snapshot time.
   final int entriesLength;
@@ -287,8 +591,27 @@ final class MetaSnapshot {
   /// Meta id → solution term for each solved meta at snapshot time.
   final Map<int, Term> solved;
 
+  /// Constraints alive at snapshot time, in allocation order.
+  final List<PostponedConstraint> constraints;
+
+  /// Constraint id → lifecycle state at snapshot time.
+  final Map<int, PostponedConstraintState> constraintStates;
+
+  /// The next constraint id at snapshot time.
+  final int nextConstraintId;
+
+  /// The solve epoch at snapshot time.
+  final int solveEpoch;
+
   /// Creates a snapshot.
-  const MetaSnapshot(this.entriesLength, this.solved);
+  const MetaSnapshot(
+    this.entriesLength,
+    this.solved, {
+    this.constraints = const <PostponedConstraint>[],
+    this.constraintStates = const <int, PostponedConstraintState>{},
+    this.nextConstraintId = 0,
+    this.solveEpoch = 0,
+  });
 }
 
 /// VMatch tier-1 variant of [inlineSolvedMetas]

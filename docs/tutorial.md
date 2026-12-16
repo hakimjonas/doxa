@@ -321,12 +321,16 @@ val example : Nat := idImp (succ zero)
 ```
 
 The solver uses Miller-pattern unification to solve omitted arguments from
-the surrounding type information. The formatter and the term display keep the
-braces on an implicit binder: an implicit lambda prints as
-`{A: Type} => body` and an implicit Pi as `{A: Type} -> body`. The current
-solver's limits and the agreed direction (complete Miller pattern unification
-with postponed constraints; full higher-order unification outside the pattern
-fragment remains a principled undecidable boundary) are in
+the surrounding type information. It handles arbitrary distinct-variable
+spines over the metavariable's real telescope, flex-flex intersection with
+projection pruning, same-meta aligned projection, and postponed constraints
+with declaration and tactic boundary diagnostics. The formatter and the term
+display keep the braces on an implicit binder: an implicit lambda prints as
+`{A: Type} => body` and an implicit Pi as `{A: Type} -> body`. Full
+higher-order unification outside the pattern fragment remains a principled
+undecidable boundary; a non-pattern spine that no later metavariable solve can
+turn into a pattern is a definite mismatch. The implementation status and
+boundary are recorded in [`KERNEL_INVARIANTS.md`](KERNEL_INVARIANTS.md) and
 [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2.
 
 ---

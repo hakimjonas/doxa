@@ -49,8 +49,37 @@ audit stay. Adjacent workarounds are reassessed after the solver change: the
 constructor-parameter expected-type path, match motive refinement, and
 examples that keep higher-order motives explicit.
 
+Status: implemented in the Miller pattern fragment. `_tryUnify` accepts
+arbitrary distinct-variable spines over the metavariable's real Pi telescope,
+including subsets and permutations, with scope, occurs, and
+`checkMetaSolution` checks at every solve site. `_tryFlexFlexIntersect`
+handles different metas with non-prefix shared variables, empty
+shared-variable intersection, and projection pruning; same-meta diverging
+spines use the aligned general solution and keep constant approximation as
+the no-aligned-variable fallback. Solve-site validation postponement
+restores the candidate snapshot and records a deferred unification equation
+for flex-flex, same-meta, and constant-approximation candidates. `MetaContext` stores deferred unification
+equations and deferred pattern problems with stable ids,
+snapshot/restore, and deterministic retry; `conv`/`subtype` return
+`ConvPostponed` for an undecided equation, and unresolved constraints reject
+at `checkDeclResult` and successful tactic alternatives with
+`UnsolvedPostponedConstraint` (or a normal `TypeMismatch` after a failed
+retry). Full higher-order unification outside the pattern fragment remains a
+principled undecidable boundary. The adjacent constructor-parameter
+expected-type path, match motive refinement, and explicit higher-order motive
+examples were reassessed and left in place: removing each was measured to
+break its covering tests, so removal is blocked on separate elaboration
+work. Tests: `doxa/test/meta_unify_test.dart`,
+`doxa/test/meta_pattern_general_test.dart`,
+`doxa/test/meta_flex_flex_general_test.dart`,
+`doxa/test/meta_postponed_constraints_test.dart`,
+`doxa/test/meta_solution_validation_test.dart`; the rational-v1 and stdlib
+exports, core hashes, trust manifests, statement lock, audit, compare, and
+independent checker outputs are unchanged.
+
 Anchors: [`KERNEL_AUDIT_2026-09-22.md`](KERNEL_AUDIT_2026-09-22.md) section
 4.1; [`KERNEL_INVARIANTS.md`](KERNEL_INVARIANTS.md); `doxa/lib/src/eval.dart`;
+`doxa/lib/src/meta.dart`; `doxa/lib/src/elab.dart`;
 `doxa/test/meta_unify_test.dart`.
 
 ### 3. Automated lexicographic encoding beyond plain two-parameter Nat tuples
@@ -293,9 +322,9 @@ readability, then human-facing product work, with dependencies noted.
 ### Second: core language and readability
 
 1. **Pattern unification, full Miller fragment, flex-flex intersection and
-   pruning, and postponed constraints (item 2).** This is the elaboration
-   foundation for typeclass matching, postponed obligations, and removing
-   match and constructor workarounds.
+   pruning, and postponed constraints (item 2).** Delivered. This is the
+   elaboration foundation for typeclass matching, postponed obligations, and
+   removing match and constructor workarounds.
 2. **Typeclass system renewal (item 10).** Multiple superclasses, non-linear
    and closed instance targets, explicit overlap policy, cycle-aware search,
    and dependency-order resolution; it depends on item 2 for constraints and

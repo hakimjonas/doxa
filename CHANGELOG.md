@@ -6,6 +6,66 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**General Miller pattern unification and postponed constraints**
+
+- Generalized the metavariable telescope handling and flex-rigid solver in
+  `doxa/lib/src/eval.dart`: `_tryUnify` accepts arbitrary distinct-variable
+  spines over the metavariable's local context (subsets, permutations, and
+  non-canonical levels), builds every solution λ-domain from the real closed
+  Pi telescope, rewrites the rigid term through the spine-to-binder mapping,
+  and keeps the occurs check, scope checks, inlining of solved nested metas,
+  and `checkMetaSolution` at every solve site. A non-pattern spine is
+  postponed only when its non-variable arguments are unsolved metas that can
+  become distinct variables; a permanent non-pattern problem is a definite
+  mismatch.
+- Replaced common-prefix-only flex-flex intersection with the general
+  Miller/Abel-Pientka construction: different metas with shared variables in
+  non-prefix order, empty shared-variable intersection via a fresh constant
+  meta at the unification-site result type, projection pruning that drops
+  unshared variables, and same-meta aligned projection with constant
+  approximation as the no-aligned-variable fallback. Both candidate solutions
+  are validated before either solve commits; fresh allocation and retry
+  order are deterministic.
+- Added a postponed-constraint store to `MetaContext` with stable ids and a
+  sealed `PostponedConstraint` hierarchy (`DeferredUnificationEquation`,
+  `DeferredPatternProblem`), recording quoted terms, values, level, local
+  context, origin span, reason, unsolved meta ids, and pending/solved/failed
+  state. Pending constraints retry in allocation order on meta solves and
+  new constraints until a fixed point; `MetaSnapshot`/`restore` cover the
+  store. `conv`/`subtype` return `ConvPostponed` for an undecided equation
+  instead of `ConvOk`, and conversion frames propagate it.
+- `checkDeclResult` drains the store and rejects the first unresolved
+  constraint before bindings are installed: a failed retry becomes a normal
+  `TypeMismatch` with its origin, and a pending constraint becomes
+  `UnsolvedPostponedConstraint` with kind, rendered left and right terms,
+  unsolved meta ids, and innermost source span. Tactic alternatives reject
+  unresolved constraints created by a successful attempt and restore both
+  metas and constraints on failure; the meta-solution audit and
+  `InvalidMetaSolution` path stay separate.
+- Full higher-order unification outside the pattern fragment remains a
+  principled undecidable boundary. The constructor-parameter expected-type
+  path, match motive refinement, and explicit higher-order motive examples
+  were reassessed and left in place because removing each breaks its covering
+  tests; removal is proposed as a follow-up elaboration increment. The
+  rational-v1 and stdlib exports, core hashes, trust manifests, statement
+  lock, audit, compare, and independent checker outputs are unchanged.
+  Postponed Pi-domain comparisons still compare codomains, and postponed
+  match-arm comparisons still compare motives and scrutinee, with a later
+  mismatch dominating; const approximation restores its validation snapshot
+  on failure; flex-flex and same-meta validation postponement records a
+  deferred unification equation consistently with flex-rigid; and
+  `UnsolvedPostponedConstraint` is a direct `ElabError` with an explicit
+  report and JSON diagnostic kind. Tests:
+  `doxa/test/meta_unify_test.dart`,
+  `doxa/test/meta_pattern_general_test.dart`,
+  `doxa/test/meta_flex_flex_general_test.dart`,
+  `doxa/test/meta_postponed_constraints_test.dart`,
+  `doxa/test/meta_conversion_postponed_test.dart`; kernel tests grow from
+  1027 to 1061. Documentation: `docs/KERNEL_INVARIANTS.md`,
+  `docs/RELEASEWORTHY.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`,
+  `docs/RELEASE_NOTES.md`, `docs/tutorial.md`, and
+  `docs/LIMIT_DECISIONS.md` item 2.
+
 **Generic fragments and the package-wide standard-library manifest**
 
 - Added `doxa export --out DIR --fragment NAME PATH [PATH ...]`. Any non-empty

@@ -92,6 +92,7 @@ export 'src/elab.dart'
         UnknownInstanceMethod,
         UnsupportedInstanceTarget,
         TacticFailed,
+        UnsolvedPostponedConstraint,
         TacticIncomplete,
         CalcEndpointUnresolved,
         NoInstanceFound,

@@ -32,7 +32,7 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1027 | `cd doxa && dart test` |
+| Kernel tests | 1061 | `cd doxa && dart test` |
 | Tooling tests | 1084 | `cd doxa_tooling && dart test` |
 | Checker tests | 95 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
@@ -156,9 +156,13 @@ express keeps the guarded recursive path.
 Typeclasses were implemented after the audit (#14, #15, #19); Phase 29.5 is
 complete.
 
-Remaining audit item:
+Remaining audit boundary:
 
-- General pattern unification beyond the first-order fragment.
+- General pattern unification is implemented for the Miller pattern fragment
+  (arbitrary distinct-variable spines, flex-flex intersection and pruning,
+  postponed constraints), with declaration and tactic boundary diagnostics
+  (`docs/KERNEL_INVARIANTS.md`). Full higher-order unification outside the
+  pattern fragment remains a principled undecidable boundary.
 
 The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 #7 replaced the `TType(0)` sentinel with an explicit unknown marker.
@@ -363,7 +367,7 @@ of `docs/SPEC_COVERAGE.md`.
 | Gap | Kind | Anchor |
 |---|---|---|
 | Different mutual-block parameter telescopes: a block whose members do not share one parameter telescope gets no combined heads; a per-member parameter form is an owner decision. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `doxa_tooling/test/mutual_data_test.dart` |
-| General pattern unification beyond the first-order fragment. | Documented limit | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md:126` |
+| Full higher-order unification outside the Miller pattern fragment. | Principled undecidable boundary | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md`; [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2 |
 | Automated lexicographic tuple encoding beyond the plain two-parameter form: a tuple with a block, a compound or reordered measure, or a call shape the builder does not express keeps the guarded path. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`); `doxa/test/wf_lex_test.dart` |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:353-354`; `doxa_tooling/test/wf_recursion_test.dart` |
 | Measure automation boundaries: without a block the encoder synthesizes only a value parameter or a sum `p + q` of two Nat parameters; a compound `sub m n` measure needs a `decreasing_by` block; with a block, one call site and a nested match lowered to a two-arm Nat recursor are supported; no non-Nat or dependent lexicographic encoding exists; guarded evaluation unfolds only when the first measured parameter is a constructor and stays stuck on a neutral parameter. | Documented limit | `SPEC.md:337-367`, `SPEC.md:382-388`, `SPEC.md:544-557`; `doxa_tooling/test/wf_recursion_test.dart`; `doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_lex_test.dart`; `doxa/test/wf_nested_sub_test.dart`; `doxa/test/vfun_lazy_dec_test.dart` |

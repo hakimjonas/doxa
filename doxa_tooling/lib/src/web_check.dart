@@ -914,6 +914,7 @@ String _elabErrorKind(ElabError error) => switch (error) {
   UnknownInstanceMethod _ => 'unknown_instance_method',
   UnsupportedInstanceTarget _ => 'unsupported_instance_target',
   TacticFailed _ => 'tactic_failed',
+  UnsolvedPostponedConstraint _ => 'unsolved_postponed_constraint',
   TacticIncomplete _ => 'tactic_incomplete',
   NoInstanceFound _ => 'no_instance_found',
   OverlappingInstances _ => 'overlapping_instances',
