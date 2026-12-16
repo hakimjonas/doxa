@@ -58,6 +58,62 @@ String _lock(
   'declarations': declarations,
 });
 
+Map<String, Object?> _piProjectionJson(String field) => {
+  'tag': 'pi',
+  'icit': 'explicit',
+  'domain': {
+    'tag': 'data',
+    'id': 'mod/AddGroup',
+    'args': [
+      {'tag': 'data', 'id': 'mod/Nat', 'args': <Object?>[]},
+    ],
+  },
+  'codomain': {
+    'tag': 'proj',
+    'expr': {'tag': 'bound', 'index': 0},
+    'field': field,
+  },
+};
+
+Term _piProjection(String field) => TPi(
+  const TData('AddGroup', <Term>[TData('Nat', <Term>[])]),
+  TProj(const TBound(0), field),
+);
+
+Map<String, Object?> _piMatchJson({String zeroBody = 'prop'}) => {
+  'tag': 'pi',
+  'icit': 'explicit',
+  'domain': {'tag': 'data', 'id': 'mod/Nat', 'args': <Object?>[]},
+  'codomain': {
+    'tag': 'match',
+    'scrutinee': {'tag': 'bound', 'index': 0},
+    'motive': null,
+    'cases': [
+      {
+        'ctor': 'zero',
+        'nBinders': 0,
+        'body':
+            zeroBody == 'prop'
+                ? {'tag': 'prop'}
+                : {'tag': 'data', 'id': 'mod/Bool', 'args': <Object?>[]},
+      },
+      {
+        'ctor': 'succ',
+        'nBinders': 1,
+        'body': {'tag': 'prop'},
+      },
+    ],
+  },
+};
+
+Term _piMatch({Term zeroBody = const TProp()}) => TPi(
+  const TData('Nat', <Term>[]),
+  TMatch(const TBound(0), null, [
+    TMatchCase('zero', 0, zeroBody, const <String?>[null]),
+    const TMatchCase('succ', 1, TProp(), <String?>[null]),
+  ]),
+);
+
 CompareResult _compare({
   required Map<String, Object?> trust,
   required Map<String, StatementSpec> statements,
@@ -227,6 +283,102 @@ void main() {
       expect(finding['kind'], 'mismatch');
       expect(finding['exportType'], 'Bool');
       expect(finding['specType'], 'Nat');
+      expect(result.counts['mismatched'], 1);
+    });
+
+    test('equal projections on a neutral dictionary binder convert', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA, body: _piProjection('add'))},
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _piProjectionJson('add')},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, isEmpty);
+      expect(result.counts['matched'], 1);
+    });
+
+    test('a different projection field is a mismatch', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement('a', _hashA, body: _piProjection('negate')),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _piProjectionJson('add')},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], contains('.add'));
+      expect(finding['specType'], contains('.negate'));
+      expect(result.counts['mismatched'], 1);
+    });
+
+    test('a projection versus a non-projection is a mismatch', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement(
+            'a',
+            _hashA,
+            body: const TPi(
+              TData('AddGroup', <Term>[TData('Nat', <Term>[])]),
+              TProp(),
+            ),
+          ),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _piProjectionJson('add')},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], contains('.add'));
+      expect(finding['specType'], isNot(contains('.add')));
+      expect(result.counts['mismatched'], 1);
+    });
+
+    test('equal matches over a neutral scrutinee convert', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {'a': _statement('a', _hashA, body: _piMatch())},
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _piMatchJson()},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, isEmpty);
+      expect(result.counts['matched'], 1);
+    });
+
+    test('unequal matches report both pretty-printed terms', () {
+      final result = _compare(
+        trust: _trust({'mod/a': _hashA}),
+        statements: {
+          'a': _statement(
+            'a',
+            _hashA,
+            body: _piMatch(zeroBody: const TData('Bool', <Term>[])),
+          ),
+        },
+        lock: _lock({'mod/a': _hashA}),
+        exportTypes: {'mod/a': _piMatchJson()},
+        specEnv: TopEnv(<TopBinding>[]),
+      );
+
+      expect(result.findings, hasLength(1));
+      final finding = result.findings.single;
+      expect(finding['kind'], 'mismatch');
+      expect(finding['exportType'], contains('match'));
+      expect(finding['exportType'], contains('Prop'));
+      expect(finding['specType'], contains('match'));
+      expect(finding['specType'], contains('Bool'));
       expect(result.counts['mismatched'], 1);
     });
 

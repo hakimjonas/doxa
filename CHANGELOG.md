@@ -6,6 +6,26 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Comparator projections and the 59-statement lock**
+
+- Statement conversion in `doxa compare` evaluates both the export type and
+  the specification body with the kernel evaluator and compares them with the
+  kernel's conversion, including projections and matches. The blanket
+  `containsMatchOrProjection` guard is removed from
+  `doxa_tooling/lib/src/core_term.dart`. Equal terms convert, and mismatches
+  report the existing finding with both pretty-printed terms.
+  `doxa_tooling/test/compare_test.dart` covers stuck projections on a neutral
+  dictionary binder, stuck matches over a neutral scrutinee, different
+  projection fields, and a projection against a non-projection;
+  `doxa_tooling/test/core_term_test.dart` keeps the decoder tests for match
+  and projection nodes.
+- Added the specification statements, registry entry, and lock entries for
+  `vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, and `vaddCommRing` in
+  `doxa_stdlib/lib/spec/statements.doxa` and `docs/STATEMENTS.md` entry 14.
+  The statement lock grows from 55 to 59 declarations; the 55 existing hashes
+  are unchanged. The fragment export, core hash, per-declaration trust
+  manifest, and independent-checker result are unchanged.
+
 **Standard-library examples convention**
 
 - Added the examples convention and index in
@@ -69,7 +89,8 @@ project is ready.
   additive; an older export without the semantic fields reviews with empty
   tactic blocks, null recursion, and `restsOn` from the core flags.
 - The rational-v1 core hash, 638 declarations, 24 modules, 35 groups, audit
-  (15 entries, no findings), compare lock (55/55), independent checker output
+  (15 entries, no findings), compare lock (55/55 at that point; 59/59 after the
+  comparator projection change above), independent checker output
   (638 declarations: 27 inductives, 611 definitions, 35 groups), and checker
   fixture core data are unchanged. The export file SHA-256 moves from
   `14bceecf77e0242d9a4de94ace23de34fc40e09da6745b40eaef6daae2f3d9d3`
@@ -302,15 +323,17 @@ project is ready.
 
 **Statement registry**
 
-- The registry grows from 13 to 15 headline entries and from 35 to 55 locked
-  statements. The new entries are the seven `Vec` class dictionaries with the
-  nine projection-free pointwise laws, and the four `Int`/`Rat` monoid
-  dictionaries. Four standalone superclass-projection lemmas
-  (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`) stay
-  unlocked because their exported types contain the `_super` projection, which
-  the comparator's pure-type-expression guard rejects; the class instances are
-  locked through the seven dictionaries. The 638-declaration artifact, core,
-  and fragment are unchanged.
+- The registry grew from 13 to 15 headline entries and from 35 to 55 locked
+  statements. The new entries were the seven `Vec` class dictionaries with
+  the nine projection-free pointwise laws, and the four `Int`/`Rat` monoid
+  dictionaries. At that point the four standalone superclass-projection
+  lemmas (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`)
+  stayed unlocked because their exported types contain the `_super`
+  projection, which the comparator's pure-type-expression guard then
+  rejected; the class instances were locked through the seven dictionaries.
+  The 638-declaration artifact, core, and fragment are unchanged. The
+  comparator projection change and the 59-statement lock above supersede
+  this exception.
 
 **Checker**
 

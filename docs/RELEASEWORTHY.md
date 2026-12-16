@@ -50,7 +50,7 @@ items. The cycle-free subset (the 11 base modules plus `natTheory`,
 `measureLemmas`, `descent`, `guardDescent`, `eqbInstances`, and `sigma`,
 together with `algebraInt` and `algebraVec`) is in the fragment and exports
 638 declarations in 24 modules and 35 groups with 15 audit entries, the
-55-statement lock, and 638 checked declarations. The 13 package facades remain
+59-statement lock, and 638 checked declarations. The 13 package facades remain
 outside the fragment: the `Algebra` and `Rational` facades and the eleven
 domain facades (`Bool`, `Eqb`, `Eq`, `Int`, `List`, `Nat`, `Option`, `Proofs`,
 `Prop`, `Sigma`, `Vec`). The exporter's module-id fallback gives
@@ -63,12 +63,11 @@ change, and the quote memo and iterative application bring the v1
 split: `product` and the `Int` monoid are in `algebraInt.doxa`, the `Rat`
 monoids are in `rational.doxa`, and `algebraVec` imports `algebraInt`, so the
 import cycle through `rational.doxa` is gone. The registry locks the seven
-`Vec` class dictionaries, the nine projection-free pointwise laws, and the four
-`Int`/`Rat` monoid dictionaries (15 entries, 55 locked). Four standalone
-superclass-projection lemmas (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`,
-`vaddCommRing`) stay unlocked: their exported types contain the `_super`
-projection, which the comparator's pure-type-expression guard rejects. The
-quick-start
+`Vec` class dictionaries, the thirteen pointwise laws (including the four
+standalone superclass-projection lemmas `vaddNegateLeft`, `vaddNegateRight`,
+`vaddComm`, and `vaddCommRing`), and the four `Int`/`Rat` monoid dictionaries
+(15 entries, 59 locked). The comparator converts the exported `_super`
+projections of those four lemmas through the kernel. The quick-start
 guide is not delivered: there is no public `doxa_tooling` install, `doxa` 0.8.4
 is retracted, there is no GitHub release, and the editor marketplaces are on
 hold. The release and publish hold stands.
@@ -113,9 +112,9 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-15)
+## Current position (2026-12-16)
 
-Verified on 2026-12-15: kernel 1027 tests, tooling 1072 tests, checker 81
+Verified on 2026-12-16: kernel 1027 tests, tooling 1077 tests, checker 81
 tests, and stdlib 6 tests; the doc-block run checks 76 blocks, 24 fragments,
 and 2 reproducers. The fragment export is
 `77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20`
@@ -123,7 +122,7 @@ and 2 reproducers. The fragment export is
 `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`; trust
 manifest `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d`).
 The audit has 15 entries with no findings, `doxa compare --strict` matches
-55/55 statements with the 55-entry lock, and the independent checker accepts
+59/59 statements with the 59-entry lock, and the independent checker accepts
 638 declarations (27 inductives, 611 definitions, 35 groups; 1.36 s reported).
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:852`).
 Parser recovery keeps a malformed declaration from hiding its neighbours:

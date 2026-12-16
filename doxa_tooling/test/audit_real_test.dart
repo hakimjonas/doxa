@@ -52,5 +52,21 @@ void main() {
     expect(ids, contains('doxa_stdlib/stdlib/rational/_impl_Ring_Rat'));
     expect(ids, contains('doxa_stdlib/stdlib/rational/_impl_CommRing_Rat'));
     expect(entry13['humanStatement'], contains('ratMultiply ratOne x = x'));
+
+    final entry14 = entries.firstWhere((entry) => entry['number'] == 14);
+    final entry14Declarations =
+        (entry14['declarations']! as List<Object?>)
+            .cast<Map<String, Object?>>();
+    final entry14Ids = [
+      for (final declaration in entry14Declarations) declaration['id'],
+    ];
+    for (final name in [
+      'vaddNegateLeft',
+      'vaddNegateRight',
+      'vaddComm',
+      'vaddCommRing',
+    ]) {
+      expect(entry14Ids, contains('doxa_stdlib/stdlib/algebraVec/$name'));
+    }
   });
 }

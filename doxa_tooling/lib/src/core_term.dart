@@ -417,68 +417,6 @@ Term decodeCoreTerm(Object? value) {
   }
 }
 
-/// True when [term] contains a `match` or projection node.
-///
-/// Statement types should be pure type expressions. These two nodes are
-/// sugar in the core artifact and are not accepted in a type position by
-/// the statement comparator.
-bool containsMatchOrProjection(Term term) {
-  final stack = <Term>[term];
-  while (stack.isNotEmpty) {
-    final current = stack.removeLast();
-    switch (current) {
-      case TType() ||
-          TUnknown() ||
-          TProp() ||
-          TSProp() ||
-          TBound() ||
-          TFree() ||
-          TTop() ||
-          TMeta() ||
-          TRec() ||
-          TMutualRec():
-        break;
-      case TApp(:final fn, :final arg):
-        stack.add(fn);
-        stack.add(arg);
-      case TLam(:final domain, :final body):
-        stack.add(domain);
-        stack.add(body);
-      case TLet(:final domain, :final bound, :final body):
-        stack.add(domain);
-        stack.add(bound);
-        stack.add(body);
-      case TPi(:final domain, :final codomain):
-        stack.add(domain);
-        stack.add(codomain);
-      case TData(:final args):
-        stack.addAll(args);
-      case TConstr(:final args):
-        stack.addAll(args);
-      case TMatch():
-        return true;
-      case TProj():
-        return true;
-      case TQuot(:final carrier, :final relation):
-        stack.add(carrier);
-        stack.add(relation);
-      case TQuotMk(:final arg):
-        stack.add(arg);
-      case TQuotLift(:final fn, :final proof):
-        stack.add(fn);
-        stack.add(proof);
-      case TQuotSound(:final lhs, :final rhs, :final proof):
-        stack.add(lhs);
-        stack.add(rhs);
-        stack.add(proof);
-      case TQuotInd(:final motive, :final proof):
-        stack.add(motive);
-        stack.add(proof);
-    }
-  }
-  return false;
-}
-
 TMatchCase _decodeMatchCase(Object? value) {
   final map = _asMap(value, 'a match case');
   final nBinders = _asInt(map['nBinders'], 'a match case binder count');
