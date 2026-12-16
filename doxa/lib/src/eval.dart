@@ -66,6 +66,7 @@ import 'ctx.dart';
 import 'env.dart';
 import 'meta.dart';
 import 'registry.dart';
+import 'surface.dart' show DoxaSpan;
 import 'term.dart';
 import 'value.dart';
 
@@ -123,6 +124,19 @@ final class ConvMismatch extends ConvResult {
 
   /// Creates a conversion mismatch.
   const ConvMismatch(this.got, this.expected);
+}
+
+/// Conversion was not decided because a Miller pattern problem was
+/// postponed. The corresponding obligation is stored on the
+/// [MetaContext] under [constraintId]. This is not [ConvOk]: callers
+/// that can continue elaboration proceed under the recorded obligation,
+/// and callers that cannot propagate or reject it.
+final class ConvPostponed extends ConvResult {
+  /// The id of the constraint in the meta context's store.
+  final int constraintId;
+
+  /// Creates a postponed conversion result.
+  const ConvPostponed(this.constraintId);
 }
 
 /// The canonical success value, reused to avoid per-call allocation.
@@ -541,7 +555,8 @@ final class _ConvPairRight extends _Frame {
 /// codomains) and for neutral spine comparison.
 final class _ConvThen extends _Frame {
   final _Conv then;
-  const _ConvThen(this.then);
+  final ConvPostponed? pending;
+  const _ConvThen(this.then, {this.pending});
 }
 
 /// Sequential AND with cross-mode bridge: if the conv just delivered is
@@ -1472,6 +1487,7 @@ ConvResult conv(
   List<DataDecl>? dataDecls,
   MetaContext? metas,
   Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
 }) =>
     _drive(
           _Conv(a, b, level),
@@ -1479,6 +1495,7 @@ ConvResult conv(
           dataDecls,
           metas: metas,
           topBindings: topBindings,
+          span: span ?? metas?.activeSpan,
         )
         as ConvResult;
 
@@ -1494,6 +1511,7 @@ ConvResult subtype(
   List<DataDecl>? dataDecls,
   MetaContext? metas,
   Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
 }) =>
     _drive(
           _Subtype(got, expected, level),
@@ -1501,6 +1519,7 @@ ConvResult subtype(
           dataDecls,
           metas: metas,
           topBindings: topBindings,
+          span: span ?? metas?.activeSpan,
         )
         as ConvResult;
 
@@ -1512,6 +1531,7 @@ Value infer(Ctx ctx, Term term) =>
           ctx.dataDecls,
           metas: ctx.metas,
           topBindings: ctx.env.topBindings,
+          span: ctx.metas?.activeSpan,
         )
         as Value;
 
@@ -1525,6 +1545,7 @@ Value check(Ctx ctx, Term term, Value expected) =>
           ctx.dataDecls,
           metas: ctx.metas,
           topBindings: ctx.env.topBindings,
+          span: ctx.metas?.activeSpan,
         )
         as Value;
 
@@ -1545,6 +1566,7 @@ Object _drive(
   List<DataDecl>? dataDecls, {
   MetaContext? metas,
   Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
 }) {
   var step = start;
   var stepCount = 0;
@@ -2079,7 +2101,15 @@ Object _drive(
             // the flex-rigid case against the other neutral. Both-
             // metas (flex-flex) falls to the block right after.
             if (metas != null && (h1 is NMeta) != (h2 is NMeta)) {
-              final r = _tryUnify(a, b, level, metas);
+              final r = _tryUnify(
+                a,
+                b,
+                level,
+                metas,
+                dataDecls: dataDecls,
+                topBindings: topBindings,
+                span: span,
+              );
               if (r != null) {
                 step = _YieldC(r);
                 break;
@@ -2091,45 +2121,17 @@ Object _drive(
             // handled by the force-at-top step; here both metas are
             // unsolved.
             //
-            //   * Same meta id → pointwise spine compare.
-            //   * Different meta ids → Miller / Abel-Pientka
-            //     intersection (see `_tryFlexFlexIntersect` for
-            //     details and the rationale for why this is in the
-            //     pattern fragment and not higher-order unification).
+            //   * Same meta id → general aligned projection solution,
+            //     then constant approximation when no aligned variable
+            //     remains, then pointwise spine compare as before.
+            //   * Different meta ids → general Miller / Abel-Pientka
+            //     intersection (see `_tryFlexFlexIntersect`).
             if (metas != null && h1 is NMeta && h2 is NMeta) {
               if (h1.id == h2.id) {
                 if (args1.length != args2.length) {
                   step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
                   break;
                 }
-                // Const-approximation.
-                // When `?m σ ≡ ?m τ` with `σ ≠ τ`, the same-meta
-                // flex-flex case (as Lean handles it) solves
-                // `?m := λ_…λ_. ?aux`, a constant function discarding
-                // the spine, with `?aux` inheriting the meta's original
-                // localCtx. Applying the solution makes both `?m σ` and
-                // `?m τ` reduce to the same `?aux`, succeeding where
-                // pointwise compare would have failed.
-                //
-                // Ordering: in Lean, pointwise compare runs first
-                // and const-approx is the recovery path. Doxa's
-                // `_drive` loop can't observe pointwise failure
-                // and then retry; instead we use a cheap
-                // divergence check, if all spine args are
-                // pointer-identical, pointwise comparison is a no-op:
-                // (emit `_ok`); otherwise the spines diverge and
-                // we attempt const-approx before scheduling
-                // pointwise. On const-approx success the solve
-                // commits; on decline we still schedule pointwise
-                // (preserves old behaviour for cases where a
-                // proper pointwise conv would have matched via
-                // deeper semantic equality).
-                //
-                // Unconditional (as in Lean's constant-approximation
-                // mode): some proofs hit spines exceeding the meta's
-                // declared scope-prefix (e.g. a motive implicit at
-                // level 1 applied to 2 args), which a gated form
-                // cannot close.
                 var allIdentical = true;
                 for (var i = 0; i < args1.length; i++) {
                   if (!identical(args1[i], args2[i])) {
@@ -2137,16 +2139,34 @@ Object _drive(
                     break;
                   }
                 }
-                if (!allIdentical) {
-                  final approxResult = _tryConstApproxAtSameMeta(
-                    h1.id,
-                    args1,
-                    metas,
-                  );
-                  if (approxResult != null) {
-                    step = _YieldC(approxResult);
-                    break;
-                  }
+                if (allIdentical) {
+                  step = const _YieldC(_ok);
+                  break;
+                }
+                final sameResult = _trySameMetaFlexFlex(
+                  h1.id,
+                  args1,
+                  args2,
+                  level,
+                  metas,
+                  dataDecls: dataDecls,
+                  topBindings: topBindings,
+                  span: span,
+                );
+                if (sameResult != null) {
+                  step = _YieldC(sameResult);
+                  break;
+                }
+                // No aligned projection: constant approximation is the
+                // empty-shared fallback.
+                final approxResult = _tryConstApproxAtSameMeta(
+                  h1.id,
+                  args1,
+                  metas,
+                );
+                if (approxResult != null) {
+                  step = _YieldC(approxResult);
+                  break;
                 }
                 for (var i = 0; i < args1.length; i++) {
                   stack.add(_ConvThen(_Conv(args1[i], args2[i], level)));
@@ -2161,6 +2181,9 @@ Object _drive(
                 args2,
                 level,
                 metas,
+                dataDecls: dataDecls,
+                topBindings: topBindings,
+                span: span,
               );
               if (r != null) {
                 step = _YieldC(r);
@@ -2438,6 +2461,7 @@ Object _drive(
               final forcedEnv2 =
                   metas == null ? env2 : _forceEnvMetas(env2, metas);
               var casesOk = true;
+              ConvPostponed? deferred;
               for (var i = 0; i < c1.length; i++) {
                 final x = c1[i];
                 final y = c2[i];
@@ -2587,14 +2611,23 @@ Object _drive(
                   dataDecls: dataDecls,
                   metas: metas,
                   topBindings: topBindings,
+                  span: span,
                 );
-                if (armConv is! ConvOk) {
+                if (armConv is ConvMismatch) {
                   casesOk = false;
                   break;
+                }
+                if (armConv is ConvPostponed) {
+                  deferred =
+                      deferred == null
+                          ? armConv
+                          : ConvPostponed(deferred.constraintId);
                 }
               }
               if (!casesOk) {
                 step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+              } else if (deferred != null) {
+                step = _YieldC(deferred);
               } else {
                 // Motives: null matches null (both implicit from
                 // check context); explicit × explicit must convert;
@@ -2651,7 +2684,15 @@ Object _drive(
           // mismatch/irrelevance path.
           default:
             if (metas != null) {
-              final r = _tryUnify(a, b, level, metas);
+              final r = _tryUnify(
+                a,
+                b,
+                level,
+                metas,
+                dataDecls: dataDecls,
+                topBindings: topBindings,
+                span: span,
+              );
               if (r != null) {
                 step = _YieldC(r);
                 break;
@@ -3008,24 +3049,22 @@ Object _drive(
             dataDecls: ctx.dataDecls,
             metas: ctx.metas,
             topBindings: ctx.env.topBindings,
+            span: span,
           );
-          if (convResult is ConvOk) {
-            // Rewrite the term with the A, x args filled in. Re-check.
-            final aTerm = quote(ctx.level, a);
-            final xTerm = quote(ctx.level, x);
-            step = _Check(ctx, TConstr('Eq', 'refl', [aTerm, xTerm]), expected);
-            break;
+          if (convResult is ConvMismatch) {
+            // The two sides of the expected Eq aren't def. equal. Raise a
+            // TypeMismatch directly against the two Eq arguments (x vs y)
+            // so the user sees the actual divergence, not a misleading
+            // arity error.
+            throw TypeMismatch(x, y, convResult, level: ctx.level);
           }
-          // conv failed: the two sides of the expected Eq aren't
-          // def. equal. Raise a TypeMismatch directly against the
-          // two Eq arguments (x vs y) so the user sees the actual
-          // divergence, not a misleading arity error.
-          throw TypeMismatch(
-            x,
-            y,
-            convResult as ConvMismatch,
-            level: ctx.level,
-          );
+          // ConvOk, or a recorded postponement: fill in the A and x
+          // arguments and re-check. A pending obligation rejects at the
+          // boundary instead of being reported as ConvOk here.
+          final aTerm = quote(ctx.level, a);
+          final xTerm = quote(ctx.level, x);
+          step = _Check(ctx, TConstr('Eq', 'refl', [aTerm, xTerm]), expected);
+          break;
         }
         // Quotient forms have check-mode rules only; their infer-mode
         // entries throw. Each rule validates operands against types the
@@ -5533,11 +5572,22 @@ Object _drive(
         }
         final frame = stack.removeLast();
         switch (frame) {
-          case _ConvThen(:final then):
+          case _ConvThen(:final then, :final pending):
             if (result is ConvMismatch) {
               step = _YieldC(result);
+            } else if (result is ConvPostponed) {
+              if (pending != null) {
+                step = _YieldC(pending);
+              } else {
+                stack.add(_ConvThen(then, pending: result));
+                step = then;
+              }
             } else {
-              step = then;
+              if (pending != null) {
+                step = _YieldC(pending);
+              } else {
+                step = then;
+              }
             }
 
           case _ConvThenOpen(
@@ -5546,7 +5596,10 @@ Object _drive(
             :final level,
             :final asSubtype,
           ):
-            if (result is ConvMismatch) {
+            if (result is ConvMismatch || result is ConvPostponed) {
+              // A mismatch short-circuits; a postponed sub-comparison is
+              // propagated rather than opening bodies under an undecided
+              // domain.
               step = _YieldC(result);
             } else {
               // Domains matched (for Pi) or bodies matched (for VLam).
@@ -5571,7 +5624,8 @@ Object _drive(
             if (result is ConvMismatch) {
               throw TypeMismatch(got, expected, result, level: level);
             }
-            // ConvOk, the term has the expected type. Yield expected.
+            // ConvOk or a recorded postponement: the term is accepted
+            // under any recorded obligation. Yield expected.
             step = _YieldV(expected);
 
           case _CheckLamAnnotSubtype(
@@ -5586,10 +5640,10 @@ Object _drive(
             if (result is ConvMismatch) {
               throw TypeMismatch(annotV, piDom, result, level: ctx.level);
             }
-            // OK, descend into the body. Extend ctx with piDom (NOT
-            // annotV): the body will see the tighter type the caller
-            // promises, which is a subtype of what the annotation
-            // claimed to accept.
+            // OK (or recorded postponement): descend into the body.
+            // Extend ctx with piDom (NOT annotV): the body will see the
+            // tighter type the caller promises, which is a subtype of
+            // what the annotation claimed to accept.
             final fresh = VNeutral(NVar(ctx.level));
             final bodyCtx = ctx.extend(piDom);
             stack.add(_CheckLamOpenedCod(bodyCtx, body, expected));
@@ -6151,557 +6205,1160 @@ ConvResult _mismatchOrIrrelevance(Value a, Value b, List<DataDecl>? dataDecls) {
 // failed occurs/scope check, or different-meta flex-flex), the helper
 // returns `null`; the caller falls back to irrelevance + mismatch.
 
-/// Attempt to unify `a ≡ b` by pattern unification.
+/// A metavariable's expected type decomposed into its Pi telescope.
+final class _TelescopeTerms {
+  /// Pi domains, outermost-first. `domains[k]` is a term valid at
+  /// binder depth `k` (its free indices refer to earlier Pi binders).
+  final List<Term> domains;
+
+  /// The result type after all Pi layers, valid at depth `domains.length`.
+  final Term result;
+
+  const _TelescopeTerms(this.domains, this.result);
+}
+
+/// Decompose [typeExpected] into a closed Pi telescope term.
+_TelescopeTerms? _telescopeOf(Value typeExpected) {
+  try {
+    var cur = quote(0, typeExpected);
+    final domains = <Term>[];
+    while (cur is TPi) {
+      domains.add(cur.domain);
+      cur = cur.codomain;
+    }
+    return _TelescopeTerms(domains, cur);
+  } on Object {
+    return null;
+  }
+}
+
+/// Force solved metavariables at the heads of spine entries in place.
+void _forceSpineSolvedMetas(List<Value> spine, MetaContext metas) {
+  for (var i = 0; i < spine.length; i++) {
+    final s = spine[i];
+    if (s is VNeutral) {
+      final forced = _forceMetaHead(s, metas, null);
+      if (!identical(forced, s)) spine[i] = forced;
+    }
+  }
+}
+
+/// True when [v] could become a distinct variable after solving an
+/// unsolved metavariable at its head.
+bool _couldBecomePatternVar(Value v, MetaContext metas) {
+  final forced = v is VNeutral ? _forceMetaHead(v, metas, null) : v;
+  if (forced is! VNeutral) return false;
+  Neutral? n = forced.neutral;
+  while (n is NApp) {
+    n = n.fn;
+  }
+  if (n is NMeta) {
+    final entry = metas.lookup(n.id);
+    return entry is TermMetaUnsolved;
+  }
+  return false;
+}
+
+/// Analysis of a meta application spine.
+final class _SpineShape {
+  /// Distinct variable levels when the spine is a pattern; null otherwise.
+  final List<int>? vars;
+
+  /// True when the non-pattern spine can become a pattern after later
+  /// metavariable solutions.
+  final bool canBecomePattern;
+
+  /// Why the spine is not a pattern, when it is not.
+  final String reason;
+
+  const _SpineShape({
+    required this.vars,
+    required this.canBecomePattern,
+    required this.reason,
+  });
+}
+
+/// Analyse [spine] for the Miller distinct-variable pattern restriction.
+_SpineShape _analyzeSpine(List<Value> spine, MetaContext metas) {
+  final vars = <int>[];
+  final seen = <int>{};
+  var hasBad = false;
+  var allFixable = true;
+  var reason = '';
+  for (var i = 0; i < spine.length; i++) {
+    final s = spine[i];
+    int? level;
+    if (s is VNeutral && s.neutral is NVar) {
+      level = (s.neutral as NVar).level;
+    }
+    if (level != null) {
+      if (seen.contains(level)) {
+        hasBad = true;
+        allFixable = false;
+        if (reason.isEmpty) {
+          reason = 'duplicate spine variable at index $i';
+        }
+      } else {
+        seen.add(level);
+        vars.add(level);
+      }
+    } else {
+      hasBad = true;
+      if (!_couldBecomePatternVar(s, metas)) {
+        allFixable = false;
+        if (reason.isEmpty) {
+          reason = 'spine argument $i is not a variable';
+        }
+      } else if (reason.isEmpty) {
+        reason = 'spine argument $i is an unsolved metavariable';
+      }
+    }
+  }
+  if (hasBad) {
+    return _SpineShape(
+      vars: null,
+      canBecomePattern: allFixable,
+      reason: reason,
+    );
+  }
+  return _SpineShape(vars: vars, canBecomePattern: false, reason: '');
+}
+
+/// Collect every metavariable id mentioned in [terms] that is currently
+/// unsolved, sorted ascending for deterministic diagnostics.
+List<int> _collectUnsolvedMetaIds(Iterable<Term> terms, MetaContext metas) {
+  final ids = <int>{};
+  final stack = <Term>[...terms];
+  while (stack.isNotEmpty) {
+    final cur = stack.removeLast();
+    switch (cur) {
+      case TMeta(:final id):
+        ids.add(id);
+      case TType() ||
+          TUnknown() ||
+          TProp() ||
+          TSProp() ||
+          TBound() ||
+          TFree() ||
+          TTop() ||
+          TRec() ||
+          TMutualRec():
+        break;
+      case TApp(:final fn, :final arg):
+        stack.add(fn);
+        stack.add(arg);
+      case TLam(:final domain, :final body):
+        stack.add(domain);
+        stack.add(body);
+      case TPi(:final domain, :final codomain):
+        stack.add(domain);
+        stack.add(codomain);
+      case TLet(:final domain, :final bound, :final body):
+        stack.add(domain);
+        stack.add(bound);
+        stack.add(body);
+      case TData(:final args):
+        stack.addAll(args);
+      case TConstr(:final args):
+        stack.addAll(args);
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        stack.add(scrutinee);
+        if (motive != null) stack.add(motive);
+        for (final c in cases) {
+          stack.add(c.body);
+        }
+      case TQuot(:final carrier, :final relation):
+        stack.add(carrier);
+        stack.add(relation);
+      case TQuotMk(:final arg):
+        stack.add(arg);
+      case TQuotLift(:final fn, :final proof):
+        stack.add(fn);
+        stack.add(proof);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        stack.add(lhs);
+        stack.add(rhs);
+        stack.add(proof);
+      case TQuotInd(:final motive, :final proof):
+        stack.add(motive);
+        stack.add(proof);
+      case TProj(:final expr):
+        stack.add(expr);
+    }
+  }
+  final unsolved = <int>[];
+  for (final id in ids) {
+    try {
+      if (!metas.isSolved(id)) unsolved.add(id);
+    } on StateError {
+      // An out-of-range id is not a live unsolved meta.
+    }
+  }
+  unsolved.sort();
+  return unsolved;
+}
+
+Term _quoteForConstraint(int level, Value value) {
+  try {
+    return quote(level, value);
+  } on Object {
+    return const TUnknown();
+  }
+}
+
+/// Translate a term from a Pi telescope written under [sourceDepth]
+/// binders into a context with [targetScope] binders.
 ///
-/// Returns [ConvOk] if one side is a `VNeutral(NMeta(id) spine)` with a
-/// valid pattern spine and the solve succeeds. Returns `null` if the
-/// rule doesn't apply, the caller continues with the regular
-/// mismatch/irrelevance path.
+/// The telescope binder at level `j` (0 = outermost) is mapped to the
+/// target binder position `levelToPos[j]`. Returns null when the term
+/// mentions a binder that is unavailable in the target scope.
+Term? _translateTelescopeTerm(
+  Term term, {
+  required int sourceDepth,
+  required int targetScope,
+  required Map<int, int> levelToPos,
+}) {
+  Term? walk(Term t, int depth) {
+    switch (t) {
+      case TBound(:final index):
+        if (index < depth) return t;
+        final rootIndex = index - depth;
+        final level = sourceDepth - 1 - rootIndex;
+        final pos = levelToPos[level];
+        if (pos == null || pos < 0 || pos >= targetScope) return null;
+        return TBound(targetScope - 1 - pos + depth);
+      case TType() ||
+          TUnknown() ||
+          TSProp() ||
+          TProp() ||
+          TFree() ||
+          TTop() ||
+          TRec() ||
+          TMutualRec() ||
+          TMeta():
+        return t;
+      case TApp(:final fn, :final arg):
+        final f = walk(fn, depth);
+        if (f == null) return null;
+        final a = walk(arg, depth);
+        if (a == null) return null;
+        return TApp(f, a);
+      case TPi(:final domain, :final codomain, :final name, :final icit):
+        final d = walk(domain, depth);
+        if (d == null) return null;
+        final c = walk(codomain, depth + 1);
+        if (c == null) return null;
+        return TPi(d, c, name: name, icit: icit);
+      case TLam(:final domain, :final body, :final name, :final icit):
+        final d = walk(domain, depth);
+        if (d == null) return null;
+        final b = walk(body, depth + 1);
+        if (b == null) return null;
+        return TLam(d, b, name: name, icit: icit);
+      case TLet(:final domain, :final bound, :final body, :final name):
+        final d = walk(domain, depth);
+        if (d == null) return null;
+        final b = walk(bound, depth);
+        if (b == null) return null;
+        final bodyTerm = walk(body, depth + 1);
+        if (bodyTerm == null) return null;
+        return TLet(d, b, bodyTerm, name: name);
+      case TData(:final name, :final args):
+        final out = <Term>[];
+        for (final a in args) {
+          final w = walk(a, depth);
+          if (w == null) return null;
+          out.add(w);
+        }
+        return TData(name, out);
+      case TConstr(:final dataName, :final ctorName, :final args):
+        final out = <Term>[];
+        for (final a in args) {
+          final w = walk(a, depth);
+          if (w == null) return null;
+          out.add(w);
+        }
+        return TConstr(dataName, ctorName, out);
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        final sc = walk(scrutinee, depth);
+        if (sc == null) return null;
+        final mo = motive == null ? null : walk(motive, depth);
+        if (motive != null && mo == null) return null;
+        final out = <TMatchCase>[];
+        for (final c in cases) {
+          final body = walk(c.body, depth + c.nBinders);
+          if (body == null) return null;
+          out.add(
+            TMatchCase(
+              c.ctorName,
+              c.nBinders,
+              body,
+              c.binderNames,
+              span: c.span,
+            ),
+          );
+        }
+        return TMatch(sc, mo, out);
+      case TQuot(:final carrier, :final relation):
+        final c = walk(carrier, depth);
+        if (c == null) return null;
+        final r = walk(relation, depth);
+        if (r == null) return null;
+        return TQuot(c, r);
+      case TQuotMk(:final arg):
+        final a = walk(arg, depth);
+        return a == null ? null : TQuotMk(a);
+      case TQuotLift(:final fn, :final proof):
+        final f = walk(fn, depth);
+        if (f == null) return null;
+        final p = walk(proof, depth);
+        if (p == null) return null;
+        return TQuotLift(f, p);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        final l = walk(lhs, depth);
+        if (l == null) return null;
+        final r = walk(rhs, depth);
+        if (r == null) return null;
+        final p = walk(proof, depth);
+        if (p == null) return null;
+        return TQuotSound(l, r, p);
+      case TQuotInd(:final motive, :final proof):
+        final m = walk(motive, depth);
+        if (m == null) return null;
+        final p = walk(proof, depth);
+        if (p == null) return null;
+        return TQuotInd(m, p);
+      case TProj(:final expr, :final fieldName):
+        final e = walk(expr, depth);
+        return e == null ? null : TProj(e, fieldName);
+    }
+  }
+
+  return walk(term, 0);
+}
+
+/// Rename free ambient variables in [term] (quoted at [level]) into the
+/// λ-binders of a solution with [targetScope] binders.
+Term? _renameBodyForSolution(
+  Term term, {
+  required int level,
+  required int targetScope,
+  required Map<int, int> levelToPos,
+}) {
+  Term? walk(Term t, int depth) {
+    switch (t) {
+      case TBound(:final index):
+        if (index < depth) return t;
+        final absLevel = level - 1 - (index - depth);
+        final pos = levelToPos[absLevel];
+        if (pos == null || pos < 0 || pos >= targetScope) return null;
+        return TBound(targetScope - 1 - pos + depth);
+      case TType() ||
+          TUnknown() ||
+          TSProp() ||
+          TProp() ||
+          TFree() ||
+          TTop() ||
+          TRec() ||
+          TMutualRec() ||
+          TMeta():
+        return t;
+      case TApp(:final fn, :final arg):
+        final f = walk(fn, depth);
+        if (f == null) return null;
+        final a = walk(arg, depth);
+        if (a == null) return null;
+        return TApp(f, a);
+      case TPi(:final domain, :final codomain, :final name, :final icit):
+        final d = walk(domain, depth);
+        if (d == null) return null;
+        final c = walk(codomain, depth + 1);
+        if (c == null) return null;
+        return TPi(d, c, name: name, icit: icit);
+      case TLam(:final domain, :final body, :final name, :final icit):
+        final d = walk(domain, depth);
+        if (d == null) return null;
+        final b = walk(body, depth + 1);
+        if (b == null) return null;
+        return TLam(d, b, name: name, icit: icit);
+      case TLet(:final domain, :final bound, :final body, :final name):
+        final d = walk(domain, depth);
+        if (d == null) return null;
+        final b = walk(bound, depth);
+        if (b == null) return null;
+        final bt = walk(body, depth + 1);
+        if (bt == null) return null;
+        return TLet(d, b, bt, name: name);
+      case TData(:final name, :final args):
+        final out = <Term>[];
+        for (final a in args) {
+          final w = walk(a, depth);
+          if (w == null) return null;
+          out.add(w);
+        }
+        return TData(name, out);
+      case TConstr(:final dataName, :final ctorName, :final args):
+        final out = <Term>[];
+        for (final a in args) {
+          final w = walk(a, depth);
+          if (w == null) return null;
+          out.add(w);
+        }
+        return TConstr(dataName, ctorName, out);
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        final sc = walk(scrutinee, depth);
+        if (sc == null) return null;
+        final mo = motive == null ? null : walk(motive, depth);
+        if (motive != null && mo == null) return null;
+        final out = <TMatchCase>[];
+        for (final c in cases) {
+          final body = walk(c.body, depth + c.nBinders);
+          if (body == null) return null;
+          out.add(
+            TMatchCase(
+              c.ctorName,
+              c.nBinders,
+              body,
+              c.binderNames,
+              span: c.span,
+            ),
+          );
+        }
+        return TMatch(sc, mo, out);
+      case TQuot(:final carrier, :final relation):
+        final c = walk(carrier, depth);
+        if (c == null) return null;
+        final r = walk(relation, depth);
+        if (r == null) return null;
+        return TQuot(c, r);
+      case TQuotMk(:final arg):
+        final a = walk(arg, depth);
+        return a == null ? null : TQuotMk(a);
+      case TQuotLift(:final fn, :final proof):
+        final f = walk(fn, depth);
+        if (f == null) return null;
+        final p = walk(proof, depth);
+        if (p == null) return null;
+        return TQuotLift(f, p);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        final l = walk(lhs, depth);
+        if (l == null) return null;
+        final r = walk(rhs, depth);
+        if (r == null) return null;
+        final p = walk(proof, depth);
+        if (p == null) return null;
+        return TQuotSound(l, r, p);
+      case TQuotInd(:final motive, :final proof):
+        final m = walk(motive, depth);
+        if (m == null) return null;
+        final p = walk(proof, depth);
+        if (p == null) return null;
+        return TQuotInd(m, p);
+      case TProj(:final expr, :final fieldName):
+        final e = walk(expr, depth);
+        return e == null ? null : TProj(e, fieldName);
+    }
+  }
+
+  return walk(term, 0);
+}
+
+/// Build the λ-domain terms for a solution over [vars] from the meta's
+/// real Pi telescope. Each spine variable's level selects its binder
+/// position in the telescope; dependencies must point to earlier spine
+/// variables.
+List<Term>? _solutionDomainsForSpine(
+  _TelescopeTerms telescope,
+  List<int> vars,
+) {
+  final posByLevel = <int, int>{
+    for (var i = 0; i < vars.length; i++) vars[i]: i,
+  };
+  final domains = <Term>[];
+  for (var i = 0; i < vars.length; i++) {
+    final v = vars[i];
+    if (v < 0 || v >= telescope.domains.length) return null;
+    final dom = _translateTelescopeTerm(
+      telescope.domains[v],
+      sourceDepth: v,
+      targetScope: i,
+      levelToPos: posByLevel,
+    );
+    if (dom == null) return null;
+    domains.add(dom);
+  }
+  return domains;
+}
+
+Term _wrapLambdas(List<Term> domains, Term body) {
+  var solution = body;
+  for (var i = domains.length - 1; i >= 0; i--) {
+    solution = TLam(domains[i], solution);
+  }
+  return solution;
+}
+
+Value _metaApplicationValue(int id, List<Value> spine) {
+  Neutral neutral = NMeta(id);
+  for (final arg in spine) {
+    neutral = NApp(neutral, arg);
+  }
+  return VNeutral(neutral);
+}
+
+Value? _resultTypeAfterSpine(Value typeExpected, List<Value> spine) {
+  var current = typeExpected;
+  for (final arg in spine) {
+    if (current is! VPi) return null;
+    try {
+      current = eval(current.codomain.body, current.codomain.env.extend(arg));
+    } on Object {
+      return null;
+    }
+  }
+  return current;
+}
+
+PostponedConstraint? _buildPostponedConstraint({
+  required MetaContext metas,
+  required int level,
+  required Value leftValue,
+  required Value rightValue,
+  required DoxaSpan? span,
+  required String reason,
+  required Ctx localCtx,
+  required List<DataDecl>? dataDecls,
+  required Map<String, TopBindingEntry>? topBindings,
+  required bool patternProblem,
+  int? metaId,
+  List<Value>? spine,
+  List<Term>? spineTerms,
+  required Term leftTerm,
+  required Term rightTerm,
+}) {
+  if (metas.isDrainingConstraints) return null;
+  final id = metas.allocateConstraintId();
+  final unsolved = _collectUnsolvedMetaIds([
+    leftTerm,
+    rightTerm,
+    ...?spineTerms,
+  ], metas);
+  final PostponedConstraint constraint;
+  if (patternProblem) {
+    constraint = DeferredPatternProblem(
+      id: id,
+      origin: span,
+      reason: reason,
+      level: level,
+      localCtx: localCtx,
+      unsolvedMetaIds: unsolved,
+      leftTerm: leftTerm,
+      rightTerm: rightTerm,
+      leftValue: leftValue,
+      rightValue: rightValue,
+      metaId: metaId!,
+      spine: List<Value>.unmodifiable(spine ?? const <Value>[]),
+      spineTerms: List<Term>.unmodifiable(spineTerms ?? const <Term>[]),
+    );
+  } else {
+    constraint = DeferredUnificationEquation(
+      id: id,
+      origin: span,
+      reason: reason,
+      level: level,
+      localCtx: localCtx,
+      unsolvedMetaIds: unsolved,
+      leftTerm: leftTerm,
+      rightTerm: rightTerm,
+      leftValue: leftValue,
+      rightValue: rightValue,
+    );
+  }
+  constraint.retry = () {
+    try {
+      final r = conv(
+        level,
+        leftValue,
+        rightValue,
+        dataDecls: dataDecls,
+        metas: metas,
+        topBindings: topBindings,
+        span: span,
+      );
+      if (r is ConvOk) return ConstraintRetryOutcome.solved;
+      if (r is ConvMismatch) {
+        constraint.failureGot = r.got;
+        constraint.failureExpected = r.expected;
+        return ConstraintRetryOutcome.failed;
+      }
+      return ConstraintRetryOutcome.pending;
+    } on TypeMismatch catch (e) {
+      constraint.failureGot = e.got;
+      constraint.failureExpected = e.expected;
+      return ConstraintRetryOutcome.failed;
+    }
+  };
+  metas.addConstraint(constraint);
+  return constraint;
+}
+
+ConvPostponed _postponePatternProblem({
+  required MetaContext metas,
+  required int level,
+  required Value leftValue,
+  required Value rightValue,
+  required int metaId,
+  required List<Value> spine,
+  required DoxaSpan? span,
+  required String reason,
+  required Ctx localCtx,
+  required List<DataDecl>? dataDecls,
+  required Map<String, TopBindingEntry>? topBindings,
+}) {
+  final leftTerm = _quoteForConstraint(level, leftValue);
+  final rightTerm = _quoteForConstraint(level, rightValue);
+  final spineTerms = <Term>[
+    for (final s in spine) _quoteForConstraint(level, s),
+  ];
+  final constraint = _buildPostponedConstraint(
+    metas: metas,
+    level: level,
+    leftValue: leftValue,
+    rightValue: rightValue,
+    span: span,
+    reason: reason,
+    localCtx: localCtx,
+    dataDecls: dataDecls,
+    topBindings: topBindings,
+    patternProblem: true,
+    metaId: metaId,
+    spine: spine,
+    spineTerms: spineTerms,
+    leftTerm: leftTerm,
+    rightTerm: rightTerm,
+  );
+  return ConvPostponed(constraint?.id ?? -1);
+}
+
+ConvPostponed _postponeEquation({
+  required MetaContext metas,
+  required int level,
+  required Value leftValue,
+  required Value rightValue,
+  required DoxaSpan? span,
+  required String reason,
+  required Ctx localCtx,
+  required List<DataDecl>? dataDecls,
+  required Map<String, TopBindingEntry>? topBindings,
+}) {
+  final leftTerm = _quoteForConstraint(level, leftValue);
+  final rightTerm = _quoteForConstraint(level, rightValue);
+  final constraint = _buildPostponedConstraint(
+    metas: metas,
+    level: level,
+    leftValue: leftValue,
+    rightValue: rightValue,
+    span: span,
+    reason: reason,
+    localCtx: localCtx,
+    dataDecls: dataDecls,
+    topBindings: topBindings,
+    patternProblem: false,
+    leftTerm: leftTerm,
+    rightTerm: rightTerm,
+  );
+  return ConvPostponed(constraint?.id ?? -1);
+}
+
+/// Attempt to unify `a ≡ b` by Miller pattern unification.
 ///
-/// Callers must handle the solved-meta case themselves (unfold the
-/// solution and re-dispatch conv) before calling this helper
-/// `_tryUnify` declines on solved metas.
-///
-/// Orientation: if only one side is a meta-headed neutral, solve that
-/// meta. If both sides are meta-headed:
-///   * same meta + spines equal → succeed (pointwise delegated to
-///     the normal `NMeta × NMeta` code in `_Conv`).
-///   * different metas → decline (defer: return null). A richer
-///     solver would create an intersection meta (Abel & Pientka
-///     2011 §4.3); not implemented.
-ConvResult? _tryUnify(Value a, Value b, int level, MetaContext metas) {
+/// Accepts arbitrary distinct-variable spines over the metavariable's
+/// local context (subsets, permutations, and spines more general than the
+/// old canonical and reversed-canonical shapes). Solution λ-domains come
+/// from the metavariable's real Pi telescope, mapped by each spine
+/// variable's level. A non-pattern spine whose offending arguments are
+/// unsolved metavariables that can later become variables is postponed as
+/// a [DeferredPatternProblem]; a permanent non-pattern problem is a
+/// definite mismatch.
+ConvResult? _tryUnify(
+  Value a,
+  Value b,
+  int level,
+  MetaContext metas, {
+  List<DataDecl>? dataDecls,
+  Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
+}) {
   final metaA = _metaHeadAndSpine(a);
   final metaB = _metaHeadAndSpine(b);
   if (metaA == null && metaB == null) return null;
-  if (metaA != null && metaB != null) {
-    // Flex-flex: caller handles pointwise same-meta compare and
-    // different-meta deferral directly; don't shortcut here.
-    return null;
-  }
-  // Flex-rigid: orient so the meta side is (idM, spineM) and the rigid
-  // side is t.
+  if (metaA != null && metaB != null) return null;
   final int idM;
   final List<Value> spineM;
   final Value t;
   if (metaA != null) {
     idM = metaA.$1;
-    spineM = metaA.$2;
+    spineM = List<Value>.of(metaA.$2);
     t = b;
   } else {
     idM = metaB!.$1;
-    spineM = metaB.$2;
+    spineM = List<Value>.of(metaB.$2);
     t = a;
   }
-  // Already solved? Decline, caller should have unfolded first.
   final entry = metas.lookup(idM);
   if (entry is! TermMetaUnsolved) return null;
-
-  // Check the pattern restriction: every spine value must be a
-  // distinct NVar neutral.  Before checking, force any solved NMeta
-  // entries in the spine so that a meta whose spine includes another
-  // solved meta (e.g. from _insertImplicits capturing an outer meta)
-  // still admits pattern unification.
-  for (var i = 0; i < spineM.length; i++) {
-    if (spineM[i] is VNeutral) {
-      final forced = _forceMetaHead(spineM[i], metas, null);
-      if (!identical(forced, spineM[i])) {
-        spineM[i] = forced;
-      }
+  _forceSpineSolvedMetas(spineM, metas);
+  final shape = _analyzeSpine(spineM, metas);
+  if (shape.vars == null) {
+    if (shape.canBecomePattern) {
+      return _postponePatternProblem(
+        metas: metas,
+        level: level,
+        leftValue: a,
+        rightValue: b,
+        metaId: idM,
+        spine: spineM,
+        span: span,
+        reason: 'non-pattern spine: ${shape.reason}',
+        localCtx: entry.localCtx,
+        dataDecls: dataDecls,
+        topBindings: topBindings,
+      );
     }
+    return null;
   }
-  final vars = <int>[];
-  final seen = <int>{};
-  for (final s in spineM) {
-    if (s is! VNeutral) return null;
-    final n = s.neutral;
-    if (n is! NVar) return null;
-    final lvl = n.level;
-    if (seen.contains(lvl)) return null;
-    seen.add(lvl);
-    vars.add(lvl);
+  final vars = shape.vars!;
+  for (final v in vars) {
+    if (v < 0 || v >= level) return null;
   }
-  // Occurs + scope check: quote t at `level` (the conv level), then
-  // walk the term to ensure (a) no TMeta(idM) occurs, and (b) every
-  // TBound reachable points at a level in `vars`.
-  //
-  // quote reifies vars as TBound indices relative to `level`: an
-  // NVar(k) becomes TBound(level - k - 1). So we build the set of
-  // allowed TBound indices by mapping each pattern var's level
-  // through the same conversion.
   final Term tTerm;
   try {
     tTerm = quote(level, t);
   } on StateError {
-    // Quote can fail if the rigid side references unresolved state
-    // we don't support yet; decline so the caller falls back.
     return null;
   }
   final allowedBound = <int>{for (final v in vars) level - v - 1};
   if (!_solutionWellScoped(tTerm, idM, allowedBound, 0)) {
     return null;
   }
-  // Rename the quoted rhs so its free TBound references are encoded
-  // relative to the solution's λ-chain rather than the conv level.
-  //
-  // Quoted rhs: a free TBound(k) at depth d refers to absolute level
-  // `level - 1 - (k - d)` (when k >= d). That absolute level is some
-  // pattern var at position `i` in vars.
-  //
-  // Solution shape: `λv0 λv1 ... λv{n-1}. body` where `vars[i]` is the
-  // i-th λ from the outside. Inside body, `vars[i]` sits at de-Bruijn
-  // index `n - 1 - i` (innermost binder is index 0).
-  //
-  // So rename TBound(k) (at depth d) → TBound(n - 1 - i + d), where
-  // i is the position of `level - 1 - (k - d)` in vars. Well-
-  // scopedness above guaranteed the absolute level is in vars, so
-  // this mapping is total.
-  final absToPos = <int, int>{for (var i = 0; i < vars.length; i++) vars[i]: i};
-  final renamedBody = _renameForSolution(
+  final telescope = _telescopeOf(entry.typeExpected);
+  if (telescope == null) return null;
+  final domains = _solutionDomainsForSpine(telescope, vars);
+  if (domains == null) return null;
+  final posByLevel = <int, int>{
+    for (var i = 0; i < vars.length; i++) vars[i]: i,
+  };
+  final body = _renameBodyForSolution(
     tTerm,
     level: level,
-    vars: vars,
-    absToPos: absToPos,
+    targetScope: vars.length,
+    levelToPos: posByLevel,
   );
-  // Build the solution's λ-chain domains from the meta's declared
-  // typeExpected.
-  //
-  // Meta invariant (established by `_closeValueOverCtx`): every
-  // elaborator-emitted meta has `typeExpected = Π(b₀:T₀). Π(b₁:T₁).
-  // … Π(b_{n-1}:T_{n-1}). R`, with the Pi chain closed outermost-
-  // first to match the InsertedMeta application order `?M b₀ b₁ …
-  // b_{n-1}` emitted at every use site. A canonical pattern-
-  // unification spine matching that emit shape therefore has
-  // `vars = [0, 1, …, n-1]` and the i-th Pi's domain is exactly
-  // the i-th λ's domain in the solution `λ(T₀). λ(T₁). … body`.
-  //
-  // Why this matters: the solution is NOT just a conv-time
-  // β-reduction target, the kernel's `_Infer(TMeta(id) → SOLVED →
-  // _Infer(solution))` path sort-checks the solution's TLam domains at
-  // every use site. A fabricated domain (e.g. `TType(0)`) is
-  // well-formed only when the real outer binder happens to be a Type;
-  // any non-Type outer binder (`fun test(n: Nat) = …`) produces
-  // `_Check(TBound(outer), VType) → TypeMismatch`. Well-typed solutions
-  // are also required by higher-order unification, universe
-  // polymorphism (domain sorts aren't discardable), typeclass
-  // resolution (solutions are reused across call-sites), and the WasmGC
-  // codegen (which evaluates solutions and cannot assume domain
-  // irrelevance). So we carry the meta's declared domain types all the
-  // way through solution-formation.
-  //
-  // Non-canonical spines (permuted / non-contiguous vars, e.g. a
-  // subset of outer binders or an out-of-order application) require
-  // reordering the Pi-chain against vars, higher-order-unification
-  // territory. The elaborator does not currently emit those, so we
-  // decline cleanly here rather than attempt a heuristic
-  // reconstruction; the caller falls back to the conv-level
-  // TypeMismatch path.
-  // Check for canonical spine [0, 1, …, n-1] (outermost-first,
-  // matching the typeExpected Pi chain built by _closeValueOverCtx).
-  // Also accept the reversed canonical spine [n-1, …, 1, 0] produced
-  // by _insertImplicits which applies binders innermost-first.
-  var isCanonicalSpine = true;
-  var isReversedSpine = true;
-  for (var i = 0; i < vars.length; i++) {
-    if (vars[i] != i) isCanonicalSpine = false;
-    if (vars[i] != vars.length - 1 - i) isReversedSpine = false;
-  }
-  if (!isCanonicalSpine && !isReversedSpine) return null;
-
-  final domainTerms = <Term>[];
-  var typeCursor = entry.typeExpected;
-
-  if (isCanonicalSpine) {
-    // Canonical: walk typeExpected outermost-first.
-    for (var i = 0; i < vars.length; i++) {
-      if (typeCursor is! VPi) return null;
-      domainTerms.add(quote(i, typeCursor.domain));
-      // Try the standard env-extend approach first.  If the codomain's
-      // captured env is at a different depth than the current walk
-      // (e.g. from synthRecursorType), re-evaluate the codomain body
-      // quoted at the current depth in a fresh env.
-      final freshNVar = VNeutral(NVar(i));
-      Value? next;
-      try {
-        next = eval(
-          typeCursor.codomain.body,
-          typeCursor.codomain.env.extend(freshNVar),
-        );
-      } catch (_) {
-        // Depth mismatch: re-evaluate codomain body in a fresh env
-        // at depth i+1, using the original dataDecls/topBindings.
-        try {
-          var fallbackEnv =
-              ENil.withRegistries(
-                    dataDecls: typeCursor.codomain.env.dataDecls,
-                    topBindings: typeCursor.codomain.env.topBindings,
-                  )
-                  as Env;
-          for (var j = 0; j < i; j++) {
-            fallbackEnv = fallbackEnv.extend(VNeutral(NVar(j)));
-          }
-          next = eval(typeCursor.codomain.body, fallbackEnv.extend(freshNVar));
-        } catch (x2) {
-          return null;
-        }
-      }
-      typeCursor = next;
-    }
-  } else {
-    // Reversed spine vars = [n-1, …, 0] (innermost-first).
-    // The Pi chain is outermost-first, but the first application
-    // argument is the innermost value.  So the first λ in the
-    // solution must bind the INNERMOST domain type.
-    // Expand all Pi domains outermost-first, then reverse.
-    final allDomains = <Value>[];
-    var tc = entry.typeExpected;
-    for (var i = 0; i < vars.length; i++) {
-      if (tc is! VPi) return null;
-      allDomains.add(tc.domain);
-      final freshNVar = VNeutral(NVar(i));
-      Value? next;
-      try {
-        next = eval(tc.codomain.body, tc.codomain.env.extend(freshNVar));
-      } catch (_) {
-        try {
-          var fallbackEnv =
-              ENil.withRegistries(
-                    dataDecls: tc.codomain.env.dataDecls,
-                    topBindings: tc.codomain.env.topBindings,
-                  )
-                  as Env;
-          for (var j = 0; j < i; j++) {
-            fallbackEnv = fallbackEnv.extend(VNeutral(NVar(j)));
-          }
-          fallbackEnv = fallbackEnv.extend(freshNVar);
-          next = eval(tc.codomain.body, fallbackEnv);
-        } catch (x2) {
-          return null;
-        }
-      }
-      tc = next;
-    }
-    for (var i = 0; i < vars.length; i++) {
-      domainTerms.add(quote(i, allDomains[vars.length - 1 - i]));
-    }
-  }
-  // Wrap body with λ-chain outermost-first. Iterate backward so the
-  // innermost λ wraps first and the outermost wraps last:
-  //   step i=n-1: λ(T_{n-1}). body
-  //   step i=n-2: λ(T_{n-2}). λ(T_{n-1}). body
-  //   …
-  //   step i=0:   λ(T₀). … λ(T_{n-1}). body
-  var solution = renamedBody;
-  for (var i = vars.length - 1; i >= 0; i--) {
-    solution = TLam(domainTerms[i], solution);
-  }
-  // Inline any already-solved nested metas into the solution
-  // BEFORE storing it. Lean 4 and Agda do the same, instantiating
-  // metavariables in a candidate assignment before recording it.
-  //
-  // Rationale: if the candidate solution term references other metas
-  // `?N` that are already solved, storing the raw term means later
-  // unfoldings re-interpret those `?N σ` applications relative to
-  // the CURRENT scope (fine for well-formed spines, pathological
-  // when the solved `?N`'s solution itself contains de-Bruijn
-  // references that get rebound). Inlining at solve time anchors
-  // the semantics to the solve-site scope.
-  // Unifier solutions are closed λ-chains over the spine; their root
-  // ambient is 0.
+  if (body == null) return null;
+  final solution = _wrapLambdas(domains, body);
   final inlinedSolution = inlineSolvedMetas(solution, metas, outerDepth: 0);
-  // Solve-time scope check. Verify every free de-Bruijn index in the
-  // candidate solution is valid under the meta's declaration-site
-  // [localCtx], as Lean 4's assignment check does: a solve that would
-  // bind an fvar outside the meta's declared scope is rejected, and
-  // the caller falls back to an alternative unification path.
-  //
-  // Shape: the stored solution is `λ(T₀)...λ(T_{n-1}). body`. Its
-  // own λ-chain supplies n binders; under that chain, body's free
-  // TBound references (index >= n) escape into the outer scope.
-  // Those escapees must point into entry.localCtx.
   if (!_solutionWellScopedUnderCtx(inlinedSolution, entry.localCtx)) {
     return null;
   }
-  // A candidate can be well-scoped but ill-typed: the classic case is an
-  // implicit argument whose closed expected codomain is a sort and whose
-  // rigid side is a term one universe above it (`?A value := Type 0`
-  // against `?A : (value: Type 0) -> Type 0`). Convertibility does not
-  // compare sorts, so reject the candidate here, at the application that
-  // triggered it, instead of storing it and failing later.
-  checkMetaSolution(
-    installMetaContext(entry.localCtx, metas),
-    inlinedSolution,
-    entry.typeExpected,
-  );
+  final validationSnap = metas.snapshot();
+  bool validated;
+  try {
+    validated = checkMetaSolution(
+      installMetaContext(entry.localCtx, metas),
+      inlinedSolution,
+      entry.typeExpected,
+    );
+  } on Object {
+    metas.restore(validationSnap);
+    rethrow;
+  }
+  if (!validated) {
+    metas.restore(validationSnap);
+    return _postponeEquation(
+      metas: metas,
+      level: level,
+      leftValue: a,
+      rightValue: b,
+      span: span,
+      reason: 'solution validation postponed',
+      localCtx: entry.localCtx,
+      dataDecls: dataDecls,
+      topBindings: topBindings,
+    );
+  }
   metas.solve(idM, inlinedSolution);
   return const ConvOk();
 }
 
-/// Attempt to unify two differently-headed meta neutrals
-/// `?α σ ≡ ?β τ` by Miller / Abel-Pientka **intersection**.
+/// Build the fresh intersection meta type for the shared levels [shared].
 ///
-/// Returns [ConvOk] on success (both metas solved such that the two
-/// neutrals become equal); returns `null` when the rule doesn't
-/// apply and the caller should fall back to a mismatch diagnostic.
+/// Domains are read from the real telescope of [entryA] (falling back to
+/// [entryB] when a domain dependency is only representable there), and the
+/// result type is the unification-site result type after each meta's
+/// spine. Returns null when a domain or result mentions a variable that is
+/// not available in the fresh meta's shared-variable scope.
+({Value type, Ctx localCtx})? _buildIntersectionMetaType({
+  required TermMetaUnsolved entryA,
+  required List<Value> spineA,
+  required TermMetaUnsolved entryB,
+  required List<Value> spineB,
+  required List<int> shared,
+  required int level,
+  required MetaContext metas,
+  required Ctx registryCtx,
+}) {
+  final telA = _telescopeOf(entryA.typeExpected);
+  final telB = _telescopeOf(entryB.typeExpected);
+  final gammaPos = <int, int>{
+    for (var j = 0; j < shared.length; j++) shared[j]: j,
+  };
+  final domains = <Term>[];
+  for (var j = 0; j < shared.length; j++) {
+    final s = shared[j];
+    Term? dom;
+    if (telA != null && s >= 0 && s < telA.domains.length) {
+      dom = _translateTelescopeTerm(
+        telA.domains[s],
+        sourceDepth: s,
+        targetScope: j,
+        levelToPos: gammaPos,
+      );
+    }
+    if (dom == null && telB != null && s >= 0 && s < telB.domains.length) {
+      dom = _translateTelescopeTerm(
+        telB.domains[s],
+        sourceDepth: s,
+        targetScope: j,
+        levelToPos: gammaPos,
+      );
+    }
+    if (dom == null) return null;
+    domains.add(dom);
+  }
+  final resultV =
+      _resultTypeAfterSpine(entryA.typeExpected, spineA) ??
+      _resultTypeAfterSpine(entryB.typeExpected, spineB);
+  if (resultV == null) return null;
+  final Term resultRaw;
+  try {
+    resultRaw = quote(level, resultV);
+  } on Object {
+    return null;
+  }
+  final resultTerm = _translateTelescopeTerm(
+    resultRaw,
+    sourceDepth: level,
+    targetScope: shared.length,
+    levelToPos: gammaPos,
+  );
+  if (resultTerm == null) return null;
+  var piTerm = resultTerm;
+  for (var j = domains.length - 1; j >= 0; j--) {
+    piTerm = TPi(domains[j], piTerm);
+  }
+  Value gammaType;
+  try {
+    gammaType = eval(piTerm, _registryEnvOf(registryCtx));
+  } on Object {
+    return null;
+  }
+  final freshCtx = CNil.withRegistries(
+    dataDecls: registryCtx.dataDecls,
+    topBindings: registryCtx.env.topBindings,
+    metas: metas,
+  );
+  return (type: gammaType, localCtx: freshCtx);
+}
+
+Term? _projectionSolutionForMeta({
+  required TermMetaUnsolved entry,
+  required List<int> vars,
+  required List<int> shared,
+  required int gammaId,
+  required int level,
+}) {
+  final telescope = _telescopeOf(entry.typeExpected);
+  if (telescope == null) return null;
+  for (final v in vars) {
+    if (v < 0 || v >= level || v >= telescope.domains.length) return null;
+  }
+  final domains = _solutionDomainsForSpine(telescope, vars);
+  if (domains == null) return null;
+  final pos = <int, int>{for (var i = 0; i < vars.length; i++) vars[i]: i};
+  Term body = TMeta(gammaId);
+  for (final s in shared) {
+    final p = pos[s];
+    if (p == null) return null;
+    body = TApp(body, TBound(vars.length - 1 - p));
+  }
+  return _wrapLambdas(domains, body);
+}
+
+/// General Miller / Abel-Pientka flex-flex intersection.
 ///
-/// ## Scope (decidable pattern fragment)
-///
-/// Miller's pattern fragment is the decidable subset of higher-order
-/// unification: a unification problem whose solution is uniquely
-/// determined by the syntactic shape of the spine. Flex-flex with
-/// *different* metas but distinct-var spines is still inside the
-/// pattern fragment, it just needs an extra construction.
-///
-/// Intersection is a standard pattern-fragment technique implemented
-/// by every major proof assistant: Lean 4's flex-flex assignment
-/// path, Agda (Abel & Pientka 2011 §4.3), and Coq's unification.
-/// Full higher-order unification (undecidable, Huet 1975) is the
-/// permanent non-goal in `SPEC.md` §1.3. Intersection is decidable
-/// and is categorically different.
-///
-/// ## Algorithm (common-prefix case)
-///
-/// Given `?α x₀ x₁ … x_{m-1} ≡ ?β y₀ y₁ … y_{n-1}` with distinct-var
-/// spines, let `k` be the length of the longest common positional
-/// prefix, largest `k` such that `x_i == y_i` for all `i < k`. If
-/// `k == 0` there is no shared binder to project through; decline.
-///
-/// Allocate a fresh meta `?γ` with the first `k` domains of one of
-/// the existing metas' declared types (both metas must agree on
-/// those domains by well-typing; we read from `?α`'s type). `?γ`'s
-/// return type is the type of the unification site, i.e. the value
-/// type of either side after its spine is consumed, we read that
-/// from `?α`'s Pi-chain continuation.
-///
-/// Solve:
-///
-///   ?α := λ(x_0: T_0) … λ(x_{m-1}: T_{m-1}). ?γ x_0 … x_{k-1}
-///   ?β := λ(y_0: T_0) … λ(y_{n-1}: T_{n-1}). ?γ y_0 … y_{k-1}
-///
-/// After both solves, `?α σ` unfolds to `?γ x_0 … x_{k-1}` and
-/// `?β τ` unfolds to `?γ y_0 … y_{k-1}`. Since the prefix agrees
-/// (x_i == y_i for i < k), both sides are literally the same value,
-/// subsequent conv calls force the solved metas and compare
-/// equal.
-///
-/// ## Scope limitation
-///
-/// Only the common-prefix case is implemented. Fully general
-/// intersection (shared variables at arbitrary non-prefix positions,
-/// e.g. `?α a b c ≡ ?β c a`) requires projecting through a permutation
-/// and allocating the fresh meta with a correspondingly-permuted
-/// Pi-chain. The common-prefix case covers the implicit-prefix
-/// pattern that recursive calls at `append`, `map`, `plus` produce
-/// (prefixes that differ only in whether one additional outer binder
-/// is in scope). Non-prefix intersection is not implemented.
-///
-/// ## Stack safety
-///
-/// The construction allocates two solutions and one fresh meta
-/// constant work. No kernel recursion (the conv call stack returns
-/// `_YieldC(ConvOk)`; subsequent meta-force happens lazily on the
-/// next conv dispatch).
-///
-/// ## Spine conventions
-///
-/// [args1] and [args2] arrive in **last-applied-first** order (the
-/// order the `_Conv` NApp-walking loop accumulates). For the
-/// intersection computation we reverse once to canonical
-/// leftmost-first (the same order `_metaHeadAndSpine` returns),
-/// compare prefix-wise, and build solutions in leftmost-first
-/// `λ`-outer order.
+/// Handles different metas with arbitrary distinct-variable spines,
+/// including different spine lengths, shared variables in non-prefix
+/// order, and the empty shared-variable case. A fresh intersection meta is
+/// allocated over the shared variables' real telescope domains; both
+/// metas are solved by projecting through those variables. Both candidate
+/// solutions are validated before either is committed.
 ConvResult? _tryFlexFlexIntersect(
   int idA,
   List<Value> args1,
   int idB,
   List<Value> args2,
   int level,
-  MetaContext metas,
-) {
-  // Both metas must be unsolved. (The force-at-top step in `_Conv`
-  // unfolds solved meta heads before we get here; a solved head
-  // means the solver already has work to do on the unfolded form.)
+  MetaContext metas, {
+  List<DataDecl>? dataDecls,
+  Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
+}) {
   final entryA = metas.lookup(idA);
   final entryB = metas.lookup(idB);
   if (entryA is! TermMetaUnsolved) return null;
   if (entryB is! TermMetaUnsolved) return null;
-
-  // Canonicalize spines to leftmost-first order.
   final spineA = args1.reversed.toList();
   final spineB = args2.reversed.toList();
-
-  // Pattern-fragment check: each arg in both spines must be a
-  // distinct NVar. Collect levels as ints.
-  final (varsA, okA) = _patternVars(spineA);
-  if (!okA) return null;
-  final (varsB, okB) = _patternVars(spineB);
-  if (!okB) return null;
-
-  // Canonical elaborator-emitted spines are `[NVar(0), NVar(1), …,
-  // NVar(k-1)]` (`_insertImplicits` in elab.dart applies outermost
-  // binder first). We require the canonical shape here too, matches
-  // the invariant `_tryUnify` relies on, and keeps solution building
-  // a direct Pi-chain walk.
-  for (var i = 0; i < varsA.length; i++) {
-    if (varsA[i] != i) return null;
-  }
-  for (var i = 0; i < varsB.length; i++) {
-    if (varsB[i] != i) return null;
-  }
-
-  // Common-prefix length.
-  final minLen = varsA.length < varsB.length ? varsA.length : varsB.length;
-  var prefix = 0;
-  while (prefix < minLen && varsA[prefix] == varsB[prefix]) {
-    prefix++;
-  }
-  // With canonical spines `[0, 1, …]`, the prefix is always
-  // `minLen`, they agree on the shared positions by construction.
-  // Keep the loop for defensive generality.
-  if (prefix == 0) return null;
-
-  // Build the fresh meta's type: walk `entryA.typeExpected`'s
-  // Pi chain, take the first `prefix` domains, use the opened
-  // codomain after `prefix` peels as the return type.
-  final domains = <Value>[];
-  var cursor = entryA.typeExpected;
-  for (var i = 0; i < prefix; i++) {
-    if (cursor is! VPi) return null;
-    domains.add(cursor.domain);
-    cursor = eval(
-      cursor.codomain.body,
-      cursor.codomain.env.extend(VNeutral(NVar(i))),
-    );
-  }
-  // Reassemble as a closed Pi chain. `_closeValueOverCtx`-style
-  // construction: quote each domain at its binding depth and wrap.
-  Term bodyTerm = quote(prefix, cursor);
-  for (var i = prefix - 1; i >= 0; i--) {
-    final domT = quote(i, domains[i]);
-    bodyTerm = TPi(domT, bodyTerm);
-  }
-  final freshMetaType = eval(bodyTerm, const ENil());
-  // Allocate the fresh meta with an empty local ctx, its type is
-  // closed, matching the invariant `_closeValueOverCtx` maintains.
-  final gammaId = metas.freshTermMeta(freshMetaType, const CNil());
-
-  // Build solutions.
-  //
-  // For a meta `?m` with spine length n:
-  //   solution = λ(T_0) … λ(T_{n-1}). ?γ TBound(n-1) TBound(n-2) …
-  //                                     TBound(n-prefix)
-  //
-  // The λ-chain binds outermost-first; TBound(n-1-k) at the innermost
-  // position is the k-th binder (k=0 = outermost). We want to apply
-  // ?γ to the first `prefix` binders (positions 0..prefix-1), which
-  // have TBound indices `n-1, n-2, …, n-prefix` under the innermost
-  // of the `n` λs.
-  Term buildSolution(int spineLen, MetaEntry origEntry) {
-    // Extract this meta's own domain types (for the λ-chain) from
-    // its typeExpected.
-    final origDomains = <Term>[];
-    var c = (origEntry as TermMetaUnsolved).typeExpected;
-    for (var i = 0; i < spineLen; i++) {
-      if (c is! VPi) {
-        throw StateError(
-          '_tryFlexFlexIntersect: meta typeExpected Pi-chain shorter '
-          'than spine length, elaborator invariant violation',
-        );
-      }
-      origDomains.add(quote(i, c.domain));
-      c = eval(c.codomain.body, c.codomain.env.extend(VNeutral(NVar(i))));
+  _forceSpineSolvedMetas(spineA, metas);
+  _forceSpineSolvedMetas(spineB, metas);
+  final shapeA = _analyzeSpine(spineA, metas);
+  final shapeB = _analyzeSpine(spineB, metas);
+  if (shapeA.vars == null || shapeB.vars == null) {
+    if ((shapeA.vars != null || shapeA.canBecomePattern) &&
+        (shapeB.vars != null || shapeB.canBecomePattern)) {
+      final patternMeta = shapeA.vars == null ? idA : idB;
+      final patternSpine = shapeA.vars == null ? spineA : spineB;
+      final reason =
+          shapeA.vars == null
+              ? 'non-pattern spine: ${shapeA.reason}'
+              : 'non-pattern spine: ${shapeB.reason}';
+      return _postponePatternProblem(
+        metas: metas,
+        level: level,
+        leftValue: _metaApplicationValue(idA, spineA),
+        rightValue: _metaApplicationValue(idB, spineB),
+        metaId: patternMeta,
+        spine: patternSpine,
+        span: span,
+        reason: reason,
+        localCtx: patternMeta == idA ? entryA.localCtx : entryB.localCtx,
+        dataDecls: dataDecls,
+        topBindings: topBindings,
+      );
     }
-    // Build body: ?γ applied to the first `prefix` binders.
-    Term body = TMeta(gammaId);
-    for (var k = 0; k < prefix; k++) {
-      body = TApp(body, TBound(spineLen - 1 - k));
-    }
-    // Wrap body in λ chain innermost-first (so iteration builds
-    // outermost-last, same discipline as _tryUnify).
-    var solution = body;
-    for (var i = spineLen - 1; i >= 0; i--) {
-      solution = TLam(origDomains[i], solution);
-    }
-    return solution;
+    return null;
   }
-
-  final solutionA = buildSolution(varsA.length, entryA);
-  final solutionB = buildSolution(varsB.length, entryB);
-  // Inline solved nested metas before storing (see `_tryUnify`
-  // for the rationale and Lean 4 parity citation).
+  final varsA = shapeA.vars!;
+  final varsB = shapeB.vars!;
+  for (final v in varsA) {
+    if (v < 0 || v >= level) return null;
+  }
+  for (final v in varsB) {
+    if (v < 0 || v >= level) return null;
+  }
+  final setB = varsB.toSet();
+  final shared = <int>[
+    for (final v in varsA)
+      if (setB.contains(v)) v,
+  ];
+  // Two bare metas with no spine and no shared variable have no
+  // application site to define an intersection result type for; keep the
+  // old deferral so an undetermined bare meta is not silently swapped for
+  // a fresh unresolved one. Non-empty disjoint spines take the fresh
+  // constant-meta path below.
+  if (shared.isEmpty && spineA.isEmpty && spineB.isEmpty) return null;
+  final snapshot = metas.snapshot();
+  final builtType = _buildIntersectionMetaType(
+    entryA: entryA,
+    spineA: spineA,
+    entryB: entryB,
+    spineB: spineB,
+    shared: shared,
+    level: level,
+    metas: metas,
+    registryCtx: entryA.localCtx,
+  );
+  if (builtType == null) return null;
+  final gammaId = metas.freshTermMeta(builtType.type, builtType.localCtx);
+  final solutionA = _projectionSolutionForMeta(
+    entry: entryA,
+    vars: varsA,
+    shared: shared,
+    gammaId: gammaId,
+    level: level,
+  );
+  final solutionB = _projectionSolutionForMeta(
+    entry: entryB,
+    vars: varsB,
+    shared: shared,
+    gammaId: gammaId,
+    level: level,
+  );
+  if (solutionA == null || solutionB == null) {
+    metas.restore(snapshot);
+    return null;
+  }
   final inlinedA = inlineSolvedMetas(solutionA, metas, outerDepth: 0);
   final inlinedB = inlineSolvedMetas(solutionB, metas, outerDepth: 0);
-  // solve-time scope check on both solutions.
-  // See `_tryUnify`'s matching comment for the rationale.
-  if (!_solutionWellScopedUnderCtx(inlinedA, entryA.localCtx)) return null;
-  if (!_solutionWellScopedUnderCtx(inlinedB, entryB.localCtx)) return null;
-  // A scoped solution can still be ill-typed: the two metas need only
-  // agree on their shared prefix by well-typing at the conversion site,
-  // and the fresh meta's type is read from A's Pi chain. Check both
-  // candidates before committing, exactly as `_tryUnify` does; a
-  // rejection leaves both metas unsolved so the caller reports the
-  // original mismatch.
+  if (!_solutionWellScopedUnderCtx(inlinedA, entryA.localCtx) ||
+      !_solutionWellScopedUnderCtx(inlinedB, entryB.localCtx)) {
+    metas.restore(snapshot);
+    return null;
+  }
   try {
-    checkMetaSolution(
+    final okA = checkMetaSolution(
       installMetaContext(entryA.localCtx, metas),
       inlinedA,
       entryA.typeExpected,
     );
-    checkMetaSolution(
+    final okB = checkMetaSolution(
       installMetaContext(entryB.localCtx, metas),
       inlinedB,
       entryB.typeExpected,
     );
+    if (!okA || !okB) {
+      metas.restore(snapshot);
+      return null;
+    }
   } on Object {
+    metas.restore(snapshot);
     return null;
   }
-  metas.solve(idA, inlinedA);
-  metas.solve(idB, inlinedB);
+  metas.solveAll({idA: inlinedA, idB: inlinedB});
   return const ConvOk();
 }
 
-/// const-approximation at flex-flex same-id.
+/// Same-meta flex-flex with diverging spines.
 ///
-/// Fires when `_Conv` sees `?m σ ≡ ?m τ` with diverging spines.
-/// Solves `?m := λ(T₀)…λ(T_{n-1}). ?aux` where:
-///   * `n = spine.length` (number of applied args at the site);
-///   * `T_i` are the first n Pi-domains of the meta's declared
-///     `typeExpected` (which must have ≥ n Pi layers for the
-///     solve to be well-typed);
-///   * `?aux` is a fresh meta whose type is the return-type
-///     of `typeExpected` after peeling n Pi layers, and whose
-///     `localCtx` inherits the original meta's stored
-///     declaration-site scope (as Lean's constant-assignment
-///     case does).
-///
-/// The solution is a constant function: applying it discards
-/// the spine entirely and yields `?aux`, which is a
-/// well-formed value under the meta's declaration-site scope.
-/// Both sides `?m σ` and `?m τ` reduce to the same `?aux`,
-/// succeeding where pointwise compare would have failed.
-///
-/// ## Gate
-///
-/// Fires when:
-///   1. Every spine arg is an NVar (pattern fragment, same
-///      check `_tryUnify` uses; non-pattern spines are out of
-///      scope for solution construction);
-///   2. NVars need NOT be distinct, we throw away the spine
-///      entirely, so duplicate-position solutions are fine;
-///   3. The meta's `typeExpected` has ≥ n Pi layers, needed
-///      to supply well-typed domain terms for the λ-chain.
-///
-/// Declines and returns `null` otherwise (caller falls back
-/// to pointwise compare, preserves prior behaviour).
-///
-/// ## Ordering vs pointwise
-///
-/// Lean runs pointwise compare FIRST and falls back to
-/// const-approx on failure. Doxa's `_drive` can't observe
-/// pointwise failure and retry; the caller uses a cheap
-/// pointer-identity divergence check as a pre-guard:
-/// all-identical spines skip const-approx (pointwise is a
-/// no-op), non-identical spines attempt const-approx first.
-/// See the caller's comment block at `_Conv`'s same-id branch.
+/// The general solution selects the parameter positions where both spines
+/// carry the same variable and projects through a fresh intersection meta
+/// over those aligned variables. When no aligned variable exists, the
+/// caller's constant-approximation fallback applies.
+ConvResult? _trySameMetaFlexFlex(
+  int id,
+  List<Value> args1,
+  List<Value> args2,
+  int level,
+  MetaContext metas, {
+  List<DataDecl>? dataDecls,
+  Map<String, TopBindingEntry>? topBindings,
+  DoxaSpan? span,
+}) {
+  final entry = metas.lookup(id);
+  if (entry is! TermMetaUnsolved) return null;
+  final spineA = args1.reversed.toList();
+  final spineB = args2.reversed.toList();
+  _forceSpineSolvedMetas(spineA, metas);
+  _forceSpineSolvedMetas(spineB, metas);
+  final shapeA = _analyzeSpine(spineA, metas);
+  final shapeB = _analyzeSpine(spineB, metas);
+  if (shapeA.vars == null || shapeB.vars == null) {
+    if ((shapeA.vars != null || shapeA.canBecomePattern) &&
+        (shapeB.vars != null || shapeB.canBecomePattern)) {
+      final patternSpine = shapeA.vars == null ? spineA : spineB;
+      final reason =
+          shapeA.vars == null
+              ? 'non-pattern spine: ${shapeA.reason}'
+              : 'non-pattern spine: ${shapeB.reason}';
+      return _postponePatternProblem(
+        metas: metas,
+        level: level,
+        leftValue: _metaApplicationValue(id, spineA),
+        rightValue: _metaApplicationValue(id, spineB),
+        metaId: id,
+        spine: patternSpine,
+        span: span,
+        reason: reason,
+        localCtx: entry.localCtx,
+        dataDecls: dataDecls,
+        topBindings: topBindings,
+      );
+    }
+    return null;
+  }
+  final varsA = shapeA.vars!;
+  final varsB = shapeB.vars!;
+  if (varsA.length != varsB.length) return null;
+  var sameSpine = true;
+  for (var i = 0; i < varsA.length; i++) {
+    if (varsA[i] != varsB[i]) {
+      sameSpine = false;
+      break;
+    }
+  }
+  if (sameSpine) return const ConvOk();
+  for (final v in varsA) {
+    if (v < 0 || v >= level) return null;
+  }
+  for (final v in varsB) {
+    if (v < 0 || v >= level) return null;
+  }
+  final aligned = <int>[
+    for (var i = 0; i < varsA.length; i++)
+      if (varsA[i] == varsB[i]) i,
+  ];
+  if (aligned.isEmpty) return null;
+  final shared = <int>[for (final p in aligned) varsA[p]];
+  final snapshot = metas.snapshot();
+  final builtType = _buildIntersectionMetaType(
+    entryA: entry,
+    spineA: spineA,
+    entryB: entry,
+    spineB: spineB,
+    shared: shared,
+    level: level,
+    metas: metas,
+    registryCtx: entry.localCtx,
+  );
+  if (builtType == null) return null;
+  final gammaId = metas.freshTermMeta(builtType.type, builtType.localCtx);
+  final telescope = _telescopeOf(entry.typeExpected);
+  if (telescope == null) {
+    metas.restore(snapshot);
+    return null;
+  }
+  for (final v in varsA) {
+    if (v < 0 || v >= level || v >= telescope.domains.length) {
+      metas.restore(snapshot);
+      return null;
+    }
+  }
+  final domains = _solutionDomainsForSpine(telescope, varsA);
+  if (domains == null) {
+    metas.restore(snapshot);
+    return null;
+  }
+  Term body = TMeta(gammaId);
+  for (final p in aligned) {
+    body = TApp(body, TBound(varsA.length - 1 - p));
+  }
+  final solution = _wrapLambdas(domains, body);
+  final inlined = inlineSolvedMetas(solution, metas, outerDepth: 0);
+  if (!_solutionWellScopedUnderCtx(inlined, entry.localCtx)) {
+    metas.restore(snapshot);
+    return null;
+  }
+  try {
+    final ok = checkMetaSolution(
+      installMetaContext(entry.localCtx, metas),
+      inlined,
+      entry.typeExpected,
+    );
+    if (!ok) {
+      metas.restore(snapshot);
+      return null;
+    }
+  } on Object {
+    metas.restore(snapshot);
+    return null;
+  }
+  metas.solve(id, inlined);
+  return const ConvOk();
+}
+
+/// const-approximation at flex-flex same-id when there is no aligned
+/// shared variable. Allocates a fresh constant meta at the unification-site
+/// result type; the constant solution discards the spine entirely.
 ConvResult? _tryConstApproxAtSameMeta(
   int id,
   List<Value> spine,
@@ -6709,59 +7366,45 @@ ConvResult? _tryConstApproxAtSameMeta(
 ) {
   final entry = metas.lookup(id);
   if (entry is! TermMetaUnsolved) return null;
-  // Pattern-fragment check: every spine arg must be an NVar.
-  // Distinctness is NOT required (the const-approx solution
-  // discards the spine).
   for (final s in spine) {
     if (s is! VNeutral) return null;
     if (s.neutral is! NVar) return null;
   }
   final n = spine.length;
-  // Build the λ-chain domains from the meta's typeExpected Pi chain.
-  // At least `n` Pi layers required (matches `_tryUnify`'s technique).
-  final domainTerms = <Term>[];
-  var typeCursor = entry.typeExpected;
+  final telescope = _telescopeOf(entry.typeExpected);
+  if (telescope == null) return null;
+  if (n > telescope.domains.length) return null;
+  final domainTerms = telescope.domains.sublist(0, n);
+  // Result type after n Pi layers, in the telescope's own scope.
+  Value? cursor = entry.typeExpected;
   for (var i = 0; i < n; i++) {
-    if (typeCursor is! VPi) return null;
-    domainTerms.add(quote(i, typeCursor.domain));
-    typeCursor = eval(
-      typeCursor.codomain.body,
-      typeCursor.codomain.env.extend(VNeutral(NVar(i))),
-    );
+    if (cursor is! VPi) return null;
+    try {
+      cursor = eval(
+        cursor.codomain.body,
+        cursor.codomain.env.extend(VNeutral(NVar(i))),
+      );
+    } on Object {
+      return null;
+    }
   }
-  // `?aux` has the peeled return type AND inherits the original
-  // meta's localCtx: no conv-site lctx reconstruction, because the
-  // fresh meta's solution references decl-site fvars only, not the
-  // use-site spine (as in Lean's constant-assignment case).
-  //
-  // The fresh meta's type is the opened codomain after n peels.
-  // Quote + re-eval under decl-site scope to detach from the
-  // opening NVar substitutions we used for cursor advance.
-  final auxType = eval(quote(n, typeCursor), const ENil());
-  final auxId = metas.freshTermMeta(auxType, entry.localCtx);
-  // Solution: λ(T₀)…λ(T_{n-1}). ?aux, the λ-chain discards all
-  // spine args; body references only `?aux`, which is closed
-  // under its own localCtx.
-  Term solution = TMeta(auxId);
-  for (var i = n - 1; i >= 0; i--) {
-    solution = TLam(domainTerms[i], solution);
-  }
-  // Scope check: the solution is closed under the λ-chain
-  // (body is a bare TMeta(auxId) with no free TBounds) and is
-  // well-scoped under entry.localCtx by construction. We still run
-  // the check for defense-in-depth and parity with the other
-  // solve sites.
-  if (!_solutionWellScopedUnderCtx(solution, entry.localCtx)) return null;
-  // Validate the candidate before committing. The construction is
-  // typed by design, but the check is the same guard every other solve
-  // site runs, so a construction bug cannot install an ill-typed
-  // solution through this path.
+  if (cursor == null) return null;
+  Value auxType;
   try {
-    checkMetaSolution(
+    auxType = eval(quote(n, cursor), _registryEnvOf(entry.localCtx));
+  } on Object {
+    return null;
+  }
+  final auxId = metas.freshTermMeta(auxType, entry.localCtx);
+  final solution = _wrapLambdas(domainTerms, TMeta(auxId));
+  if (!_solutionWellScopedUnderCtx(solution, entry.localCtx)) return null;
+  try {
+    final ok = checkMetaSolution(
       installMetaContext(entry.localCtx, metas),
       solution,
       entry.typeExpected,
     );
+    if (!ok) return null;
   } on Object {
     return null;
   }
@@ -6769,126 +7412,7 @@ ConvResult? _tryConstApproxAtSameMeta(
   return const ConvOk();
 }
 
-/// Extract the NVar-level list from a pattern-shape spine, or
-/// `(<empty>, false)` if the spine is not a valid pattern (non-NVar
-/// arg, or duplicate var).
-(List<int>, bool) _patternVars(List<Value> spine) {
-  final vars = <int>[];
-  final seen = <int>{};
-  for (final s in spine) {
-    if (s is! VNeutral) return (const [], false);
-    final n = s.neutral;
-    if (n is! NVar) return (const [], false);
-    if (seen.contains(n.level)) return (const [], false);
-    seen.add(n.level);
-    vars.add(n.level);
-  }
-  return (vars, true);
-}
-
-/// Renaming pass used by pattern-unif solve: remap free TBound
-/// references in the quoted rhs from "relative to [level]" to
-/// "relative to the solution's λ-chain over [vars]".
-///
-/// A free TBound(k) at walk depth d corresponds to absolute level
-/// `level - 1 - (k - d)`. That level is at position `absToPos[L]`
-/// in `vars`. Under a solution λ-chain of length `n = vars.length`,
-/// that position's binder sits at innermost-depth `n - 1 - pos`.
-/// Under `d` inner binders (from walking under lambdas/Pis inside
-/// rhs), the final index is `n - 1 - pos + d`.
-Term _renameForSolution(
-  Term term, {
-  required int level,
-  required List<int> vars,
-  required Map<int, int> absToPos,
-}) {
-  final n = vars.length;
-  Term walk(Term t, int depth) => switch (t) {
-    TBound(:final index) when index >= depth => () {
-      final absLevel = level - 1 - (index - depth);
-      final pos = absToPos[absLevel];
-      if (pos == null) {
-        // Out of scope, should have been caught by the well-
-        // scoped check upstream. Fall through to identity as
-        // a defensive no-op.
-        return t;
-      }
-      return TBound(n - 1 - pos + depth);
-    }(),
-    TBound() => t,
-    TType() ||
-    TUnknown() ||
-    TSProp() ||
-    TProp() ||
-    TFree() ||
-    TTop() ||
-    TRec() ||
-    TMutualRec() ||
-    TMeta() => t,
-    TApp(:final fn, :final arg) => TApp(walk(fn, depth), walk(arg, depth)),
-    TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
-      walk(domain, depth),
-      walk(codomain, depth + 1),
-      name: name,
-      icit: icit,
-    ),
-    TLam(:final domain, :final body, :final name, :final icit) => TLam(
-      walk(domain, depth),
-      walk(body, depth + 1),
-      name: name,
-      icit: icit,
-    ),
-    TLet(:final domain, :final bound, :final body, :final name) => TLet(
-      walk(domain, depth),
-      walk(bound, depth),
-      walk(body, depth + 1),
-      name: name,
-    ),
-    TData(:final name, :final args) => TData(name, [
-      for (final a in args) walk(a, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) walk(a, depth)],
-    ),
-    TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
-      walk(scrutinee, depth),
-      motive == null ? null : walk(motive, depth),
-      [
-        for (final c in cases)
-          TMatchCase(
-            c.ctorName,
-            c.nBinders,
-            walk(c.body, depth + c.nBinders),
-            c.binderNames,
-            span: c.span,
-          ),
-      ],
-    ),
-    TQuot(:final carrier, :final relation) => TQuot(
-      walk(carrier, depth),
-      walk(relation, depth),
-    ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg, depth)),
-    TQuotLift(:final fn, :final proof) => TQuotLift(
-      walk(fn, depth),
-      walk(proof, depth),
-    ),
-    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
-      walk(lhs, depth),
-      walk(rhs, depth),
-      walk(proof, depth),
-    ),
-    TQuotInd(:final motive, :final proof) => TQuotInd(
-      walk(motive, depth),
-      walk(proof, depth),
-    ),
-    TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),
-  };
-  return walk(term, 0);
-}
-
+/// True iff every binding in [env] is
 /// True iff every binding in [env] is
 /// a fresh NVar whose level matches its own position (innermost-
 /// first: env.lookup(0) = NVar(env.depth - 1), env.lookup(1) =
@@ -7879,7 +8403,8 @@ Ctx installMetaContext(Ctx ctx, MetaContext metas) {
 /// candidate is rejected at the application that triggered it) and by
 /// `checkDeclResult`'s audit (the backstop for solutions committed
 /// directly through the API).
-void checkMetaSolution(Ctx ctx, Term solution, Value expected) {
+bool checkMetaSolution(Ctx ctx, Term solution, Value expected) {
+  final beforeConstraints = ctx.metas?.nextConstraintId ?? 0;
   var c = ctx;
   var t = solution;
   var e = expected;
@@ -7896,12 +8421,20 @@ void checkMetaSolution(Ctx ctx, Term solution, Value expected) {
     if (domainResult is ConvMismatch) {
       throw TypeMismatch(e.domain, annotV, domainResult, level: c.level);
     }
+    if (domainResult is ConvPostponed) {
+      return false;
+    }
     c = c.extend(e.domain);
     final fresh = VNeutral(NVar(c.level - 1));
     e = eval(e.codomain.body, e.codomain.env.extend(fresh));
     t = t.body;
   }
   check(c, t, e);
+  final afterConstraints = ctx.metas?.nextConstraintId ?? 0;
+  if (afterConstraints != beforeConstraints) {
+    return false;
+  }
+  return true;
 }
 
 /// verify the candidate solution [t] is

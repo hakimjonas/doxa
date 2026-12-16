@@ -1,8 +1,9 @@
 # Kernel meta-solution invariants
 
-Status: 2026-11-19. This note records the metavariable rules the kernel
-enforces, the entry points that apply them, and the gap that remains. It
-is the companion to `KERNEL_AUDIT_2026-09-22.md`.
+Status: 2026-12-16. This note records the metavariable rules the kernel
+enforces, the general pattern solver, the postponed-constraint store, and
+the entry points that apply them. It is the companion to
+`KERNEL_AUDIT_2026-09-22.md`.
 
 ## Solve sites validate their candidates
 
@@ -11,14 +12,18 @@ recorded `typeExpected` before committing:
 
 | Site | Check |
 |---|---|
-| `_tryUnify` (`eval.dart`) | scope check, then `checkMetaSolution` |
+| `_tryUnify` (`eval.dart`) | occurs and scope checks, domain translation, then `checkMetaSolution` |
 | `_tryFlexFlexIntersect` (`eval.dart`) | scope check on both candidates, then `checkMetaSolution` on both |
+| `_trySameMetaFlexFlex` (`eval.dart`) | scope check, then `checkMetaSolution` |
 | `_tryConstApproxAtSameMeta` (`eval.dart`) | scope check, then `checkMetaSolution` |
 
 A failed check does not commit. `_tryUnify` throws the diagnostic from the
-application that triggered the solve. The flex-flex and const-approximation
-sites return `null`, so the caller falls back to the conversion mismatch
-path and both metas stay unsolved.
+application that triggered the solve after restoring the validation
+snapshot; the flex-flex, same-meta, and const-approximation sites restore
+their snapshot and return `null`, so the caller falls back to the conversion
+mismatch path and the metas stay unsolved. `checkMetaSolution` returns false
+when validation itself becomes undecided because a conversion was postponed;
+a solve site treats that as a failed candidate and does not commit it.
 
 `MetaContext.solve` is the trusted inner API. The tactic engine calls it
 directly to commit terms that are open in the goal context; the
@@ -27,6 +32,98 @@ its candidates. `MetaContext.solve` itself does not re-check. Every
 declaration that goes through `checkDeclResult` audits each solved entry
 against its expected type in its declaration-site context, so a bad direct
 solve is reported at the declaration boundary rather than silently inlined.
+
+## General Miller pattern solver
+
+`_tryUnify` accepts an arbitrary distinct-variable spine over the
+metavariable's local context, including subsets and permutations that are
+not the canonical `[0..n-1]` or reversed-canonical shapes. The expected type
+is decomposed into its real closed Pi telescope by `_telescopeOf`; each
+spine variable's level selects its binder position in that telescope, and
+the solution λ-domain at spine position `i` is translated from the domain of
+the telescope binder at that position. Dependencies in a domain must point
+to earlier spine binders; an unavailable dependency is rejected rather than
+replaced by a fabricated domain or sort placeholder. The rigid term is
+quoted at the conversion level and its free variable occurrences are
+rewritten to the matching solution binders. Occurrences of the solved meta
+and free variables outside the pattern spine are rejected, and the
+declaration-site `localCtx` scope check remains. Solutions are closed
+λ-chains over the spine and are checked at the solve site before commit.
+
+A non-pattern spine is postponed as a deferred pattern problem only when its
+non-variable arguments are unsolved metavariables that can become distinct
+variables after later solves. A duplicate variable or a spine argument that
+no later metavariable solve can turn into a variable is a definite mismatch
+with no constraint. The same rule applies to flex-flex spines. A pattern
+problem whose candidate validation is postponed records a deferred
+unification equation and leaves the meta unsolved.
+
+## Flex-flex intersection and pruning
+
+`_tryFlexFlexIntersect` handles different metas with arbitrary
+distinct-variable spines. It intersects the two variable sets in the order
+they appear in the left spine, allocates a fresh intersection meta whose Pi
+domains come from the metas' real telescopes (falling back to the right meta
+when a domain is only representable there) and whose result type is the
+unification-site result type after each spine, and solves both metas by
+projecting through the shared variables. Variables that occur in only one
+spine are dropped from that meta's solution, which is the projection pruning
+step. The empty shared-variable case allocates a fresh constant meta at the
+result type when the result type is available and well-formed; two bare
+metas with no spine keep the old deferral because there is no application
+site to define the intersection result type. Both candidate solutions are
+validated before either solve commits.
+
+Same-meta flex-flex with diverging spines selects the aligned parameter
+positions where both spines carry the same variable and projects through
+those variables with the same intersection construction. When no aligned
+variable exists it falls back to constant approximation; different spine
+lengths remain a mismatch. Fresh-meta allocation order and the retry order
+of the constraint store are deterministic.
+
+## Postponed constraints
+
+`MetaContext` owns a constraint store with stable allocation ids and a
+sealed `PostponedConstraint` hierarchy. The initial kinds are
+`DeferredUnificationEquation` and `DeferredPatternProblem`; the hierarchy
+leaves room for typeclass obligations without changing the store API. Each
+record carries its quoted left and right terms, their values, conversion
+level, local context, origin span, reason, unsolved metavariable ids, and a
+pending/solved/failed state. A constraint's retry callback re-runs the
+recorded conversion.
+
+`conv` and `subtype` return `ConvPostponed` for an undecided equation
+instead of `ConvOk`. Conversion frames propagate a postponed sub-result
+through sequential comparisons, and a definite mismatch still dominates.
+Callers that can continue elaboration record the obligation and proceed
+under it; callers that cannot propagate or reject it. The kernel
+`check`/`checkMetaSolution` path accepts a postponed step only provisionally
+and reports the outcome as undecided at a solve site or audit.
+
+The store retries pending constraints in allocation order whenever a meta is
+solved or a new constraint is created, repeating while metavariable solves
+make progress and stopping at a fixed point. A solved constraint is removed;
+a retry that produces a definite mismatch marks the constraint failed; a
+pending constraint that survives to a boundary is an error. `MetaSnapshot`
+captures the entry length, solved solutions, the constraint list, each
+constraint's state, the next constraint id, and the solve epoch; `restore`
+truncates entries and constraints, restores states and ids, and is used by
+tactic alternatives and speculative probes so a failed attempt rolls back
+both metas and constraints.
+
+At `checkDeclResult`, `_finishDeclBindings` drains the store and rejects the
+first unresolved constraint by allocation id before bindings are finalized
+or installed: a failed constraint becomes a normal `TypeMismatch` with its
+origin span, and a pending constraint becomes
+`UnsolvedPostponedConstraint` with its kind, rendered left and right terms,
+unsolved meta ids, and origin span. `_checkExpr` and `_inferExpr` publish the
+innermost expression span on the meta context so a constraint's origin is
+the source site that created it; `withSpan` preserves an existing non-synthetic
+span. The tactic block checks unresolved constraints after a successful
+alternative in the same way it checks unsolved metas, and restores the root
+snapshot after a failed alternative. The meta-solution audit and
+`InvalidMetaSolution` path stay separate: an unsolved constraint is not
+reported as an invalid solved meta.
 
 ## Scope discipline
 
@@ -123,7 +220,14 @@ themselves. `doxa/example/example.dart` uses `checkProgram`.
 
 ## Limits
 
-- Pattern unification remains partial (deliberate; see the audit).
+- Pattern unification covers the Miller fragment: arbitrary distinct-variable
+  spines, flex-flex intersection and projection pruning, and postponed
+  constraints. Full higher-order unification outside the pattern fragment
+  remains a principled undecidable boundary; no heuristic accepts a
+  non-pattern equation.
+- The constructor-parameter expected-type path, match motive refinement, and
+  explicit higher-order motives remain in place; the general solver and
+  constraint store do not replace those elaboration rules in this increment.
 - `auto` and `omega` are bounded conveniences.
 - A direct `MetaContext.solve` is trusted; only `checkDeclResult`'s audit
   catches an ill-typed direct solution.

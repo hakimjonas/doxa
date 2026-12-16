@@ -76,7 +76,8 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
   `doxa_tooling/test/programs/positive/match_refine_parameterized.doxa`).
 
 **Metavariables and unification**
-- Miller's pattern unification (decidable fragment)
+- Miller's pattern unification over arbitrary distinct-variable spines, with
+  flex-flex intersection, same-meta projection, and postponed constraints
 - Implicit arguments with `{A: Type}` syntax
 - Occurs-check and scope-check on all solutions
 - First-class metavariable infrastructure (tactic-ready)
@@ -319,13 +320,17 @@ agreed dispositions and the proposed priority map are in
   independent-checker support are not implemented; the agreed direction for
   quotients, universe polymorphism, and quotient sorts is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 6 and 7.
-- **Pattern unification**: the solver handles the restricted pattern fragment
-  documented in `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1 and
-  `docs/KERNEL_INVARIANTS.md`; general pattern unification beyond it is not
-  implemented. Full higher-order unification outside the pattern fragment
-  remains a principled undecidable boundary. The agreed direction is complete
-  Miller pattern unification with flex-flex intersection, pruning, and
-  postponed constraints ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2).
+- **Pattern unification**: the solver implements complete Miller pattern
+  unification for arbitrary distinct-variable spines over a metavariable's
+  real Pi telescope, flex-flex intersection with projection pruning,
+  same-meta aligned projection, and postponed constraints with declaration and
+  tactic boundary diagnostics (`docs/KERNEL_INVARIANTS.md`). Full higher-order
+  unification outside the pattern fragment remains a principled undecidable
+  boundary; a non-pattern spine that no later solve can turn into a pattern
+  is a definite mismatch, and no heuristic accepts it. The constructor
+  expected-type path, match motive refinement, and explicit higher-order
+  motives remain in place; reassessment is recorded in
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2.
 - **Typeclass instance targets**: an instance may target a type constructor
   applied to distinct instance parameters (`impl[A: Eqb] Eqb[List A]`).
   Closed target arguments such as `impl Eqb[List Nat]` are rejected with

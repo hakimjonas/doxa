@@ -1250,7 +1250,7 @@ final class ImportPackageNotFound extends ElabError {
 }
 
 /// A tactic block `by { ... }` failed during elaboration.
-final class TacticFailed extends ElabError {
+class TacticFailed extends ElabError {
   /// The failure message from the tactic engine.
   final String message;
 
@@ -1264,6 +1264,71 @@ final class TacticFailed extends ElabError {
   @override
   String toString() => 'TacticFailed($message @ $span)';
 }
+
+/// A postponed unification or pattern obligation was still unresolved at
+/// a declaration or tactic boundary.
+///
+/// The diagnostic carries the constraint kind, the rendered left and
+/// right terms, the still-unsolved metavariable ids, and the origin span.
+/// It extends [TacticFailed] so existing report and JSON error-kind
+/// switches cover it without a tooling change; the constraint details
+/// live in the message and in the dedicated fields.
+final class UnsolvedPostponedConstraint extends TacticFailed {
+  /// The constraint kind.
+  final PostponedConstraintKind kind;
+
+  /// Rendered left side of the equation or pattern problem.
+  final String left;
+
+  /// Rendered right side of the equation or pattern problem.
+  final String right;
+
+  /// Metavariable ids still unsolved in the obligation.
+  final List<int> unsolvedMetaIds;
+
+  /// Why the obligation was postponed.
+  final String reason;
+
+  /// Creates the diagnostic.
+  UnsolvedPostponedConstraint({
+    required this.kind,
+    required this.left,
+    required this.right,
+    required this.unsolvedMetaIds,
+    required this.reason,
+    required DoxaSpan span,
+  }) : super(
+         'postponed constraint (${_constraintKindName(kind)}): '
+         '$left ≡ $right; unsolved metas: $unsolvedMetaIds'
+         '${reason.isEmpty ? '' : '; $reason'}',
+         span,
+       );
+
+  /// Preserve an existing source span; only a synthetic span is replaced,
+  /// matching the innermost-frame-wins discipline of [TypeMismatch].
+  UnsolvedPostponedConstraint withSpan(DoxaSpan newSpan) =>
+      span.isSynthetic
+          ? UnsolvedPostponedConstraint(
+            kind: kind,
+            left: left,
+            right: right,
+            unsolvedMetaIds: unsolvedMetaIds,
+            reason: reason,
+            span: newSpan,
+          )
+          : this;
+
+  @override
+  String toString() =>
+      'UnsolvedPostponedConstraint($kind, $left ≡ $right, '
+      'unsolved: $unsolvedMetaIds @ $span)';
+}
+
+String _constraintKindName(PostponedConstraintKind kind) => switch (kind) {
+  PostponedConstraintKind.deferredUnificationEquation =>
+    'deferred unification equation',
+  PostponedConstraintKind.deferredPatternProblem => 'deferred pattern problem',
+};
 
 /// A tactic block `by { ... }` finished but did not solve the goal.
 final class TacticIncomplete extends ElabError {
@@ -2463,8 +2528,92 @@ List<TopBinding> _finishDeclBindings(
   List<TopBinding> bindings,
   MetaContext? metas,
 ) {
-  if (metas != null) _validateSolvedMetas(metas);
+  if (metas != null) {
+    final fallbackSpan = bindings.isEmpty ? null : bindings.first.span;
+    // Explicit retry/drain at the declaration boundary. A solved
+    // constraint is removed, a failed one becomes a normal mismatch,
+    // and a pending one is the deterministic first unresolved
+    // diagnostic.
+    _rejectUnresolvedConstraints(metas, fallbackSpan: fallbackSpan);
+    _validateSolvedMetas(metas);
+    _rejectUnresolvedConstraints(metas, fallbackSpan: fallbackSpan);
+  }
   return _finalizeDeclBindings(bindings, metas);
+}
+
+/// The first unresolved constraint by allocation id, or null.
+PostponedConstraint? _firstUnresolvedConstraint(
+  MetaContext metas, {
+  int minId = 0,
+}) {
+  final unresolved =
+      metas.constraints
+          .where(
+            (c) => c.id >= minId && c.state != PostponedConstraintState.solved,
+          )
+          .toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+  return unresolved.isEmpty ? null : unresolved.first;
+}
+
+/// Throw the diagnostic for one unresolved constraint in [metas].
+void _throwUnresolvedConstraint(
+  PostponedConstraint constraint,
+  MetaContext metas, {
+  DoxaSpan? fallbackSpan,
+}) {
+  final origin = constraint.origin ?? fallbackSpan ?? DoxaSpan.synthetic;
+  if (constraint.state == PostponedConstraintState.failed) {
+    final got = constraint.failureGot ?? constraint.leftValue;
+    final expected = constraint.failureExpected ?? constraint.rightValue;
+    throw TypeMismatch(
+      got,
+      expected,
+      ConvMismatch(got, expected),
+      level: constraint.level,
+      span: origin,
+    );
+  }
+  final left = prettyTermCompact(
+    constraint.leftTerm,
+    outerDepth: constraint.level,
+  );
+  final right = prettyTermCompact(
+    constraint.rightTerm,
+    outerDepth: constraint.level,
+  );
+  final unsolved = <int>[];
+  for (final id in constraint.unsolvedMetaIds) {
+    try {
+      if (!metas.isSolved(id)) unsolved.add(id);
+    } on StateError {
+      // The id was recorded before a speculative rollback; keep the
+      // recorded id so the diagnostic still names the blocked meta.
+      unsolved.add(id);
+    }
+  }
+  throw UnsolvedPostponedConstraint(
+    kind: constraint.kind,
+    left: left,
+    right: right,
+    unsolvedMetaIds: unsolved,
+    reason: constraint.reason,
+    span: origin,
+  );
+}
+
+/// Throw the diagnostic for the first unresolved constraint in [metas]:
+/// a failed constraint becomes a normal [TypeMismatch] with its origin,
+/// and a pending constraint becomes [UnsolvedPostponedConstraint].
+void _rejectUnresolvedConstraints(
+  MetaContext metas, {
+  DoxaSpan? fallbackSpan,
+  int minId = 0,
+}) {
+  metas.drainConstraints();
+  final constraint = _firstUnresolvedConstraint(metas, minId: minId);
+  if (constraint == null) return;
+  _throwUnresolvedConstraint(constraint, metas, fallbackSpan: fallbackSpan);
 }
 
 /// Validate every solved meta in [metas]. Solutions may solve other
@@ -2490,8 +2639,9 @@ void _validateSolvedMetas(MetaContext metas) {
 /// context where the meta was created.
 void _validateSolvedMeta(MetaContext metas, int id, TermMetaSolved entry) {
   final ctx = installMetaContext(entry.localCtx, metas);
+  bool ok;
   try {
-    checkMetaSolution(
+    ok = checkMetaSolution(
       ctx,
       inlineSolvedMetas(
         entry.solution,
@@ -2515,6 +2665,18 @@ void _validateSolvedMeta(MetaContext metas, int id, TermMetaSolved entry) {
       entry.typeExpected,
       entry.localCtx.level,
       UnknownTypeReached('solution could not be checked: $e'),
+    );
+  }
+  if (!ok) {
+    // The solution's validation was itself undecided by a postponed
+    // conversion. Report the unresolved constraint, not an invalid
+    // solved meta.
+    _rejectUnresolvedConstraints(metas, fallbackSpan: entry.span);
+    throw InvalidMetaSolution(
+      id,
+      entry.typeExpected,
+      entry.localCtx.level,
+      const UnknownTypeReached('solution validation was postponed'),
     );
   }
 }
@@ -2803,10 +2965,12 @@ Term _elabTacticBlock(
   // restore, an alternative that solved the root and then left a
   // subgoal open would poison the next alternative's `solve`.
   final rootSnapshot = metas.snapshot();
+  final rootConstraintId = rootSnapshot.nextConstraintId;
   var attemptStart = metas.length;
   var lastEst = state;
   String? lastFail;
   DoxaSpan? lastFailSpan;
+  PostponedConstraint? lastUnresolved;
   for (final alt in kind.steps) {
     metas.restore(rootSnapshot);
     attemptStart = metas.length;
@@ -2821,6 +2985,9 @@ Term _elabTacticBlock(
     if (result is TacticFail) {
       lastFail = result.message;
       lastFailSpan = result.span;
+      // The next alternative starts by restoring the root snapshot, which
+      // rolls back both metas and constraints.
+      continue;
     }
     if (result is TacticOk) {
       // The block is closed only when every meta allocated by this
@@ -2837,11 +3004,24 @@ Term _elabTacticBlock(
         lastFailSpan = metas.lookup(unsolved.first).span;
         continue;
       }
+      // Reject unresolved constraints created by a successful tactic
+      // alternative, matching the unsolved-meta check.
+      metas.drainConstraints();
+      final unresolved = _firstUnresolvedConstraint(
+        metas,
+        minId: rootConstraintId,
+      );
+      if (unresolved != null) {
+        lastUnresolved = unresolved;
+        lastFail = 'unsolved postponed constraint ${unresolved.id}';
+        lastFailSpan = unresolved.origin;
+        continue;
+      }
       try {
         final term = metas.solutionOf(goalMetaId);
         _recordProofState(metas, span, goalMetaId, attemptStart, lastEst);
         return term;
-      } catch (_) {
+      } on Object catch (_) {
         lastFail = 'goal meta unsolved';
         lastFailSpan = metas.lookup(goalMetaId).span;
         continue;
@@ -2849,6 +3029,13 @@ Term _elabTacticBlock(
     }
   }
   _recordProofState(metas, span, goalMetaId, attemptStart, lastEst);
+  if (lastUnresolved != null) {
+    _throwUnresolvedConstraint(
+      lastUnresolved,
+      metas,
+      fallbackSpan: lastFailSpan ?? span,
+    );
+  }
   throw TacticFailed(
     'tactic block: no alternative succeeded'
     '${lastFail == null ? '' : ' ($lastFail)'}',
@@ -3095,11 +3282,17 @@ Term _appendAppTerm(
 (Term, Value) _inferExpr(_ElabState state, SExpr expr) {
   // Provenance seed (see `_checkExpr`): attach `expr.span` to a
   // `TypeMismatch` raised while inferring this expression, innermost
-  // frame winning.
+  // frame winning. Also publish the span on the meta context so a
+  // postponed constraint records its innermost origin.
+  final metas = state.ctx.metas;
+  final previousSpan = metas?.activeSpan;
+  metas?.activeSpan = expr.span;
   try {
     return _inferExprInner(state, expr);
   } on TypeMismatch catch (e) {
     throw e.withSpan(expr.span);
+  } finally {
+    metas?.activeSpan = previousSpan;
   }
 }
 
@@ -3944,11 +4137,18 @@ Term _checkExpr(_ElabState state, SExpr expr, Value expected) {
   // (smallest sub-expression) tags the error first, and the enclosing
   // frames' re-throws leave that precise span intact. This is the first
   // consumer of the elaborator's source-to-semantic map; the same site
-  // is where a future hover/go-to-def channel would record facts.
+  // is where a future hover/go-to-def channel would record facts. The
+  // span is also published on the meta context so postponed constraints
+  // record their innermost origin.
+  final metas = state.ctx.metas;
+  final previousSpan = metas?.activeSpan;
+  metas?.activeSpan = expr.span;
   try {
     return _checkExprInner(state, expr, expected);
   } on TypeMismatch catch (e) {
     throw e.withSpan(expr.span);
+  } finally {
+    metas?.activeSpan = previousSpan;
   }
 }
 
@@ -4371,7 +4571,7 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
         metas: metas,
         topBindings: state.ctx.env.topBindings,
       );
-      if (convResult is! ConvOk) {
+      if (convResult is ConvMismatch) {
         // The two sides are not definitionally equal. The structural check
         // would report an arity error on the nullary constructor spine, so
         // raise the actual divergence against the equation's two indices.

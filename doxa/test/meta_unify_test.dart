@@ -114,18 +114,15 @@ void main() {
       expect(r, isA<ConvMismatch>());
     });
 
-    test('same meta, diverging spines: const-approximation fires', () {
-      // `?0 x0 x1 ≡ ?0 x0 x2` with x1 ≠ x2 would fail a pointwise
-      // spine compare. The same-meta flex-flex const-approximation
-      // instead solves `?0 := λ_.λ_. ?aux`, a constant function that
-      // discards the spine, so both sides reduce to the same `?aux`
-      // and succeed. The unifier detects spine divergence via a
-      // pointer-identity pre-guard and tries const-approx before
-      // pointwise compare.
+    test('same meta, diverging spines: general aligned projection fires', () {
+      // `?0 x0 x1 ≡ ?0 x0 x2` with x1 ≠ x2: position 0 is aligned
+      // (both spines carry x0), so the general same-meta solution
+      // allocates an intersection meta ?1 and solves
+      // `?0 := λ a b. ?1 a`, projecting through the aligned variable.
       final metas = MetaContext();
       // Meta's declared type: Π(A: Type). Π(B: Type). Type, a
       // 2-Pi-layer chain long enough to supply both λ-chain
-      // domains in the const-approx solution.
+      // domains in the solution.
       final metaType = eval(
         const TPi(TType(LLevel(0)), TPi(TType(LLevel(0)), TType(LLevel(0)))),
         const ENil(),
@@ -144,9 +141,7 @@ void main() {
       final r = conv(3, v1, v2, metas: metas);
       expect(r, isA<ConvOk>());
       expect(metas.isSolved(id), isTrue);
-      // Solution shape: λ(Type 0). λ(Type 0). TMeta(aux) where
-      // `aux` is the fresh meta inheriting the original's
-      // (empty) localCtx.
+      expect(metas.length, 2);
       final sol = metas.solutionOf(id);
       expect(sol, isA<TLam>());
       final outer = sol as TLam;
@@ -154,7 +149,11 @@ void main() {
       expect(outer.body, isA<TLam>());
       final inner = outer.body as TLam;
       expect(inner.domain, const TType(LLevel(0)));
-      expect(inner.body, isA<TMeta>());
+      expect(
+        inner.body,
+        const TApp(TMeta(1), TBound(1)),
+        reason: 'solution projects through aligned spine position 0',
+      );
     });
 
     test('same meta, equal spines (pointer-identity), fast path, no solve', () {
@@ -173,9 +172,10 @@ void main() {
       expect(metas.isSolved(id), isFalse);
     });
 
-    test('different metas: defer (return mismatch without solving)', () {
-      // ?0 ≡ ?1 has no principled solution without intersection metas,
-      // so the unifier defers: mismatch, neither meta solved.
+    test('different metas: bare metas defer (mismatch without solving)', () {
+      // Two bare metas with no spine have no application site to define
+      // an intersection result type for, so the unifier defers: mismatch,
+      // neither meta solved.
       final metas = MetaContext();
       final id0 = metas.freshTermMeta(const VType(LLevel(0)), const CNil());
       final id1 = metas.freshTermMeta(const VType(LLevel(0)), const CNil());
