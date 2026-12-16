@@ -11,9 +11,6 @@ import 'env.dart';
 import 'term.dart';
 import 'value.dart';
 
-/// The fragments this checker implements.
-const Set<String> supportedFragments = {'rational-v1', 'toy-v1'};
-
 /// The prelude module id. The prelude source is embedded in the kernel and
 /// its module hash is the embedded source, not the on-disk file. CORE.md
 /// section 10 makes the prelude ordinary exported declarations, but the
@@ -94,14 +91,15 @@ Artifact loadArtifact(String path, {String? root}) {
       'formatVersion is $version, expected 1 or 2',
     );
   }
-  final fragment = _asString(manifest['fragment'], 'manifest.fragment');
-  if (!supportedFragments.contains(fragment)) {
-    throw CheckerError(
-      'UnsupportedFragment',
+  final fragmentValue = manifest['fragment'];
+  if (fragmentValue is! String || fragmentValue.isEmpty) {
+    throw const CheckerError(
+      'MalformedFragment',
       'CORE 9',
-      'the checker does not implement fragment "$fragment"',
+      'manifest.fragment must be a non-empty string',
     );
   }
+  final fragment = fragmentValue;
   final capabilities = _asStringList(
     manifest['capabilities'],
     'manifest.capabilities',

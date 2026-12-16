@@ -423,11 +423,13 @@ the missing capability. The capabilities are:
 | `projections` | the artifact carries `proj` nodes; the checker expands them to the one-branch eliminator |
 | `prelude` | the artifact includes the prelude declarations; the checker supplies no built-ins |
 
-The v1 fragment declares `inductives`, `match-sugar`, `prelude`,
-`projections`, `proof-irrelevance`, and `universes`. It does not declare
-`quotients`, `quotient-elim`, or `sprop`. The `projections` capability is used
-in v1 because class projections elaborate to `TProj`, as section 4.2 describes.
-The capability list is sorted lexicographically.
+The `rational-v1` and package-wide `stdlib` fragments declare `inductives`,
+`match-sugar`, `prelude`, `projections`, `proof-irrelevance`, and `universes`.
+They do not declare `quotients`, `quotient-elim`, or `sprop`. The
+`projections` capability is used because class projections elaborate to
+`TProj`, as section 4.2 describes. The capability list is sorted
+lexicographically. The checker validates capabilities against its supported
+set and accepts any non-empty fragment name; see section 9.
 
 ## 6. Two layers
 
@@ -451,10 +453,11 @@ core definitions. The semantic layer may change without changing the core.
 ## 7. Schema v2
 
 The export is one file, `DIR/export.json`, written by
-`doxa export --out DIR FILE`. The top-level object has three keys: `manifest`,
-`core`, and `semantic`. Schema v2 adds a shared subterm table to `core`; the
-readers also accept v1 artifacts, which carry inline terms and no subterm
-table.
+`doxa export --out DIR FILE` for the `rational-v1` slice or
+`doxa export --out DIR --fragment NAME PATH [PATH ...]` for a generic
+fragment. The top-level object has three keys: `manifest`, `core`, and
+`semantic`. Schema v2 adds a shared subterm table to `core`; the readers also
+accept v1 artifacts, which carry inline terms and no subterm table.
 
 ### 7.1 Manifest
 
@@ -464,7 +467,7 @@ The manifest object has these fields:
 |---|---|---|
 | `formatVersion` | integer | `2` for this schema; readers accept `1` |
 | `compiler` | object | `{"name":"doxa","version":"<VERSION>"}` |
-| `fragment` | string | `rational-v1` for the first fragment |
+| `fragment` | string | non-empty fragment name: `rational-v1` for the legacy slice, `stdlib` for the package-wide library export, or any generic name |
 | `capabilities` | array of strings | sorted capability names |
 | `coreSha256` | string | SHA-256 over the canonical core bytes |
 | `modules` | array | module records, sorted by `id` |
@@ -492,7 +495,10 @@ not a declaration record because the checker derives it from the inductive.
 
 A skipped module is omitted from `modules` and from the keys of
 `graph.modules`. Its id remains in the import list of every module that
-imports it, so the dependency is recorded without exporting the module.
+imports it, so the dependency is recorded without exporting the module. The
+legacy `rational-v1` allowlist can produce `module-outside-fragment` records.
+A generic fragment includes every module in the root import closure, so it
+emits only `derived-recursor` skips.
 
 A group record is `{"id":id,"members":[<declaration name>...]}`. Members are
 sorted by name; the group id is `<module id>/group/<first member>`. Each
@@ -796,6 +802,8 @@ Two runs on the same inputs produce byte-identical output. The rules are:
 - No timestamps, absolute paths, host names, or run identifiers appear
   anywhere in the file. The core contains no paths or display strings.
 - Module hashes are SHA-256 over UTF-8 source bytes.
+- Directory roots expand recursively to `.doxa` files in sorted canonical
+  path order; root input order does not change the artifact.
 - `coreSha256` is SHA-256 over the UTF-8 bytes of the canonical core
   encoding, including `core.subterms`.
 
@@ -1024,10 +1032,11 @@ The kernel tests that pin this rule are in `doxa/test/conv_test.dart`:
   variables, closed proof arguments, and the strict comparison of `Type`-sorted
   arguments.
 
-## 9. The first fragment
+## 9. Fragments and the package-wide manifest
 
-The first fragment is the import closure of
-`doxa_stdlib/lib/stdlib/rational.doxa`, restricted to this 24-module allowlist:
+The stable `rational-v1` slice is the import closure of
+`doxa_stdlib/lib/stdlib/rational.doxa`, restricted to this 24-module legacy
+allowlist:
 
 | Module id | Source |
 |---|---|
@@ -1056,15 +1065,60 @@ The first fragment is the import closure of
 | `doxa_stdlib/stdlib/eqbInstances` | `doxa_stdlib/lib/stdlib/eqbInstances.doxa` |
 | `doxa_stdlib/stdlib/sigma` | `doxa_stdlib/lib/stdlib/sigma.doxa` |
 
-The fragment contains no quotients and no `SProp`. A module in the import graph
-that is not in the allowlist is skipped and recorded with
-`module-outside-fragment`. The fragment is a filter and a scope, not a promise
-about the rest of the library and not a trust assumption. The checker checks
-every declaration in the artifact it receives. The exporter does not claim that
-declarations outside the allowlist are exported, and it does not silently drop
-a module inside the allowlist.
+The `rational-v1` slice contains no quotients and no `SProp`. A module in its
+import graph that is not in the allowlist is skipped and recorded with
+`module-outside-fragment`. The slice exports 638 declarations in 24 module
+records and 35 groups; its checked-in trust manifest is
+`docs/trust/rational-v1.json` with 638 records. The single-file command
+`doxa export --out DIR FILE` keeps this slice and its output unchanged. The
+`-v1` suffixes on existing names such as `rational-v1` and `toy-v1` are legacy
+labels, not a claim that the named artifact changed with a new version.
 
-If the fragment contains a quotient form, the export fails with
+The package-wide `stdlib` fragment extends visible trust to all 38 `.doxa`
+files under `doxa_stdlib/lib/stdlib`: 25 top-level files, including
+`prelude.doxa`, and 13 `package.doxa` facades. The export command is
+`doxa export --out DIR --fragment stdlib doxa_stdlib/lib/stdlib`. It exports
+641 declarations (28 inductives, 613 definitions) in 38 module records and 35
+groups. `option.doxa` contributes `Option`, `optionMap`, and `getOrElse`. The
+13 package facades (`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`,
+`Option`, `Proofs`, `Prop`, `Rational`, `Sigma`, and `Vec`) appear as
+declaration-free module records and their imports remain in the module graph.
+The embedded prelude is the prelude module record; `prelude.doxa` is not added
+as a root while scanning `doxa_stdlib/lib/stdlib`. The checked-in
+package-wide trust manifest is `docs/trust/stdlib.json` with 641 declaration
+records and fragment `stdlib`.
+
+The generic fragment rules are:
+
+- `--fragment NAME` accepts any non-empty name; an empty or missing name is
+  rejected with `ExportInvalidFragment`.
+- `PATH` may be a `.doxa` file or a directory. Directories expand recursively
+  to `.doxa` files in sorted canonical path order.
+- The loader loads the union of all root files and their import closures.
+  Shared imports are loaded once. Module-id collisions and import cycles keep
+  their existing export errors.
+- Every loaded module is included in the fragment; the generic path applies no
+  module allowlist.
+- Module order, declaration order, semantic order, hashes, and canonical JSON
+  are deterministic across repeated runs and root input order changes.
+
+The statement specification `doxa_stdlib/lib/spec/statements.doxa` is
+comparator input, not a library declaration set. The comparator exports it
+through the generic import-closure path with no allowlist. The examples under
+`doxa_stdlib/example/` and `example/` are standalone checked programs. Neither
+the specification nor the examples is part of the package-wide library
+manifest.
+
+The fragment is a filter and a scope, not a promise about the rest of the
+library and not a trust assumption. The checker checks every declaration in
+the artifact it receives. The exporter does not claim that declarations
+outside the allowlist are exported, and it does not silently drop a module
+inside the allowlist. The independent checker validates the fragment name
+structurally: it accepts any non-empty string, including `rational-v1`,
+`toy-v1`, `stdlib`, and arbitrary names, and rejects an empty or malformed
+value with `MalformedFragment`.
+
+If a fragment contains a quotient form, the export fails with
 `ExportQuotientOutOfFragment`. If it contains `SProp`, the export fails with
 `ExportSPropOutOfFragment`. If it contains an erased form, the export fails
 with `ExportErasedTerm`.
@@ -1081,13 +1135,16 @@ same form as the rest of the export.
 
 The prelude is always part of the fragment. Every module's import list includes
 `doxa_stdlib/stdlib/prelude`, because its names are ambient in the kernel.
+While scanning `doxa_stdlib/lib/stdlib`, the exporter skips the on-disk
+`prelude.doxa` as a root so the embedded prelude remains the single prelude
+module record.
 
 ## 11. Scope limits of this increment
 
 This increment does not provide:
 
 - a Lean, Coq, Agda, or Dedukti translation;
-- quotient or `SProp` declarations in the first fragment;
+- quotient or `SProp` declarations in the `rational-v1` or `stdlib` fragments;
 - a reserved export tag for `Quot.ind`;
 - universe polymorphism beyond the schema's `var` slot.
 

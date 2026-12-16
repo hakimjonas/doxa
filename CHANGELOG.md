@@ -6,6 +6,45 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Generic fragments and the package-wide standard-library manifest**
+
+- Added `doxa export --out DIR --fragment NAME PATH [PATH ...]`. Any non-empty
+  fragment name is accepted; an empty or missing name is rejected with
+  `ExportInvalidFragment`. Each root path may be a `.doxa` file or a directory;
+  directories expand recursively to `.doxa` files in sorted canonical path
+  order. The loader takes the union of all root files and their import
+  closures, deduplicates shared imports, keeps the existing duplicate-module
+  and import-cycle errors, and includes every loaded module with no allowlist.
+  The single-file `doxa export --out DIR FILE` command keeps the stable
+  `rational-v1` slice and its output unchanged. While scanning
+  `doxa_stdlib/lib/stdlib`, `prelude.doxa` is not added as a root; the embedded
+  prelude remains the prelude module record.
+- Added the checked-in package-wide manifest `docs/trust/stdlib.json` for
+  fragment `stdlib`: 641 declaration records in 38 modules, with core hash
+  `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` and
+  SHA-256 `2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483`.
+  The package-wide export covers all 38 `.doxa` files under
+  `doxa_stdlib/lib/stdlib` (25 top-level files and 13 facades), with 641
+  declarations (28 inductives, 613 definitions) and 35 groups; `option.doxa`
+  contributes `Option`, `optionMap`, and `getOrElse`, and the 13 facades are
+  declaration-free module records. The audit has 15 entries and no findings,
+  and the independent checker accepts 641 declarations (28 inductives, 613
+  definitions, 35 groups).
+- The independent checker's fragment validation is now structural:
+  `supportedFragments` is removed; any non-empty manifest fragment is accepted
+  and an empty or malformed value is rejected with `MalformedFragment`.
+  `doxa_tooling/lib/src/compare.dart` exports the statement specification
+  through the generic import closure with no module allowlist; the
+  `rational-v1` comparison remains 59/59 with the 59-entry lock.
+  `docs/trust/rational-v1.json`, the rational-v1 export hash, the statement
+  lock, the toy-v1 fixture and golden, and the library sources are unchanged.
+- CI covers both artifacts: the doxa-core job exports, audits, and verifies the
+  `stdlib` manifest beside the existing `rational-v1` steps, and the checker
+  job checks the package-wide artifact with 641 declarations and 35 groups.
+  Tests: `doxa_tooling/test/package_manifest_test.dart`,
+  `doxa_checker/test/checker_test.dart`; tooling tests grow from 1077 to
+  1084 and checker tests from 93 to 95.
+
 **Independent checker recursion verification**
 
 - `doxa_checker/lib/src/recursion.dart` verifies the structural recursion

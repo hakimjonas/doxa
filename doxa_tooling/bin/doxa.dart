@@ -24,7 +24,7 @@ import 'package:doxa/doxa.dart';
 import 'package:doxa_tooling/src/audit.dart' show auditFiles, AuditError;
 import 'package:doxa_tooling/src/compare.dart' show compareFiles, CompareError;
 import 'package:doxa_tooling/src/export.dart'
-    show exportFragment, rationalModules, ExportError;
+    show exportFragment, exportRootPaths, rationalModules, ExportError;
 import 'package:doxa_tooling/src/format.dart' show formatSource;
 import 'package:doxa_tooling/src/lsp/handler.dart';
 import 'package:doxa_tooling/src/lsp/transport.dart'
@@ -164,23 +164,76 @@ void _runFmt(List<String> args) {
 
 /// Run the declaration export.
 void _runExport(List<String> args) {
-  if (args.length != 4 || args[1] != '--out') {
+  String? out;
+  String? fragment;
+  final roots = <String>[];
+  for (var i = 1; i < args.length; i++) {
+    final arg = args[i];
+    if (arg == '--out') {
+      if (out != null || i + 1 >= args.length) {
+        _usage();
+        exit(2);
+      }
+      out = args[++i];
+    } else if (arg == '--fragment') {
+      if (fragment != null || i + 1 >= args.length) {
+        stderr.writeln(
+          'doxa: ExportInvalidFragment: --fragment requires a non-empty '
+          'fragment name',
+        );
+        exit(2);
+      }
+      final value = args[++i];
+      if (value.isEmpty || value.startsWith('--')) {
+        stderr.writeln(
+          'doxa: ExportInvalidFragment: fragment name must not be empty',
+        );
+        exit(2);
+      }
+      fragment = value;
+    } else if (arg.startsWith('--')) {
+      _usage();
+      exit(2);
+    } else {
+      roots.add(arg);
+    }
+  }
+  if (out == null || roots.isEmpty) {
     _usage();
     exit(2);
   }
-  final out = args[2];
-  final path = args[3];
-  final file = File(path);
-  if (!file.existsSync()) {
-    stderr.writeln('doxa: file not found: $path');
-    exit(1);
+  if (fragment == null) {
+    if (roots.length != 1) {
+      _usage();
+      exit(2);
+    }
+    final path = roots.single;
+    final file = File(path);
+    if (!file.existsSync()) {
+      stderr.writeln('doxa: file not found: $path');
+      exit(1);
+    }
+    final source = SourceFile(filename: path, text: file.readAsStringSync());
+    try {
+      final result = exportFragment(
+        root: source,
+        allowedModules: rationalModules,
+        fragmentName: 'rational-v1',
+        outDir: Directory(out),
+      );
+      stdout.writeln(
+        'exported ${result.declarationCount} declarations to ${result.path}',
+      );
+      exit(0);
+    } on ExportError catch (e) {
+      stderr.writeln('doxa: ${e.kind}: ${e.message}');
+      exit(1);
+    }
   }
-  final source = SourceFile(filename: path, text: file.readAsStringSync());
   try {
-    final result = exportFragment(
-      root: source,
-      allowedModules: rationalModules,
-      fragmentName: 'rational-v1',
+    final result = exportRootPaths(
+      paths: roots,
+      fragmentName: fragment,
       outDir: Directory(out),
     );
     stdout.writeln(
@@ -519,9 +572,22 @@ void _usage() {
   );
   stderr.writeln('');
   stderr.writeln('  doxa export --out DIR FILE');
+  stderr.writeln('  doxa export --out DIR --fragment NAME PATH [PATH ...]');
   stderr.writeln('');
   stderr.writeln(
-    '  Write the CORE.md declaration export for FILE to DIR/export.json.',
+    '  Write the CORE.md declaration export to DIR/export.json. The',
+  );
+  stderr.writeln(
+    '  single-file form exports FILE as the rational-v1 fragment. The',
+  );
+  stderr.writeln(
+    '  generic form accepts any non-empty fragment name and any number',
+  );
+  stderr.writeln(
+    '  of .doxa files or directories; directories expand recursively and',
+  );
+  stderr.writeln(
+    '  every loaded module in the root import closure is included.',
   );
   stderr.writeln('');
   stderr.writeln(

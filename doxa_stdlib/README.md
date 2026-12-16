@@ -57,7 +57,29 @@ There are no symlinks and no per-domain copies.
 `lib/spec/statements.doxa` is the reviewed statement specification. Each
 registry declaration has a `val <name>_statement` whose body is the declared
 type, annotated with the body's sort. `doxa compare` checks the export type
-against it by the kernel's conversion.
+against it by the kernel's conversion. The specification is comparator input,
+not a library module, so it is outside the package-wide manifest.
+
+## Export and manifest
+
+The package-wide export uses the generic fragment form:
+
+```sh
+dart run doxa_tooling/bin/doxa.dart export --out /tmp/doxa-stdlib \
+  --fragment stdlib doxa_stdlib/lib/stdlib
+```
+
+The directory scan covers all 38 `.doxa` files under `lib/stdlib` (25 top-level
+files including `prelude.doxa`, and 13 `package.doxa` facades) and yields 641
+declarations in 38 module records and 35 recursion groups. `option.doxa`
+contributes `Option`, `optionMap`, and `getOrElse`. The 13 facades are
+declaration-free module records; the embedded prelude is the prelude record,
+so `prelude.doxa` is not added as a root during the scan. The checked-in
+per-declaration manifest is
+[`../docs/trust/stdlib.json`](../docs/trust/stdlib.json) (641 records, fragment
+`stdlib`). The `rational-v1` slice and its manifest
+`../docs/trust/rational-v1.json` remain checked in and unchanged; `-v1`
+suffixes on existing names are legacy labels.
 
 ## Examples
 
@@ -77,8 +99,8 @@ directory. The files are [`algebra.doxa`](example/algebra.doxa),
 [`option.doxa`](example/option.doxa), [`prop.doxa`](example/prop.doxa),
 [`proofs.doxa`](example/proofs.doxa),
 [`rational.doxa`](example/rational.doxa), [`sigma.doxa`](example/sigma.doxa),
-and [`vec.doxa`](example/vec.doxa). They are outside the `rational-v1` fragment
-and its trust manifest.
+and [`vec.doxa`](example/vec.doxa). They are standalone checked programs outside
+the exported fragments and their trust manifests.
 
 ## Locating the library from Dart
 

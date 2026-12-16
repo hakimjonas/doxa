@@ -67,35 +67,43 @@ Rule. A change that adds an `opaque` declaration, a quotient use, or a
 headline proof that is only a tactic block names it in the PR body. A
 user-visible addition of that kind also appears in the CHANGELOG.
 
-Current for the rational-v1 fragment. `doxa audit` reads the export and
-[`STATEMENTS.md`](STATEMENTS.md), checks registry coverage, dependency
-closure, the trust surface, and recursion groups, and writes a registry-closure
-trust manifest. The surface check covers opaque declarations, quotient forms,
-and SProp forms in the registry entries' closures. The dated snapshot is
-[`PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md).
+Current for the rational-v1 slice and the package-wide `stdlib` fragment.
+`doxa audit` reads the export and [`STATEMENTS.md`](STATEMENTS.md), checks
+registry coverage, dependency closure, the trust surface, and recursion
+groups, and writes a registry-closure trust manifest. The surface check covers
+opaque declarations, quotient forms, and SProp forms in the registry entries'
+closures. Both fragments audit with 15 entries and no findings. The dated
+snapshot is [`PRINCIPLES_AUDIT.md`](PRINCIPLES_AUDIT.md).
 
 The first step of the per-declaration trust record is in place. `doxa export`
 writes each source declaration's tactic blocks (headline, nested, and
 `decreasing_by`, with byte spans) and source recursion form, argument, measure,
 `decreasing_by` span, and automatic encoding into the semantic layer;
 [`CORE.md`](CORE.md) section 7.4 states the schema. `doxa trust` derives
-[`trust/rational-v1.json`](trust/rational-v1.json) from the export alone. The
-manifest has one record per rational-v1 declaration (638 records in 24
-modules), sorted by id, with the own opaque, quotient, and SProp flags, the
-tactic blocks, the recursion record, and transitive trust-bearing `restsOn`
-entries with their kinds. CI regenerates the manifest and fails on drift, and
-a PR diff shows changed declarations. `doxa review`, the `doxa/review` request,
-and the VS Code and JetBrains panels show the same fields and compare the new
-trust changes in `--diff`. The registry-closure audit keeps its existing
-findings; a new tactic block or trust use is visible in the manifest diff.
+[`trust/rational-v1.json`](trust/rational-v1.json) and
+[`trust/stdlib.json`](trust/stdlib.json) from the export alone. The
+rational-v1 slice manifest has one record per declaration (638 records in 24
+modules); the package-wide `stdlib` manifest has 641 records in 38 modules and
+includes `option.doxa` and 13 declaration-free facade module records. Each
+record is sorted by id and carries the own opaque, quotient, and SProp flags,
+the tactic blocks, the recursion record, and transitive trust-bearing
+`restsOn` entries with their kinds. CI regenerates both manifests and fails on
+drift, and a PR diff shows changed declarations. `doxa review`, the
+`doxa/review` request, and the VS Code and JetBrains panels show the same
+fields and compare the new trust changes in `--diff`. The registry-closure
+audit keeps its existing findings; a new tactic block or trust use is visible
+in the manifest diff.
 
-Planned. The remaining standard-library modules outside rational-v1 (the
-standalone `option.doxa` and the 13 package facades: the `Algebra` and
-`Rational` facades and the eleven domain facades `Bool`, `Eqb`, `Eq`, `Int`,
-`List`, `Nat`, `Option`, `Proofs`, `Prop`, `Sigma`, and `Vec`), other
-fragments, `doxa_stdlib/lib/spec/statements.doxa`, and the examples join the
-checked-in manifest when those modules enter a fragment; a package-wide
-manifest follows at that point.
+The generic export accepts any non-empty fragment name and file or directory
+roots. Directories expand recursively in sorted canonical path order, and
+every loaded module in the root import closure is included with no allowlist.
+The independent checker validates the manifest fragment structurally, so
+`rational-v1`, `toy-v1`, `stdlib`, and arbitrary non-empty names are accepted;
+an empty or malformed name is rejected with `MalformedFragment`.
+`doxa_stdlib/lib/spec/statements.doxa` is comparator input, not a library
+declaration set, and the `doxa_stdlib/example/` and `example/` programs are
+standalone checked programs; neither is part of the package-wide library
+manifest.
 
 ### Definitions compute
 
@@ -114,9 +122,9 @@ operations with concrete checked evaluations, written as `val` equalities with
 `refl` or as concrete computations. `doxa_stdlib/test/examples_test.dart`
 checks every file through the sibling CLI, asserts the required domain set
 exists, and checks that the index and the directory agree; CI type-checks the
-example files and runs `doxa fmt --check` over them. The examples are outside
-the `rational-v1` fragment and its trust manifest, and they join the manifest
-when they enter a fragment.
+example files and runs `doxa fmt --check` over them. The examples are
+standalone checked programs outside the exported fragments and their trust
+manifests.
 
 ### Proofs are reviewable
 
@@ -142,8 +150,11 @@ export` writes the versioned declaration artifact specified in
 [`CORE.md`](CORE.md) section 7, including the dependency graph, recursion
 groups, and the semantic review layer.
 
-Current. An independent checker for the exported fragment is in
-`doxa_checker/`; it accepts the 638-declaration `rational-v1` artifact.
+Current. An independent checker for the exported fragments is in
+`doxa_checker/`; it accepts the 638-declaration `rational-v1` artifact and the
+641-declaration package-wide `stdlib` artifact. Its fragment validation is
+structural: any non-empty fragment name is accepted, and an empty or malformed
+name is rejected.
 
 ### History in docs, not identifiers
 
@@ -198,14 +209,14 @@ Steps 1 through 4 are in place. Their order follows the dependencies.
 2. Audit and trust manifest. In place as `doxa audit`, which checks the
    registry against the export and writes the registry-closure manifest, and
    as `doxa trust`, which writes and verifies the checked-in per-declaration
-   trust manifest `docs/trust/rational-v1.json`.
+   trust manifests `docs/trust/rational-v1.json` and `docs/trust/stdlib.json`.
 3. Statement registry and comparator. In place as the reviewed specification
    module `doxa_stdlib/lib/spec/statements.doxa`, a specification-derived lock,
    and a conversion check: `doxa compare` decodes the export type and compares
    it with the statement body under the specification module's environment.
 4. Independent checker and inert checking. In place as `doxa_checker/`; it
-   reads only the export and checks the 638-declaration `rational-v1`
-   artifact.
+   reads only the export and checks the 638-declaration `rational-v1` artifact
+   and the 641-declaration package-wide `stdlib` artifact.
 
 The criteria for an external result are:
 

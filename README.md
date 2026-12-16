@@ -119,6 +119,29 @@ importing file and resolves `package:doxa_stdlib/<path>` under the package's
 library root. A file outside a Dart project that uses a package URI fails with
 a configuration error instead of falling back to a relative path.
 
+## Export and trust
+
+`doxa export --out DIR FILE` writes the `rational-v1` slice (638 declarations
+in 24 modules) with its existing output unchanged. The generic form accepts any
+non-empty fragment name and file or directory roots:
+
+```sh
+doxa export --out /tmp/doxa-stdlib --fragment stdlib doxa_stdlib/lib/stdlib
+```
+
+A directory expands recursively to `.doxa` files in sorted canonical order,
+and every loaded module in the root import closure is included. The
+package-wide standard-library export covers 38 modules and 641 declarations
+(28 inductives, 613 definitions, 35 recursion groups), including `option.doxa`
+and 13 declaration-free facade module records. Its checked-in per-declaration
+manifest is [`docs/trust/stdlib.json`](docs/trust/stdlib.json) (641 records,
+fragment `stdlib`), beside the unchanged
+[`docs/trust/rational-v1.json`](docs/trust/rational-v1.json). The independent
+checker accepts any non-empty fragment name, including `stdlib`, `rational-v1`,
+and `toy-v1`, and rejects empty or malformed fragment names. The statement
+specification is comparator input and the examples are standalone checked
+programs; neither is part of the library manifest.
+
 ## Documentation
 
 - [`SPEC.md`](SPEC.md) is the normative description of the surface syntax and
@@ -133,7 +156,10 @@ a configuration error instead of falling back to a relative path.
 - [`docs/STATEMENTS.md`](docs/STATEMENTS.md) is the headline statement
   registry.
 - [`docs/trust/rational-v1.json`](docs/trust/rational-v1.json) is the
-  checked-in per-declaration trust manifest for the `rational-v1` fragment.
+  checked-in per-declaration trust manifest for the `rational-v1` slice.
+- [`docs/trust/stdlib.json`](docs/trust/stdlib.json) is the checked-in
+  per-declaration trust manifest for the package-wide `stdlib` fragment
+  (641 declarations in 38 modules).
 - [`docs/tutorial.md`](docs/tutorial.md) introduces the language through
   checked examples.
 - [`docs/proof-guide.md`](docs/proof-guide.md) describes the natural-number
