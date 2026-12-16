@@ -23,16 +23,17 @@ Exit codes: 0 on success, 1 on a check failure, 2 on a usage error.
 The checker implements the rules in [`docs/CORE.md`](../docs/CORE.md) for
 artifact shape, canonical core hash, module hashes, the inductive calculus,
 telescopes, result shape, argument sorts, positivity, the derived eliminator,
-conversion, and typing. For recursive definitions it checks the recursion
-group and metadata shape, the lambda arity, and the unfolding guard. It does
-not yet verify strict-subterm decrease or the mutual-block unguarded-edge
-graph, and it does not reject with `RecursionUnverified`; see section 8.4 of
-[`docs/CORE.md`](../docs/CORE.md) and "Known gaps" in
-[`docs/PROOF_ASSISTANT_ROADMAP.md`](../docs/PROOF_ASSISTANT_ROADMAP.md). The
-gap and its agreed disposition are in
-[`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md) item 12. It has
-its own term and value representation, environment, conversion, and
-diagnostics.
+conversion, and typing. For guarded recursion, `checkGroups` validates the
+recursion group and metadata shape and the lambda arity, and
+`doxa_checker/lib/src/recursion.dart` verifies the structural guard for every
+guarded group
+member. A failing group member is rejected with `RecursionUnverified`; the
+checker also rejects cycles in the unguarded cross-member graph and
+null-recursion self-references, and leaves encoded well-founded recursion on
+the ordinary typing and conversion path. See section 8.4 of
+[`docs/CORE.md`](../docs/CORE.md) and the item 12 status in
+[`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md). It has its own term
+and value representation, environment, conversion, and diagnostics.
 
 ## Status
 
@@ -41,7 +42,8 @@ parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks.
 
-The rational-v1 fragment passes all 638 declarations.
+The rational-v1 fragment passes all 638 declarations with all 35 recursion
+groups verified.
 Iota fires under a branch equation: a stuck match, recursor application, or
 recursive definition whose scrutinee or decreasing argument is a neutral
 reduces when an in-scope equation identifies that neutral with a constructor.
