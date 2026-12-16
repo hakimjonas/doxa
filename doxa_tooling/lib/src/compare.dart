@@ -443,15 +443,6 @@ final class _Conversion {
 }
 
 _Conversion _convert(Term exportTerm, Term specTerm, Ctx ctx) {
-  if (containsMatchOrProjection(exportTerm)) {
-    return const _Conversion(false, 'export type contains match or projection');
-  }
-  if (containsMatchOrProjection(specTerm)) {
-    return const _Conversion(
-      false,
-      'specification statement contains match or projection',
-    );
-  }
   try {
     final left = eval(exportTerm, ctx.env);
     final right = eval(specTerm, ctx.env);

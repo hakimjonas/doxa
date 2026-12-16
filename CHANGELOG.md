@@ -6,6 +6,26 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Comparator projection conversion and Vec statement lock**
+
+- `doxa compare` now evaluates the export type and the specification statement
+  with the kernel evaluator and compares them with the kernel conversion for
+  terms that contain projections and matches. It no longer rejects a statement
+  type that contains a `_super` projection; a term that fails to evaluate or
+  convert still reports a mismatch finding with both pretty-printed terms.
+  `containsMatchOrProjection` is removed from
+  `doxa_tooling/lib/src/core_term.dart`; the decoder tests for match and
+  projection nodes remain in `doxa_tooling/test/core_term_test.dart`.
+- The statement specification and registry lock the four Vec
+  superclass-projection lemmas `vaddNegateLeft`, `vaddNegateRight`, `vaddComm`,
+  and `vaddCommRing`. The statement lock grows from 55 to 59 declarations; the
+  55 existing statement hashes are unchanged. The fragment export, core hash,
+  per-declaration trust manifest, audit entries, and independent checker are
+  unchanged. `doxa_tooling/test/compare_test.dart` adds conversion tests for
+  stuck projections over a neutral binder, a stuck match over a neutral
+  scrutinee, projection field mismatches, a projection-versus-non-projection
+  mismatch, and a match arm mismatch.
+
 **Standard-library examples convention**
 
 - Added the examples convention and index in
@@ -305,12 +325,13 @@ project is ready.
 - The registry grows from 13 to 15 headline entries and from 35 to 55 locked
   statements. The new entries are the seven `Vec` class dictionaries with the
   nine projection-free pointwise laws, and the four `Int`/`Rat` monoid
-  dictionaries. Four standalone superclass-projection lemmas
-  (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`) stay
+  dictionaries. At that point, four standalone superclass-projection lemmas
+  (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`) stayed
   unlocked because their exported types contain the `_super` projection, which
-  the comparator's pure-type-expression guard rejects; the class instances are
-  locked through the seven dictionaries. The 638-declaration artifact, core,
-  and fragment are unchanged.
+  the comparator's pure-type-expression guard then rejected; the class
+  instances were locked through the seven dictionaries. The later comparator
+  projection change locks those four lemmas and grows the lock to 59
+  statements. The 638-declaration artifact, core, and fragment are unchanged.
 
 **Checker**
 

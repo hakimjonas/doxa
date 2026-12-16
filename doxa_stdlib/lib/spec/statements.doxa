@@ -2,7 +2,7 @@
 //
 // Each declaration is the type of the corresponding library declaration.
 // The body is the statement identity; the annotation is the body's sort.
-// The 42 proof statements are Prop-valued. Of the thirteen impl statements,
+// The 46 proof statements are Prop-valued. Of the thirteen impl statements,
 // the seven Vec instance statements are Type 1 and the six closed dictionary
 // statements are Type. `doxa compare --update` writes the statement lock from
 // this file, and CI compares the export type with each body by the kernel's
@@ -261,6 +261,39 @@ val vaddAssoc_statement: Prop :=
         -> (_e: Vec _a _b)
           -> {_f: AddMonoid _a}
             -> Eq (Vec _a _b) (vadd _a _b (vadd _a _b _c _d) _e) (vadd _a _b _c (vadd _a _b _d _e))
+// The pointwise sum of a vector and its pointwise negation is the zero vector.
+
+val vaddNegateLeft_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> {_d: AddGroup _a}
+        -> Eq (Vec _a _b) (vadd _a _b (vnegate _a _b _c) _c) (vreplicate _b addZero)
+// The pointwise sum of a vector and its pointwise negation is the zero vector,
+// with the negation on the right.
+
+val vaddNegateRight_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> {_d: AddGroup _a}
+        -> Eq (Vec _a _b) (vadd _a _b _c (vnegate _a _b _c)) (vreplicate _b addZero)
+// Pointwise addition is commutative at every position.
+
+val vaddComm_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> (_d: Vec _a _b)
+        -> {_e: AddCommGroup _a} -> Eq (Vec _a _b) (vadd _a _b _c _d) (vadd _a _b _d _c)
+// Pointwise addition is commutative under a `CommRing` carrier.
+
+val vaddCommRing_statement: Prop :=
+  (_a: Type)
+  -> (_b: Nat)
+    -> (_c: Vec _a _b)
+      -> (_d: Vec _a _b)
+        -> {_e: CommRing _a} -> Eq (Vec _a _b) (vadd _a _b _c _d) (vadd _a _b _d _c)
 // The replicate of the carrier unit is a left identity of the pointwise
 // operation.
 
