@@ -6,6 +6,71 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Universe levels and export schema v3**
+
+- Added the universe level algebra in `doxa/lib/src/level.dart`: constants,
+  declaration-scoped variable indices, metavariables, successor, maximum, and
+  `imax`; canonical max-plus normalization with dominated-constant clamping;
+  `levelLeq`/`levelEq` with guard enumeration over atom valuations for symbolic
+  `imax`; substitution, metavariable resolution, deterministic `levelCompare`,
+  and term-level level substitution and scanning. `doxa/lib/doxa.dart` exports
+  the module.
+- Kernel terms, values, inductive declarations, and top bindings carry optional
+  level lists and declaration level-parameter names: `TData`, `TConstr`,
+  `TRec`, `TMutualRec`, and `TTop` with their values, `DataDecl`/`TopBinding`,
+  recursor synthesis, evaluation, quotation, conversion, and term transformers
+  preserve and substitute levels. A data declaration finalizes and inlines its
+  solved level metavariables before later declarations use it.
+- Added level metavariables and deferred level constraints to `MetaContext`:
+  level entry allocation, solve-once, snapshot/restore, resolution, and
+  `DeferredLevelConstraint` with bare-meta equality solving and
+  `?m = max(?m, l)` reduction. Finalization assigns every unsolved level meta
+  by deterministic lexicographic search in allocation order. The diagnostics
+  are `LevelConstraintFailed`, `UnsolvedLevelConstraint`, and
+  `UnsolvedLevelMeta`. `checkMetaSolution` accepts validation whose only new
+  obligations are deferred level constraints and keeps non-level postponements
+  as failures.
+- Surface and elaboration support `.{u, v}` level parameters on `val`,
+  `theorem`, `type`, `fun`, `data`, `typeclass`, and `impl`; `Type u`,
+  `Type (level-expression)`, and `name.{e1, ...}` with `succ`, `max`, and
+  `imax`; omitted level arguments allocate metavariables finalized at
+  declaration or successful tactic-alternative boundaries. Added
+  `UnknownLevelVariable`, `DuplicateLevelParam`, `LevelAppArityMismatch`, and
+  `UnexpectedLevelParams` diagnostics, level formatting, level-aware
+  structural-recursion walkers, a generated class dictionary sort at the
+  maximum level parameter, and level arguments on polymorphic class projections
+  and selected instances.
+- Added export schema v3: optional `levelParamCount` on declaration records,
+  optional trailing level-argument lists on compact nodes 7, 8, 9, 16, and 17,
+  compact and inline level encodings, and the `universe-polymorphism`
+  capability when a fragment carries level parameters or a nonconstant level.
+  An unresolved level metavariable is `ExportUnresolvedLevelMeta`. Monomorphic
+  v3 exports omit the new fields and keep the v2 core bytes and `coreSha256`;
+  `manifest.formatVersion` is 3.
+- Extended the independent checker with `doxa_checker/lib/src/level.dart` and
+  level support in `Term`, `Value`, `DataDecl`, `TopDef`, evaluation, quotation,
+  conversion, and artifact loading. The checker accepts formats 1, 2, and 3,
+  substitutes declaration level arguments, validates reference and mutual level
+  arity and variable scope (`MalformedLevel`, `LevelInstantiationArity`,
+  `MutualLevelArity`), and supports the `universe-polymorphism` capability.
+- The rational-v1 and stdlib export file hashes are now
+  `05671dea9b59187fcccb9ed7a56e60302b21ede443fced8f78995be1eb07ff1a` and
+  `ca9733e8b064b5be41d8b1d6965d52f01a60566b9cb72fdd2bd134acd186d0b5`.
+  The core hashes `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`
+  and `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` and
+  both checked-in trust manifests are unchanged. The prelude `Eq` remains at
+  `Type 0` (item 6b) and quotient export and checker behavior are unchanged
+  (item 7).
+- Tests: `doxa/test/level_test.dart` and `doxa/test/parse_test.dart`;
+  `doxa_tooling/test/export_test.dart` (schema v3, capability, v2 core
+  compatibility, alpha-renamed core) and
+  `doxa_tooling/test/format_test.dart`; `doxa_checker/test/checker_test.dart`
+  with monomorphic and polymorphic v3 fixtures. Kernel tests grow from 1061 to
+  1084, tooling tests from 1084 to 1088, and checker tests from 95 to 101.
+  Documentation: `docs/CORE.md`, `SPEC.md`, `docs/RELEASEWORTHY.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/RELEASE_NOTES.md`, and `docs/tutorial.md`.
+
 **General Miller pattern unification and postponed constraints**
 
 - Generalized the metavariable telescope handling and flex-rigid solver in

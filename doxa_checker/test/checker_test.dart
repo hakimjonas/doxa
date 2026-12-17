@@ -4,8 +4,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:doxa_checker/doxa_checker.dart';
-import 'package:doxa_checker/src/artifact.dart' show decodeTerm;
+import 'package:doxa_checker/src/artifact.dart' show canonicalJson, decodeTerm;
 import 'package:doxa_checker/src/checker.dart' show Ctx, inferType;
 import 'package:doxa_checker/src/term.dart';
 import 'package:doxa_checker/src/value.dart';
@@ -127,7 +129,7 @@ void main() {
       motive.codomain.apply(const VNeutral(NVar(0), <Value>[])),
     );
     expect(sort, isA<VType>());
-    expect((sort as VType).level, 0);
+    expect((sort as VType).level, const LConst(0));
 
     Term natValue(int n) {
       var value = const TConstr(nat, 'zero', <Term>[]);
@@ -224,7 +226,12 @@ void main() {
     // motives: the inferred motive codomain is Type 0, not Prop.
     const p = 'mutual_block/P';
     const q = 'mutual_block/Q';
-    const rectHead = TMutualRec([p, q], p, [TType(0), TType(0)], ['cp', 'cq']);
+    const rectHead = TMutualRec(
+      [p, q],
+      p,
+      [TType(LConst(0)), TType(LConst(0))],
+      ['cp', 'cq'],
+    );
     final rectType = whnf(inferType(ctx, rectHead));
     expect(rectType, isA<VPi>());
     final rectMotive = (rectType as VPi).domain;
@@ -236,7 +243,190 @@ void main() {
       rectMotive.codomain.apply(const VNeutral(NVar(0), <Value>[])),
     );
     expect(rectSort, isA<VType>());
-    expect((rectSort as VType).level, 0);
+    expect((rectSort as VType).level, const LConst(0));
+  });
+
+  test('a monomorphic v3 artifact checks without level fields', () {
+    const path = 'test/fixtures/toy_v3.export.json';
+    final artifact = loadArtifact(path);
+    final summary = checkArtifact(artifact);
+    expect(artifact.formatVersion, 3);
+    expect(artifact.capabilities, isNot(contains('universe-polymorphism')));
+    expect(summary.fragment, 'toy-v1');
+    expect(summary.declarations, 9);
+    expect(summary.inductives, 4);
+    expect(summary.definitions, 5);
+    expect(summary.groups, 1);
+    final raw =
+        jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>;
+    final core = raw['core']! as Map<String, Object?>;
+    for (final declaration
+        in (core['declarations']! as List<Object?>)
+            .cast<Map<String, Object?>>()) {
+      expect(declaration.containsKey('levelParamCount'), isFalse);
+    }
+    for (final node
+        in (core['subterms']! as List<Object?>).cast<List<Object?>>()) {
+      if (node.isEmpty) continue;
+      final tag = node.first;
+      if (tag is int && {7, 8, 9, 16, 17}.contains(tag)) {
+        expect(node.length, switch (tag) {
+          7 => 3,
+          8 || 9 => 4,
+          16 => 2,
+          17 => 5,
+          _ => node.length,
+        });
+      }
+    }
+  });
+
+  test('a polymorphic v3 artifact checks with level substitution', () {
+    final artifact = loadArtifact('test/fixtures/poly_levels.export.json');
+    final summary = checkArtifact(artifact);
+    expect(artifact.formatVersion, 3);
+    expect(artifact.capabilities, contains('universe-polymorphism'));
+    expect(summary.fragment, 'poly-v1');
+    expect(summary.declarations, 11);
+    expect(summary.inductives, 4);
+    expect(summary.definitions, 7);
+    expect(summary.groups, 1);
+    final globals = artifact.globals;
+    final idOne = globals.evalTop('poly_levels/id', const [LConst(1)]);
+    expect(idOne, isA<VLam>());
+    final domain = (idOne as VLam).domain;
+    expect(domain, isA<VType>());
+    expect((domain as VType).level, const LConst(1));
+
+    Term natZero() => const TConstr('poly_levels/Nat', 'zero', <Term>[]);
+    Term natSucc(Term t) => TConstr('poly_levels/Nat', 'succ', <Term>[t]);
+    for (final id in ['sample', 'sampleLevel']) {
+      final body = globals.defs['poly_levels/$id']!.body;
+      final value = eval(body, Env(const <Value>[], globals));
+      expect(quote(value, 0), natSucc(natZero()), reason: id);
+    }
+  });
+
+  test('a format version newer than the checker rejects', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['formatVersion'] = 4;
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'UnsupportedFormatVersion',
+        ),
+      ),
+    );
+  });
+
+  test('a v3 artifact with an unsupported capability is rejected', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['capabilities'] = [
+      ...(manifest['capabilities']! as List<Object?>),
+      'quotients',
+    ];
+    manifest['formatVersion'] = 3;
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'UnsupportedCapability',
+        ),
+      ),
+    );
+  });
+
+  test('a malformed or out-of-range level is rejected', () {
+    Map<String, Object?> rehashed(
+      Map<String, Object?> artifact,
+      void Function(Map<String, Object?> core) edit,
+    ) {
+      final core = artifact['core']! as Map<String, Object?>;
+      edit(core);
+      final manifest = artifact['manifest']! as Map<String, Object?>;
+      manifest['coreSha256'] =
+          sha256.convert(utf8.encode(canonicalJson(core))).toString();
+      return artifact;
+    }
+
+    Object? errorKind(Map<String, Object?> artifact) {
+      try {
+        loadArtifact(_write(artifact).path);
+      } on CheckerError catch (error) {
+        return error.kind;
+      }
+      return null;
+    }
+
+    final outOfRange = rehashed(
+      jsonDecode(
+            File('test/fixtures/poly_levels.export.json').readAsStringSync(),
+          )
+          as Map<String, Object?>,
+      (core) {
+        final subterms =
+            (core['subterms']! as List<Object?>).cast<List<Object?>>();
+        final index = subterms.indexWhere(
+          (node) =>
+              node.length == 2 &&
+              node.first == 0 &&
+              node[1] is List &&
+              (node[1] as List).first == 1 &&
+              (node[1] as List)[1] == 0,
+        );
+        expect(index >= 0, isTrue);
+        subterms[index] = [
+          0,
+          [1, 1],
+        ];
+      },
+    );
+    expect(errorKind(outOfRange), 'MalformedLevel');
+
+    final negative = rehashed(_toy(), (core) {
+      final nodes = (core['subterms']! as List<Object?>).cast<List<Object?>>();
+      nodes[0] = [
+        0,
+        [0, -1],
+      ];
+    });
+    expect(errorKind(negative), 'MalformedLevel');
+  });
+
+  test('a reference with the wrong level arity is rejected', () {
+    final artifact =
+        jsonDecode(
+              File('test/fixtures/poly_levels.export.json').readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    final core = artifact['core']! as Map<String, Object?>;
+    final subterms = (core['subterms']! as List<Object?>).cast<List<Object?>>();
+    final nodeIndex = subterms.indexWhere(
+      (node) =>
+          node.length == 4 && node.first == 7 && node[1] == 'poly_levels/List',
+    );
+    expect(nodeIndex >= 0, isTrue);
+    subterms[nodeIndex] = [7, 'poly_levels/List', subterms[nodeIndex][2]];
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['coreSha256'] =
+        sha256.convert(utf8.encode(canonicalJson(core))).toString();
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'LevelInstantiationArity',
+        ),
+      ),
+    );
   });
 
   test('a core hash mismatch is rejected', () {

@@ -212,10 +212,10 @@ _ExportView _decodeExport(String text, String label) {
   final semantic = _asObject(artifact['semantic'], '$label semantic');
 
   final format = manifest['formatVersion'];
-  if (format != 1 && format != 2) {
+  if (format != 1 && format != 2 && format != 3) {
     throw ReviewError(
       'ReviewExportFormat',
-      '$label has formatVersion $format; expected 1 or 2',
+      '$label has formatVersion $format; expected 1, 2, or 3',
     );
   }
 
@@ -475,6 +475,7 @@ Map<String, Object?> _declarationRecord({
     'recursion': recursion,
     'restsOn': restsOn,
     'outline': _outlineFor(sourceDeclaration, sourceText),
+    if (semantic['levelParams'] is List) 'levelParams': semantic['levelParams'],
   };
 }
 
@@ -632,6 +633,8 @@ List<Map<String, Object?>> _outline(List<SExpr> bodies, String sourceText) {
         }
       case SDotKind(:final qualifier):
         walk(qualifier);
+      case SLevelAppKind(:final target):
+        walk(target);
       case SIdentKind():
       case STypeKind():
       case SPropKind():

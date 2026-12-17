@@ -30,7 +30,11 @@ void expectProgramError(Result<ParseError, SProgram> r) {
 SExprKind shape(SExpr e) {
   final k = e.kind;
   return switch (k) {
-    SIdentKind() || STypeKind() || SPropKind() || SSPropKind() => k,
+    SIdentKind() ||
+    SLevelAppKind() ||
+    STypeKind() ||
+    SPropKind() ||
+    SSPropKind() => k,
     SAppKind(:final fn, :final arg) => SAppKind(
       SExpr(shape(fn), DoxaSpan.synthetic),
       SExpr(shape(arg), DoxaSpan.synthetic),
@@ -139,6 +143,68 @@ void main() {
     test('Type 3', () {
       final r = unwrap(parseExpr('Type 3'));
       expect(r.kind, const STypeKind(3));
+    });
+
+    test('Type with level variable', () {
+      final r = unwrap(parseExpr('Type u'));
+      expect(r.kind, const STypeKind(null, levelExpr: SLevelVar('u')));
+    });
+
+    test('Type with parenthesized level expression', () {
+      final r = unwrap(parseExpr('Type (max (succ u) (imax v 2))'));
+      expect(
+        r.kind,
+        const STypeKind(
+          null,
+          levelExpr: SLevelMax(
+            SLevelSucc(SLevelVar('u')),
+            SLevelImax(SLevelVar('v'), SLevelConst(2)),
+          ),
+        ),
+      );
+    });
+
+    test('explicit level application', () {
+      final r = unwrap(parseExpr('id.{0, succ u, max v 2}'));
+      final kind = r.kind as SLevelAppKind;
+      expect(kind.target.kind, const SIdentKind('id'));
+      expect(kind.levels, const [
+        SLevelConst(0),
+        SLevelSucc(SLevelVar('u')),
+        SLevelMax(SLevelVar('v'), SLevelConst(2)),
+      ]);
+    });
+
+    test('empty explicit level application parses as the bare name', () {
+      final r = unwrap(parseExpr('id.{}'));
+      expect(r.kind, const SIdentKind('id'));
+    });
+
+    test('declaration level parameters parse', () {
+      final val =
+          unwrap(
+                parseProgram('val id.{u, v}: Type u := Type u'),
+              ).decls.single.kind
+              as SValKind;
+      expect(val.levelParams, ['u', 'v']);
+      final alias =
+          unwrap(parseProgram('type T.{u} = Type u')).decls.single.kind
+              as STypeAliasKind;
+      expect(alias.levelParams, ['u']);
+      final data =
+          unwrap(
+                parseProgram(
+                  'data Box.{u}[A: Type u] : Type u { box: A -> Box A; }',
+                ),
+              ).decls.single.kind
+              as SDataKind;
+      expect(data.levelParams, ['u']);
+      final fun =
+          unwrap(
+                parseProgram('fun id.{u}[A: Type u](x: A): A := x'),
+              ).decls.single.kind
+              as SFunKind;
+      expect(fun.levelParams, ['u']);
     });
 
     test('parenthesized identifier', () {

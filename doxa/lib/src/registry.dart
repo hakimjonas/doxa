@@ -116,6 +116,9 @@ final class DataDecl {
   /// Same length as [params]. Empty list for non-parametric inductives.
   final List<bool> paramsCovariant;
 
+  /// Ordered source names of the inductive's level parameters.
+  final List<String> levelParams;
+
   /// Preserved surface AST. The checker must not read this.
   final SDataKind source;
 
@@ -132,6 +135,7 @@ final class DataDecl {
     required this.paramsCovariant,
     required this.source,
     required this.span,
+    this.levelParams = const <String>[],
   });
 }
 

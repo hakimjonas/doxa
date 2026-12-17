@@ -519,6 +519,7 @@ final class _ExportLoader {
     _subterms.clear();
     _subtermIds.clear();
     _declarationTerms.clear();
+    _usesUniversePolymorphism = false;
     // Attribute the prelude first.
     _attributePrelude();
     var bindings = [...preludeBindings];
@@ -646,18 +647,19 @@ final class _ExportLoader {
     });
 
     final manifest = <String, Object?>{
-      'formatVersion': 2,
+      'formatVersion': 3,
       'compiler': {'name': 'doxa', 'version': compilerVersion},
       'fragment': fragmentName,
-      'capabilities': [
+      'capabilities': ([
         'inductives',
         'match-sugar',
         'prelude',
         'projections',
         'proof-irrelevance',
         'universes',
+        if (_usesUniversePolymorphism) 'universe-polymorphism',
         if (allowReservedTerms) ...['quotients', 'quotient-elim', 'sprop'],
-      ],
+      ]..sort()),
       'coreSha256': coreHash,
       'modules': moduleRecords,
       'skipped': skipped,
@@ -693,6 +695,7 @@ final class _ExportLoader {
   /// table is acyclic. The table lives for one export run.
   final List<List<Object?>> _subterms = [];
   final Map<String, int> _subtermIds = {};
+  bool _usesUniversePolymorphism = false;
   final Map<String, List<Term>> _declarationTerms = {};
 
   void _attributePrelude() {
@@ -874,6 +877,7 @@ final class _ExportLoader {
       paramsCovariant: d.paramsCovariant,
       source: d.source,
       span: d.span,
+      levelParams: d.levelParams,
     );
   }
 
@@ -883,9 +887,9 @@ final class _ExportLoader {
     TSProp() ||
     TBound() ||
     TFree() ||
-    TTop() ||
     TMeta() ||
     TUnknown() => t,
+    TTop(:final name, :final levels) => TTop(name, levels: levels),
     TApp(:final fn, :final arg) => TApp(_stripNames(fn), _stripNames(arg)),
     TLam(:final domain, :final body, :final icit) => TLam(
       _stripNames(domain),
@@ -913,20 +917,36 @@ final class _ExportLoader {
         recDecreasingArg: recDecreasingArg,
         recArity: recArity,
       ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) _stripNames(a),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) _stripNames(a)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) _stripNames(a),
+      ], levels: levels),
     TProj(:final expr, :final fieldName) => TProj(_stripNames(expr), fieldName),
-    TRec(:final dataName, :final motiveSort) => TRec(
+    TRec(:final dataName, :final motiveSort, :final levels) => TRec(
       dataName,
       motiveSort: motiveSort == null ? null : _stripNames(motiveSort),
+      levels: levels,
     ),
-    TMutualRec() => t,
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+      :final levels,
+    ) =>
+      TMutualRec(
+        members,
+        member,
+        [
+          for (final sort in motiveSorts)
+            sort == null ? null : _stripNames(sort),
+        ],
+        branches,
+        levels: levels,
+      ),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       _stripNames(scrutinee),
       motive == null ? null : _stripNames(motive),
@@ -980,6 +1000,7 @@ final class _ExportLoader {
         'type': prettyTermCompact(_stripNames(d.sort)),
         'normalForm': null,
       },
+      if (d.levelParams.isNotEmpty) 'levelParams': d.levelParams,
       if (tacticBlocks != null && tacticBlocks.isNotEmpty)
         'tacticBlocks': tacticBlocks,
       if (recursion != null) 'recursion': recursion,
@@ -1011,6 +1032,7 @@ final class _ExportLoader {
         'type': prettyTermCompact(_stripNames(b.type)),
         'normalForm': prettyTermCompact(_stripNames(b.term)),
       },
+      if (b.levelParams.isNotEmpty) 'levelParams': b.levelParams,
       if (tacticBlocks != null && tacticBlocks.isNotEmpty)
         'tacticBlocks': tacticBlocks,
       if (recursion != null) 'recursion': recursion,
@@ -1435,6 +1457,8 @@ final class _ExportLoader {
       case SSPropKind():
       case SCalcHoleKind():
         return;
+      case SLevelAppKind(:final target):
+        visit(target);
       case SDotKind(:final qualifier):
         visit(qualifier);
       case SEqKind(:final lhs, :final rhs):
@@ -1578,9 +1602,11 @@ final class _ExportLoader {
       for (final i in d.indices) i.type,
       for (final c in d.ctors) ...[c.type, ...c.resultParams],
     ];
+    if (d.levelParams.isNotEmpty) _usesUniversePolymorphism = true;
     return {
       'id': '${m.id}/${d.name}',
       'kind': 'inductive',
+      if (d.levelParams.isNotEmpty) 'levelParamCount': d.levelParams.length,
       'params': [
         for (final p in d.params)
           {'name': p.name, 'type': _termRef(p.type, d.name)},
@@ -1608,9 +1634,11 @@ final class _ExportLoader {
   Map<String, Object?> _definitionRecord(_LoadedModule m, TopBinding b) {
     final decreasing = b.recDecreasingArg;
     _declarationTerms['${m.id}/${b.name}'] = [b.type, b.term];
+    if (b.levelParams.isNotEmpty) _usesUniversePolymorphism = true;
     return {
       'id': '${m.id}/${b.name}',
       'kind': 'definition',
+      if (b.levelParams.isNotEmpty) 'levelParamCount': b.levelParams.length,
       'type': _termRef(b.type, b.name),
       'body': _termRef(b.term, b.name),
       'opaque': b.isOpaque,
@@ -1626,6 +1654,33 @@ final class _ExportLoader {
   }
 
   int _termRef(Term t, String where) => _subtermRef(t, where);
+
+  List<String> _bindingLevelParams(String name) =>
+      _bindingByName[name]?.levelParams ?? const <String>[];
+
+  List<String> _dataLevelNames(String dataName) =>
+      dataDeclsByName[dataName]?.levelParams ?? const <String>[];
+
+  List<String> _mutualLevelNames(List<String> members) => [
+    for (final member in members) ..._dataLevelNames(member),
+  ];
+
+  List<Object?>? _encodedReferenceLevels(
+    List<Level> levels,
+    List<String> declared,
+    String where,
+  ) {
+    if (declared.isEmpty) return null;
+    if (levels.length != declared.length) {
+      throw ExportError(
+        'ExportLevelArityMismatch',
+        'reference in $where supplies ${levels.length} level arguments, '
+            'expected ${declared.length}',
+      );
+    }
+    _usesUniversePolymorphism = true;
+    return [for (final level in levels) _levelArray(level, where)];
+  }
 
   /// Interns [node] under [key] and returns its table index.
   ///
@@ -1680,32 +1735,55 @@ final class _ExportLoader {
           ['pi', icitCode, domainId, codomainId],
           [6, icitCode, domainId, codomainId],
         );
-      case TData(:final name, :final args):
+      case TData(:final name, :final args, :final levels):
         final id = _dataId(name);
         final argIds = [for (final arg in args) _subtermRef(arg, where)];
-        return _internSubterm(['data', id, argIds], [7, id, argIds]);
-      case TConstr(:final dataName, :final ctorName, :final args):
+        final lv = _encodedReferenceLevels(
+          levels,
+          _dataLevelNames(name),
+          where,
+        );
+        return _internSubterm(
+          ['data', id, argIds, lv],
+          [7, id, argIds, if (lv != null) lv],
+        );
+      case TConstr(
+        :final dataName,
+        :final ctorName,
+        :final args,
+        :final levels,
+      ):
         final id = _dataId(dataName);
         final argIds = [for (final arg in args) _subtermRef(arg, where)];
-        return _internSubterm(
-          ['ctor', id, ctorName, argIds],
-          [8, id, ctorName, argIds],
+        final lv = _encodedReferenceLevels(
+          levels,
+          _dataLevelNames(dataName),
+          where,
         );
-      case TRec(:final dataName, :final motiveSort):
+        return _internSubterm(
+          ['ctor', id, ctorName, argIds, lv],
+          [8, id, ctorName, argIds, if (lv != null) lv],
+        );
+      case TRec(:final dataName, :final motiveSort, :final levels):
         final id = _recursorId(dataName);
         final sortId = motiveSort == null ? null : _sortRef(motiveSort, where);
         final branches = _recursorBranches(dataName);
+        final lv = _encodedReferenceLevels(
+          levels,
+          _dataLevelNames(dataName),
+          where,
+        );
         return _internSubterm(
-          ['recursor', id, sortId, branches],
-          [9, id, sortId, branches],
+          ['recursor', id, sortId, branches, lv],
+          [9, id, sortId, branches, if (lv != null) lv],
         );
       case TMutualRec():
         throw const ExportError(
           'ExportMutualRecursorOutOfFragment',
           'the mutual block recursor has no export tag in this fragment',
         );
-      case TTop(:final name):
-        return _subtermTop(name, where);
+      case TTop(:final name, :final levels):
+        return _subtermTop(name, levels, where);
       case TLet(:final domain, :final bound, :final body, :final isRec):
         if (isRec) {
           throw const ExportError(
@@ -1821,7 +1899,7 @@ final class _ExportLoader {
     }
   }
 
-  int _subtermTop(String name, String where) {
+  int _subtermTop(String name, List<Level> levels, String where) {
     final block = _blockRecursor(name);
     if (block != null) {
       final memberIds = [
@@ -1832,9 +1910,14 @@ final class _ExportLoader {
         for (final sort in block.motiveSorts)
           sort == null ? null : _sortRef(sort, where),
       ];
+      final lv = _encodedReferenceLevels(
+        levels,
+        _mutualLevelNames(block.members),
+        where,
+      );
       return _internSubterm(
-        ['mutualRecursor', memberIds, memberId, sortIds, block.branches],
-        [17, memberIds, memberId, sortIds, block.branches],
+        ['mutualRecursor', memberIds, memberId, sortIds, block.branches, lv],
+        [17, memberIds, memberId, sortIds, block.branches, if (lv != null) lv],
       );
     }
     final dot = name.lastIndexOf('.');
@@ -1859,9 +1942,14 @@ final class _ExportLoader {
             ],
           ),
         };
+        final lv = _encodedReferenceLevels(
+          levels,
+          _dataLevelNames(data),
+          where,
+        );
         return _internSubterm(
-          ['recursor', id, sortId, branches],
-          [9, id, sortId, branches],
+          ['recursor', id, sortId, branches, lv],
+          [9, id, sortId, branches, if (lv != null) lv],
         );
       }
     }
@@ -1873,7 +1961,12 @@ final class _ExportLoader {
       );
     }
     final id = '$module/$name';
-    return _internSubterm(['name', id], [16, id]);
+    final lv = _encodedReferenceLevels(
+      levels,
+      _bindingLevelParams(name),
+      where,
+    );
+    return _internSubterm(['name', id, lv], [16, id, if (lv != null) lv]);
   }
 
   Map<String, Object?> _term(Term t, String where) => switch (t) {
@@ -1904,20 +1997,27 @@ final class _ExportLoader {
       'domain': _term(domain, where),
       'codomain': _term(codomain, where),
     },
-    TData(:final name, :final args) => {
+    TData(:final name, :final args, :final levels) => {
       'tag': 'data',
       'id': _dataId(name),
       'args': [for (final a in args) _term(a, where)],
+      if (_encodedInlineLevels(levels, _dataLevelNames(name), where)
+          case final lv?)
+        'levels': lv,
     },
-    TConstr(:final dataName, :final ctorName, :final args) => {
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) => {
       'tag': 'ctor',
       'data': _dataId(dataName),
       'name': ctorName,
       'args': [for (final a in args) _term(a, where)],
+      if (_encodedInlineLevels(levels, _dataLevelNames(dataName), where)
+          case final lv?)
+        'levels': lv,
     },
-    TRec(:final dataName, :final motiveSort) => _recursor(
+    TRec(:final dataName, :final motiveSort, :final levels) => _recursor(
       dataName,
       motiveSort == null ? null : _sortTerm(motiveSort, where),
+      _encodedInlineLevels(levels, _dataLevelNames(dataName), where),
       where,
     ),
     TMutualRec(
@@ -1925,9 +2025,17 @@ final class _ExportLoader {
       :final member,
       :final motiveSorts,
       :final branches,
+      :final levels,
     ) =>
-      _mutualRecursor(members, member, motiveSorts, branches, where),
-    TTop(:final name) => _top(name, where),
+      _mutualRecursor(
+        members,
+        member,
+        motiveSorts,
+        branches,
+        _encodedInlineLevels(levels, _mutualLevelNames(members), where),
+        where,
+      ),
+    TTop(:final name, :final levels) => _top(name, levels, where),
     TLet(:final domain, :final bound, :final body, :final isRec) =>
       isRec
           ? throw const ExportError(
@@ -2010,7 +2118,7 @@ final class _ExportLoader {
       ),
   };
 
-  Map<String, Object?> _top(String name, String where) {
+  Map<String, Object?> _top(String name, List<Level> levels, String where) {
     final block = _blockRecursor(name);
     if (block != null) {
       return _mutualRecursor(
@@ -2018,6 +2126,7 @@ final class _ExportLoader {
         block.member,
         block.motiveSorts,
         block.branches,
+        _encodedInlineLevels(levels, _mutualLevelNames(block.members), where),
         where,
       );
     }
@@ -2035,7 +2144,12 @@ final class _ExportLoader {
             'level': {'tag': 'const', 'value': 0},
           },
         };
-        return _recursor(data, sort, where);
+        return _recursor(
+          data,
+          sort,
+          _encodedInlineLevels(levels, _dataLevelNames(data), where),
+          where,
+        );
       }
     }
     final module = bindingModule[name];
@@ -2045,18 +2159,21 @@ final class _ExportLoader {
         'no declaration id for "$name"',
       );
     }
-    return {'tag': 'name', 'id': '$module/$name'};
+    final lv = _encodedInlineLevels(levels, _bindingLevelParams(name), where);
+    return {'tag': 'name', 'id': '$module/$name', if (lv != null) 'levels': lv};
   }
 
   Map<String, Object?> _recursor(
     String dataName,
     Map<String, Object?>? motiveSort,
+    List<Object?>? levels,
     String where,
   ) => {
     'tag': 'recursor',
     'inductive': _recursorId(dataName),
     'motiveSort': motiveSort,
     'branches': _recursorBranches(dataName),
+    if (levels != null) 'levels': levels,
   };
 
   Map<String, Object?> _mutualRecursor(
@@ -2064,6 +2181,7 @@ final class _ExportLoader {
     String member,
     List<Term?> motiveSorts,
     List<String> branches,
+    List<Object?>? levels,
     String where,
   ) => {
     'tag': 'mutualRecursor',
@@ -2074,6 +2192,7 @@ final class _ExportLoader {
         sort == null ? null : _sortTerm(sort, where),
     ],
     'branches': branches,
+    if (levels != null) 'levels': levels,
   };
 
   String _recursorId(String dataName) {
@@ -2130,48 +2249,80 @@ final class _ExportLoader {
     );
   }
 
+  List<Object?>? _encodedInlineLevels(
+    List<Level> levels,
+    List<String> declared,
+    String where,
+  ) {
+    if (declared.isEmpty) return null;
+    if (levels.length != declared.length) {
+      throw ExportError(
+        'ExportLevelArityMismatch',
+        'reference in $where supplies ${levels.length} level arguments, '
+            'expected ${declared.length}',
+      );
+    }
+    _usesUniversePolymorphism = true;
+    return [for (final level in levels) _level(level, where)];
+  }
+
   List<Object?> _levelArray(Level level, String where) {
-    final concrete = _concreteLevel(level);
-    if (concrete != null) return [0, concrete];
-    if (level is LVar) return [1, level.name];
-    throw ExportError(
-      'ExportUnsupportedLevel',
-      'universe level $level is not a constant or variable in $where',
-    );
+    final resolved = normalizeLevel(level);
+    switch (resolved) {
+      case LLevel(:final level):
+        return [0, level];
+      case LVar(:final index):
+        _usesUniversePolymorphism = true;
+        return [1, index];
+      case LSucc(:final of):
+        _usesUniversePolymorphism = true;
+        return [2, _levelArray(of, where)];
+      case LMax(:final lhs, :final rhs):
+        _usesUniversePolymorphism = true;
+        return [3, _levelArray(lhs, where), _levelArray(rhs, where)];
+      case LImax(:final lhs, :final rhs):
+        _usesUniversePolymorphism = true;
+        return [4, _levelArray(lhs, where), _levelArray(rhs, where)];
+      case LMeta(:final id):
+        throw ExportError(
+          'ExportUnresolvedLevelMeta',
+          'unresolved level metavariable ?u$id in $where',
+        );
+    }
   }
 
   Map<String, Object?> _level(Level level, String where) {
-    final concrete = _concreteLevel(level);
-    if (concrete != null) return {'tag': 'const', 'value': concrete};
-    if (level is LVar) return {'tag': 'var', 'name': level.name};
-    throw ExportError(
-      'ExportUnsupportedLevel',
-      'universe level $level is not a constant or variable in $where',
-    );
+    final resolved = normalizeLevel(level);
+    switch (resolved) {
+      case LLevel(:final level):
+        return {'tag': 'const', 'value': level};
+      case LVar(:final index):
+        _usesUniversePolymorphism = true;
+        return {'tag': 'var', 'index': index};
+      case LSucc(:final of):
+        _usesUniversePolymorphism = true;
+        return {'tag': 'succ', 'of': _level(of, where)};
+      case LMax(:final lhs, :final rhs):
+        _usesUniversePolymorphism = true;
+        return {
+          'tag': 'max',
+          'lhs': _level(lhs, where),
+          'rhs': _level(rhs, where),
+        };
+      case LImax(:final lhs, :final rhs):
+        _usesUniversePolymorphism = true;
+        return {
+          'tag': 'imax',
+          'lhs': _level(lhs, where),
+          'rhs': _level(rhs, where),
+        };
+      case LMeta(:final id):
+        throw ExportError(
+          'ExportUnresolvedLevelMeta',
+          'unresolved level metavariable ?u$id in $where',
+        );
+    }
   }
-
-  int? _concreteLevel(Level level) => switch (level) {
-    LLevel(:final level) => level,
-    LSucc(:final of) => switch (_concreteLevel(of)) {
-      final n? => n + 1,
-      null => null,
-    },
-    LMax(:final lhs, :final rhs) => switch ((
-      _concreteLevel(lhs),
-      _concreteLevel(rhs),
-    )) {
-      (final a?, final b?) => a >= b ? a : b,
-      _ => null,
-    },
-    LImax(:final lhs, :final rhs) => switch ((
-      _concreteLevel(lhs),
-      _concreteLevel(rhs),
-    )) {
-      (final a?, final b?) => b == 0 ? 0 : (a >= b ? a : b),
-      _ => null,
-    },
-    LVar() => null,
-  };
 }
 
 // ---------------------------------------------------------------------------

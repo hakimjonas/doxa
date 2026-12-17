@@ -270,6 +270,38 @@ tactic in §9 builds the same recursor application from `induction n`,
 with one goal per constructor; for an indexed family each goal is the
 motive applied to the constructor's own indices and value.
 
+## 5b. Universe polymorphism
+
+A declaration can bind universe level parameters with `.{u, v}`. A level is a
+constant, a bound level name, `succ`, `max`, or `imax`, and `Type` accepts a
+constant, a bound name, or a parenthesized level expression. A reference to a
+level-polymorphic declaration may supply explicit level arguments with
+`name.{e1, ...}` or omit them for inference; finalization solves the omitted
+level metavariables from the declaration's constraints.
+
+```doxa
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Box.{u}[A: Type (u)]: Type (u) {
+  box: A -> Box A;
+}
+
+val id.{u}: (A: Type (u)) -> A -> A := (A: Type (u)) => (x: A) => x
+
+val boxed: Box Nat := box zero
+val boxedLevel: Box (Type 0) := box.{succ 0} Nat
+val idNat: Nat := id.{0} Nat zero
+```
+
+The prelude declares `Eq[A: Type]` at `Type 0`; it is not yet
+universe-polymorphic. Consequently `Eq` at higher carriers and the quotient
+compatibility proof that uses it remain at `Type 0`.
+
+---
+
 ---
 
 ## 6. Propositional equality
@@ -1788,7 +1820,9 @@ of identity proofs is not derivable, and it is not even statable since
 
 ## 16. Reviewing a development
 
-`doxa export` writes the declaration export. Its semantic layer carries each
+`doxa export` writes the declaration export at schema v3 (monomorphic
+fragments keep the v2 core bytes; the `formatVersion` is 3). Its semantic
+layer carries each
 source declaration's source kind, module, span, display strings, and the
 source-level trust fields: the tactic blocks with their kind and span, and the
 recursion form and measure. The single-file command keeps the stable

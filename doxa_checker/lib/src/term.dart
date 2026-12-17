@@ -4,6 +4,9 @@
 /// 7.3. It deliberately has no dependency on the kernel's terms.
 library;
 
+export 'level.dart';
+import 'level.dart';
+
 /// A core term.
 sealed class Term {
   /// Base constructor.
@@ -13,7 +16,7 @@ sealed class Term {
 /// `Type n`.
 final class TType extends Term {
   /// The universe level.
-  final int level;
+  final Level level;
 
   /// Creates a universe.
   const TType(this.level);
@@ -25,7 +28,7 @@ final class TType extends Term {
   int get hashCode => Object.hash('TType', level);
 
   @override
-  String toString() => level == 0 ? 'Type' : 'Type $level';
+  String toString() => level == const LConst(0) ? 'Type' : 'Type $level';
 }
 
 /// `Prop`.
@@ -81,17 +84,22 @@ final class TTop extends Term {
   /// The declaration id.
   final String name;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a global reference.
-  const TTop(this.name);
+  const TTop(this.name, {this.levels = const <Level>[]});
 
   @override
-  bool operator ==(Object other) => other is TTop && other.name == name;
+  bool operator ==(Object other) =>
+      other is TTop && other.name == name && _sameLevels(other.levels, levels);
 
   @override
-  int get hashCode => Object.hash('TTop', name);
+  int get hashCode => Object.hash('TTop', name, Object.hashAll(levels));
 
   @override
-  String toString() => name;
+  String toString() =>
+      levels.isEmpty ? name : '$name.${levels.map(prettyLevel).join(',')}';
 }
 
 /// Application.
@@ -180,14 +188,18 @@ final class TData extends Term {
   /// Parameters followed by indices.
   final List<Term> args;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a data application.
-  const TData(this.name, this.args);
+  const TData(this.name, this.args, {this.levels = const <Level>[]});
 
   @override
   bool operator ==(Object other) {
     if (other is! TData ||
         other.name != name ||
-        other.args.length != args.length) {
+        other.args.length != args.length ||
+        !_sameLevels(other.levels, levels)) {
       return false;
     }
     for (var i = 0; i < args.length; i++) {
@@ -197,7 +209,8 @@ final class TData extends Term {
   }
 
   @override
-  int get hashCode => Object.hash('TData', name, Object.hashAll(args));
+  int get hashCode =>
+      Object.hash('TData', name, Object.hashAll(args), Object.hashAll(levels));
 
   @override
   String toString() => args.isEmpty ? name : '$name $args';
@@ -214,15 +227,24 @@ final class TConstr extends Term {
   /// Parameters followed by constructor arguments.
   final List<Term> args;
 
+  /// Level arguments inherited from the enclosing inductive.
+  final List<Level> levels;
+
   /// Creates a constructor application.
-  const TConstr(this.dataName, this.ctorName, this.args);
+  const TConstr(
+    this.dataName,
+    this.ctorName,
+    this.args, {
+    this.levels = const <Level>[],
+  });
 
   @override
   bool operator ==(Object other) {
     if (other is! TConstr ||
         other.dataName != dataName ||
         other.ctorName != ctorName ||
-        other.args.length != args.length) {
+        other.args.length != args.length ||
+        !_sameLevels(other.levels, levels)) {
       return false;
     }
     for (var i = 0; i < args.length; i++) {
@@ -232,8 +254,13 @@ final class TConstr extends Term {
   }
 
   @override
-  int get hashCode =>
-      Object.hash('TConstr', dataName, ctorName, Object.hashAll(args));
+  int get hashCode => Object.hash(
+    'TConstr',
+    dataName,
+    ctorName,
+    Object.hashAll(args),
+    Object.hashAll(levels),
+  );
 
   @override
   String toString() => args.isEmpty ? ctorName : '$ctorName $args';
@@ -250,19 +277,33 @@ final class TRec extends Term {
   /// The branch set, in constructor declaration order.
   final List<String> branches;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a recursor head.
-  const TRec(this.dataName, {this.motiveSort, required this.branches});
+  const TRec(
+    this.dataName, {
+    this.motiveSort,
+    required this.branches,
+    this.levels = const <Level>[],
+  });
 
   @override
   bool operator ==(Object other) =>
       other is TRec &&
       other.dataName == dataName &&
       other.motiveSort == motiveSort &&
+      _sameLevels(other.levels, levels) &&
       _sameList(other.branches, branches);
 
   @override
-  int get hashCode =>
-      Object.hash('TRec', dataName, motiveSort, Object.hashAll(branches));
+  int get hashCode => Object.hash(
+    'TRec',
+    dataName,
+    motiveSort,
+    Object.hashAll(levels),
+    Object.hashAll(branches),
+  );
 
   @override
   String toString() => '$dataName.case(${branches.join(',')})';
@@ -287,8 +328,17 @@ final class TMutualRec extends Term {
   /// The branch set, in block constructor order.
   final List<String> branches;
 
+  /// Level arguments for the concatenated block list.
+  final List<Level> levels;
+
   /// Creates a block recursor head.
-  const TMutualRec(this.members, this.member, this.motiveSorts, this.branches);
+  const TMutualRec(
+    this.members,
+    this.member,
+    this.motiveSorts,
+    this.branches, {
+    this.levels = const <Level>[],
+  });
 
   @override
   bool operator ==(Object other) =>
@@ -296,7 +346,8 @@ final class TMutualRec extends Term {
       other.member == member &&
       _sameList(other.members, members) &&
       _sameList(other.motiveSorts, motiveSorts) &&
-      _sameList(other.branches, branches);
+      _sameList(other.branches, branches) &&
+      _sameLevels(other.levels, levels);
 
   @override
   int get hashCode => Object.hash(
@@ -305,6 +356,7 @@ final class TMutualRec extends Term {
     member,
     Object.hashAll(motiveSorts),
     Object.hashAll(branches),
+    Object.hashAll(levels),
   );
 
   @override
@@ -397,29 +449,38 @@ Term shiftTerm(Term term, int by, [int cutoff = 0]) {
       shiftTerm(codomain, by, cutoff + 1),
       implicit: implicit,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final arg in args) shiftTerm(arg, by, cutoff),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final arg in args) shiftTerm(arg, by, cutoff)],
-    ),
-    TRec(:final dataName, :final motiveSort, :final branches) => TRec(
-      dataName,
-      motiveSort: motiveSort == null ? null : shiftTerm(motiveSort, by, cutoff),
-      branches: branches,
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final arg in args) shiftTerm(arg, by, cutoff),
+      ], levels: levels),
+    TRec(:final dataName, :final motiveSort, :final branches, :final levels) =>
+      TRec(
+        dataName,
+        motiveSort:
+            motiveSort == null ? null : shiftTerm(motiveSort, by, cutoff),
+        branches: branches,
+        levels: levels,
+      ),
     TMutualRec(
       :final members,
       :final member,
       :final motiveSorts,
       :final branches,
+      :final levels,
     ) =>
-      TMutualRec(members, member, [
-        for (final sort in motiveSorts)
-          sort == null ? null : shiftTerm(sort, by, cutoff),
-      ], branches),
+      TMutualRec(
+        members,
+        member,
+        [
+          for (final sort in motiveSorts)
+            sort == null ? null : shiftTerm(sort, by, cutoff),
+        ],
+        branches,
+        levels: levels,
+      ),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       shiftTerm(scrutinee, by, cutoff),
       motive == null ? null : shiftTerm(motive, by, cutoff),
@@ -449,7 +510,8 @@ bool _sameList<T>(List<T> a, List<T> b) {
 
 /// A compact diagnostic rendering of a term.
 String prettyTerm(Term term) => switch (term) {
-  TType(:final level) => level == 0 ? 'Type' : 'Type $level',
+  TType(:final level) =>
+    level == const LConst(0) ? 'Type' : 'Type (${prettyLevel(level)})',
   TProp() => 'Prop',
   TSProp() => 'SProp',
   TBound(:final index) => '?$index',
@@ -478,3 +540,79 @@ String prettyTerm(Term term) => switch (term) {
         }).join(' ')} }',
   TProj(:final expr, :final field) => '${prettyTerm(expr)}.$field',
 };
+
+bool _sameLevels(List<Level> a, List<Level> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Substitute declaration level variables into [term].
+Term substituteLevelParams(Term term, List<Level> levels) {
+  if (levels.isEmpty) return term;
+  final vars = <int, Level>{
+    for (var i = 0; i < levels.length; i++) i: levels[i],
+  };
+  Level lv(Level l) => substituteLevel(l, vars);
+  Term walk(Term t) => switch (t) {
+    TType(:final level) => TType(lv(level)),
+    TProp() || TSProp() || TBound() => t,
+    TTop(:final name, :final levels) => TTop(
+      name,
+      levels: [for (final l in levels) lv(l)],
+    ),
+    TApp(:final fn, :final arg) => TApp(walk(fn), walk(arg)),
+    TLam(:final domain, :final body, :final implicit) => TLam(
+      walk(domain),
+      walk(body),
+      implicit: implicit,
+    ),
+    TPi(:final domain, :final codomain, :final implicit) => TPi(
+      walk(domain),
+      walk(codomain),
+      implicit: implicit,
+    ),
+    TData(:final name, :final args, :final levels) => TData(
+      name,
+      [for (final a in args) walk(a)],
+      levels: [for (final l in levels) lv(l)],
+    ),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(
+        dataName,
+        ctorName,
+        [for (final a in args) walk(a)],
+        levels: [for (final l in levels) lv(l)],
+      ),
+    TRec(:final dataName, :final motiveSort, :final branches, :final levels) =>
+      TRec(
+        dataName,
+        motiveSort: motiveSort == null ? null : walk(motiveSort),
+        branches: branches,
+        levels: [for (final l in levels) lv(l)],
+      ),
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+      :final levels,
+    ) =>
+      TMutualRec(
+        members,
+        member,
+        [for (final sort in motiveSorts) sort == null ? null : walk(sort)],
+        branches,
+        levels: [for (final l in levels) lv(l)],
+      ),
+    TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
+      walk(scrutinee),
+      motive == null ? null : walk(motive),
+      [for (final c in cases) MatchCase(c.ctorName, c.nBinders, walk(c.body))],
+    ),
+    TProj(:final expr, :final field) => TProj(walk(expr), field),
+  };
+  return walk(term);
+}

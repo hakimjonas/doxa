@@ -262,19 +262,32 @@ quotient forms can be independently checked.
 
 ## 3. Universes
 
-Universes are constant levels in v1. The level grammar is:
+Universe levels are natural numbers built from constants, declaration-scoped
+variables, successor, maximum, and impredicative maximum (`imax`). A level
+variable is a de Bruijn index into the enclosing declaration's level-parameter
+list, with index 0 for the first declared parameter. The source binds the names
+with `.{u, v}` and applies explicit levels to a reference with
+`term.{e1, ...}`; an omitted level list allocates level metavariables that
+finalization solves from the declaration's level constraints. The kernel
+algebra is in `doxa/lib/src/level.dart`; the checker reimplements the same
+algebra in `doxa_checker/lib/src/level.dart` without importing the kernel.
 
-```text
-level ::= { "tag": "const", "value": n }    n a non-negative integer
-        | { "tag": "var", "name": s }       a declaration-scoped name
-```
+An imax-free level normalizes to a canonical maximum of a constant and atom
+terms with successor offsets, `max(c, x1 + d1, ..., xn + dn)`, with a constant
+dropped when an offset dominates it. `levelLeq` and `levelEq` compare the
+canonical forms. A symbolic `imax(lhs, rhs)` is decided by enumerating the
+zero and positive guards of the atoms it mentions, replacing each positive
+atom with a fresh successor variable. Level metavariables exist in the kernel
+during elaboration only; finalization assigns every one a level satisfying
+the recorded equality and inequality constraints, or reports
+`LevelConstraintFailed`, `UnsolvedLevelConstraint`, or `UnsolvedLevelMeta`.
 
-The exporter normalizes the kernel's level expressions and emits `const` when
-the normal form is a constant and `var` when it is a variable. The kernel's
-`succ`, `max`, and `imax` nodes do not appear in the artifact; a level that
-does not normalize to a constant or a variable is
-`ExportUnsupportedLevel`. The `var` case is in the schema from day one so a
-later universe-polymorphic exporter does not change the format.
+The artifact level grammar is defined in section 7.3. The exporter normalizes
+every emitted level and rejects an unresolved level metavariable with
+`ExportUnresolvedLevelMeta`. A reference whose supplied level arguments do not
+match the target declaration's parameter count is `ExportLevelArityMismatch`.
+The schema carries `var` and the compound forms in v3; monomorphic fragments
+still emit only constant levels and omit every new field.
 
 The universe rules are in section 8.1.
 
@@ -310,9 +323,11 @@ two implementations.
 | `TQuotLift fn proof` | core, reserved | `{"tag":"quotLift","fn":fn,"proof":proof}`; same as above |
 | `TQuotSound lhs rhs proof` | core, reserved | `{"tag":"quotSound","lhs":lhs,"rhs":rhs,"proof":proof}`; same as above |
 
-The `TMatchCase` helper is not a term. Its constructor name, binder count, and
-body are consumed by the match expansion. Its binder names and span are
-diagnostic and are dropped.
+In v3, `TData`, `TConstr`, `TRec`, `TTop`, and `TMutualRec` also carry the
+level arguments of the referenced declaration; section 7.3 defines their
+encoding. The `TMatchCase` helper is not a term. Its constructor name, binder
+count, and body are consumed by the match expansion. Its binder names and span
+are diagnostic and are dropped.
 
 ### 4.1 Match expansion
 
@@ -417,7 +432,8 @@ the missing capability. The capabilities are:
 | `quotients` | quotient formation and injection |
 | `quotient-elim` | quotient `lift` and `Quot.sound` |
 | `sprop` | the `SProp` sort and strict irrelevance |
-| `universes` | `Type n` and the level encoding |
+| `universes` | `Type` and the level encoding |
+| `universe-polymorphism` | declaration level parameters, level variables, and level arguments on references |
 | `proof-irrelevance` | definitional proof irrelevance for `Prop`-sorted arguments |
 | `match-sugar` | the artifact carries `match` nodes; the checker expands them to the branch-set eliminator |
 | `projections` | the artifact carries `proj` nodes; the checker expands them to the one-branch eliminator |
@@ -425,11 +441,13 @@ the missing capability. The capabilities are:
 
 The `rational-v1` and package-wide `stdlib` fragments declare `inductives`,
 `match-sugar`, `prelude`, `projections`, `proof-irrelevance`, and `universes`.
-They do not declare `quotients`, `quotient-elim`, or `sprop`. The
-`projections` capability is used because class projections elaborate to
-`TProj`, as section 4.2 describes. The capability list is sorted
-lexicographically. The checker validates capabilities against its supported
-set and accepts any non-empty fragment name; see section 9.
+They declare no `universe-polymorphism` because their declarations have no
+level parameters, and they do not declare `quotients`, `quotient-elim`, or
+`sprop`. A fragment with a declaration level parameter declares
+`universe-polymorphism`. The `projections` capability is used because class
+projections elaborate to `TProj`, as section 4.2 describes. The capability
+list is sorted lexicographically. The checker validates capabilities against
+its supported set and accepts any non-empty fragment name; see section 9.
 
 ## 6. Two layers
 
@@ -450,14 +468,18 @@ and the optional source-level trust fields `tacticBlocks` and `recursion`
 (section 7.4). Class and instance records live here, with references to their
 core definitions. The semantic layer may change without changing the core.
 
-## 7. Schema v2
+## 7. Schema v3
 
 The export is one file, `DIR/export.json`, written by
 `doxa export --out DIR FILE` for the `rational-v1` slice or
 `doxa export --out DIR --fragment NAME PATH [PATH ...]` for a generic
 fragment. The top-level object has three keys: `manifest`, `core`, and
-`semantic`. Schema v2 adds a shared subterm table to `core`; the readers also
-accept v1 artifacts, which carry inline terms and no subterm table.
+`semantic`. Schema v3 adds declaration level parameters, reference level
+arguments, and compound level encodings. A monomorphic v3 export omits the new
+fields and has the same core bytes and `coreSha256` as its v2 form; only
+`manifest.formatVersion` differs. The readers also accept v1 artifacts, which
+carry inline terms and no subterm table, and v2 artifacts, which have the
+subterm table and no level fields.
 
 ### 7.1 Manifest
 
@@ -465,7 +487,7 @@ The manifest object has these fields:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `formatVersion` | integer | `2` for this schema; readers accept `1` |
+| `formatVersion` | integer | `3` for this schema; readers accept `1`, `2`, or `3` |
 | `compiler` | object | `{"name":"doxa","version":"<VERSION>"}` |
 | `fragment` | string | non-empty fragment name: `rational-v1` for the legacy slice, `stdlib` for the package-wide library export, or any generic name |
 | `capabilities` | array of strings | sorted capability names |
@@ -533,6 +555,12 @@ into it. The `core.declarations` array is sorted by `id`. A declaration id is
 `doxa_stdlib/stdlib/nat/plus`. Constructor names are local to their inductive
 and are not declaration ids.
 
+An inductive or definition record carries `"levelParamCount": n` when the
+declaration binds level parameters, where `n` is a positive integer; the field
+is omitted when the count is zero. Level variable indices in the declaration's
+terms and reference level arguments are in `[0, n)`. The checker rejects an
+out-of-range index with `MalformedLevel`.
+
 When the fragment contains a mutual `data` block, `blocks` is an array of
 `{"members":["<inductive id>",...]}` records, one per block, with the members
 in declaration order. The key is omitted when the fragment has no mutual
@@ -553,7 +581,8 @@ A definition record is:
 }
 ```
 
-`recursion` is null only for a non-recursive definition. For a recursive `fun`
+A level-polymorphic definition record adds `"levelParamCount": <n>` beside
+`id` and `kind`. `recursion` is null only for a non-recursive definition. For a recursive `fun`
 it is `{"group":id,"decreasingArg":n,"arity":m}`, copied from the kernel's
 guarded binding. `group` names the manifest's recursion-group record. The group
 is never null in v1; a single recursive definition has a one-member group. The
@@ -583,8 +612,9 @@ An inductive record is:
 }
 ```
 
-The constructor `type` is the full Pi telescope, including the inductive's
-parameters, ending in `D p... i...`. Constructors appear in declaration order,
+A level-polymorphic inductive record also carries
+`"levelParamCount": <n>`. The constructor `type` is the full Pi telescope,
+including the inductive's parameters, ending in `D p... i...`. Constructors appear in declaration order,
 because that order fixes the method order of the derived eliminator. The
 `params` and `indices` entries carry a `<term-ref>` in `type`. The `params`
 and `indices` arrays are in declaration order. `paramsCovariant`
@@ -607,25 +637,38 @@ A v2 core term position is a `<term-ref>`, a non-negative integer index into
 [4,<fn>,<arg>]                           app
 [5,<icit>,<domain>,<body>]               lam
 [6,<icit>,<domain>,<codomain>]           pi
-[7,"<inductive id>",[<arg>...]]          data
-[8,"<inductive id>","<ctor>",[<arg>...]] ctor
-[9,"<inductive id>",<sort or null>,[<ctor>...]] recursor
+[7,"<inductive id>",[<arg>...][,[<level>...]]]          data
+[8,"<inductive id>","<ctor>",[<arg>...][,[<level>...]]] ctor
+[9,"<inductive id>",<sort or null>,[<ctor>...][,[<level>...]]] recursor
 [10,<scrutinee>,<motive or null>,[[<ctor or null>,<nBinders>,<body>]...]] match
 [11,<expr>,"<field>"]                    proj
 [12,<carrier>,<relation>]                quot
 [13,<arg>]                               quotMk
 [14,<fn>,<proof>]                        quotLift
 [15,<lhs>,<rhs>,<proof>]                 quotSound
-[16,"<declaration id>"]                  name
-[17,["<inductive id>"...],"<inductive id>",[<sort or null>...],["<ctor>"...]]
+[16,"<declaration id>"[,[<level>...]]]   name
+[17,["<inductive id>"...],"<inductive id>",[<sort or null>...],["<ctor>"...][,[<level>...]]]
                                           mutualRecursor
 ```
 
 An `<arg>`, `<domain>`, `<body>`, and every other term-valued field is a
 `<term-ref>`. `<icit>` is `0` for explicit and `1` for implicit. A level is
-`[0,<integer>]` for a constant or `[1,"<name>"]` for a variable. A node's
-child indices are strictly lower than its own index, so the table is acyclic
-and a single pass decodes it. The writer assigns indices in the order it
+encoded as an array:
+
+```text
+[0,<integer>]                  constant, non-negative
+[1,<index>]                    declaration level variable, index >= 0
+[2,<level>]                    successor
+[3,<level>,<level>]            maximum
+[4,<level>,<level>]            imax
+```
+
+The trailing `[<level>...]` on a `data`, `ctor`, `recursor`, `name`, or
+`mutualRecursor` node is the reference's level-argument list. It is omitted
+when the target declaration has no level parameters. For a `mutualRecursor`
+node the list concatenates the members' level arguments in `members` order.
+A node's child indices are strictly lower than its own index, so the table is
+acyclic and a single pass decodes it. The writer assigns indices in the order it
 completes nodes while walking the declarations; the declarations are then
 sorted by `id`. Two structurally equal subterms have the same node and are
 emitted once.
@@ -643,11 +686,11 @@ The inline forms are:
 {"tag":"app","fn":<term>,"arg":<term>}
 {"tag":"lam","icit":"explicit"|"implicit","domain":<term>,"body":<term>}
 {"tag":"pi","icit":"explicit"|"implicit","domain":<term>,"codomain":<term>}
-{"tag":"name","id":"<declaration id>"}
-{"tag":"data","id":"<inductive id>","args":[<term>...]}
-{"tag":"ctor","data":"<inductive id>","name":"<constructor name>","args":[<term>...]}
-{"tag":"recursor","inductive":"<inductive id>","motiveSort":<sort term or null>,"branches":["<constructor name>",...]}
-{"tag":"mutualRecursor","members":["<inductive id>",...],"member":"<inductive id>","motiveSorts":[<sort term or null>,...],"branches":["<constructor name>",...]}
+{"tag":"name","id":"<declaration id>"[,"levels":[<level>...]]}
+{"tag":"data","id":"<inductive id>","args":[<term>...][,"levels":[<level>...]]}
+{"tag":"ctor","data":"<inductive id>","name":"<constructor name>","args":[<term>...][,"levels":[<level>...]]}
+{"tag":"recursor","inductive":"<inductive id>","motiveSort":<sort term or null>,"branches":["<constructor name>",...][,"levels":[<level>...]]}
+{"tag":"mutualRecursor","members":["<inductive id>",...],"member":"<inductive id>","motiveSorts":[<sort term or null>,...],"branches":["<constructor name>",...][,"levels":[<level>...]]}
 {"tag":"match","scrutinee":<term>,"motive":<term or null>,"cases":[{"ctor":"<constructor name>"|null,"nBinders":<integer>,"body":<term>}]}
 {"tag":"proj","expr":<term>,"field":"<field name>"}
 {"tag":"quot","carrier":<term>,"relation":<term>}
@@ -656,8 +699,21 @@ The inline forms are:
 {"tag":"quotSound","lhs":<term>,"rhs":<term>,"proof":<term>}
 ```
 
-The `data` args are parameters followed by indices. The `ctor` args are
-parameters followed by the constructor's own arguments. The `recursor` head is
+The inline level object form is:
+
+```text
+{"tag":"const","value":<non-negative integer>}
+{"tag":"var","index":<non-negative integer>}
+{"tag":"succ","of":<level>}
+{"tag":"max","lhs":<level>,"rhs":<level>}
+{"tag":"imax","lhs":<level>,"rhs":<level>}
+```
+
+The optional `levels` field is omitted for a reference to a declaration with no
+level parameters. A `mutualRecursor`'s `levels` list concatenates the member
+level arguments in `members` order. The `data` args are parameters followed by
+indices. The `ctor` args are parameters followed by the constructor's own
+arguments. The `recursor` head is
 a term; its application supplies parameters, motive, indices, methods in
 `branches` order, and scrutinee. A `motiveSort` of null means the inductive's
 declared sort. A non-null `motiveSort` is a sort term (`type`, `prop`, or
@@ -814,7 +870,7 @@ Two runs on the same inputs produce byte-identical output. The rules are:
 The sort of a sort is:
 
 ```text
-Type n : Type (n+1)
+Type L : Type (succ L)
 Prop   : Type 1
 SProp  : Type 1
 ```
@@ -827,14 +883,18 @@ if B : SProp then SProp
 if B : Type m then Type (max(level(A), m))
 ```
 
-`level(A)` is 0 when `A` is `Prop` or `SProp`. This is the impredicative-Prop
+`succ` and `max` are the normalized level operations; `level(A)` is 0 when `A`
+is `Prop` or `SProp`. This is the impredicative-Prop
 rule: a Pi whose codomain is a proposition is a proposition. `SProp` is also
 impredicative. The kernel computes this in `_piSort` in `doxa/lib/src/eval.dart`.
 
 Checking uses cumulativity: a term of type `Type n` checks against `Type m`
-when `n <= m`. Pi types are covariant in the codomain and contravariant in the
-domain. Definitional equality stays strict on levels; cumulativity never
-identifies two levels. Cumulativity does not cross sorts: `Prop` does not check
+when `levelLeq n m`, and two levels are equal when `levelEq` holds. Pi types
+are covariant in the codomain and contravariant in the domain. Definitional
+equality stays strict on levels; cumulativity never identifies two levels.
+Level constraints between metavariables are recorded and finalized at a
+declaration or successful tactic-alternative boundary; an unsatisfiable system
+is `LevelConstraintFailed`. Cumulativity does not cross sorts: `Prop` does not check
 against `Type 0`, and `Type 0` does not check against `Prop`.
 
 The kernel tests that pin these rules are in `doxa/test/subtype_test.dart`:
@@ -1146,7 +1206,10 @@ This increment does not provide:
 - a Lean, Coq, Agda, or Dedukti translation;
 - quotient or `SProp` declarations in the `rational-v1` or `stdlib` fragments;
 - a reserved export tag for `Quot.ind`;
-- universe polymorphism beyond the schema's `var` slot.
+- a universe-polymorphic prelude `Eq` and the quotient-sort boundary at higher
+  universes. The prelude declares `Eq[A: Type]` at `Type 0`, so `lift`'s result
+  type and `Quot.sound` remain restricted to `Type 0` even though the kernel
+  and the v3 schema carry declaration level parameters and level variables.
 
 These are limits of the first-increment design, not permanent project non-goals.
 The agreed dispositions for documented limits and the prioritized capability

@@ -1014,6 +1014,65 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  The instance chain is too deep; the search is stopped rather '
         'than continued.',
       );
+    case UnknownLevelVariable(:final name, :final span):
+      sb.writeln("${c.error('error')}: unknown level variable");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  no level parameter named "$name" is in scope');
+    case DuplicateLevelParam(:final name, :final span):
+      sb.writeln("${c.error('error')}: duplicate level parameter");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  level parameter "$name" is declared more than once');
+    case LevelAppArityMismatch(
+      :final target,
+      :final expected,
+      :final actual,
+      :final span,
+    ):
+      sb.writeln("${c.error('error')}: level application arity mismatch");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  "$target" takes $expected level parameter'
+        '${expected == 1 ? '' : 's'}, got $actual',
+      );
+    case UnexpectedLevelParams(:final target, :final span):
+      sb.writeln("${c.error('error')}: unexpected level parameters");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  "$target" uses the enclosing declaration level list; '
+        'it cannot declare its own level parameters',
+      );
+    case LevelConstraintFailed(
+      :final constraintId,
+      :final relation,
+      :final left,
+      :final right,
+      :final span,
+      :final substitution,
+    ):
+      sb.writeln("${c.error('error')}: level constraint failed");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  constraint #$constraintId: $left $relation $right; '
+        'resolved substitution: $substitution',
+      );
+    case UnsolvedLevelConstraint(
+      :final constraintId,
+      :final relation,
+      :final left,
+      :final right,
+      :final unsolvedLevelMetaIds,
+      :final span,
+    ):
+      sb.writeln("${c.error('error')}: unsolved level constraint");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  constraint #$constraintId: $left $relation $right');
+      sb.writeln(
+        '  unsolved level metavariables: ${unsolvedLevelMetaIds.join(', ')}',
+      );
+    case UnsolvedLevelMeta(:final metaId, :final reason, :final span):
+      sb.writeln("${c.error('error')}: unsolved level metavariable");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln('  ?u$metaId: $reason');
   }
   return sb.toString();
 }

@@ -45,6 +45,12 @@ final class DataDecl {
   /// declaration is a class/record projection source.
   final List<String> fieldNames;
 
+  /// The number of level parameters the declaration binds.
+  final int levelParamCount;
+
+  /// The level arguments of an instantiated declaration, or empty.
+  final List<Level> instantiatedLevels;
+
   /// Creates an inductive declaration.
   const DataDecl({
     required this.id,
@@ -55,7 +61,47 @@ final class DataDecl {
     required this.ctors,
     required this.paramsCovariant,
     required this.fieldNames,
+    this.levelParamCount = 0,
+    this.instantiatedLevels = const <Level>[],
   });
+
+  /// This declaration with [levels] substituted into every level
+  /// expression of its terms.
+  DataDecl instantiate(List<Level> levels) {
+    if (levelParamCount == 0) return this;
+    Term sub(Term t) => substituteLevelParams(t, levels);
+    return DataDecl(
+      id: id,
+      module: module,
+      params: [
+        for (final p in params)
+          TelescopeEntry(p.name, sub(p.type), implicit: p.implicit),
+      ],
+      indices: [
+        for (final i in indices)
+          TelescopeEntry(i.name, sub(i.type), implicit: i.implicit),
+      ],
+      sort: sub(sort),
+      ctors: [
+        for (final c in ctors)
+          CtorDecl(
+            dataName: c.dataName,
+            name: c.name,
+            args: [
+              for (final a in c.args)
+                TelescopeEntry(a.name, sub(a.type), implicit: a.implicit),
+            ],
+            resultIndices: [for (final t in c.resultIndices) sub(t)],
+            resultParams: [for (final t in c.resultParams) sub(t)],
+            type: sub(c.type),
+          ),
+      ],
+      paramsCovariant: paramsCovariant,
+      fieldNames: fieldNames,
+      levelParamCount: levelParamCount,
+      instantiatedLevels: levels,
+    );
+  }
 
   /// The number of parameters.
   int get paramCount => params.length;
@@ -124,6 +170,9 @@ final class TopDef {
   /// The full lambda arity, when recursive.
   final int? arity;
 
+  /// The number of level parameters the definition binds.
+  final int levelParamCount;
+
   /// Whether the recursion check has accepted this definition.
   bool verified;
 
@@ -137,6 +186,7 @@ final class TopDef {
     required this.group,
     required this.decreasingArg,
     required this.arity,
+    this.levelParamCount = 0,
     this.verified = false,
   });
 

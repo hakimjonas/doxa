@@ -26,7 +26,7 @@ void main() {
   const one = VConstr(dataId, 'succ', [zero]);
 
   Ctx ctxAt(int level) => Ctx(
-    [for (var i = 0; i < level; i++) const VType(0)],
+    [for (var i = 0; i < level; i++) const VType(LConst(0))],
     [for (var i = 0; i < level; i++) VNeutral(NVar(i), const <Value>[])],
     globals,
   );

@@ -40,16 +40,22 @@ and value representation, environment, conversion, and diagnostics.
 Fragment handling is structural. The manifest `fragment` must be a non-empty
 string; any non-empty name is accepted, including `rational-v1`, `toy-v1`,
 `stdlib`, and arbitrary fragment names. A missing, non-string, or empty
-fragment is rejected with `MalformedFragment`. Capabilities are still checked
-against `supportedCapabilities`, so an artifact that declares `quotients`,
-`quotient-elim`, or `sprop` is rejected with `UnsupportedCapability`.
+fragment is rejected with `MalformedFragment`. Capabilities are checked
+against `supportedCapabilities`; `universe-polymorphism` is supported, while
+an artifact that declares `quotients`, `quotient-elim`, or `sprop` is rejected
+with `UnsupportedCapability`. The artifact reader accepts `formatVersion` 1,
+2, and 3; a newer version is rejected with `UnsupportedFormatVersion`.
 
 ## Status
 
 Checkpoints A and the conversion/typing path of B are implemented: artifact
 parsing, the core and module hashes, the inductive records, the derived
 eliminator type, the branch-equation context, conversion with absolute de
-Bruijn levels, typing, group shape, and the toy-artifact checks.
+Bruijn levels, typing, group shape, and the toy-artifact checks. Schema v3
+level parameters, level variables, level arguments on references, `succ`,
+`max`, and `imax` are checked by `doxa_checker/lib/src/level.dart`, with
+canonical max-plus forms and guard enumeration; levels in values and
+references are compared and declaration level arguments are substituted.
 
 The rational-v1 fragment passes all 638 declarations with all 35 recursion
 groups verified. The package-wide `stdlib` fragment passes all 641

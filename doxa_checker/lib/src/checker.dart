@@ -274,7 +274,9 @@ final class _Checker {
     Ctx ctx,
   ) {
     if (inductiveSort is! VType) return;
-    if (argSort is VType && argSort.level <= inductiveSort.level) return;
+    if (argSort is VType && levelLeq(argSort.level, inductiveSort.level)) {
+      return;
+    }
     if (argSort is VProp || argSort is VSProp) return;
     throw CheckerError(
       'CtorArgSort',
@@ -524,9 +526,9 @@ final class _Checker {
 bool isSort(Value value) => value is VType || value is VProp || value is VSProp;
 
 /// The level of a sort.
-int levelOf(Value sort) => switch (sort) {
+Level levelOf(Value sort) => switch (sort) {
   VType(:final level) => level,
-  VProp() || VSProp() => 0,
+  VProp() || VSProp() => const LConst(0),
   _ =>
     throw const CheckerError('NotASort', 'CORE 8.1', 'the value is not a sort'),
 };
@@ -537,13 +539,40 @@ Value piSort(Value domainSort, Value codomainSort) {
   if (codomainSort is VSProp) return const VSProp();
   if (codomainSort is VType) {
     final a = levelOf(domainSort);
-    return VType(a > codomainSort.level ? a : codomainSort.level);
+    return VType(levelMax(a, codomainSort.level));
   }
   throw const CheckerError(
     'PiSort',
     'CORE 8.1',
     'the codomain sort is not a sort',
   );
+}
+
+/// Cumulativity: `got` is a subtype of `expected`.
+///
+/// Universes compare by entailment (`Type u <= Type v` iff `levelLeq(u, v)`),
+/// Pi types are contravariant in the domain and covariant in the codomain,
+/// and everything else delegates to strict conversion.
+bool subtype(Ctx ctx, Value got, Value expected) {
+  final left = whnf(got);
+  final right = whnf(expected);
+  if (left is VType && right is VType) {
+    return levelLeq(left.level, right.level);
+  }
+  if (left is VProp && right is VProp) return true;
+  if (left is VSProp && right is VSProp) return true;
+  if (left is VSProp && right is VProp) return true;
+  if (left is VPi && right is VPi) {
+    if (left.implicit != right.implicit) return false;
+    if (!subtype(ctx, right.domain, left.domain)) return false;
+    final fresh = VNeutral(NVar(ctx.level), const <Value>[]);
+    return subtype(
+      ctx.extend(right.domain, fresh),
+      left.codomain.apply(fresh),
+      right.codomain.apply(fresh),
+    );
+  }
+  return conv(ctx, got, expected);
 }
 
 final class _Equation {
@@ -686,7 +715,9 @@ bool conv(Ctx ctx, Value a, Value b) {
     final opened = apply(other, fresh);
     return conv(ctx, lam.body.apply(fresh), opened);
   }
-  if (left is VType && right is VType) return left.level == right.level;
+  if (left is VType && right is VType) {
+    return levelEq(left.level, right.level);
+  }
   if (left is VProp && right is VProp) return true;
   if (left is VSProp && right is VSProp) return true;
   if (left is VProof && right is VProof) return true;
@@ -697,7 +728,9 @@ bool conv(Ctx ctx, Value a, Value b) {
     return conv(ctx, left.codomain.apply(fresh), right.codomain.apply(fresh));
   }
   if (left is VData && right is VData) {
-    if (left.name != right.name || left.args.length != right.args.length) {
+    if (left.name != right.name ||
+        left.args.length != right.args.length ||
+        !_levelsEqual(left.levels, right.levels)) {
       return _mismatch(ctx, left, right);
     }
     for (var i = 0; i < left.args.length; i++) {
@@ -708,7 +741,8 @@ bool conv(Ctx ctx, Value a, Value b) {
   if (left is VConstr && right is VConstr) {
     if (left.dataName != right.dataName ||
         left.ctorName != right.ctorName ||
-        left.args.length != right.args.length) {
+        left.args.length != right.args.length ||
+        !_levelsEqual(left.levels, right.levels)) {
       return _mismatch(ctx, left, right);
     }
     final data = ctx.globals.data[left.dataName];
@@ -765,7 +799,8 @@ bool conv(Ctx ctx, Value a, Value b) {
   }
   if (left is VFun && right is VFun) {
     if (left.def.id != right.def.id ||
-        left.spine.length != right.spine.length) {
+        left.spine.length != right.spine.length ||
+        !_levelsEqual(left.levels, right.levels)) {
       return _mismatch(ctx, left, right);
     }
     for (var i = 0; i < left.spine.length; i++) {
@@ -844,7 +879,7 @@ String _equationDiagnostics(int level) {
 }
 
 bool _valueEquals(Value a, Value b) {
-  if (a is VType && b is VType) return a.level == b.level;
+  if (a is VType && b is VType) return levelEq(a.level, b.level);
   if (a is VProp && b is VProp) return true;
   if (a is VSProp && b is VSProp) return true;
   if (a is VProof && b is VProof) return true;
@@ -852,15 +887,20 @@ bool _valueEquals(Value a, Value b) {
     return _neutralEquals(a.head, b.head) && _valueListsEqual(a.args, b.args);
   }
   if (a is VData && b is VData) {
-    return a.name == b.name && _valueListsEqual(a.args, b.args);
+    return a.name == b.name &&
+        _levelsEqual(a.levels, b.levels) &&
+        _valueListsEqual(a.args, b.args);
   }
   if (a is VConstr && b is VConstr) {
     return a.dataName == b.dataName &&
         a.ctorName == b.ctorName &&
+        _levelsEqual(a.levels, b.levels) &&
         _valueListsEqual(a.args, b.args);
   }
   if (a is VFun && b is VFun) {
-    return a.def.id == b.def.id && _valueListsEqual(a.spine, b.spine);
+    return a.def.id == b.def.id &&
+        _levelsEqual(a.levels, b.levels) &&
+        _valueListsEqual(a.spine, b.spine);
   }
   if (a is VMatch && b is VMatch) {
     return _valueEquals(a.scrutinee, b.scrutinee) &&
@@ -872,7 +912,9 @@ bool _valueEquals(Value a, Value b) {
 
 bool _neutralEquals(Neutral a, Neutral b) {
   if (a is NVar && b is NVar) return a.level == b.level;
-  if (a is NTop && b is NTop) return a.name == b.name;
+  if (a is NTop && b is NTop) {
+    return a.name == b.name && _levelsEqual(a.levels, b.levels);
+  }
   if (a is NProj && b is NProj) {
     return a.field == b.field && _valueEquals(a.expr, b.expr);
   }
@@ -894,7 +936,9 @@ bool _valueListsEqual(List<Value> a, List<Value> b) {
 
 bool _sameHead(Neutral a, Neutral b) {
   if (a is NVar && b is NVar) return a.level == b.level;
-  if (a is NTop && b is NTop) return a.name == b.name;
+  if (a is NTop && b is NTop) {
+    return a.name == b.name && _levelsEqual(a.levels, b.levels);
+  }
   if (a is NRec && b is NRec) {
     return a.dataName == b.dataName &&
         a.motiveSort == b.motiveSort &&
@@ -911,6 +955,14 @@ bool _listEquals<T>(List<T> a, List<T> b) {
   return true;
 }
 
+bool _levelsEqual(List<Level> a, List<Level> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!levelEq(a[i], b[i])) return false;
+  }
+  return true;
+}
+
 bool _irrelevance(Ctx ctx, Value a, Value b) {
   final typeA = inferValueType(ctx, a);
   if (typeA == null) return false;
@@ -922,11 +974,16 @@ bool _irrelevance(Ctx ctx, Value a, Value b) {
 
 /// Infers enough of a value's type to classify its sort.
 Value? inferValueType(Ctx ctx, Value value) => switch (value) {
-  VType(:final level) => VType(level + 1),
-  VProp() => const VType(1),
-  VSProp() => const VType(1),
-  VData(:final name) => _sortOfData(ctx, name),
-  VConstr(:final dataName, :final args) => _dataType(ctx, dataName, args),
+  VType(:final level) => VType(levelSucc(level)),
+  VProp() => const VType(LConst(1)),
+  VSProp() => const VType(LConst(1)),
+  VData(:final name, :final levels) => _sortOfData(ctx, name, levels),
+  VConstr(:final dataName, :final levels, :final args) => _dataType(
+    ctx,
+    dataName,
+    args,
+    levels,
+  ),
   VProof(:final type) => type,
   VPi(:final codomain) => _inferPiType(ctx, codomain),
   _ => null,
@@ -937,20 +994,35 @@ Value _inferPiType(Ctx ctx, Closure codomain) {
   final body = codomain.apply(fresh);
   if (isPropSorted(ctx, body)) return const VProp();
   if (isSPropSorted(ctx, body)) return const VSProp();
-  return const VType(0);
+  return const VType(LConst(0));
 }
 
-Value? _sortOfData(Ctx ctx, String name) {
+Value? _sortOfData(
+  Ctx ctx,
+  String name, [
+  List<Level> levels = const <Level>[],
+]) {
   final data = ctx.globals.data[name];
   if (data == null) return null;
-  return eval(data.sort, Env(const <Value>[], ctx.globals));
+  final instantiated =
+      levels.length == data.levelParamCount ? data.instantiate(levels) : data;
+  return eval(instantiated.sort, Env(const <Value>[], ctx.globals));
 }
 
-Value? _dataType(Ctx ctx, String dataName, List<Value> args) {
+Value? _dataType(
+  Ctx ctx,
+  String dataName,
+  List<Value> args, [
+  List<Level> levels = const <Level>[],
+]) {
   final data = ctx.globals.data[dataName];
   if (data == null) return null;
   final p = data.paramCount;
-  return VData(dataName, args.length >= p ? args.sublist(0, p) : args);
+  return VData(
+    dataName,
+    args.length >= p ? args.sublist(0, p) : args,
+    levels: levels,
+  );
 }
 
 /// True when [type] is a Prop-sorted type.
@@ -972,11 +1044,11 @@ bool isSPropSorted(Ctx ctx, Value type) =>
 
 /// Infers the type of [term].
 Value inferType(Ctx ctx, Term term) => switch (term) {
-  TType(:final level) => VType(level + 1),
-  TProp() => const VType(1),
-  TSProp() => const VType(1),
+  TType(:final level) => VType(levelSucc(level)),
+  TProp() => const VType(LConst(1)),
+  TSProp() => const VType(LConst(1)),
   TBound(:final index) => ctx.types[ctx.types.length - 1 - index],
-  TTop(:final name) => _inferTop(ctx, name),
+  TTop(:final name, :final levels) => _inferTop(ctx, name, levels),
   TApp(:final fn, :final arg) => _inferApp(ctx, fn, arg),
   TLam(:final domain, :final body, :final implicit) => _inferLam(
     ctx,
@@ -990,26 +1062,24 @@ Value inferType(Ctx ctx, Term term) => switch (term) {
     codomain,
     implicit,
   ),
-  TData(:final name, :final args) => _inferData(ctx, name, args),
-  TConstr(:final dataName, :final ctorName, :final args) => _inferConstr(
+  TData(:final name, :final args, :final levels) => _inferData(
     ctx,
-    dataName,
-    ctorName,
+    name,
     args,
+    levels,
   ),
-  TRec(:final dataName, :final motiveSort, :final branches) => _inferRec(
-    ctx,
-    dataName,
-    motiveSort,
-    branches,
-  ),
+  TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+    _inferConstr(ctx, dataName, ctorName, args, levels),
+  TRec(:final dataName, :final motiveSort, :final branches, :final levels) =>
+    _inferRec(ctx, dataName, motiveSort, branches, levels),
   TMutualRec(
     :final members,
     :final member,
     :final motiveSorts,
     :final branches,
+    :final levels,
   ) =>
-    _inferMutualRec(ctx, members, member, motiveSorts, branches),
+    _inferMutualRec(ctx, members, member, motiveSorts, branches, levels),
   TMatch(:final scrutinee, :final motive, :final cases) => _inferMatch(
     ctx,
     scrutinee,
@@ -1019,7 +1089,7 @@ Value inferType(Ctx ctx, Term term) => switch (term) {
   TProj(:final expr, :final field) => _inferProj(ctx, expr, field),
 };
 
-Value _inferTop(Ctx ctx, String name) {
+Value _inferTop(Ctx ctx, String name, List<Level> levels) {
   final def = ctx.globals.defs[name];
   if (def == null) {
     throw CheckerError(
@@ -1028,7 +1098,18 @@ Value _inferTop(Ctx ctx, String name) {
       'no declaration "$name"',
     );
   }
-  return eval(def.type, Env(const <Value>[], ctx.globals));
+  if (levels.length != def.levelParamCount) {
+    throw CheckerError(
+      'LevelInstantiationArity',
+      'CORE 3',
+      'declaration "$name" expects ${def.levelParamCount} level arguments, '
+          'got ${levels.length}',
+    );
+  }
+  return eval(
+    substituteLevelParams(def.type, levels),
+    Env(const <Value>[], ctx.globals),
+  );
 }
 
 Value _inferApp(Ctx ctx, Term fn, Term arg) {
@@ -1087,11 +1168,20 @@ Value _inferPi(Ctx ctx, Term domain, Term codomain, bool implicit) {
   return piSort(domainSort, codomainSort);
 }
 
-Value _inferData(Ctx ctx, String name, List<Term> args) {
-  final data = ctx.globals.data[name];
-  if (data == null) {
+Value _inferData(Ctx ctx, String name, List<Term> args, List<Level> levels) {
+  final rawData = ctx.globals.data[name];
+  if (rawData == null) {
     throw CheckerError('UnknownInductive', 'CORE 2.2', 'no inductive "$name"');
   }
+  if (levels.length != rawData.levelParamCount) {
+    throw CheckerError(
+      'LevelInstantiationArity',
+      'CORE 3',
+      'inductive "$name" expects ${rawData.levelParamCount} level arguments, '
+          'got ${levels.length}',
+    );
+  }
+  final data = rawData.instantiate(levels);
   final values = <Value>[];
   final entries = [...data.params, ...data.indices];
   if (args.length != entries.length) {
@@ -1113,16 +1203,35 @@ Value _inferData(Ctx ctx, String name, List<Term> args) {
   return eval(data.sort, Env(const <Value>[], ctx.globals));
 }
 
-Value _inferConstr(Ctx ctx, String dataName, String ctorName, List<Term> args) {
-  final data = ctx.globals.data[dataName];
-  final ctor = ctx.globals.ctor(dataName, ctorName);
-  if (data == null || ctor == null) {
+Value _inferConstr(
+  Ctx ctx,
+  String dataName,
+  String ctorName,
+  List<Term> args,
+  List<Level> levels,
+) {
+  final rawData = ctx.globals.data[dataName];
+  final rawCtor = ctx.globals.ctor(dataName, ctorName);
+  if (rawData == null || rawCtor == null) {
     throw CheckerError(
       'UnknownConstructor',
       'CORE 2.2',
       'no constructor "$dataName.$ctorName"',
     );
   }
+  if (levels.length != rawData.levelParamCount) {
+    throw CheckerError(
+      'LevelInstantiationArity',
+      'CORE 3',
+      'inductive "$dataName" expects ${rawData.levelParamCount} level '
+          'arguments, got ${levels.length}',
+    );
+  }
+  final data = rawData.instantiate(levels);
+  final ctor = data.ctors.firstWhere(
+    (c) => c.name == ctorName,
+    orElse: () => rawCtor,
+  );
   final entries = [
     for (final p in data.params) p,
     for (final a in ctor.args) a,
@@ -1150,7 +1259,7 @@ Value _inferConstr(Ctx ctx, String dataName, String ctorName, List<Term> args) {
   final indices = [
     for (final index in ctor.resultIndices) eval(index, resultEnv),
   ];
-  return VData(dataName, [...params, ...indices]);
+  return VData(dataName, [...params, ...indices], levels: levels);
 }
 
 Value _inferRec(
@@ -1158,16 +1267,26 @@ Value _inferRec(
   String dataName,
   Term? motiveSort,
   List<String> branches,
+  List<Level> levels,
 ) {
-  final data = ctx.globals.data[dataName];
-  if (data == null) {
+  final rawData = ctx.globals.data[dataName];
+  if (rawData == null) {
     throw CheckerError(
       'UnknownInductive',
       'CORE 2.3',
       'no inductive "$dataName" for a recursor',
     );
   }
-  return recursorType(data, motiveSort, branches);
+  if (levels.length != rawData.levelParamCount) {
+    throw CheckerError(
+      'LevelInstantiationArity',
+      'CORE 3',
+      'inductive "$dataName" expects ${rawData.levelParamCount} level '
+          'arguments, got ${levels.length}',
+    );
+  }
+  final data = rawData.instantiate(levels);
+  return recursorType(data, motiveSort, branches, levels: levels);
 }
 
 Value _inferMutualRec(
@@ -1176,6 +1295,7 @@ Value _inferMutualRec(
   String member,
   List<Term?> motiveSorts,
   List<String> branches,
+  List<Level> levels,
 ) {
   final globals = ctx.globals;
   if (globals.blockFor(members) == null) {
@@ -1200,7 +1320,8 @@ Value _inferMutualRec(
           '${members.length} block members',
     );
   }
-  final block = <DataDecl>[];
+  final rawBlock = <DataDecl>[];
+  var expectedLevelCount = 0;
   for (final id in members) {
     final data = globals.data[id];
     if (data == null) {
@@ -1210,7 +1331,25 @@ Value _inferMutualRec(
         'no inductive "$id" for a block member',
       );
     }
-    block.add(data);
+    rawBlock.add(data);
+    expectedLevelCount += data.levelParamCount;
+  }
+  if (levels.length != expectedLevelCount) {
+    throw CheckerError(
+      'MutualLevelArity',
+      'CORE 3',
+      'mutual block ${members.join(', ')} expects $expectedLevelCount level '
+          'arguments, got ${levels.length}',
+    );
+  }
+  final block = <DataDecl>[];
+  var levelOffset = 0;
+  for (final data in rawBlock) {
+    final count = data.levelParamCount;
+    block.add(
+      data.instantiate(levels.sublist(levelOffset, levelOffset + count)),
+    );
+    levelOffset += count;
   }
   final shared = block.first;
   for (final data in block.skip(1)) {
@@ -1257,7 +1396,12 @@ Value _inferMutualRec(
       );
     }
   }
-  return mutualRecursorType(block, members.indexOf(member), motiveSorts);
+  return mutualRecursorType(
+    block,
+    members.indexOf(member),
+    motiveSorts,
+    levels: levels,
+  );
 }
 
 Value _inferMatch(
@@ -1274,14 +1418,15 @@ Value _inferMatch(
       'the match scrutinee is not an inductive value',
     );
   }
-  final data = ctx.globals.data[scrutineeType.name];
-  if (data == null) {
+  final rawData = ctx.globals.data[scrutineeType.name];
+  if (rawData == null) {
     throw const CheckerError(
       'MatchScrutinee',
       'CORE 8.3',
       'the match scrutinee has no inductive declaration',
     );
   }
+  final data = rawData.instantiate(scrutineeType.levels);
   if (motive == null) {
     return _inferNullMotiveMatch(
       ctx,
@@ -1348,7 +1493,10 @@ _OpenedArm _openArm(
   return _OpenedArm(
     armCtx,
     values,
-    VConstr(data.id, ctor.name, [...params, ...values]),
+    VConstr(data.id, ctor.name, [
+      ...params,
+      ...values,
+    ], levels: data.instantiatedLevels),
   );
 }
 
@@ -1593,7 +1741,7 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
     return;
   }
   final actual = inferType(ctx, term);
-  if (!conv(ctx, actual, expected)) {
+  if (!subtype(ctx, actual, expected)) {
     throw CheckerError(
       'TypeMismatch',
       'CORE 8.2',
@@ -2038,16 +2186,16 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         );
       }
       return VNeutral(head, newArgs);
-    case VData(:final name, :final args):
+    case VData(:final name, :final args, :final levels):
       return VData(name, [
         for (final arg in args)
           _substLevel(arg, targetLevel, replacement, level),
-      ]);
-    case VConstr(:final dataName, :final ctorName, :final args):
+      ], levels: levels);
+    case VConstr(:final dataName, :final ctorName, :final args, :final levels):
       return VConstr(dataName, ctorName, [
         for (final arg in args)
           _substLevel(arg, targetLevel, replacement, level),
-      ]);
+      ], levels: levels);
     case VProof(:final type, :final term, :final env):
       return VProof(
         _substLevel(type, targetLevel, replacement, level),
@@ -2057,11 +2205,11 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
             _substLevel(value, targetLevel, replacement, level),
         ], env.globals),
       );
-    case VFun(:final def, :final spine):
+    case VFun(:final def, :final spine, :final levels):
       return VFun(def, [
         for (final arg in spine)
           _substLevel(arg, targetLevel, replacement, level),
-      ]);
+      ], levels: levels);
     case VMatch(
       :final scrutinee,
       :final cases,
@@ -2134,11 +2282,20 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
 // ---------------------------------------------------------------------------
 
 /// The full Pi type of a derived eliminator.
-Value recursorType(DataDecl data, Term? motiveSort, List<String> branches) {
+Value recursorType(
+  DataDecl data,
+  Term? motiveSort,
+  List<String> branches, {
+  List<Level>? levels,
+}) {
+  final used =
+      levels != null && data.levelParamCount == levels.length
+          ? data.instantiate(levels)
+          : data;
   final globals = _globalsFromActive();
   final env = Env(const <Value>[], globals);
   return _buildRecursor(
-    data,
+    used,
     motiveSort,
     branches,
     const <Value>[],
@@ -2251,7 +2408,10 @@ Value _buildRecursor(
       ),
     );
   }
-  final scrutineeType = VData(data.id, [...params, ...indices]);
+  final scrutineeType = VData(data.id, [
+    ...params,
+    ...indices,
+  ], levels: data.instantiatedLevels);
   return VPi(
     scrutineeType,
     FnClosure((scrutinee) => _applyMotive(motive, indices, scrutinee)),
@@ -2271,14 +2431,28 @@ Value _motiveType(DataDecl data, Term? motiveSort, List<Value> params) {
 Value mutualRecursorType(
   List<DataDecl> block,
   int memberIndex,
-  List<Term?> motiveSorts,
-) {
+  List<Term?> motiveSorts, {
+  List<Level>? levels,
+}) {
+  final usedBlock = <DataDecl>[];
+  var offset = 0;
+  for (final data in block) {
+    final count = data.levelParamCount;
+    if (levels != null &&
+        levels.length >= offset + count &&
+        data.instantiatedLevels.isEmpty) {
+      usedBlock.add(data.instantiate(levels.sublist(offset, offset + count)));
+    } else {
+      usedBlock.add(data);
+    }
+    offset += count;
+  }
   final branches = [
-    for (final data in block)
+    for (final data in usedBlock)
       for (final ctor in data.ctors) ctor.name,
   ];
   return _buildMutualRecursor(
-    block,
+    usedBlock,
     memberIndex,
     branches,
     motiveSorts,
@@ -2408,7 +2582,10 @@ Value _buildMutualRecursor(
     );
   }
   return VPi(
-    VData(eliminated.id, [...params, ...indices]),
+    VData(eliminated.id, [
+      ...params,
+      ...indices,
+    ], levels: eliminated.instantiatedLevels),
     FnClosure(
       (scrutinee) => _applyMotive(motives[memberIndex], indices, scrutinee),
     ),
@@ -2516,7 +2693,10 @@ Value _buildMutualMethodIHs(
   }
   return apply(
     result,
-    VConstr(block[ownerIndex].id, ctor.name, [...params, ...args]),
+    VConstr(block[ownerIndex].id, ctor.name, [
+      ...params,
+      ...args,
+    ], levels: block[ownerIndex].instantiatedLevels),
   );
 }
 
@@ -2638,7 +2818,10 @@ Value _buildMotiveIndices(
       implicit: data.indices[i].implicit,
     );
   }
-  final scrutineeType = VData(data.id, [...params, ...indices]);
+  final scrutineeType = VData(data.id, [
+    ...params,
+    ...indices,
+  ], levels: data.instantiatedLevels);
   return VPi(scrutineeType, FnClosure((_) => sort));
 }
 
@@ -2711,7 +2894,13 @@ Value _buildMethodIHs(
   for (final idx in resultIndices) {
     result = apply(result, idx);
   }
-  return apply(result, VConstr(data.id, ctor.name, [...params, ...args]));
+  return apply(
+    result,
+    VConstr(data.id, ctor.name, [
+      ...params,
+      ...args,
+    ], levels: data.instantiatedLevels),
+  );
 }
 
 Value _ihType(

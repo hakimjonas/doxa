@@ -121,6 +121,16 @@ int _decodeTerms(Object? node) {
   return 0;
 }
 
+/// The subterm lengths that would carry an optional levels list after
+/// [tag] for each compact node tag.
+List<int> hasLevelsFor(int tag) => switch (tag) {
+  7 => [4],
+  8 || 9 => [5],
+  16 => [3],
+  17 => [6],
+  _ => const <int>[],
+};
+
 void main() {
   late Directory temp;
   late ExportResult result;
@@ -145,7 +155,7 @@ void main() {
   });
 
   test('manifest fields, modules, hashes, and graph', () {
-    expect(manifest['formatVersion'], 2);
+    expect(manifest['formatVersion'], 3);
     expect(manifest['compiler'], {
       'name': 'doxa',
       'version': File('../VERSION').readAsStringSync().trim(),
@@ -159,6 +169,23 @@ void main() {
       'proof-irrelevance',
       'universes',
     ]);
+    // Monomorphic v3 exports omit the level fields and the
+    // universe-polymorphism capability, and keep the v2 core bytes.
+    expect(manifest['capabilities'], isNot(contains('universe-polymorphism')));
+    final toyCore = artifact['core'] as Map<String, Object?>;
+    for (final declaration
+        in (toyCore['declarations'] as List<dynamic>)
+            .cast<Map<String, Object?>>()) {
+      expect(declaration.containsKey('levelParamCount'), isFalse);
+    }
+    for (final node
+        in (toyCore['subterms'] as List<dynamic>).cast<List<Object?>>()) {
+      if (node.isEmpty) continue;
+      final tag = node.first;
+      if (tag is int && {7, 8, 9, 16, 17}.contains(tag)) {
+        expect(node.length, isNot(anyOf(hasLevelsFor(tag))));
+      }
+    }
 
     final modules =
         (manifest['modules'] as List<dynamic>).cast<Map<String, Object?>>();
@@ -1150,6 +1177,118 @@ val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
           'ExportQuotientOutOfFragment',
         ),
       ),
+    );
+  });
+
+  test('monomorphic v3 keeps the v2 core bytes', () {
+    final v2 =
+        jsonDecode(
+              File(
+                '../doxa_checker/test/fixtures/toy.export.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    expect((v2['manifest']! as Map<String, Object?>)['formatVersion'], 2);
+    expect(canonicalJson(artifact['core']), canonicalJson(v2['core']));
+    expect(
+      manifest['coreSha256'],
+      (v2['manifest']! as Map<String, Object?>)['coreSha256'],
+    );
+    expect(manifest['formatVersion'], 3);
+  });
+
+  test('polymorphic export uses level tags and the v3 capability', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-poly-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const path = 'test/fixtures/export/poly_levels.doxa';
+    final result = exportFragment(
+      root: _source(path),
+      allowedModules: {'poly_levels', preludeModuleId},
+      fragmentName: 'poly-v1',
+      outDir: dir,
+      write: false,
+    );
+    final poly = _json(result);
+    final polyManifest = poly['manifest']! as Map<String, Object?>;
+    expect(polyManifest['formatVersion'], 3);
+    expect(polyManifest['capabilities'], contains('universe-polymorphism'));
+    final polySummary = jsonDecode(result.text) as Map<String, Object?>;
+    final core = polySummary['core']! as Map<String, Object?>;
+    final listDecl = (core['declarations']! as List<dynamic>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((d) => d['id'] == 'poly_levels/List');
+    expect(listDecl['levelParamCount'], 1);
+    expect(_decl(polySummary, 'poly_levels/List')['params'], [
+      {
+        'name': 'A',
+        'type': {
+          'tag': 'type',
+          'level': {'tag': 'var', 'index': 0},
+        },
+      },
+    ]);
+    final subterms = (core['subterms']! as List<dynamic>).cast<List<Object?>>();
+    expect(
+      subterms.any(
+        (node) =>
+            node.first == 0 &&
+            node.length == 2 &&
+            node[1].toString() == '[1, 0]',
+      ),
+      isTrue,
+    );
+    expect(
+      ((core['declarations']! as List<dynamic>)
+          .cast<Map<String, Object?>>()
+          .firstWhere((d) => d['id'] == 'poly_levels/id'))['levelParamCount'],
+      1,
+    );
+    expect(
+      _decl(polySummary, 'poly_levels/sample')['body'],
+      isA<Map<String, Object?>>(),
+    );
+  });
+
+  test('alpha-renaming level parameters leaves the core identical', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-alpha-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    String source(String levelName) => '''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val id.{$levelName} : (A: Type $levelName) -> A -> A :=
+  (A: Type $levelName) => (x: A) => x
+
+val result : Nat := id Nat zero
+''';
+    final firstDir = Directory('${dir.path}/first')..createSync();
+    final secondDir = Directory('${dir.path}/second')..createSync();
+    final firstPath = '${firstDir.path}/renamed.doxa';
+    final secondPath = '${secondDir.path}/renamed.doxa';
+    File(firstPath).writeAsStringSync(source('u'));
+    File(secondPath).writeAsStringSync(source('v'));
+    final first = exportFragment(
+      root: _source(firstPath),
+      allowedModules: {'renamed', preludeModuleId},
+      fragmentName: 'alpha-v1',
+      outDir: Directory('${dir.path}/out1'),
+      write: false,
+    );
+    final second = exportFragment(
+      root: _source(secondPath),
+      allowedModules: {'renamed', preludeModuleId},
+      fragmentName: 'alpha-v1',
+      outDir: Directory('${dir.path}/out2'),
+      write: false,
+    );
+    final a = _json(first);
+    final b = _json(second);
+    expect(canonicalJson(a['core']), canonicalJson(b['core']));
+    expect(
+      (a['manifest']! as Map<String, Object?>)['coreSha256'],
+      (b['manifest']! as Map<String, Object?>)['coreSha256'],
     );
   });
 

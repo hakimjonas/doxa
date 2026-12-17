@@ -105,7 +105,8 @@ class _Printer {
   String _prettyLevel(Level l) => switch (l) {
     LLevel(level: 0) => 'Type',
     LLevel(:final level) => 'Type $level',
-    LVar(:final name) => 'Type $name',
+    LVar(:final index) => 'Type _u$index',
+    LMeta(:final id) => 'Type ?$id',
     LSucc(:final of) => 'Type (succ ${_prettyLevel(of)})',
     LMax(:final lhs, :final rhs) =>
       'Type (max ${_prettyLevel(lhs)} ${_prettyLevel(rhs)})',

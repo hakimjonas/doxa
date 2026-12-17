@@ -2608,6 +2608,8 @@ final class LspHandler {
         break;
       case SIdentKind(:final name):
         idents.add((name: name, start: expr.span.start));
+      case SLevelAppKind(:final target):
+        _walkExpr(target, positions, binderTypes, idents, occurrences);
       case SDotKind(:final qualifier):
         _walkExpr(qualifier, positions, binderTypes, idents, occurrences);
       case SAppKind(:final fn, :final arg):

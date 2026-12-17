@@ -122,18 +122,18 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-16)
+## Current position (2026-12-17)
 
-Verified on 2026-12-16: kernel 1061 tests, tooling 1084 tests, checker 95
-tests, and stdlib 6 tests; the doc-block run checks 76 blocks, 24 fragments,
+Verified on 2026-12-17: kernel 1084 tests, tooling 1088 tests, checker 101
+tests, and stdlib 6 tests; the doc-block run checks 77 blocks, 24 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
-`ca8caf0dad0b87bb20ba4fa88c655cdeff5f6116b28d3bdfe95ee9a1f3026124`
+`ca9733e8b064b5be41d8b1d6965d52f01a60566b9cb72fdd2bd134acd186d0b5`
 (641 declarations, 28 inductives, 613 definitions, 38 modules, 35 groups; core
 hash `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f`;
 trust manifest `docs/trust/stdlib.json` SHA-256
 `2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483`). The
-stable `rational-v1` slice is unchanged at file
-`77c11a6cb2b56a49783c450d22c1e5b372a3c9aee75dbabd84906da6639f0b20`
+stable `rational-v1` slice exports as file
+`05671dea9b59187fcccb9ed7a56e60302b21ede443fced8f78995be1eb07ff1a`
 (638 declarations, 24 modules, and 35 groups; core hash
 `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`; trust
 manifest `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d`).
@@ -167,9 +167,10 @@ reports `expected <sort>, found Unknown`. The Eq universe is monomorphic: the
 prelude declares `Eq[A: Type]` with its carrier at `Type 0`
 (`doxa_stdlib/lib/stdlib/prelude.doxa:17`), so `lift`'s result type and
 `Quot.sound` are restricted to `Type 0` even though the quotient carrier is
-not, and the kernel has no universe polymorphism (`docs/RELEASE_NOTES.md`
-"Known limitations"; agreed direction in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-item 6). The quotient tests are
+not. The kernel, surface, v3 export, and independent checker implement
+universe level parameters and level expressions; updating the prelude `Eq` to
+be universe-polymorphic is the remaining part of
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6. The quotient tests are
 `doxa/test/quotient_test.dart` and
 `doxa_tooling/test/quotient_surface_test.dart`.
 The termination surface covers structural recursion, a parameter measure, a
@@ -223,7 +224,10 @@ regressions are
 `checker_test.dart`, and `doxa_checker/test/value_test.dart` for the iterative
 application and the quote memo.
 
-The core export is now schema v2 with a shared subterm table. The
+The core export uses schema v3, which keeps the shared subterm table
+introduced in v2 and adds declaration level parameters and level expressions.
+Monomorphic fragments omit the new fields and keep the v2 core bytes and
+`coreSha256`; only `manifest.formatVersion` changes. The
 638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
 551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
 the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
@@ -231,7 +235,8 @@ reads the 638-declaration fragment in 1.3 s and 273 MB and the 638-declaration
 `algebraVec` artifact in 1.3–1.5 s and 275 MB. Before the proof-field fix the
 fragment took 3.5 s and the `algebraVec` artifact 3.7 s; the two `Rat`
 evaluations accounted for about 2.0 s, which the fix recovers. Readers still
-accept v1 artifacts, and the semantic layer keeps the inline term form.
+accept v1, v2, and v3 artifacts, and the semantic layer keeps the inline term
+form.
 Sharing identical declarations across modules is a separate artifact-size
 optimization.
 

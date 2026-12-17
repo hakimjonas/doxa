@@ -189,7 +189,7 @@ void main() {
       expect(metas.isSolved(a), isFalse);
       expect(metas.isSolved(b), isFalse);
       expect(metas.constraints, hasLength(1));
-      final c = metas.constraints.single;
+      final c = metas.constraints.single as TermPostponedConstraint;
       expect(c.kind, PostponedConstraintKind.deferredUnificationEquation);
       expect(c.reason, contains('validation postponed'));
     });
@@ -226,7 +226,7 @@ void main() {
       expect(r, isA<ConvPostponed>());
       expect(metas.isSolved(m), isFalse);
       expect(metas.constraints, hasLength(1));
-      final c = metas.constraints.single;
+      final c = metas.constraints.single as TermPostponedConstraint;
       expect(c.kind, PostponedConstraintKind.deferredUnificationEquation);
       expect(c.reason, contains('same-meta solution validation postponed'));
     });
