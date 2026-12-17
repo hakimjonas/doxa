@@ -22,6 +22,7 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 
 **Core calculus**
 - CIC kernel with predicative cumulative `Type 0 : Type 1 : Type 2 : ...` and impredicative `Prop`
+- Universe polymorphism with declaration level parameters, explicit and inferred level arguments, canonical max-plus normalization, `imax` guard decisions, and deferred level constraints finalized at declaration and tactic-alternative boundaries
 - Bidirectional type inference and checking
 - Normalization by Evaluation with α, β, η, and ι equivalence
 - Defunctionalized interpreter — every kernel path is stack-safe and O(N) in term size
@@ -113,7 +114,11 @@ checked programs outside the exported fragments and their trust manifests.
 - LSP language server (`doxa lsp`): hover, go-to-definition, completion, diagnostics
 - WasmGC browser demo (`doxa_tooling/web/doxa_check.wasm`)
 - Structured JSON output for programmatic consumers
-- The export semantic layer carries tactic blocks and source recursion
+- The export schema is v3: declaration level parameters, reference level
+  arguments, and compact and inline level encodings are optional fields, and
+  the `universe-polymorphism` capability is declared when a fragment uses
+  them. Monomorphic exports omit the new fields and keep the v2 core bytes and
+  `coreSha256`; the independent checker accepts formats 1, 2, and 3. The export semantic layer carries tactic blocks and source recursion
   records. The recursion `encoding` is `acc-rect` for the single-measure
   measured encoder and `lexicographic-tuple` for the two-parameter
   lexicographic encoder, and null on the guarded recursive path; a nested
@@ -148,6 +153,7 @@ checked programs outside the exported fragments and their trust manifests.
   accepted. `=` is the propositional equality `Eq A lhs rhs`, and `==` remains
   the boolean test. A `type` alias keeps `=`.
 - Implicit arguments (`{A: Type}`) and explicit type parameters (`[A: Type]`)
+- Level parameters (`.{u, v}`), explicit level applications (`name.{e1, ...}`), and `Type` level expressions (`Type u`, `Type (succ (max u v))`)
 - Typeclasses: single-parameter classes, class-qualified projections
   (`Class.method`), superclasses with the derived parent dictionary,
   multi-parameter classes, local dictionaries, parameterised instances with
@@ -202,7 +208,7 @@ checked programs outside the exported fragments and their trust manifests.
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 76 blocks,
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 77 blocks,
   skips 24 marked fragments, and skips 2 marked reproducers
 
 ## Recursion measures
@@ -289,15 +295,16 @@ agreed dispositions and the proposed priority map are in
 
 ## Known limitations
 
-- **Universe polymorphism**: the kernel has a hierarchy of concrete levels
-  (`Type 0 : Type 1 : ...`) with cumulativity, and conversion is strict on
-  levels. It has no quantification over universe variables. Library code is
-  written at concrete levels. `docs/SPEC_COVERAGE.md` maps the universe
-  clauses in "Terms and sorts" (`doxa/test/subtype_test.dart`); those tests
-  exercise concrete levels, not polymorphism. The agreed direction is to
-  implement universe polymorphism with a universe-polymorphic `Eq` and the
-  quotient-sort interaction ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6);
-  current behavior is unchanged.
+- **Universe polymorphism**: the kernel, surface, v3 export, and independent
+  checker implement declaration level parameters, level variables,
+  `succ`/`max`/`imax`, cumulativity through `levelLeq`, and deferred level
+  constraints finalized at declaration and tactic-alternative boundaries.
+  Library code stays at concrete levels, and the prelude still declares
+  `Eq[A: Type]` at `Type 0`; a universe-polymorphic `Eq` and the quotient-sort
+  interaction at higher universes remain part of
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6. `docs/SPEC_COVERAGE.md`
+  maps the universe clauses in "Terms and sorts"
+  (`doxa/test/subtype_test.dart`, `doxa/test/level_test.dart`).
 - **Mutual block parameter telescopes**: a block whose members do not share
   one parameter telescope gets no combined heads; its per-member recursors
   remain. A per-member parameter form is a documented limit; the agreed
@@ -314,11 +321,11 @@ agreed dispositions and the proposed priority map are in
   limit is the monomorphic prelude `Eq[A: Type]` at `Type 0`
   (`doxa_stdlib/lib/stdlib/prelude.doxa:17`): `lift`'s result type and
   `Quot.sound` are restricted to `Type 0` (a higher-sort lift fails at its
-  compatibility proof), and the kernel has no universe polymorphism. The
-  quotient-surface tests are in
+  compatibility proof). The prelude `Eq` update is part of
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6. The quotient-surface tests are in
   `doxa_tooling/test/quotient_surface_test.dart`. Quotient export and
   independent-checker support are not implemented; the agreed direction for
-  quotients, universe polymorphism, and quotient sorts is in
+  quotients, a universe-polymorphic `Eq`, and quotient sorts is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 6 and 7.
 - **Pattern unification**: the solver implements complete Miller pattern
   unification for arbitrary distinct-variable spines over a metavariable's

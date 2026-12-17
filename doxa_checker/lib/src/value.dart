@@ -4,6 +4,7 @@ library;
 import 'diagnostic.dart';
 import 'env.dart';
 import 'term.dart';
+export 'level.dart';
 
 /// A core value.
 sealed class Value {
@@ -14,7 +15,7 @@ sealed class Value {
 /// `Type n`.
 final class VType extends Value {
   /// The level.
-  final int level;
+  final Level level;
 
   /// Creates a universe value.
   const VType(this.level);
@@ -52,8 +53,11 @@ final class NTop extends Neutral {
   /// The declaration id.
   final String name;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a global reference.
-  const NTop(this.name);
+  const NTop(this.name, {this.levels = const <Level>[]});
 }
 
 /// A stuck projection.
@@ -79,8 +83,16 @@ final class NRec extends Neutral {
   /// The branch set.
   final List<String> branches;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a stuck eliminator head.
-  const NRec(this.dataName, this.motiveSort, this.branches);
+  const NRec(
+    this.dataName,
+    this.motiveSort,
+    this.branches, {
+    this.levels = const <Level>[],
+  });
 }
 
 /// A stuck combined mutual-block eliminator.
@@ -97,8 +109,17 @@ final class NMutualRec extends Neutral {
   /// The branch set.
   final List<String> branches;
 
+  /// Level arguments for the concatenated block list.
+  final List<Level> levels;
+
   /// Creates a stuck block eliminator head.
-  const NMutualRec(this.members, this.member, this.motiveSorts, this.branches);
+  const NMutualRec(
+    this.members,
+    this.member,
+    this.motiveSorts,
+    this.branches, {
+    this.levels = const <Level>[],
+  });
 }
 
 /// A neutral value applied to a spine.
@@ -151,8 +172,11 @@ final class VData extends Value {
   /// Parameters followed by indices.
   final List<Value> args;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a data value.
-  const VData(this.name, this.args);
+  const VData(this.name, this.args, {this.levels = const <Level>[]});
 }
 
 /// A constructor application.
@@ -166,8 +190,16 @@ final class VConstr extends Value {
   /// Parameters followed by constructor arguments.
   final List<Value> args;
 
+  /// Level arguments inherited from the enclosing inductive.
+  final List<Level> levels;
+
   /// Creates a constructor value.
-  const VConstr(this.dataName, this.ctorName, this.args);
+  const VConstr(
+    this.dataName,
+    this.ctorName,
+    this.args, {
+    this.levels = const <Level>[],
+  });
 }
 
 /// A constructor field whose declared type is `Prop` or `SProp` sorted.
@@ -239,8 +271,11 @@ final class VFun extends Value {
   /// The applied spine.
   final List<Value> spine;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   /// Creates a stuck recursive value.
-  const VFun(this.def, this.spine);
+  const VFun(this.def, this.spine, {this.levels = const <Level>[]});
 }
 
 /// One evaluated match arm.
@@ -301,22 +336,21 @@ Value shiftLevels(Value value, int delta) {
     VNeutral(:final head, :final args) => VNeutral(_shiftHead(head, delta), [
       for (final arg in args) shiftLevels(arg, delta),
     ]),
-    VData(:final name, :final args) => VData(name, [
+    VData(:final name, :final args, :final levels) => VData(name, [
       for (final arg in args) shiftLevels(arg, delta),
-    ]),
-    VConstr(:final dataName, :final ctorName, :final args) => VConstr(
-      dataName,
-      ctorName,
-      [for (final arg in args) shiftLevels(arg, delta)],
-    ),
+    ], levels: levels),
+    VConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      VConstr(dataName, ctorName, [
+        for (final arg in args) shiftLevels(arg, delta),
+      ], levels: levels),
     VProof(:final type, :final term, :final env) => VProof(
       shiftLevels(type, delta),
       term,
       shiftEnv(env, delta),
     ),
-    VFun(:final def, :final spine) => VFun(def, [
+    VFun(:final def, :final spine, :final levels) => VFun(def, [
       for (final arg in spine) shiftLevels(arg, delta),
-    ]),
+    ], levels: levels),
     VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
       VMatch(
         shiftLevels(scrutinee, delta),
@@ -381,22 +415,21 @@ Value reliftValue(Value value, int level) => switch (value) {
   VNeutral(:final head, :final args) => VNeutral(_reliftHead(head, level), [
     for (final arg in args) reliftValue(arg, level),
   ]),
-  VData(:final name, :final args) => VData(name, [
+  VData(:final name, :final args, :final levels) => VData(name, [
     for (final arg in args) reliftValue(arg, level),
-  ]),
-  VConstr(:final dataName, :final ctorName, :final args) => VConstr(
-    dataName,
-    ctorName,
-    [for (final arg in args) reliftValue(arg, level)],
-  ),
+  ], levels: levels),
+  VConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+    VConstr(dataName, ctorName, [
+      for (final arg in args) reliftValue(arg, level),
+    ], levels: levels),
   VProof(:final type, :final term, :final env) => VProof(
     reliftValue(type, level),
     term,
     padEnvToLevel(env, level),
   ),
-  VFun(:final def, :final spine) => VFun(def, [
+  VFun(:final def, :final spine, :final levels) => VFun(def, [
     for (final arg in spine) reliftValue(arg, level),
-  ]),
+  ], levels: levels),
   VLam(:final domain, :final body, :final implicit) => VLam(
     reliftValue(domain, level),
     _reliftClosure(body, level),
@@ -555,8 +588,8 @@ final class Globals {
   CtorDecl? ctor(String dataName, String ctorName) =>
       ctors[dataName]?[ctorName];
 
-  /// Evaluates a global reference.
-  Value evalTop(String id) {
+  /// Evaluates a global reference instantiated with [levels].
+  Value evalTop(String id, [List<Level> levels = const <Level>[]]) {
     final def = defs[id];
     if (def == null) {
       throw CheckerError(
@@ -565,12 +598,25 @@ final class Globals {
         'no declaration "$id" in the global environment',
       );
     }
-    if (def.opaque) return VNeutral(NTop(id), const <Value>[]);
-    if (def.recursive) return VFun(def, const <Value>[]);
-    final cached = _cache[id];
+    if (def.levelParamCount != levels.length) {
+      throw CheckerError(
+        'LevelInstantiationArity',
+        'CORE 3',
+        'declaration "$id" expects ${def.levelParamCount} level arguments, '
+            'got ${levels.length}',
+      );
+    }
+    if (def.opaque) return VNeutral(NTop(id, levels: levels), const <Value>[]);
+    if (def.recursive) return VFun(def, const <Value>[], levels: levels);
+    final key =
+        levels.isEmpty ? id : '$id<${levels.map(prettyLevel).join(',')}>';
+    final cached = _cache[key];
     if (cached != null) return cached;
-    final value = eval(def.body, Env(const <Value>[], this));
-    _cache[id] = value;
+    final value = eval(
+      levels.isEmpty ? def.body : substituteLevelParams(def.body, levels),
+      Env(const <Value>[], this),
+    );
+    _cache[key] = value;
     return value;
   }
 }
@@ -581,7 +627,7 @@ Value eval(Term term, Env env) => switch (term) {
   TProp() => const VProp(),
   TSProp() => const VSProp(),
   TBound(:final index) => env.lookup(index),
-  TTop(:final name) => env.globals.evalTop(name),
+  TTop(:final name, :final levels) => env.globals.evalTop(name, levels),
   TApp(:final fn, :final arg) => _evalApp(fn, arg, env),
   TLam(:final domain, :final body, :final implicit) => VLam(
     eval(domain, env),
@@ -593,27 +639,25 @@ Value eval(Term term, Env env) => switch (term) {
     TermClosure(codomain, env),
     implicit: implicit,
   ),
-  TData(:final name, :final args) => VData(name, [
+  TData(:final name, :final args, :final levels) => VData(name, [
     for (final arg in args) eval(arg, env),
-  ]),
-  TConstr(:final dataName, :final ctorName, :final args) => _evalConstr(
-    dataName,
-    ctorName,
-    args,
-    env,
-  ),
-  TRec(:final dataName, :final motiveSort, :final branches) => VNeutral(
-    NRec(dataName, motiveSort, branches),
-    const <Value>[],
-  ),
+  ], levels: levels),
+  TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+    _evalConstr(dataName, ctorName, args, env, levels),
+  TRec(:final dataName, :final motiveSort, :final branches, :final levels) =>
+    VNeutral(
+      NRec(dataName, motiveSort, branches, levels: levels),
+      const <Value>[],
+    ),
   TMutualRec(
     :final members,
     :final member,
     :final motiveSorts,
     :final branches,
+    :final levels,
   ) =>
     VNeutral(
-      NMutualRec(members, member, motiveSorts, branches),
+      NMutualRec(members, member, motiveSorts, branches, levels: levels),
       const <Value>[],
     ),
   TMatch(:final scrutinee, :final cases) => _forceMatch(
@@ -633,6 +677,7 @@ VConstr _evalConstr(
   String ctorName,
   List<Term> args,
   Env env,
+  List<Level> levels,
 ) {
   final values = <Value>[];
   for (var i = 0; i < args.length; i++) {
@@ -642,12 +687,13 @@ VConstr _evalConstr(
       ctorName,
       i,
       values,
+      levels,
     );
     values.add(
       proofType == null ? eval(args[i], env) : VProof(proofType, args[i], env),
     );
   }
-  return VConstr(dataName, ctorName, values);
+  return VConstr(dataName, ctorName, values, levels: levels);
 }
 
 /// The declared type of constructor argument [index] when that type is
@@ -658,6 +704,7 @@ Value? _ctorProofType(
   String ctorName,
   int index,
   List<Value> values,
+  List<Level> levels,
 ) {
   final data = globals.data[dataName];
   final ctor = globals.ctor(dataName, ctorName);
@@ -670,7 +717,12 @@ Value? _ctorProofType(
     ...values.sublist(0, p),
     ...values.sublist(p, index),
   ], globals);
-  final type = eval(ctor.args[j].type, argEnv);
+  final type = eval(
+    levels.isEmpty
+        ? ctor.args[j].type
+        : substituteLevelParams(ctor.args[j].type, levels),
+    argEnv,
+  );
   // A Prop- or SProp-sorted field is a proof. Keep it as a VProof so the term
   // is not evaluated; conversion skips the field by irrelevance.
   final sort = proofSortOf(globals, argEnv.locals.length, type);
@@ -763,24 +815,34 @@ Value apply(Value fn, Value arg) {
   final head = whnf(fn);
   return switch (head) {
     VLam(:final body) => body.apply(arg),
-    VFun(:final def, :final spine) => _applyFun(def, [...spine, arg]),
+    VFun(:final def, :final spine, :final levels) => _applyFun(def, [
+      ...spine,
+      arg,
+    ], levels),
     VMatch(:final scrutinee, :final cases, :final level, :final spine) =>
       VMatch(scrutinee, cases, level: level, spine: [...spine, arg]),
     VNeutral(:final head, :final args) => switch (head) {
-      NRec(:final dataName, :final motiveSort, :final branches) => _forceRec(
-        NRec(dataName, motiveSort, branches),
-        [...args, arg],
-      ),
+      NRec(
+        :final dataName,
+        :final motiveSort,
+        :final branches,
+        :final levels,
+      ) =>
+        _forceRec(NRec(dataName, motiveSort, branches, levels: levels), [
+          ...args,
+          arg,
+        ]),
       NMutualRec(
         :final members,
         :final member,
         :final motiveSorts,
         :final branches,
+        :final levels,
       ) =>
-        _forceMutualRec(NMutualRec(members, member, motiveSorts, branches), [
-          ...args,
-          arg,
-        ]),
+        _forceMutualRec(
+          NMutualRec(members, member, motiveSorts, branches, levels: levels),
+          [...args, arg],
+        ),
       _ => VNeutral(head, [...args, arg]),
     },
     VProof(:final term, :final env) => apply(eval(term, env), arg),
@@ -796,19 +858,25 @@ Value apply(Value fn, Value arg) {
 
 /// Reduces a value to weak head normal form.
 Value whnf(Value value) => switch (value) {
-  VFun(:final def, :final spine) => _forceFun(def, spine),
+  VFun(:final def, :final spine, :final levels) => _forceFun(
+    def,
+    spine,
+    levels,
+  ),
   VNeutral(:final head, :final args) => switch (head) {
-    NRec(:final dataName, :final motiveSort, :final branches) => _forceRec(
-      NRec(dataName, motiveSort, branches),
-      args,
-    ),
+    NRec(:final dataName, :final motiveSort, :final branches, :final levels) =>
+      _forceRec(NRec(dataName, motiveSort, branches, levels: levels), args),
     NMutualRec(
       :final members,
       :final member,
       :final motiveSorts,
       :final branches,
+      :final levels,
     ) =>
-      _forceMutualRec(NMutualRec(members, member, motiveSorts, branches), args),
+      _forceMutualRec(
+        NMutualRec(members, member, motiveSorts, branches, levels: levels),
+        args,
+      ),
     NProj(:final expr, :final field) => _forceProj(expr, field, args),
     _ => value,
   },
@@ -907,9 +975,11 @@ Value _forceMatch(VMatch value) {
   return VMatch(scrutinee, value.cases, level: value.level, spine: value.spine);
 }
 
-Value _forceFun(TopDef def, List<Value> spine) {
+Value _forceFun(TopDef def, List<Value> spine, List<Level> levels) {
   final arity = def.arity;
-  if (arity == null || spine.length < arity) return VFun(def, spine);
+  if (arity == null || spine.length < arity) {
+    return VFun(def, spine, levels: levels);
+  }
   final index = def.decreasingArg;
   if (index == null || index < 0 || index >= arity) {
     throw CheckerError(
@@ -922,20 +992,23 @@ Value _forceFun(TopDef def, List<Value> spine) {
   final decreasing = whnf(spine[index]);
   if (decreasing is! VConstr) {
     final resolved = _resolution(decreasing);
-    if (resolved == null) return VFun(def, spine);
+    if (resolved == null) return VFun(def, spine, levels: levels);
     // An equation may identify the argument with a constructor of any
     // inductive. Unfolding is only sound when that constructor belongs to the
     // parameter's inductive; otherwise the definition stays stuck.
-    final inductive = _decreasingInductive(def, index, spine);
+    final inductive = _decreasingInductive(def, index, spine, levels);
     if (inductive == null || inductive.name != resolved.dataName) {
-      return VFun(def, spine);
+      return VFun(def, spine, levels: levels);
     }
   }
   // The unfold applies the body to the original spine. The equation fires
   // again when the body's own match reduces, so the resolved constructor is
   // only the reducibility test here.
   final globals = _activeGlobals;
-  var body = eval(def.body, Env(const <Value>[], globals));
+  var body = eval(
+    levels.isEmpty ? def.body : substituteLevelParams(def.body, levels),
+    Env(const <Value>[], globals),
+  );
   for (var i = 0; i < arity; i++) {
     try {
       body = apply(body, spine[i]);
@@ -961,8 +1034,18 @@ Value _forceFun(TopDef def, List<Value> spine) {
 }
 
 /// The inductive of [def]'s decreasing parameter, or null when it is unknown.
-VData? _decreasingInductive(TopDef def, int index, List<Value> spine) {
-  var type = whnf(eval(def.type, Env(const <Value>[], _activeGlobals)));
+VData? _decreasingInductive(
+  TopDef def,
+  int index,
+  List<Value> spine,
+  List<Level> levels,
+) {
+  var type = whnf(
+    eval(
+      levels.isEmpty ? def.type : substituteLevelParams(def.type, levels),
+      Env(const <Value>[], _activeGlobals),
+    ),
+  );
   for (var i = 0; i < index; i++) {
     if (type is! VPi) return null;
     type = whnf(type.codomain.apply(spine[i]));
@@ -986,7 +1069,8 @@ Globals activeGlobals() => _activeGlobals;
 
 Value _forceRec(NRec head, List<Value> spine) {
   final globals = _activeGlobals;
-  final data = globals.data[head.dataName];
+  final rawData = globals.data[head.dataName];
+  final data = rawData?.instantiate(head.levels);
   if (data == null) {
     throw CheckerError(
       'UnknownInductive',
@@ -1015,7 +1099,8 @@ Value _forceRec(NRec head, List<Value> spine) {
             '${head.branches}',
       );
     }
-    final ctor = globals.ctor(scrutinee.dataName, scrutinee.ctorName);
+    final ctor =
+        data.ctors.where((c) => c.name == scrutinee.ctorName).firstOrNull;
     if (ctor == null) {
       throw CheckerError(
         'UnknownConstructor',
@@ -1248,20 +1333,52 @@ Value _recursiveCall(
 ) {
   final spine = <Value>[...params, motive, ...indices, ...methods, scrutinee];
   return whnf(
-    VNeutral(NRec(head.dataName, head.motiveSort, head.branches), spine),
+    VNeutral(
+      NRec(head.dataName, head.motiveSort, head.branches, levels: head.levels),
+      spine,
+    ),
   );
+}
+
+List<DataDecl> _instantiateBlock(
+  Globals globals,
+  List<String> members,
+  List<Level> levels,
+) {
+  final result = <DataDecl>[];
+  var offset = 0;
+  for (final member in members) {
+    final decl = globals.data[member];
+    if (decl == null) {
+      throw CheckerError(
+        'UnknownInductive',
+        'CORE 2.2',
+        'no inductive "$member" for a mutual block',
+      );
+    }
+    final count = decl.levelParamCount;
+    final slice =
+        offset + count <= levels.length
+            ? levels.sublist(offset, offset + count)
+            : const <Level>[];
+    result.add(decl.instantiate(slice));
+    offset += count;
+  }
+  return result;
 }
 
 Value _forceMutualRec(NMutualRec head, List<Value> spine) {
   final globals = _activeGlobals;
-  final eliminated = globals.data[head.member];
-  if (eliminated == null) {
+  final block = _instantiateBlock(globals, head.members, head.levels);
+  final memberPosition = head.members.indexOf(head.member);
+  if (memberPosition < 0) {
     throw CheckerError(
       'UnknownInductive',
       'CORE 8.3',
       'no inductive "${head.member}" for a mutual block recursor',
     );
   }
+  final eliminated = block[memberPosition];
   final n = head.members.length;
   final b = head.branches.length;
   final p = eliminated.paramCount;
@@ -1291,7 +1408,10 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
             '${head.branches}',
       );
     }
-    final ctor = globals.ctor(scrutinee.dataName, scrutinee.ctorName);
+    final ctor =
+        block[head.members.indexOf(scrutinee.dataName)].ctors
+            .where((c) => c.name == scrutinee.ctorName)
+            .firstOrNull;
     if (ctor == null) {
       throw CheckerError(
         'UnknownConstructor',
@@ -1329,6 +1449,7 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
       motives,
       methods,
       specArgs,
+      block,
     );
     for (var i = 0; i < ihs.length; i++) {
       try {
@@ -1396,6 +1517,7 @@ List<Value> _mutualRecursorIHs(
   List<Value> motives,
   List<Value> methods,
   List<Value> specArgs,
+  List<DataDecl> block,
 ) {
   final result = <Value>[];
   for (var j = 0; j < ctor.args.length; j++) {
@@ -1405,7 +1527,10 @@ List<Value> _mutualRecursorIHs(
     if (memberIndex < 0) continue;
     final argValue = specArgs[j];
     final priorArgs = specArgs.sublist(0, j);
-    final memberData = globals.data[base.name]!;
+    final memberData =
+        block[memberIndex].levelParamCount == base.levels.length
+            ? block[memberIndex]
+            : block[memberIndex].instantiate(base.levels);
     if (piChain.isEmpty) {
       final env = Env([...params, ...priorArgs], globals);
       final subIndices = [
@@ -1440,6 +1565,7 @@ List<Value> _mutualRecursorIHs(
           j,
           0,
           const <Value>[],
+          block,
         ),
       );
     }
@@ -1462,8 +1588,9 @@ Value _buildMutualFunctionIH(
   int argIndex,
   int index,
   List<Value> bound,
+  List<DataDecl> block,
 ) {
-  final memberData = globals.data[base.name]!;
+  final memberData = block[memberIndex];
   if (index == piChain.length) {
     final env = Env([...params, ...priorArgs, ...bound], globals);
     final subIndices = [
@@ -1520,6 +1647,7 @@ Value _buildMutualFunctionIH(
         argIndex,
         index + 1,
         [...bound, value],
+        block,
       ),
     ),
     implicit: piChain[index].implicit,
@@ -1549,6 +1677,7 @@ Value _mutualRecursiveCall(
         head.members[memberIndex],
         head.motiveSorts,
         head.branches,
+        levels: head.levels,
       ),
       spine,
     ),
@@ -1567,7 +1696,8 @@ Value _mutualRecursiveCall(
   return (entries, current);
 }
 
-Value _applyFun(TopDef def, List<Value> spine) => _forceFun(def, spine);
+Value _applyFun(TopDef def, List<Value> spine, List<Level> levels) =>
+    _forceFun(def, spine, levels);
 
 Value _forceProj(Value expr, String field, List<Value> args) {
   final forced = whnf(expr);
@@ -1645,18 +1775,18 @@ final class _QuoteMemo {
       quote(codomain.apply(VNeutral(NVar(level), const <Value>[])), level + 1),
       implicit: implicit,
     ),
-    VData(:final name, :final args) => TData(name, [
+    VData(:final name, :final args, :final levels) => TData(name, [
       for (final arg in args) quote(arg, level),
-    ]),
-    VConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final arg in args) quote(arg, level)],
-    ),
+    ], levels: levels),
+    VConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final arg in args) quote(arg, level),
+      ], levels: levels),
     VProof(:final term, :final env) => quote(eval(term, env), level),
-    VFun(:final def, :final spine) => _applyTerm(TTop(def.id), [
-      for (final arg in spine) quote(arg, level),
-    ]),
+    VFun(:final def, :final spine, :final levels) => _applyTerm(
+      TTop(def.id, levels: levels),
+      [for (final arg in spine) quote(arg, level)],
+    ),
     VMatch(:final scrutinee, :final cases, :final spine) => _applyTerm(
       TMatch(quote(scrutinee, level), null, [
         for (final arm in cases)
@@ -1676,20 +1806,28 @@ final class _QuoteMemo {
   Term _quoteNeutral(Neutral head, List<Value> args, int outerLevel) {
     final base = switch (head) {
       NVar(:final level) => TBound(outerLevel - 1 - level),
-      NTop(:final name) => TTop(name),
+      NTop(:final name, :final levels) => TTop(name, levels: levels),
       NProj(:final expr, :final field) => TProj(quote(expr, outerLevel), field),
-      NRec(:final dataName, :final motiveSort, :final branches) => TRec(
-        dataName,
-        motiveSort: motiveSort,
-        branches: branches,
-      ),
+      NRec(
+        :final dataName,
+        :final motiveSort,
+        :final branches,
+        :final levels,
+      ) =>
+        TRec(
+          dataName,
+          motiveSort: motiveSort,
+          branches: branches,
+          levels: levels,
+        ),
       NMutualRec(
         :final members,
         :final member,
         :final motiveSorts,
         :final branches,
+        :final levels,
       ) =>
-        TMutualRec(members, member, motiveSorts, branches),
+        TMutualRec(members, member, motiveSorts, branches, levels: levels),
     };
     return _applyTerm(base, [for (final arg in args) quote(arg, outerLevel)]);
   }

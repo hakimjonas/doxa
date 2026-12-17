@@ -122,24 +122,163 @@ final class SDotKind extends SExprKind {
   String toString() => 'SDotKind($qualifier, $name)';
 }
 
-/// A universe reference: `Type` (level inferred) or `Type k`.
+/// A surface universe level expression.
+sealed class SLevel {
+  /// Base constructor.
+  const SLevel();
+}
+
+/// A decimal level constant.
+final class SLevelConst extends SLevel {
+  /// The constant value.
+  final int value;
+
+  /// Creates a level constant.
+  const SLevelConst(this.value);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SLevelConst && other.value == value;
+
+  @override
+  int get hashCode => Object.hash('SLevelConst', value);
+
+  @override
+  String toString() => '$value';
+}
+
+/// A level variable name, resolved in the enclosing declaration's level list.
+final class SLevelVar extends SLevel {
+  /// The source name.
+  final String name;
+
+  /// Creates a level variable.
+  const SLevelVar(this.name);
+
+  @override
+  bool operator ==(Object other) => other is SLevelVar && other.name == name;
+
+  @override
+  int get hashCode => Object.hash('SLevelVar', name);
+
+  @override
+  String toString() => name;
+}
+
+/// A level successor `succ e`.
+final class SLevelSucc extends SLevel {
+  /// The successor operand.
+  final SLevel of;
+
+  /// Creates a successor level.
+  const SLevelSucc(this.of);
+
+  @override
+  bool operator ==(Object other) => other is SLevelSucc && other.of == of;
+
+  @override
+  int get hashCode => Object.hash('SLevelSucc', of);
+
+  @override
+  String toString() => 'succ $of';
+}
+
+/// A level maximum `max e1 e2`.
+final class SLevelMax extends SLevel {
+  /// Left operand.
+  final SLevel lhs;
+
+  /// Right operand.
+  final SLevel rhs;
+
+  /// Creates a maximum level.
+  const SLevelMax(this.lhs, this.rhs);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SLevelMax && other.lhs == lhs && other.rhs == rhs;
+
+  @override
+  int get hashCode => Object.hash('SLevelMax', lhs, rhs);
+
+  @override
+  String toString() => 'max $lhs $rhs';
+}
+
+/// An impredicative maximum `imax e1 e2`.
+final class SLevelImax extends SLevel {
+  /// Left operand.
+  final SLevel lhs;
+
+  /// Right operand.
+  final SLevel rhs;
+
+  /// Creates an impredicative maximum level.
+  const SLevelImax(this.lhs, this.rhs);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SLevelImax && other.lhs == lhs && other.rhs == rhs;
+
+  @override
+  int get hashCode => Object.hash('SLevelImax', lhs, rhs);
+
+  @override
+  String toString() => 'imax $lhs $rhs';
+}
+
+/// A universe reference: `Type`, `Type k`, or `Type (level-expr)`.
 final class STypeKind extends SExprKind {
-  /// The explicit universe level, or null for "infer it."
+  /// The explicit decimal universe level, or null for "infer it."
   ///
   /// A level-less `Type` defaults to 0 during elaboration.
   final int? level;
 
+  /// A compound level expression from `Type (...)`.
+  final SLevel? levelExpr;
+
   /// Creates a universe reference.
-  const STypeKind(this.level);
+  const STypeKind(this.level, {this.levelExpr});
 
   @override
-  bool operator ==(Object other) => other is STypeKind && other.level == level;
+  bool operator ==(Object other) =>
+      other is STypeKind &&
+      other.level == level &&
+      other.levelExpr == levelExpr;
 
   @override
-  int get hashCode => Object.hash('STypeKind', level);
+  int get hashCode => Object.hash('STypeKind', level, levelExpr);
 
   @override
-  String toString() => level == null ? 'STypeKind' : 'STypeKind($level)';
+  String toString() =>
+      levelExpr != null
+          ? 'STypeKind($levelExpr)'
+          : (level == null ? 'STypeKind' : 'STypeKind($level)');
+}
+
+/// An explicit level application `name.{e1, ..., en}` at a use site.
+final class SLevelAppKind extends SExprKind {
+  /// The referenced name or dotted name expression.
+  final SExpr target;
+
+  /// The explicit level arguments.
+  final List<SLevel> levels;
+
+  /// Creates a level application.
+  const SLevelAppKind(this.target, this.levels);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SLevelAppKind &&
+      other.target == target &&
+      _levelListEq(other.levels, levels);
+
+  @override
+  int get hashCode =>
+      Object.hash('SLevelAppKind', target, Object.hashAll(levels));
+
+  @override
+  String toString() => 'SLevelAppKind($target, $levels)';
 }
 
 /// The `Prop` sort (v2). A single value, Prop takes no level.
@@ -725,8 +864,17 @@ final class SValKind extends SDeclKind {
   /// When true, this binding is opaque (never unfolds during conversion).
   final bool isOpaque;
 
+  /// Ordered source names of the declaration's level parameters.
+  final List<String> levelParams;
+
   /// Creates a val declaration.
-  const SValKind(this.name, this.type, this.body, {this.isOpaque = false});
+  const SValKind(
+    this.name,
+    this.type,
+    this.body, {
+    this.isOpaque = false,
+    this.levelParams = const <String>[],
+  });
 
   @override
   bool operator ==(Object other) =>
@@ -734,13 +882,23 @@ final class SValKind extends SDeclKind {
       other.name == name &&
       other.type == type &&
       other.body == body &&
-      other.isOpaque == isOpaque;
+      other.isOpaque == isOpaque &&
+      _listEq(other.levelParams, levelParams);
 
   @override
-  int get hashCode => Object.hash('SValKind', name, type, body, isOpaque);
+  int get hashCode => Object.hash(
+    'SValKind',
+    name,
+    type,
+    body,
+    isOpaque,
+    Object.hashAll(levelParams),
+  );
 
   @override
-  String toString() => 'SValKind($name, $type, $body, isOpaque: $isOpaque)';
+  String toString() =>
+      'SValKind($name, $type, $body, isOpaque: $isOpaque'
+      '${levelParams.isEmpty ? '' : ', levelParams: $levelParams'})';
 }
 
 /// A type alias: `type N = T`.
@@ -751,18 +909,31 @@ final class STypeAliasKind extends SDeclKind {
   /// The aliased type expression.
   final SExpr body;
 
+  /// Ordered source names of the declaration's level parameters.
+  final List<String> levelParams;
+
   /// Creates a type alias.
-  const STypeAliasKind(this.name, this.body);
+  const STypeAliasKind(
+    this.name,
+    this.body, {
+    this.levelParams = const <String>[],
+  });
 
   @override
   bool operator ==(Object other) =>
-      other is STypeAliasKind && other.name == name && other.body == body;
+      other is STypeAliasKind &&
+      other.name == name &&
+      other.body == body &&
+      _listEq(other.levelParams, levelParams);
 
   @override
-  int get hashCode => Object.hash('STypeAliasKind', name, body);
+  int get hashCode =>
+      Object.hash('STypeAliasKind', name, body, Object.hashAll(levelParams));
 
   @override
-  String toString() => 'STypeAliasKind($name, $body)';
+  String toString() =>
+      'STypeAliasKind($name, $body'
+      '${levelParams.isEmpty ? '' : ', levelParams: $levelParams'})';
 }
 
 /// One member of a mutual `data` block: a data-kind plus the source
@@ -909,6 +1080,9 @@ final class SFunKind extends SDeclKind {
   /// only valid with a single measure component.
   final SExpr? decreasingBy;
 
+  /// Ordered source names of the declaration's level parameters.
+  final List<String> levelParams;
+
   /// Creates a fun declaration.
   const SFunKind(
     this.name,
@@ -921,6 +1095,7 @@ final class SFunKind extends SDeclKind {
     this.decreases,
     this.decreasingBy,
     this.paramSpans = const [],
+    this.levelParams = const <String>[],
   });
 
   @override
@@ -935,6 +1110,7 @@ final class SFunKind extends SDeclKind {
       other.isOpaque == isOpaque &&
       other.structAnn == structAnn &&
       other.decreasingBy == decreasingBy &&
+      _listEq(other.levelParams, levelParams) &&
       _listEq(other.decreases ?? const [], decreases ?? const []);
 
   @override
@@ -949,6 +1125,7 @@ final class SFunKind extends SDeclKind {
     isOpaque,
     structAnn,
     decreasingBy,
+    Object.hashAll(levelParams),
     Object.hashAll(decreases ?? const []),
   );
 
@@ -1014,22 +1191,41 @@ final class SClassMethod {
   /// Optional default implementation.
   final SExpr? defaultBody;
 
+  /// Level parameters written on the method. Methods use the enclosing
+  /// class's level list; a nonempty list is rejected with
+  /// [UnexpectedLevelParams].
+  final List<String> levelParams;
+
   /// Creates a class method.
-  const SClassMethod(this.name, this.type, {this.defaultBody});
+  const SClassMethod(
+    this.name,
+    this.type, {
+    this.defaultBody,
+    this.levelParams = const <String>[],
+  });
 
   @override
   bool operator ==(Object other) =>
       other is SClassMethod &&
       other.name == name &&
       other.type == type &&
-      other.defaultBody == defaultBody;
+      other.defaultBody == defaultBody &&
+      _listEq(other.levelParams, levelParams);
 
   @override
-  int get hashCode => Object.hash('SClassMethod', name, type, defaultBody);
+  int get hashCode => Object.hash(
+    'SClassMethod',
+    name,
+    type,
+    defaultBody,
+    Object.hashAll(levelParams),
+  );
 
   @override
   String toString() =>
-      'SClassMethod($name, $type${defaultBody != null ? ", default: $defaultBody" : ""})';
+      'SClassMethod($name, $type'
+      '${levelParams.isEmpty ? '' : ', levelParams: $levelParams'}'
+      '${defaultBody != null ? ", default: $defaultBody" : ""})';
 }
 
 /// A typeclass declaration: `typeclass Eq[A] { fun equals(x: A, y: A): Bool }`.
@@ -1046,12 +1242,16 @@ final class STypeclassKind extends SDeclKind {
   /// The class methods.
   final List<SClassMethod> methods;
 
+  /// Ordered source names of the declaration's level parameters.
+  final List<String> levelParams;
+
   /// Creates a typeclass declaration.
   const STypeclassKind(
     this.name,
     this.typeParams,
     this.methods, {
     this.superclass,
+    this.levelParams = const <String>[],
   });
 
   @override
@@ -1060,11 +1260,18 @@ final class STypeclassKind extends SDeclKind {
       other.name == name &&
       other.typeParams == typeParams &&
       other.superclass == superclass &&
-      other.methods == methods;
+      other.methods == methods &&
+      _listEq(other.levelParams, levelParams);
 
   @override
-  int get hashCode =>
-      Object.hash('STypeclassKind', name, typeParams, superclass, methods);
+  int get hashCode => Object.hash(
+    'STypeclassKind',
+    name,
+    typeParams,
+    superclass,
+    methods,
+    Object.hashAll(levelParams),
+  );
 
   @override
   String toString() =>
@@ -1089,12 +1296,16 @@ final class SImplKind extends SDeclKind {
   /// The method implementations.
   final List<SFunKind> members;
 
+  /// Ordered source names of the declaration's level parameters.
+  final List<String> levelParams;
+
   /// Creates an instance declaration.
   const SImplKind(
     this.typeParams,
     this.typeclassRef,
     this.members, {
     this.name = '',
+    this.levelParams = const <String>[],
   });
 
   @override
@@ -1103,11 +1314,18 @@ final class SImplKind extends SDeclKind {
       other.name == name &&
       other.typeParams == typeParams &&
       other.typeclassRef == typeclassRef &&
-      other.members == members;
+      other.members == members &&
+      _listEq(other.levelParams, levelParams);
 
   @override
-  int get hashCode =>
-      Object.hash('SImplKind', name, typeParams, typeclassRef, members);
+  int get hashCode => Object.hash(
+    'SImplKind',
+    name,
+    typeParams,
+    typeclassRef,
+    members,
+    Object.hashAll(levelParams),
+  );
 
   @override
   String toString() =>
@@ -1174,6 +1392,9 @@ final class SDataKind extends SDeclKind {
   /// before the following declaration.
   final int? bodyEnd;
 
+  /// Ordered source names of the declaration's level parameters.
+  final List<String> levelParams;
+
   /// Creates a data-type declaration.
   const SDataKind(
     this.name,
@@ -1182,6 +1403,7 @@ final class SDataKind extends SDeclKind {
     this.ctors, {
     this.productFields,
     this.bodyEnd,
+    this.levelParams = const <String>[],
   });
 
   @override
@@ -1542,6 +1764,15 @@ final class SCalcKind extends SExprKind {
 
   @override
   String toString() => 'SCalcKind($steps)';
+}
+
+/// Whether two source level lists are structurally equal.
+bool _levelListEq(List<SLevel> a, List<SLevel> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// A Doxa program: a sequence of declarations.

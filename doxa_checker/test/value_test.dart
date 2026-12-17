@@ -19,14 +19,14 @@ void main() {
     const depth = 10000;
     Term term = const TBound(0);
     for (var i = 0; i < depth; i++) {
-      term = TLam(const TType(0), term);
+      term = TLam(const TType(LConst(0)), term);
     }
     for (var i = 0; i < depth; i++) {
-      term = TApp(term, const TType(0));
+      term = TApp(term, const TType(LConst(0)));
     }
     final value = eval(term, Env(const <Value>[], globals));
     expect(value, isA<VType>());
-    expect((value as VType).level, 0);
+    expect((value as VType).level, const LConst(0));
   });
 
   test('a Prop-sorted constructor field is lazy', () {
@@ -194,7 +194,7 @@ Globals _proofGlobals() {
     module: 'test',
     params: <TelescopeEntry>[],
     indices: <TelescopeEntry>[],
-    sort: TType(0),
+    sort: TType(LConst(0)),
     ctors: [
       CtorDecl(
         dataName: 'test/Nat',
@@ -211,7 +211,7 @@ Globals _proofGlobals() {
   const eq = DataDecl(
     id: 'test/Eq',
     module: 'test',
-    params: <TelescopeEntry>[TelescopeEntry('A', TType(0))],
+    params: <TelescopeEntry>[TelescopeEntry('A', TType(LConst(0)))],
     indices: <TelescopeEntry>[
       TelescopeEntry(null, TBound(0)),
       TelescopeEntry(null, TBound(0)),
@@ -231,7 +231,7 @@ Globals _proofGlobals() {
     module: 'test',
     params: <TelescopeEntry>[],
     indices: <TelescopeEntry>[],
-    sort: TType(0),
+    sort: TType(LConst(0)),
     ctors: [
       CtorDecl(
         dataName: 'test/Box',
@@ -258,7 +258,7 @@ Globals _proofGlobals() {
     module: 'test',
     params: <TelescopeEntry>[],
     indices: <TelescopeEntry>[],
-    sort: TType(0),
+    sort: TType(LConst(0)),
     ctors: [
       CtorDecl(
         dataName: 'test/FnBox',
@@ -304,7 +304,7 @@ Globals _proofGlobals() {
     module: 'test',
     params: <TelescopeEntry>[],
     indices: <TelescopeEntry>[],
-    sort: TType(0),
+    sort: TType(LConst(0)),
     ctors: [
       CtorDecl(
         dataName: 'test/SBox',

@@ -606,6 +606,31 @@ val quotientType: Type := (mk x) -> B
       _expectParses(formatted);
     });
 
+    test('formats level parameters, applications, and compound levels', () {
+      const input =
+          'val id.{u, v} : (A : Type u) -> A -> A := '
+          '(A : Type u) => (x : A) => x\n'
+          'data Box.{u}[A: Type u] : Type u { box : A -> Box A; }\n'
+          'fun use.{u}[A: Type u](x : A) : Box A := box.{u} x\n'
+          'val lvl : Type (succ (max u v)) := Type (succ (max u v))\n';
+      const expected = '''
+val id.{u, v}: (A: Type (u)) -> A -> A := (A: Type (u)) => (x: A) => x
+
+data Box.{u}[A: Type (u)]: Type (u) {
+  box: A -> Box A;
+}
+
+fun use.{u}[A: Type (u)](x: A): Box A := box.{u} x
+
+val lvl: Type (succ (max u v)) := Type (succ (max u v))
+''';
+      final formatted = formatSource(input);
+      expect(formatted, equals(expected));
+      expect(isFormatted(formatted), isTrue);
+      expect(formatSource(formatted), equals(formatted));
+      _expectParses(formatted);
+    });
+
     test('preserves product-form data syntax', () {
       const input = 'data Pair[A: Type] : Type { fst : A; snd : A; }';
       const expected = '''

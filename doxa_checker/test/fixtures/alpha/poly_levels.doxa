@@ -1,0 +1,26 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data List.{v}[A: Type (v)]: Type (v) {
+  nil: List A;
+  cons: A -> List A -> List A;
+}
+
+val id.{v}: (A: Type (v)) -> A -> A := (A: Type (v)) => (x: A) => x
+
+val idNat: Nat := id Nat zero
+
+val idLevel: Type 0 := id.{succ 0} Type 0 Nat
+
+fun len.{v}[A: Type (v)](xs: List A): Nat := match xs {
+  case nil => zero
+  case cons x xs_ => succ (len A xs_)
+}
+
+val sample: Nat := len Nat (cons zero nil)
+
+val sampleLevel: Nat := len.{succ 0} Type 0 (cons Nat nil)
+
+val sampleProof: Eq Nat (len Nat (cons zero nil)) (succ zero) := refl (succ zero)

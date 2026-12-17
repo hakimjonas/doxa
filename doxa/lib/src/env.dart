@@ -39,6 +39,7 @@
 /// `checkDeclResult` in elab.dart.
 library;
 
+import 'meta.dart';
 import 'registry.dart';
 import 'term.dart';
 import 'value.dart';
@@ -91,6 +92,15 @@ final class TopBindingEntry {
   /// conversion. Default false (transparent).
   final bool isOpaque;
 
+  /// The number of level parameters the binding declares.
+  final int levelParamCount;
+
+  /// The raw declared type term for instantiating polymorphic references.
+  final Term? declaredType;
+
+  /// The raw body term for instantiating polymorphic references.
+  final Term? declaredTerm;
+
   /// Creates a top-binding entry. [recDecreasingArg]/[recArity] are set
   /// only for structurally-recursive `fun`s (see [recDecreasingArg]).
   /// [typeTerm] is optionally stored for recursor bindings so their
@@ -102,6 +112,9 @@ final class TopBindingEntry {
     this.recArity,
     this.isOpaque = false,
     this.typeTerm,
+    this.levelParamCount = 0,
+    this.declaredType,
+    this.declaredTerm,
   });
 }
 
@@ -125,6 +138,12 @@ sealed class Env {
   /// Consumer is the [TTop] eval case in eval.dart, which resolves
   /// [TTop(name)] by map lookup.
   Map<String, TopBindingEntry> get topBindings;
+
+  /// The metavariable context visible during evaluation, or null.
+  ///
+  /// Evaluation resolves solved level metavariables through this context so
+  /// a value built before a level assignment sees the assignment.
+  MetaContext? get metas => null;
 
   /// The number of bindings visible. `ENil.depth == 0`;
   /// `ECons(_, tail).depth == tail.depth + 1`.
@@ -213,11 +232,15 @@ final class ELevel extends Env {
   @override
   final Map<String, TopBindingEntry> topBindings;
 
+  @override
+  final MetaContext? metas;
+
   /// The member.
   const ELevel(
     this.depth, {
     this.dataDecls = const <DataDecl>[],
     this.topBindings = const <String, TopBindingEntry>{},
+    this.metas,
   });
 
   @override
@@ -225,6 +248,7 @@ final class ELevel extends Env {
     depth,
     dataDecls: dataDecls,
     topBindings: {...topBindings, ...additional},
+    metas: metas,
   );
 }
 
@@ -238,22 +262,29 @@ final class ENil extends Env {
   @override
   final Map<String, TopBindingEntry> topBindings;
 
+  /// The metavariable context visible to evaluation, or null.
+  @override
+  final MetaContext? metas;
+
   /// Creates the empty environment with no data decls and no top
   /// bindings.
   const ENil()
     : dataDecls = const <DataDecl>[],
-      topBindings = const <String, TopBindingEntry>{};
+      topBindings = const <String, TopBindingEntry>{},
+      metas = null;
 
   /// Creates the empty environment with the given registries.
   const ENil.withRegistries({
     required this.dataDecls,
     required this.topBindings,
+    this.metas,
   });
 
   /// Creates the empty environment with the given [dataDecls] registry
   /// and an empty top-binding map. Kept for call-site compat.
   const ENil.withData(this.dataDecls)
-    : topBindings = const <String, TopBindingEntry>{};
+    : topBindings = const <String, TopBindingEntry>{},
+      metas = null;
 
   @override
   int get depth => 0;
@@ -263,6 +294,7 @@ final class ENil extends Env {
       ENil.withRegistries(
         dataDecls: dataDecls,
         topBindings: {...topBindings, ...additional},
+        metas: metas,
       );
 }
 
@@ -287,6 +319,10 @@ final class ECons extends Env {
   /// The top-binding registry threaded through from [tail].
   @override
   Map<String, TopBindingEntry> get topBindings => tail.topBindings;
+
+  /// The metavariable context threaded through from [tail].
+  @override
+  MetaContext? get metas => tail.metas;
 
   /// Return a new [ECons] whose [tail] has the augmented top-binding
   /// map. This preserves the local-binder structure (the [head] is

@@ -21,7 +21,7 @@ void main() {
   const zero = VConstr(dataId, 'zero', <Value>[]);
 
   Ctx ctxAt(int level) => Ctx(
-    [for (var i = 0; i < level; i++) const VType(0)],
+    [for (var i = 0; i < level; i++) const VType(LConst(0))],
     [for (var i = 0; i < level; i++) VNeutral(NVar(i), const <Value>[])],
     globals,
   );
@@ -39,7 +39,7 @@ void main() {
   /// A lambda that reads the captured value at [env] position 0 through its
   /// body `?1`. Opening it copies that captured value.
   VLam reader(Value captured) => VLam(
-    const VType(0),
+    const VType(LConst(0)),
     TermClosure(const TBound(1), Env([captured], globals)),
   );
 
@@ -64,7 +64,7 @@ void main() {
     });
 
     test('keeps the eager substitution for an opaque closure', () {
-      final value = VLam(const VType(0), FnClosure((arg) => arg));
+      final value = VLam(const VType(LConst(0)), FnClosure((arg) => arg));
       debugSubstitutionVisits = 0;
       debugSubstituteAt(value, 3, zero, 0);
       // The FnClosure cannot be inspected, so the binder is opened.
@@ -138,15 +138,15 @@ void main() {
     Map<String, Value> values() => <String, Value>{
       'a lambda reading the target': reader(target),
       'a lambda ignoring the target': VLam(
-        const VType(0),
+        const VType(LConst(0)),
         TermClosure(const TBound(0), Env(const <Value>[], globals)),
       ),
       'a lambda holding an unread target': VLam(
-        const VType(0),
+        const VType(LConst(0)),
         TermClosure(const TBound(0), Env([target], globals)),
       ),
       'nested lambdas reading the target': VLam(
-        const VType(0),
+        const VType(LConst(0)),
         TermClosure(const TBound(1), Env([reader(target)], globals)),
       ),
       'a match with arm environments': VMatch(

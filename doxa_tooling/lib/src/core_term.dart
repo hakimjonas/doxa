@@ -77,7 +77,8 @@ final class CoreSubterms {
     Map<String, Object?> result;
     switch (tag) {
       case 0:
-        result = {'tag': 'type', 'level': _expandLevel(node, id)};
+        final field = _field(node, 2, id);
+        result = {'tag': 'type', 'level': _expandLevel(field[1], id)};
       case 1:
         result = {'tag': 'prop'};
       case 2:
@@ -108,31 +109,49 @@ final class CoreSubterms {
           'codomain': _child(field[3], id),
         };
       case 7:
-        final field = _field(node, 3, id);
+        if (node.length != 3 && node.length != 4) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'core.subterms[$id] has ${node.length} fields, expected 3 or 4',
+          );
+        }
         result = {
           'tag': 'data',
-          'id': _asString(field[1], 'data id'),
+          'id': _asString(node[1], 'data id'),
           'args': [
-            for (final arg in _asArray(field[2], 'data args')) _child(arg, id),
+            for (final arg in _asArray(node[2], 'data args')) _child(arg, id),
           ],
+          if (node.length == 4) 'levels': _expandLevels(node[3], id),
         };
       case 8:
-        final field = _field(node, 4, id);
+        if (node.length != 4 && node.length != 5) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'core.subterms[$id] has ${node.length} fields, expected 4 or 5',
+          );
+        }
         result = {
           'tag': 'ctor',
-          'data': _asString(field[1], 'ctor data id'),
-          'name': _asString(field[2], 'ctor name'),
+          'data': _asString(node[1], 'ctor data id'),
+          'name': _asString(node[2], 'ctor name'),
           'args': [
-            for (final arg in _asArray(field[3], 'ctor args')) _child(arg, id),
+            for (final arg in _asArray(node[3], 'ctor args')) _child(arg, id),
           ],
+          if (node.length == 5) 'levels': _expandLevels(node[4], id),
         };
       case 9:
-        final field = _field(node, 4, id);
+        if (node.length != 4 && node.length != 5) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'core.subterms[$id] has ${node.length} fields, expected 4 or 5',
+          );
+        }
         result = {
           'tag': 'recursor',
-          'inductive': _asString(field[1], 'recursor inductive id'),
-          'motiveSort': field[2] == null ? null : _child(field[2], id),
-          'branches': _asArray(field[3], 'recursor branches'),
+          'inductive': _asString(node[1], 'recursor inductive id'),
+          'motiveSort': node[2] == null ? null : _child(node[2], id),
+          'branches': _asArray(node[3], 'recursor branches'),
+          if (node.length == 5) 'levels': _expandLevels(node[4], id),
         };
       case 10:
         final field = _field(node, 4, id);
@@ -178,8 +197,38 @@ final class CoreSubterms {
           'proof': _child(field[3], id),
         };
       case 16:
-        final field = _field(node, 2, id);
-        result = {'tag': 'name', 'id': _asString(field[1], 'name id')};
+        if (node.length != 2 && node.length != 3) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'core.subterms[$id] has ${node.length} fields, expected 2 or 3',
+          );
+        }
+        result = {
+          'tag': 'name',
+          'id': _asString(node[1], 'name id'),
+          if (node.length == 3) 'levels': _expandLevels(node[2], id),
+        };
+      case 17:
+        if (node.length != 5 && node.length != 6) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'core.subterms[$id] has ${node.length} fields, expected 5 or 6',
+          );
+        }
+        result = {
+          'tag': 'mutualRecursor',
+          'members': _asArray(node[1], 'mutual recursor members'),
+          'member': _asString(node[2], 'mutual recursor member'),
+          'motiveSorts': [
+            for (final sort in _asArray(
+              node[3],
+              'mutual recursor motive sorts',
+            ))
+              sort == null ? null : _child(sort, id),
+          ],
+          'branches': _asArray(node[4], 'mutual recursor branches'),
+          if (node.length == 6) 'levels': _expandLevels(node[5], id),
+        };
       default:
         throw CoreTermError(
           'CoreTermUnknownSubtermTag',
@@ -212,21 +261,14 @@ final class CoreSubterms {
     return cached;
   }
 
-  Object? _expandLevel(List<Object?> node, int id) {
-    if (node.length < 2) {
-      throw CoreTermError(
-        'CoreTermMalformedSubterm',
-        'core.subterms[$id] has no level',
-      );
-    }
-    final level = _field(node, 2, id)[1];
-    if (level is! List) {
+  Object? _expandLevel(Object? value, int id) {
+    if (value is! List) {
       throw CoreTermError(
         'CoreTermMalformedSubterm',
         'core.subterms[$id] has a non-array level',
       );
     }
-    final parts = level.cast<Object?>();
+    final parts = value.cast<Object?>();
     if (parts.isEmpty) {
       throw CoreTermError(
         'CoreTermMalformedSubterm',
@@ -234,16 +276,66 @@ final class CoreSubterms {
       );
     }
     final tag = _asInt(parts[0], 'level tag');
-    if (tag == 0 && parts.length == 2) {
-      return {'tag': 'const', 'value': _asInt(parts[1], 'level value')};
+    switch (tag) {
+      case 0:
+        if (parts.length != 2) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'universe level const in core.subterms[$id] has wrong arity',
+          );
+        }
+        return {'tag': 'const', 'value': _asInt(parts[1], 'level value')};
+      case 1:
+        if (parts.length != 2) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'universe level var in core.subterms[$id] has wrong arity',
+          );
+        }
+        return {'tag': 'var', 'index': _asInt(parts[1], 'level index')};
+      case 2:
+        if (parts.length != 2) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'universe level succ in core.subterms[$id] has wrong arity',
+          );
+        }
+        return {'tag': 'succ', 'of': _expandLevel(parts[1], id)};
+      case 3:
+        if (parts.length != 3) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'universe level max in core.subterms[$id] has wrong arity',
+          );
+        }
+        return {
+          'tag': 'max',
+          'lhs': _expandLevel(parts[1], id),
+          'rhs': _expandLevel(parts[2], id),
+        };
+      case 4:
+        if (parts.length != 3) {
+          throw CoreTermError(
+            'CoreTermMalformedSubterm',
+            'universe level imax in core.subterms[$id] has wrong arity',
+          );
+        }
+        return {
+          'tag': 'imax',
+          'lhs': _expandLevel(parts[1], id),
+          'rhs': _expandLevel(parts[2], id),
+        };
+      default:
+        throw CoreTermError(
+          'CoreTermUnknownLevel',
+          'unknown level tag $tag in core.subterms[$id]',
+        );
     }
-    if (tag == 1 && parts.length == 2) {
-      return {'tag': 'var', 'name': _asString(parts[1], 'level name')};
-    }
-    throw CoreTermError(
-      'CoreTermUnknownLevel',
-      'unknown level tag $tag in core.subterms[$id]',
-    );
+  }
+
+  List<Object?> _expandLevels(Object? value, int id) {
+    final levels = _asArray(value, 'levels');
+    return [for (final level in levels) _expandLevel(level, id)!];
   }
 
   List<Object?> _field(List<Object?> node, int length, int id) {
@@ -360,12 +452,15 @@ Term decodeCoreTerm(Object? value) {
         icit: _decodeIcit(map['icit']),
       );
     case 'name':
-      return TTop(_bareName(_asString(map['id'], 'a name id')));
+      return TTop(
+        _bareName(_asString(map['id'], 'a name id')),
+        levels: _decodeLevelsField(map['levels']),
+      );
     case 'data':
       return TData(_bareName(_asString(map['id'], 'a data id')), [
         for (final arg in _asArray(map['args'], 'data arguments'))
           decodeCoreTerm(arg),
-      ]);
+      ], levels: _decodeLevelsField(map['levels']));
     case 'ctor':
       return TConstr(
         _bareName(_asString(map['data'], 'a constructor data id')),
@@ -374,6 +469,7 @@ Term decodeCoreTerm(Object? value) {
           for (final arg in _asArray(map['args'], 'constructor arguments'))
             decodeCoreTerm(arg),
         ],
+        levels: _decodeLevelsField(map['levels']),
       );
     case 'recursor':
       return TRec(
@@ -382,6 +478,21 @@ Term decodeCoreTerm(Object? value) {
             map['motiveSort'] == null
                 ? null
                 : decodeCoreTerm(map['motiveSort']),
+        levels: _decodeLevelsField(map['levels']),
+      );
+    case 'mutualRecursor':
+      return TMutualRec(
+        _asStringList(map['members'], 'mutual recursor members'),
+        _asString(map['member'], 'mutual recursor member'),
+        [
+          for (final sort in _asArray(
+            map['motiveSorts'],
+            'mutual motive sorts',
+          ))
+            sort == null ? null : decodeCoreTerm(sort),
+        ],
+        _asStringList(map['branches'], 'mutual recursor branches'),
+        levels: _decodeLevelsField(map['levels']),
       );
     case 'match':
       return TMatch(
@@ -436,13 +547,38 @@ Level _decodeLevel(Object? value) {
     case 'const':
       return LLevel(_asInt(map['value'], 'a constant level'));
     case 'var':
-      return LVar(_asString(map['name'], 'a level variable'));
+      if (map.containsKey('index')) {
+        return LVar(_asInt(map['index'], 'a level variable index'));
+      }
+      // Legacy v2 artifacts used a name; keep them readable by mapping a
+      // decimal name or a stable fallback index.
+      final name = _asString(map['name'], 'a level variable name');
+      final parsed = int.tryParse(name);
+      return LVar(parsed ?? 0);
+    case 'succ':
+      return LSucc(_decodeLevel(map['of']));
+    case 'max':
+      return LMax(_decodeLevel(map['lhs']), _decodeLevel(map['rhs']));
+    case 'imax':
+      return LImax(_decodeLevel(map['lhs']), _decodeLevel(map['rhs']));
     default:
       throw CoreTermError(
         'CoreTermUnknownLevel',
         'unknown universe level tag "$tag"',
       );
   }
+}
+
+List<Level> _decodeLevelsField(Object? value) {
+  if (value == null) return const <Level>[];
+  return [for (final level in _asArray(value, 'levels')) _decodeLevel(level)];
+}
+
+List<String> _asStringList(Object? value, String where) {
+  if (value is! List) {
+    throw CoreTermError('CoreTermMalformed', '$where is not an array');
+  }
+  return [for (final item in value) _asString(item, where)];
 }
 
 Icit _decodeIcit(Object? value) =>

@@ -238,10 +238,62 @@ final Parser<ParseError, int> _nat = digit().many1.map(
   (ds) => int.parse(ds.join()),
 );
 
-/// `Type` or `Type N`.
-final Parser<ParseError, SExprKind> _typeKind = _keyword(
-  'Type',
-).skipThen(_lex(_nat).optional).map<SExprKind>(STypeKind.new);
+/// A level atom: decimal constant, bound level name, or parenthesized level
+/// expression.
+final Parser<ParseError, SLevel> _levelAtom = position<ParseError>().flatMap(
+  (start) =>
+      _sym('(').skipThen(defer(() => _levelExpr)).thenSkip(_sym(')')) |
+      _lex(_nat).map<SLevel>(SLevelConst.new) |
+      _ident.map<SLevel>(SLevelVar.new),
+);
+
+/// A level expression: `succ e`, `max e1 e2`, `imax e1 e2`, or an atom.
+final Parser<ParseError, SLevel> _levelExpr = defer(() {
+  final succ = _keyword(
+    'succ',
+  ).skipThen(_levelAtom).map<SLevel>(SLevelSucc.new);
+  final max = _keyword('max').skipThen(
+    _levelAtom.flatMap(
+      (lhs) => _levelAtom.map<SLevel>((rhs) => SLevelMax(lhs, rhs)),
+    ),
+  );
+  final imax = _keyword('imax').skipThen(
+    _levelAtom.flatMap(
+      (lhs) => _levelAtom.map<SLevel>((rhs) => SLevelImax(lhs, rhs)),
+    ),
+  );
+  return succ | max | imax | _levelAtom;
+});
+
+/// Optional declaration level parameter list `.{u, v}`.
+final Parser<ParseError, List<String>> _levelParamList = _sym('.')
+    .skipThen(_sym('{'))
+    .skipThen(_ident.sepBy(_sym(',')))
+    .thenSkip(_sym('}'))
+    .optional
+    .map((names) => names ?? const <String>[]);
+
+/// Optional explicit level application `.{e1, ..., en}` at a use site.
+final Parser<ParseError, List<SLevel>> _levelArgs = _sym('.')
+    .skipThen(_sym('{'))
+    .skipThen(_levelExpr.sepBy(_sym(',')))
+    .thenSkip(_sym('}'))
+    .optional
+    .map((levels) => levels ?? const <SLevel>[]);
+
+/// `Type`, `Type N`, `Type name`, or `Type (level-expression)`.
+final Parser<ParseError, SExprKind> _typeKind = _keyword('Type').skipThen(
+  (_sym('(')
+              .skipThen(_levelExpr)
+              .thenSkip(_sym(')'))
+              .map<SExprKind>((expr) => STypeKind(null, levelExpr: expr)) |
+          _lex(_nat).map<SExprKind>(STypeKind.new) |
+          _ident.map<SExprKind>(
+            (name) => STypeKind(null, levelExpr: SLevelVar(name)),
+          ))
+      .optional
+      .map<SExprKind>((k) => k ?? const STypeKind(null)),
+);
 
 /// `Prop`.
 final Parser<ParseError, SExprKind> _propKind = _keyword(
@@ -1063,23 +1115,32 @@ final Parser<ParseError, SExpr> _identAtom = position<ParseError>().flatMap(
     final name = identAndEnd.$1;
     final identEnd = identAndEnd.$2;
     final bareIdent = SExpr(SIdentKind(name), DoxaSpan(start, identEnd));
-    // Optional [typeArgs].
-    return _typeArgs
+    return _levelArgs
         .zip(position<ParseError>())
         .map((pair) {
-          final args = pair.$1;
+          final levels = pair.$1;
           final end = pair.$2;
-          final span = DoxaSpan(start, end);
-          SExpr result = bareIdent;
-          for (final arg in args) {
-            result = SExpr(SAppKind(result, arg), span);
-          }
-          return result;
+          if (levels.isEmpty) return bareIdent;
+          return SExpr(SLevelAppKind(bareIdent, levels), DoxaSpan(start, end));
         })
         .or(succeed<ParseError, SExpr>(bareIdent))
         .flatMap(
+          (headExpr) => _typeArgs
+              .zip(position<ParseError>())
+              .map((pair) {
+                final args = pair.$1;
+                final end = pair.$2;
+                final span = DoxaSpan(start, end);
+                SExpr result = headExpr;
+                for (final arg in args) {
+                  result = SExpr(SAppKind(result, arg), span);
+                }
+                return result;
+              })
+              .or(succeed<ParseError, SExpr>(headExpr)),
+        )
+        .flatMap(
           (headExpr) => _dotSuffix.many.map((dots) {
-            // Left-fold dots onto headExpr.
             SExpr result = headExpr;
             for (final dot in dots) {
               final dotName = dot.$1;
@@ -1090,6 +1151,15 @@ final Parser<ParseError, SExpr> _identAtom = position<ParseError>().flatMap(
               );
             }
             return result;
+          }),
+        )
+        .flatMap(
+          (expr) => _levelArgs.map((levels) {
+            if (levels.isEmpty) return expr;
+            return SExpr(
+              SLevelAppKind(expr, levels),
+              DoxaSpan(start, expr.span.end),
+            );
           }),
         );
   }),
@@ -1246,23 +1316,31 @@ final Parser<ParseError, SDecl> _valDecl = position<ParseError>().flatMap(
     (isOpaque) => _keyword('val')
         .skipThen(_ident)
         .flatMap(
-          (name) => _typeColon.optional
-              .flatMap((colon) {
-                if (colon == null) {
-                  return succeed<ParseError, SExpr?>(null);
-                }
-                return _expr;
-              })
-              .flatMap(
-                (type) => _defSep()
-                    .skipThen(_expr.zip(position<ParseError>()))
-                    .map(
-                      (pair) => SDecl(
-                        SValKind(name, type, pair.$1, isOpaque: isOpaque),
-                        DoxaSpan(start, pair.$2),
+          (name) => _levelParamList.flatMap(
+            (levelParams) => _typeColon.optional
+                .flatMap((colon) {
+                  if (colon == null) {
+                    return succeed<ParseError, SExpr?>(null);
+                  }
+                  return _expr;
+                })
+                .flatMap(
+                  (type) => _defSep()
+                      .skipThen(_expr.zip(position<ParseError>()))
+                      .map(
+                        (pair) => SDecl(
+                          SValKind(
+                            name,
+                            type,
+                            pair.$1,
+                            isOpaque: isOpaque,
+                            levelParams: levelParams,
+                          ),
+                          DoxaSpan(start, pair.$2),
+                        ),
                       ),
-                    ),
-              ),
+                ),
+          ),
         ),
   ),
 );
@@ -1272,14 +1350,16 @@ final Parser<ParseError, SDecl> _typeDecl = position<ParseError>().flatMap(
   (start) => _keyword('type')
       .skipThen(_ident)
       .flatMap(
-        (name) => _sym('=')
-            .skipThen(_expr.zip(position<ParseError>()))
-            .map(
-              (pair) => SDecl(
-                STypeAliasKind(name, pair.$1),
-                DoxaSpan(start, pair.$2),
+        (name) => _levelParamList.flatMap(
+          (levelParams) => _sym('=')
+              .skipThen(_expr.zip(position<ParseError>()))
+              .map(
+                (pair) => SDecl(
+                  STypeAliasKind(name, pair.$1, levelParams: levelParams),
+                  DoxaSpan(start, pair.$2),
+                ),
               ),
-            ),
+        ),
       ),
 );
 
@@ -1440,33 +1520,38 @@ final Parser<ParseError, SExpr?> _decreasingBy = position<ParseError>().flatMap(
 /// The parser chain is: name typeParams? valueParams ':' expr structAnn?
 /// decreases? ':=' (expr | blockExpr).
 Parser<ParseError, SFunKind> _mkFunBody(bool isOpaque) => _ident.flatMap(
-  (name) => _funTypeParams.flatMap(
-    (tps) => _valueParams.optional.flatMap(
-      (ps) => _sym(':')
-          .skipThen(_expr)
-          .flatMap(
-            (ret) => _structAnn.flatMap(
-              (structAnn) => _decreases.flatMap(
-                (tby) => _decreasingBy.flatMap(
-                  (dby) => (_defSep().skipThen(_expr) | _blockExpr).map((body) {
-                    final params = ps ?? const <(String, SExpr, DoxaSpan)>[];
-                    return SFunKind(
-                      name,
-                      tps,
-                      [for (final param in params) (param.$1, param.$2)],
-                      ret,
+  (name) => _levelParamList.flatMap(
+    (levelParams) => _funTypeParams.flatMap(
+      (tps) => _valueParams.optional.flatMap(
+        (ps) => _sym(':')
+            .skipThen(_expr)
+            .flatMap(
+              (ret) => _structAnn.flatMap(
+                (structAnn) => _decreases.flatMap(
+                  (tby) => _decreasingBy.flatMap(
+                    (dby) => (_defSep().skipThen(_expr) | _blockExpr).map((
                       body,
-                      isOpaque: isOpaque,
-                      structAnn: structAnn,
-                      decreases: tby,
-                      decreasingBy: dby,
-                      paramSpans: [for (final param in params) param.$3],
-                    );
-                  }),
+                    ) {
+                      final params = ps ?? const <(String, SExpr, DoxaSpan)>[];
+                      return SFunKind(
+                        name,
+                        tps,
+                        [for (final param in params) (param.$1, param.$2)],
+                        ret,
+                        body,
+                        isOpaque: isOpaque,
+                        structAnn: structAnn,
+                        decreases: tby,
+                        decreasingBy: dby,
+                        paramSpans: [for (final param in params) param.$3],
+                        levelParams: levelParams,
+                      );
+                    }),
+                  ),
                 ),
               ),
             ),
-          ),
+      ),
     ),
   ),
 );
@@ -1597,31 +1682,35 @@ List<SCtorDecl> _desugarProduct(
 /// Returns the [SDataKind] alone; the containing [_dataDecl] wraps it
 /// in an [SDecl] directly or inside an [SDataBlockKind] when chained.
 final Parser<ParseError, SDataKind> _dataBody = _ident.flatMap(
-  (name) => _typeParams.optional.flatMap(
-    (tps) => _sym(':')
-        .skipThen(_expr)
-        .flatMap(
-          (signature) => _ctorList.map((body) {
-            final resolvedTps = tps ?? const <(String, SExpr?)>[];
-            if (_isProductForm(body.ctors, name)) {
+  (name) => _levelParamList.flatMap(
+    (levelParams) => _typeParams.optional.flatMap(
+      (tps) => _sym(':')
+          .skipThen(_expr)
+          .flatMap(
+            (signature) => _ctorList.map((body) {
+              final resolvedTps = tps ?? const <(String, SExpr?)>[];
+              if (_isProductForm(body.ctors, name)) {
+                return SDataKind(
+                  name,
+                  resolvedTps,
+                  signature,
+                  _desugarProduct(body.ctors, name, resolvedTps),
+                  productFields: body.ctors,
+                  bodyEnd: body.bodyEnd,
+                  levelParams: levelParams,
+                );
+              }
               return SDataKind(
                 name,
                 resolvedTps,
                 signature,
-                _desugarProduct(body.ctors, name, resolvedTps),
-                productFields: body.ctors,
+                body.ctors,
                 bodyEnd: body.bodyEnd,
+                levelParams: levelParams,
               );
-            }
-            return SDataKind(
-              name,
-              resolvedTps,
-              signature,
-              body.ctors,
-              bodyEnd: body.bodyEnd,
-            );
-          }),
-        ),
+            }),
+          ),
+    ),
   ),
 );
 
@@ -1750,18 +1839,20 @@ final Parser<ParseError, SDecl> _theoremDecl = position<ParseError>().flatMap(
   (start) => _keyword('theorem')
       .skipThen(_ident)
       .flatMap(
-        (name) => _sym(':')
-            .skipThen(_expr)
-            .flatMap(
-              (type) => _defSep()
-                  .skipThen(_expr.zip(position<ParseError>()))
-                  .map(
-                    (pair) => SDecl(
-                      SValKind(name, type, pair.$1),
-                      DoxaSpan(start, pair.$2),
+        (name) => _levelParamList.flatMap(
+          (levelParams) => _sym(':')
+              .skipThen(_expr)
+              .flatMap(
+                (type) => _defSep()
+                    .skipThen(_expr.zip(position<ParseError>()))
+                    .map(
+                      (pair) => SDecl(
+                        SValKind(name, type, pair.$1, levelParams: levelParams),
+                        DoxaSpan(start, pair.$2),
+                      ),
                     ),
-                  ),
-            ),
+              ),
+        ),
       ),
 );
 
@@ -1771,20 +1862,23 @@ final Parser<ParseError, SClassMethod> _classMethod = position<ParseError>()
       (start) => _keyword('fun')
           .skipThen(_ident)
           .flatMap(
-            (name) => _valueParams.optional.flatMap(
-              (params) => _sym(':')
-                  .skipThen(_expr)
-                  .flatMap(
-                    (retType) => (_defSep().skipThen(_expr)).optional.flatMap(
-                      (defaultBody) => _buildMethodBody(
-                        name,
-                        params ?? const [],
-                        retType,
-                        defaultBody,
-                        start,
+            (name) => _levelParamList.flatMap(
+              (levelParams) => _valueParams.optional.flatMap(
+                (params) => _sym(':')
+                    .skipThen(_expr)
+                    .flatMap(
+                      (retType) => (_defSep().skipThen(_expr)).optional.flatMap(
+                        (defaultBody) => _buildMethodBody(
+                          name,
+                          params ?? const [],
+                          retType,
+                          defaultBody,
+                          start,
+                          levelParams: levelParams,
+                        ),
                       ),
                     ),
-                  ),
+              ),
             ),
           ),
     );
@@ -1809,8 +1903,9 @@ Parser<ParseError, SClassMethod> _buildMethodBody(
   List<(String, SExpr, DoxaSpan)> params,
   SExpr retType,
   SExpr? defaultBody,
-  int start,
-) {
+  int start, {
+  List<String> levelParams = const <String>[],
+}) {
   final methodSpan =
       retType.span.isSynthetic
           ? DoxaSpan.synthetic
@@ -1821,6 +1916,7 @@ Parser<ParseError, SClassMethod> _buildMethodBody(
       name,
       _buildMethodPi(name, params, retType, methodSpan),
       defaultBody: body,
+      levelParams: levelParams,
     ),
   );
 }
@@ -1830,27 +1926,30 @@ final Parser<ParseError, SDecl> _typeclassDecl = position<ParseError>().flatMap(
   (start) => _keyword('typeclass')
       .skipThen(_ident)
       .flatMap(
-        (name) => _typeParams.optional.flatMap(
-          (tps) => _sym(':')
-              .skipThen(_expr)
-              .optional
-              .flatMap(
-                (superclass) => _sym('{')
-                    .skipThen(_classMethod.thenSkip(_sym(';').optional).many)
-                    .thenSkip(_sym('}'))
-                    .zip(position<ParseError>())
-                    .map(
-                      (pair) => SDecl(
-                        STypeclassKind(
-                          name,
-                          tps ?? const [],
-                          pair.$1,
-                          superclass: superclass,
+        (name) => _levelParamList.flatMap(
+          (levelParams) => _typeParams.optional.flatMap(
+            (tps) => _sym(':')
+                .skipThen(_expr)
+                .optional
+                .flatMap(
+                  (superclass) => _sym('{')
+                      .skipThen(_classMethod.thenSkip(_sym(';').optional).many)
+                      .thenSkip(_sym('}'))
+                      .zip(position<ParseError>())
+                      .map(
+                        (pair) => SDecl(
+                          STypeclassKind(
+                            name,
+                            tps ?? const [],
+                            pair.$1,
+                            superclass: superclass,
+                            levelParams: levelParams,
+                          ),
+                          DoxaSpan(start, pair.$2),
                         ),
-                        DoxaSpan(start, pair.$2),
                       ),
-                    ),
-              ),
+                ),
+          ),
         ),
       ),
 );
@@ -1869,19 +1968,26 @@ final Parser<ParseError, SDecl> _typeclassDecl = position<ParseError>().flatMap(
 /// Each member is a full `fun` declaration (starting with `fun` keyword).
 final Parser<ParseError, SDecl> _implDecl = position<ParseError>().flatMap(
   (start) => _keyword('impl')
-      .skipThen(_funTypeParams)
+      .skipThen(_levelParamList)
       .flatMap(
-        (typeParams) => _expr.flatMap(
-          (typeclassRef) => _sym('{')
-              .skipThen(_implFunMember.thenSkip(_sym(';').optional).many)
-              .thenSkip(_sym('}'))
-              .zip(position<ParseError>())
-              .map(
-                (pair) => SDecl(
-                  SImplKind(typeParams, typeclassRef, pair.$1),
-                  DoxaSpan(start, pair.$2),
+        (levelParams) => _funTypeParams.flatMap(
+          (typeParams) => _expr.flatMap(
+            (typeclassRef) => _sym('{')
+                .skipThen(_implFunMember.thenSkip(_sym(';').optional).many)
+                .thenSkip(_sym('}'))
+                .zip(position<ParseError>())
+                .map(
+                  (pair) => SDecl(
+                    SImplKind(
+                      typeParams,
+                      typeclassRef,
+                      pair.$1,
+                      levelParams: levelParams,
+                    ),
+                    DoxaSpan(start, pair.$2),
+                  ),
                 ),
-              ),
+          ),
         ),
       ),
 );

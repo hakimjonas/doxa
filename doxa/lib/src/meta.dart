@@ -28,6 +28,7 @@
 library;
 
 import 'ctx.dart';
+import 'level.dart';
 import 'proof_state.dart';
 import 'surface.dart';
 import 'sem_info.dart';
@@ -40,15 +41,30 @@ import 'value.dart';
 /// decision is undecided because a flex-flex or flex-rigid step needs a
 /// later metavariable solution. [deferredPatternProblem] records a flex
 /// problem whose spine is not yet a Miller pattern but can become one
-/// after later metavariable solutions. A typeclass obligation added by
-/// the typeclass increment extends this sealed hierarchy without
-/// changing the store API.
+/// after later metavariable solutions. [deferredLevelEquation] and
+/// [deferredLevelInequality] record level constraints whose decision waits
+/// on level metavariables or finalization.
 enum PostponedConstraintKind {
   /// A deferred conversion equation.
   deferredUnificationEquation,
 
   /// A deferred pattern problem whose spine is not yet a pattern.
   deferredPatternProblem,
+
+  /// A deferred level equality `left = right`.
+  deferredLevelEquation,
+
+  /// A deferred level inequality `left <= right`.
+  deferredLevelInequality,
+}
+
+/// The relation of a deferred level constraint.
+enum LevelConstraintRelation {
+  /// Equality of two levels.
+  eq,
+
+  /// Entailment `left <= right`.
+  leq,
 }
 
 /// Lifecycle state of a postponed constraint.
@@ -78,12 +94,12 @@ enum ConstraintRetryOutcome {
 /// Retry callback attached to a postponed constraint by the unifier.
 typedef ConstraintRetry = ConstraintRetryOutcome Function();
 
-/// A unification or pattern obligation deferred to a later boundary.
+/// A unification, pattern, or level obligation deferred to a boundary.
 ///
-/// The hierarchy is sealed so the store API is closed over the checker's
-/// own kinds while additive kinds (such as typeclass obligations) live in
-/// this library. Each constraint keeps the quoted terms, their values,
-/// level and local context, origin span, reason, and lifecycle state.
+/// The shared base carries the stable allocation id, kind, origin span,
+/// lifecycle state, retry callback, and the unsolved metavariable ids. Term
+/// constraints add their term/value payload in [TermPostponedConstraint];
+/// level constraints add levels and relation in [DeferredLevelConstraint].
 sealed class PostponedConstraint {
   /// Stable allocation id, assigned by [MetaContext.allocateConstraintId].
   final int id;
@@ -94,6 +110,29 @@ sealed class PostponedConstraint {
   /// Span of the source site that created the constraint, when known.
   final DoxaSpan? origin;
 
+  /// Metavariable ids that were unsolved when the constraint was recorded.
+  /// For a level constraint these are the term metavariables, if any; the
+  /// level metavariable ids are in
+  /// [DeferredLevelConstraint.unsolvedLevelMetaIds].
+  final List<int> unsolvedMetaIds;
+
+  /// Current lifecycle state.
+  PostponedConstraintState state = PostponedConstraintState.pending;
+
+  /// Retry callback installed by the unifier. Null for an inert record.
+  ConstraintRetry? retry;
+
+  /// Creates a constraint record.
+  PostponedConstraint({
+    required this.id,
+    required this.kind,
+    required this.origin,
+    this.unsolvedMetaIds = const <int>[],
+  });
+}
+
+/// Shared payload of a deferred term or pattern constraint.
+sealed class TermPostponedConstraint extends PostponedConstraint {
   /// Why the constraint was postponed.
   final String reason;
 
@@ -102,9 +141,6 @@ sealed class PostponedConstraint {
 
   /// Local context at the recording site.
   final Ctx localCtx;
-
-  /// Metavariable ids that were unsolved when the constraint was recorded.
-  final List<int> unsolvedMetaIds;
 
   /// Quoted left side at [level].
   final Term leftTerm;
@@ -118,36 +154,67 @@ sealed class PostponedConstraint {
   /// Right side as a semantic value; retained for retry.
   final Value rightValue;
 
-  /// Current lifecycle state.
-  PostponedConstraintState state = PostponedConstraintState.pending;
-
   /// The side left produced by a failed retry, when [state] is failed.
   Value? failureGot;
 
   /// The side left expected by a failed retry, when [state] is failed.
   Value? failureExpected;
 
-  /// Retry callback installed by the unifier. Null for an inert record.
-  ConstraintRetry? retry;
-
-  /// Creates a constraint record.
-  PostponedConstraint({
-    required this.id,
-    required this.kind,
-    required this.origin,
+  /// Creates a term-constraint payload.
+  TermPostponedConstraint({
+    required super.id,
+    required super.origin,
+    required super.unsolvedMetaIds,
     required this.reason,
     required this.level,
     required this.localCtx,
-    required this.unsolvedMetaIds,
     required this.leftTerm,
     required this.rightTerm,
     required this.leftValue,
     required this.rightValue,
+    required super.kind,
   });
 }
 
+/// A deferred level equality or inequality.
+final class DeferredLevelConstraint extends PostponedConstraint {
+  /// Left level side.
+  Level left;
+
+  /// Right level side.
+  Level right;
+
+  /// The relation to decide.
+  LevelConstraintRelation relation;
+
+  /// Level metavariable ids that were unsolved when the constraint was
+  /// recorded (refreshed on retry).
+  List<int> unsolvedLevelMetaIds;
+
+  /// The metavariable id involved in an occurs check or cycle, when one was
+  /// detected.
+  int? occursCheckMetaId;
+
+  /// Creates a deferred level constraint.
+  DeferredLevelConstraint({
+    required super.id,
+    required super.origin,
+    required this.left,
+    required this.right,
+    required this.relation,
+    List<int> unsolvedLevelMetaIds = const <int>[],
+    super.unsolvedMetaIds = const <int>[],
+  }) : unsolvedLevelMetaIds = List<int>.of(unsolvedLevelMetaIds),
+       super(
+         kind:
+             relation == LevelConstraintRelation.eq
+                 ? PostponedConstraintKind.deferredLevelEquation
+                 : PostponedConstraintKind.deferredLevelInequality,
+       );
+}
+
 /// A deferred unification equation `left ≡ right`.
-final class DeferredUnificationEquation extends PostponedConstraint {
+final class DeferredUnificationEquation extends TermPostponedConstraint {
   /// Creates a deferred equation.
   DeferredUnificationEquation({
     required super.id,
@@ -164,7 +231,7 @@ final class DeferredUnificationEquation extends PostponedConstraint {
 }
 
 /// A deferred flex problem whose spine is not yet a Miller pattern.
-final class DeferredPatternProblem extends PostponedConstraint {
+final class DeferredPatternProblem extends TermPostponedConstraint {
   /// The metavariable head whose spine is not yet a pattern.
   final int metaId;
 
@@ -296,6 +363,45 @@ final class TermMetaSolved extends MetaEntry {
   String toString() => 'TermMetaSolved($solution)';
 }
 
+/// An entry in the level-metavariable namespace.
+sealed class LevelMetaEntry {
+  /// The source span of the construct that allocated this level meta.
+  final DoxaSpan? span;
+
+  /// Base constructor.
+  const LevelMetaEntry({this.span});
+
+  /// True iff this level meta has been assigned a level.
+  bool get isSolved;
+}
+
+/// An unsolved level metavariable.
+final class LevelMetaUnsolved extends LevelMetaEntry {
+  /// Creates an unsolved level-meta entry.
+  const LevelMetaUnsolved({super.span});
+
+  @override
+  bool get isSolved => false;
+
+  @override
+  String toString() => 'LevelMetaUnsolved';
+}
+
+/// A solved level metavariable.
+final class LevelMetaSolved extends LevelMetaEntry {
+  /// The assigned level.
+  final Level solution;
+
+  /// Creates a solved level-meta entry.
+  const LevelMetaSolved(this.solution, {super.span});
+
+  @override
+  bool get isSolved => true;
+
+  @override
+  String toString() => 'LevelMetaSolved($solution)';
+}
+
 /// The mutable metavariable context.
 ///
 /// One instance is created per top-level typechecking session by the
@@ -309,6 +415,9 @@ final class MetaContext {
   /// The backing list. Index = meta ID. Append-only for new metas;
   /// individual entries mutate exactly once (unsolved → solved).
   final List<MetaEntry> _entries = <MetaEntry>[];
+
+  /// Level metavariables, indexed by their own stable id.
+  final List<LevelMetaEntry> _levelEntries = <LevelMetaEntry>[];
 
   /// The postponed-constraint store, in deterministic allocation order.
   final List<PostponedConstraint> _constraints = <PostponedConstraint>[];
@@ -330,6 +439,11 @@ final class MetaContext {
   /// [MetaContext] is installed on the [Ctx] used during elaboration.
   /// Null by default; set to a mutable list to enable collection.
   List<SemInfo>? semInfos;
+
+  /// The ordered level-parameter names in scope for the declaration being
+  /// elaborated. Reset per declaration; the elaborator resolves `Type (u)`
+  /// and `.{u}` expressions against this list.
+  List<String> levelParams = const <String>[];
 
   /// Proof-state snapshots for `by { ... }` tactic blocks, recorded by
   /// the tactic elaborator as each block finishes.
@@ -433,6 +547,62 @@ final class MetaContext {
     _requestConstraintDrain();
   }
 
+  /// The number of level metavariables allocated in this context.
+  int get levelMetaCount => _levelEntries.length;
+
+  /// Allocate a fresh unsolved level metavariable and return its id.
+  int freshLevelMeta({DoxaSpan? span}) {
+    final id = _levelEntries.length;
+    _levelEntries.add(LevelMetaUnsolved(span: span));
+    return id;
+  }
+
+  /// Look up a level-metavariable entry by id.
+  LevelMetaEntry lookupLevel(int id) {
+    if (id < 0 || id >= _levelEntries.length) {
+      throw StateError(
+        'MetaContext.lookupLevel($id) out of range '
+        '(length=${_levelEntries.length})',
+      );
+    }
+    return _levelEntries[id];
+  }
+
+  /// True iff level metavariable [id] has been solved.
+  bool isLevelSolved(int id) => lookupLevel(id).isSolved;
+
+  /// Return the solution for a solved level metavariable.
+  Level levelSolutionOf(int id) {
+    final entry = lookupLevel(id);
+    if (entry is! LevelMetaSolved) {
+      throw StateError(
+        'MetaContext.levelSolutionOf($id): level meta is not solved '
+        '(entry: $entry)',
+      );
+    }
+    return entry.solution;
+  }
+
+  /// Resolve a level through the solved metavariables of this context.
+  Level resolveLevels(Level level) => resolveLevelMetas(level, (id) {
+    if (id < 0 || id >= _levelEntries.length) return null;
+    final entry = _levelEntries[id];
+    return entry is LevelMetaSolved ? entry.solution : null;
+  });
+
+  /// Solve level metavariable [id] with [level]. Enforces solve-once.
+  void solveLevel(int id, Level level) {
+    final entry = lookupLevel(id);
+    if (entry is! LevelMetaUnsolved) {
+      throw StateError(
+        'MetaContext.solveLevel($id): already solved (entry: $entry)',
+      );
+    }
+    _levelEntries[id] = LevelMetaSolved(level, span: entry.span);
+    _solveEpoch++;
+    _requestConstraintDrain();
+  }
+
   /// The solver progress counter.
   int get solveEpoch => _solveEpoch;
 
@@ -522,6 +692,11 @@ final class MetaContext {
         solved[i] = (_entries[i] as TermMetaSolved).solution;
       }
     }
+    final solvedLevels = <int, Level>{};
+    for (var i = 0; i < _levelEntries.length; i++) {
+      final entry = _levelEntries[i];
+      if (entry is LevelMetaSolved) solvedLevels[i] = entry.solution;
+    }
     final constraintList = List<PostponedConstraint>.of(_constraints);
     final constraintStates = <int, PostponedConstraintState>{
       for (final c in _constraints) c.id: c.state,
@@ -533,6 +708,8 @@ final class MetaContext {
       constraintStates: constraintStates,
       nextConstraintId: _nextConstraintId,
       solveEpoch: _solveEpoch,
+      levelEntriesLength: _levelEntries.length,
+      solvedLevels: solvedLevels,
     );
   }
 
@@ -560,6 +737,21 @@ final class MetaContext {
         );
       }
     }
+    while (_levelEntries.length > snap.levelEntriesLength) {
+      _levelEntries.removeLast();
+    }
+    for (var i = 0; i < _levelEntries.length; i++) {
+      final wasSolved = snap.solvedLevels.containsKey(i);
+      final entry = _levelEntries[i];
+      if (wasSolved && entry is! LevelMetaSolved) {
+        _levelEntries[i] = LevelMetaSolved(
+          snap.solvedLevels[i]!,
+          span: entry.span,
+        );
+      } else if (!wasSolved && entry is LevelMetaSolved) {
+        _levelEntries[i] = LevelMetaUnsolved(span: entry.span);
+      }
+    }
     // Restore the constraint store: drop constraints allocated after the
     // snapshot, restore the snapshot's constraint list order, and revert
     // each constraint's lifecycle state.
@@ -571,8 +763,13 @@ final class MetaContext {
       final live = liveById[c.id] ?? c;
       live.state =
           snap.constraintStates[c.id] ?? PostponedConstraintState.pending;
-      live.failureGot = null;
-      live.failureExpected = null;
+      if (live is TermPostponedConstraint) {
+        live.failureGot = null;
+        live.failureExpected = null;
+      }
+      if (live is DeferredLevelConstraint) {
+        live.occursCheckMetaId = null;
+      }
       _constraints.add(live);
     }
     _nextConstraintId = snap.nextConstraintId;
@@ -603,6 +800,12 @@ final class MetaSnapshot {
   /// The solve epoch at snapshot time.
   final int solveEpoch;
 
+  /// The length of the level-entry list at snapshot time.
+  final int levelEntriesLength;
+
+  /// Level meta id → solution level for each solved level meta.
+  final Map<int, Level> solvedLevels;
+
   /// Creates a snapshot.
   const MetaSnapshot(
     this.entriesLength,
@@ -611,6 +814,8 @@ final class MetaSnapshot {
     this.constraintStates = const <int, PostponedConstraintState>{},
     this.nextConstraintId = 0,
     this.solveEpoch = 0,
+    this.levelEntriesLength = 0,
+    this.solvedLevels = const <int, Level>{},
   });
 }
 
@@ -671,15 +876,31 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
         // spine at this position, so no scope-displacement.
         return walk(entry.solution);
       }(),
-      TType() ||
-      TUnknown() ||
-      TSProp() ||
-      TProp() ||
-      TFree() ||
-      TTop() ||
-      TRec() ||
-      TMutualRec() ||
-      TBound() => t,
+      TType(:final level) => TType(metas.resolveLevels(level)),
+      TUnknown() || TSProp() || TProp() || TFree() || TBound() => t,
+      TTop(:final name, :final levels) => TTop(
+        name,
+        levels: [for (final l in levels) metas.resolveLevels(l)],
+      ),
+      TRec(:final dataName, :final motiveSort, :final levels) => TRec(
+        dataName,
+        motiveSort: motiveSort == null ? null : walk(motiveSort),
+        levels: [for (final l in levels) metas.resolveLevels(l)],
+      ),
+      TMutualRec(
+        :final members,
+        :final member,
+        :final motiveSorts,
+        :final branches,
+        :final levels,
+      ) =>
+        TMutualRec(
+          members,
+          member,
+          [for (final sort in motiveSorts) sort == null ? null : walk(sort)],
+          branches,
+          levels: [for (final l in levels) metas.resolveLevels(l)],
+        ),
       TApp(:final fn, :final arg) => TApp(walk(fn), walk(arg)),
       TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
         walk(domain),
@@ -699,14 +920,18 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
         walk(body),
         name: name,
       ),
-      TData(:final name, :final args) => TData(name, [
-        for (final a in args) walk(a),
-      ]),
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
+      TData(:final name, :final args, :final levels) => TData(
+        name,
         [for (final a in args) walk(a)],
+        levels: [for (final l in levels) metas.resolveLevels(l)],
       ),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(
+          dataName,
+          ctorName,
+          [for (final a in args) walk(a)],
+          levels: [for (final l in levels) metas.resolveLevels(l)],
+        ),
       TMatch(:final scrutinee, :final motive, :final cases) =>
         TMatch(walk(scrutinee), motive == null ? null : walk(motive), [
           for (final c in cases)
@@ -823,15 +1048,34 @@ Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
               : entry.solution;
       return walk(shifted, open ? entry.localCtx.level : 0);
     }(),
-    TType() ||
-    TUnknown() ||
-    TSProp() ||
-    TProp() ||
-    TFree() ||
-    TTop() ||
-    TRec() ||
-    TMutualRec() ||
-    TBound() => t,
+    TType(:final level) => TType(metas.resolveLevels(level)),
+    TUnknown() || TSProp() || TProp() || TFree() || TBound() => t,
+    TTop(:final name, :final levels) => TTop(
+      name,
+      levels: [for (final l in levels) metas.resolveLevels(l)],
+    ),
+    TRec(:final dataName, :final motiveSort, :final levels) => TRec(
+      dataName,
+      motiveSort: motiveSort == null ? null : walk(motiveSort, depth),
+      levels: [for (final l in levels) metas.resolveLevels(l)],
+    ),
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+      :final levels,
+    ) =>
+      TMutualRec(
+        members,
+        member,
+        [
+          for (final sort in motiveSorts)
+            sort == null ? null : walk(sort, depth),
+        ],
+        branches,
+        levels: [for (final l in levels) metas.resolveLevels(l)],
+      ),
     TApp(:final fn, :final arg) => () {
       // Flat-right inlining: collect the right spine (arg chain)
       // iteratively to avoid stack overflow on deeply right-nested
@@ -867,14 +1111,18 @@ Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
       walk(body, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
-      for (final a in args) walk(a, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
+    TData(:final name, :final args, :final levels) => TData(
+      name,
       [for (final a in args) walk(a, depth)],
+      levels: [for (final l in levels) metas.resolveLevels(l)],
     ),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(
+        dataName,
+        ctorName,
+        [for (final a in args) walk(a, depth)],
+        levels: [for (final l in levels) metas.resolveLevels(l)],
+      ),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       walk(scrutinee, depth),
       motive == null ? null : walk(motive, depth),
@@ -1086,10 +1334,30 @@ Term _shiftFreeIndices(Term term, int shiftBy) {
     TSProp() ||
     TProp() ||
     TFree() ||
-    TTop() ||
-    TRec() ||
-    TMutualRec() ||
     TMeta() => t,
+    TTop(:final name, :final levels) => TTop(name, levels: levels),
+    TRec(:final dataName, :final motiveSort, :final levels) => TRec(
+      dataName,
+      motiveSort: motiveSort == null ? null : walk(motiveSort, depth),
+      levels: levels,
+    ),
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+      :final levels,
+    ) =>
+      TMutualRec(
+        members,
+        member,
+        [
+          for (final sort in motiveSorts)
+            sort == null ? null : walk(sort, depth),
+        ],
+        branches,
+        levels: levels,
+      ),
     TApp(:final fn, :final arg) => TApp(walk(fn, depth), walk(arg, depth)),
     TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
       walk(domain, depth),
@@ -1109,14 +1377,13 @@ Term _shiftFreeIndices(Term term, int shiftBy) {
       walk(body, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) walk(a, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) walk(a, depth)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) walk(a, depth),
+      ], levels: levels),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       walk(scrutinee, depth),
       motive == null ? null : walk(motive, depth),

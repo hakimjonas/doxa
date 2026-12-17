@@ -23,16 +23,18 @@ the reason is noted in the gaps section.
 | Terms and sorts | Four infix operators expand to `multiply`, `plus`, `leq`, and `equals`; `*` binds tighter than `+`, both tighter than the comparisons, arithmetic associates left, comparisons do not associate, and the expansion is a single name resolved by the bare-name rule at the use site | `doxa/test/infix_test.dart`, `doxa_tooling/test/infix_test.dart`, `doxa_tooling/test/format_test.dart` | "a + b * c groups as a + (b * c)", "a + b + c groups as (a + b) + c", "a <= b <= c is rejected, naming <=", "a missing plus is reported at the operator, not the expression", "a CLI program using all four operators type-checks", "prefix plus formats to infix" | Yes |
 | Terms and sorts | Lambda and Pi forms, implicit binders, right association | `doxa/test/parse_test.dart` | "non-dependent arrow A -> B", "right-associative: A -> B -> C", "dependent Pi (A: Type) -> A", "lambda (x: Type) => x", "unannotated lambda (x) => x" | Yes |
 | Terms and sorts | `calc` chains: non-empty `;`-separated steps inside `calc(...)`, the first endpoint fixes the carrier, later endpoints are checked against it, each proof inhabits `Eq A lhs rhs`, a step meets the previous right endpoint, the carrier is a `Type`, and the chain elaborates to transitivity | `doxa/test/have_calc_test.dart`, `doxa_tooling/test/have_calc_test.dart` | "a two-step chain composes the two proofs", "a one-step chain is its proof", "a chain works inside exact", "a chain works as an application argument", "a chain over a Prop carrier is rejected as not a type", "steps that do not meet are rejected"; the CLI fixture `test/fixtures/have_calc_proofs.doxa` (three-step arithmetic chain) | Yes |
-| Terms and sorts | `Type` accepts a level; `Prop` and `SProp` do not | `doxa/test/parse_test.dart`, `doxa/test/prop_test.dart`, `doxa/test/sprop_test.dart` | "Type 3", "Prop is reserved", "SProp is reserved" | Yes |
+| Terms and sorts | `Type` accepts a level constant, a bound level variable, or a parenthesized compound level expression; `Prop` and `SProp` do not take a level | `doxa/test/parse_test.dart`, `doxa/test/prop_test.dart`, `doxa/test/sprop_test.dart`, `doxa/test/level_test.dart` | "Type 3", "Type with level variable", "Type with parenthesized level expression", "Prop is reserved", "SProp is reserved" | Yes |
 | Terms and sorts | `Prop` is impredicative | `doxa/test/prop_test.dart` | "(A: Prop) -> A  is in Prop (impredicative)" | Yes |
 | Terms and sorts | Universes are cumulative and Pi types vary by position | `doxa/test/subtype_test.dart` | "Type 0 checks against Type 1 (upward)", "covariant codomain: lambda into Type 0 fits codomain Type 2", "contravariant domain: got accepts broader, expected narrower, OK" | Yes |
 | Terms and sorts | Cumulativity does not cross sorts; conversion stays strict on levels | `doxa/test/subtype_test.dart`, `doxa/test/conv_test.dart` | "Prop does NOT check against Type 0", "Type 0 does NOT check against Prop", "Type 0 does NOT convert with Type 1" | Yes |
+| Terms and sorts | Levels normalize to canonical max-plus forms while compound levels containing unresolved `imax` keep their structure; `levelLeq` and `levelEq` compare them, and symbolic `imax` is decided by zero/positive guard enumeration over the right-operand guard variables without an atom-count bound | `doxa/test/level_test.dart` | "max and successor normalize to canonical max-plus form", "entailment compares canonical max-plus forms", "imax decisions enumerate the zero and positive guards", "nested imax levels normalize without crashing" | Yes |
 | Terms and sorts | SProp field restriction; Prop-elimination restriction | `doxa/test/sprop_test.dart`, `prop_elim_into_type.doxa`, `prop_elim_informative_arg.doxa` | "SProp data declarations", "SProp data field restrictions"; negative programs | Yes |
 | Declarations | Top-level declaration kinds; the theorem marker is `:=`; a type alias uses `=` | `doxa/test/parse_test.dart`, `doxa/test/tactic_test.dart` | "val x := y", "type alias", "theorem with := works", "the legacy val/fun/theorem definition separator is rejected" | Yes |
 | Declarations | `val`, `opaque val`, `type`, and `theorem` forms | `doxa/test/elab_test.dart`, `doxa/test/opaque_test.dart` | "val x: Type 1 := Type produces a TopBinding", "val without type annotation infers Type", "opaque x conv x is ConvOk (name identity)" | Yes |
 | Declarations | The fourteen `by` steps | `doxa/test/tactic_test.dart`, `doxa/test/simp_test.dart`, `doxa/test/revert_test.dart`, `doxa/test/tactic_surface_test.dart`, `doxa/test/have_calc_test.dart` | "intro and exact prove (A: Type) -> A -> A", "closes a definitional equality by normalisation and refl", "id_revert round-trips through the tactic and checks", "walks both arms of Nat", "leaves one reachable goal per argument", "closes a goal from a hypothesis", "closes with plusZero in scope", "a fact without a proof is a subgoal closed first" | Yes |
 | Declarations | Semicolons sequence steps; `|` separates alternatives | `doxa/test/tactic_test.dart` | "by { intro x; exact x } parses", "by { refl | trivial } parses (alternatives)" | Yes |
 | Declarations | Explicit and implicit parameter groups; `&`-separated constraints | `doxa/test/parse_test.dart`, `doxa/test/typeclass_elab_test.dart` | "fun mixing explicit and implicit type params", "a constrained parameter resolves for Nat and Bool" | Yes |
+| Declarations | Top-level declarations bind level parameters with `.{u, v}`; uses apply levels with `name.{e1, ...}` or infer them by finalization; unknown, duplicate, wrong-arity, and method-level cases report `UnknownLevelVariable`, `DuplicateLevelParam`, `LevelAppArityMismatch`, and `UnexpectedLevelParams`; unsatisfiable, pending, and occurs-check systems report `LevelConstraintFailed`, `UnsolvedLevelConstraint`, and `UnsolvedLevelMeta` | `doxa/test/parse_test.dart`, `doxa/test/level_test.dart`, `doxa_tooling/test/format_test.dart` | "declaration level parameters parse", "explicit level application", "explicit level arguments and omitted level inference agree", "an unknown level variable is rejected", "a duplicate level parameter is rejected", "an explicit level application with the wrong arity is rejected", "level parameters on a typeclass method are rejected", "an unsatisfiable level system reports LevelConstraintFailed", "an occurs check fails the level constraint", "a symbolic level inequality stays pending with its metas", "the three level diagnostics render distinct messages", "a late lower bound solves to the larger successor", "independent lower bounds solve to their maximum", "an initially unconstrained meta accepts a later lower bound", "a hard equality conflicting with a lower bound fails", "a disjunctive maximum resolves by meta allocation order", "a term containing a meta materializes after a later equality", "snapshot and restore roll back a solved meta and its constraint", "checked declarations contain no level metavariables", "the declaration boundary reports UnsolvedLevelMeta", "the declaration boundary reports UnsolvedLevelConstraint", "a meta equation with max reduces to a pending lower bound", "formats level parameters, applications, and compound levels" | Yes |
 | Declarations | A constructor application in argument position solves its data parameters from the enclosing Pi domain before checking its explicit arguments | `doxa/test/ctor_check_params_test.dart`, `doxa_tooling/test/mutual_data_test.dart`, `doxa_tooling/test/programs_test.dart` | "a nested constructor application solves from the outer domain", "a nested mutual constructor application solves both parameters", "a shared-parameter block solves nested constructor arguments", "Positive programs (must type-check)" (`nested_ctor_expected_type.doxa`) | Yes |
 | Declarations | `{struct name}` and `decreases` annotations | `doxa_tooling/test/structural_recursion_walker_test.dart`, `doxa_tooling/test/wf_recursion_test.dart` | "{struct} on a later param is accepted", "Ackermann checks and computes under a lexicographic measure" | Yes |
 | Declarations | Mutual `fun` and mutual `data` blocks | `doxa_tooling/test/mutual_test.dart`, `doxa_tooling/test/mutual_data_test.dart` | "fun + and parses to SFunBlockKind", "two data decls chained with `and data` parse as SDataBlockKind", "Even/Odd: both DataDecls registered with cross-references" | Yes |
@@ -92,10 +94,29 @@ disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
 item 1). `doxa_tooling/test/mutual_data_test.dart` checks the skip.
 
 The agreed dispositions for the documented limits, including the different
-telescope shape and the quotient universe boundary, are in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current behavior is unchanged.
+telescope shape, the monomorphic prelude `Eq`, and the quotient universe
+boundary, are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current behavior
+is unchanged.
 
 ## Closed gaps
+
+The universe level polymorphism gap is closed for the kernel, surface, export
+schema v3, and independent checker. Declarations bind level parameters,
+references carry explicit or inferred level arguments, literals normalize to
+canonical max-plus forms, compound levels containing an unresolved `imax`
+keep their structure, symbolic `imax` is decided by guard enumeration over
+the right-operand variables without an atom-count bound, and level constraints
+finalize at declaration and tactic-alternative boundaries over a candidate
+domain that includes the per-meta lower-bound joins and successor offsets.
+The prelude `Eq` remains at `Type 0`, and quotient export and checker support
+remain items 6 and 7 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
+`doxa/test/level_test.dart` checks the algebra, surface syntax, errors, and
+diagnostics; `doxa_tooling/test/export_test.dart` checks schema v3, the
+capability, v2 core compatibility, and alpha-renamed core identity;
+`doxa_checker/test/checker_test.dart` checks formats 1, 2, and 3, polymorphic
+level substitution, alpha-renamed declarations with identical core bytes and
+core hash, malformed levels, arity errors, version 4 rejection, and the
+capability gate.
 
 The nested constructor-argument gap is closed. A constructor application in
 argument position solves its data parameters from the enclosing Pi domain

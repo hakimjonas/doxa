@@ -25,6 +25,7 @@ const Set<String> supportedCapabilities = {
   'projections',
   'proof-irrelevance',
   'universes',
+  'universe-polymorphism',
 };
 
 /// A parsed and shape-checked export artifact.
@@ -84,11 +85,11 @@ Artifact loadArtifact(String path, {String? root}) {
   final semantic = _asMap(artifact['semantic'], 'semantic');
 
   final version = _asInt(manifest['formatVersion'], 'manifest.formatVersion');
-  if (version != 1 && version != 2) {
+  if (version != 1 && version != 2 && version != 3) {
     throw CheckerError(
       'UnsupportedFormatVersion',
       'CORE 7.1',
-      'formatVersion is $version, expected 1 or 2',
+      'formatVersion is $version, expected 1, 2, or 3',
     );
   }
   final fragmentValue = manifest['fragment'];
@@ -217,7 +218,7 @@ Artifact loadArtifact(String path, {String? root}) {
   }
 
   final List<Term>? termTable =
-      version == 2 ? _decodeSubtermTable(core['subterms']) : null;
+      version >= 2 ? _decodeSubtermTable(core['subterms']) : null;
 
   final coreDeclarations = _asArray(core['declarations'], 'core.declarations');
   final data = <String, DataDecl>{};
@@ -295,6 +296,7 @@ Artifact loadArtifact(String path, {String? root}) {
     groups: groups,
     blocks: blocks,
   );
+  _validateLevels(data, defs);
   setActiveGlobals(globals);
   return Artifact(
     fragment: fragment,
@@ -321,6 +323,7 @@ DataDecl _parseInductive(
     table,
   );
   final sort = decodeTerm(record['sort'], table: table);
+  final levelParamCount = _optionalLevelCount(record, 'inductive "$id"');
   final covariance = _asArray(record['paramsCovariant'], 'paramsCovariant');
   if (covariance.length != params.length) {
     throw CheckerError(
@@ -376,6 +379,7 @@ DataDecl _parseInductive(
     ctors: ctors,
     paramsCovariant: [for (final value in covariance) value == true],
     fieldNames: fieldNames[id] ?? const <String>[],
+    levelParamCount: levelParamCount,
   );
 }
 
@@ -392,6 +396,7 @@ TopDef _parseDefinition(Map<String, Object?> record, List<Term>? table) {
       'definition "$id" has a non-boolean opaque field',
     );
   }
+  final levelParamCount = _optionalLevelCount(record, 'definition "$id"');
   final recursion = record['recursion'];
   String? group;
   int? decreasingArg;
@@ -414,6 +419,7 @@ TopDef _parseDefinition(Map<String, Object?> record, List<Term>? table) {
     group: group,
     decreasingArg: decreasingArg,
     arity: arity,
+    levelParamCount: levelParamCount,
   );
 }
 
@@ -509,12 +515,15 @@ Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
         implicit: map['icit'] == 'implicit',
       );
     case 'name':
-      return TTop(_asString(map['id'], 'name id'));
+      return TTop(
+        _asString(map['id'], 'name id'),
+        levels: _decodeLevelsList(map['levels']),
+      );
     case 'data':
       return TData(_asString(map['id'], 'data id'), [
         for (final arg in _asArray(map['args'], 'data args'))
           decodeTerm(arg, table: table),
-      ]);
+      ], levels: _decodeLevelsList(map['levels']));
     case 'ctor':
       return TConstr(
         _asString(map['data'], 'ctor data id'),
@@ -523,6 +532,7 @@ Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
           for (final arg in _asArray(map['args'], 'ctor args'))
             decodeTerm(arg, table: table),
         ],
+        levels: _decodeLevelsList(map['levels']),
       );
     case 'recursor':
       return TRec(
@@ -532,6 +542,7 @@ Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
                 ? null
                 : decodeTerm(map['motiveSort'], table: table),
         branches: _asStringList(map['branches'], 'recursor branches'),
+        levels: _decodeLevelsList(map['levels']),
       );
     case 'mutualRecursor':
       return TMutualRec(
@@ -545,6 +556,7 @@ Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
             sort == null ? null : decodeTerm(sort, table: table),
         ],
         _asStringList(map['branches'], 'mutual recursor branches'),
+        levels: _decodeLevelsList(map['levels']),
       );
     case 'match':
       return TMatch(
@@ -600,7 +612,7 @@ Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
   switch (tag) {
     case 0:
       final entry = fixed(2);
-      return TType(_decodeLevelArray(entry[1]));
+      return TType(_decodeLevelArray(entry[1], table));
     case 1:
       fixed(1);
       return const TProp();
@@ -628,26 +640,39 @@ Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
         implicit: _asInt(entry[1], 'pi icit') == 1,
       );
     case 7:
-      final entry = fixed(3);
-      return TData(_asString(entry[1], 'data id'), [
-        for (final arg in _asArray(entry[2], 'data args')) child(arg),
-      ]);
+      final entry = _fixedOrOptional(node, 3, 4, 'core.subterms[$index]');
+      return TData(
+        _asString(entry[1], 'data id'),
+        [for (final arg in _asArray(entry[2], 'data args')) child(arg)],
+        levels:
+            entry.length == 4
+                ? _decodeLevelArrayList(entry[3], table)
+                : const <Level>[],
+      );
     case 8:
-      final entry = fixed(4);
+      final entry = _fixedOrOptional(node, 4, 5, 'core.subterms[$index]');
       return TConstr(
         _asString(entry[1], 'ctor data id'),
         _asString(entry[2], 'ctor name'),
         [for (final arg in _asArray(entry[3], 'ctor args')) child(arg)],
+        levels:
+            entry.length == 5
+                ? _decodeLevelArrayList(entry[4], table)
+                : const <Level>[],
       );
     case 9:
-      final entry = fixed(4);
+      final entry = _fixedOrOptional(node, 4, 5, 'core.subterms[$index]');
       return TRec(
         _asString(entry[1], 'recursor inductive id'),
         motiveSort: entry[2] == null ? null : child(entry[2]),
         branches: _asStringList(entry[3], 'recursor branches'),
+        levels:
+            entry.length == 5
+                ? _decodeLevelArrayList(entry[4], table)
+                : const <Level>[],
       );
     case 17:
-      final entry = fixed(5);
+      final entry = _fixedOrOptional(node, 5, 6, 'core.subterms[$index]');
       return TMutualRec(
         _asStringList(entry[1], 'mutual recursor members'),
         _asString(entry[2], 'mutual recursor member'),
@@ -656,6 +681,10 @@ Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
             sort == null ? null : child(sort),
         ],
         _asStringList(entry[4], 'mutual recursor branches'),
+        levels:
+            entry.length == 6
+                ? _decodeLevelArrayList(entry[5], table)
+                : const <Level>[],
       );
     case 10:
       final entry = fixed(4);
@@ -677,8 +706,14 @@ Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
         'the checker does not implement quotient subterm tag $tag',
       );
     case 16:
-      final entry = fixed(2);
-      return TTop(_asString(entry[1], 'name id'));
+      final entry = _fixedOrOptional(node, 2, 3, 'core.subterms[$index]');
+      return TTop(
+        _asString(entry[1], 'name id'),
+        levels:
+            entry.length == 3
+                ? _decodeLevelArrayList(entry[2], table)
+                : const <Level>[],
+      );
     default:
       throw CheckerError(
         'UnknownTermTag',
@@ -723,18 +758,108 @@ MatchCase _decodeMatchCaseArray(Object? value, List<Term> table, int limit) {
   );
 }
 
-int _decodeLevelArray(Object? value) {
-  final level = _asFixedArray(value, 2, 'a universe level');
-  final tag = _asInt(level[0], 'level tag');
-  if (tag == 0) return _asInt(level[1], 'level value');
-  if (tag == 1) {
+Level _decodeLevelArray(Object? value, List<Term>? table) {
+  if (value is! List) {
     throw const CheckerError(
-      'UnsupportedLevel',
+      'MalformedLevel',
       'CORE 3',
-      'the checker does not implement level variables',
+      'a universe level is not an array',
     );
   }
-  throw CheckerError('UnknownLevelTag', 'CORE 3', 'unknown level tag $tag');
+  final level = value.cast<Object?>();
+  if (level.isEmpty) {
+    throw const CheckerError(
+      'MalformedLevel',
+      'CORE 3',
+      'a universe level is empty',
+    );
+  }
+  final tag = _asInt(level[0], 'level tag');
+  switch (tag) {
+    case 0:
+      if (level.length != 2) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'a constant level has the wrong number of fields',
+        );
+      }
+      final value = _asInt(level[1], 'level value');
+      if (value < 0) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'a constant level is negative',
+        );
+      }
+      return LConst(value);
+    case 1:
+      if (level.length != 2) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'a variable level has the wrong number of fields',
+        );
+      }
+      return LVar(_asInt(level[1], 'level index'));
+    case 2:
+      if (level.length != 2) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'a successor level has the wrong number of fields',
+        );
+      }
+      return LSucc(_decodeLevelArray(level[1], table));
+    case 3:
+      if (level.length != 3) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'a maximum level has the wrong number of fields',
+        );
+      }
+      return LMax(
+        _decodeLevelArray(level[1], table),
+        _decodeLevelArray(level[2], table),
+      );
+    case 4:
+      if (level.length != 3) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'an imax level has the wrong number of fields',
+        );
+      }
+      return LImax(
+        _decodeLevelArray(level[1], table),
+        _decodeLevelArray(level[2], table),
+      );
+    default:
+      throw CheckerError('UnknownLevelTag', 'CORE 3', 'unknown level tag $tag');
+  }
+}
+
+List<Level> _decodeLevelArrayList(Object? value, List<Term>? table) {
+  final items = _asArray(value, 'reference levels');
+  return [for (final item in items) _decodeLevelArray(item, table)];
+}
+
+List<Object?> _fixedOrOptional(
+  Object? value,
+  int minLength,
+  int maxLength,
+  String where,
+) {
+  final list = _asArray(value, where);
+  if (list.length < minLength || list.length > maxLength) {
+    throw CheckerError(
+      'MalformedSubterm',
+      'CORE 7.3',
+      '$where has ${list.length} fields, expected $minLength or $maxLength',
+    );
+  }
+  return list;
 }
 
 MatchCase _decodeMatchCase(Object? value, List<Term>? table) {
@@ -754,15 +879,207 @@ MatchCase _decodeMatchCase(Object? value, List<Term>? table) {
   );
 }
 
-int _decodeLevel(Object? value) {
-  final map = _asMap(value, 'a universe level');
+Level _decodeLevel(Object? value) {
+  if (value is! Map) {
+    throw const CheckerError(
+      'MalformedLevel',
+      'CORE 3',
+      'a universe level is not an object',
+    );
+  }
+  final map = value.cast<String, Object?>();
   final tag = map['tag'];
-  if (tag == 'const') return _asInt(map['value'], 'level value');
-  throw CheckerError(
-    'UnsupportedLevel',
-    'CORE 3',
-    'the checker implements only constant levels, got "$tag"',
-  );
+  switch (tag) {
+    case 'const':
+      final value = _asInt(map['value'], 'level value');
+      if (value < 0) {
+        throw const CheckerError(
+          'MalformedLevel',
+          'CORE 3',
+          'a constant level is negative',
+        );
+      }
+      return LConst(value);
+    case 'var':
+      if (map.containsKey('index')) {
+        return LVar(_asInt(map['index'], 'level variable index'));
+      }
+      final name = _asString(map['name'], 'level variable name');
+      final parsed = int.tryParse(name);
+      return LVar(parsed ?? 0);
+    case 'succ':
+      return LSucc(_decodeLevel(map['of']));
+    case 'max':
+      return LMax(_decodeLevel(map['lhs']), _decodeLevel(map['rhs']));
+    case 'imax':
+      return LImax(_decodeLevel(map['lhs']), _decodeLevel(map['rhs']));
+    default:
+      throw CheckerError(
+        'MalformedLevel',
+        'CORE 3',
+        'unknown level tag "$tag"',
+      );
+  }
+}
+
+List<Level> _decodeLevelsList(Object? value) {
+  if (value == null) return const <Level>[];
+  final items = _asArray(value, 'reference levels');
+  return [for (final item in items) _decodeLevel(item)];
+}
+
+int _optionalLevelCount(Map<String, Object?> record, String where) {
+  final value = record['levelParamCount'];
+  if (value == null) return 0;
+  if (value is! int || value < 0) {
+    throw CheckerError(
+      'MalformedLevel',
+      'CORE 3',
+      '$where has an invalid levelParamCount',
+    );
+  }
+  return value;
+}
+
+void _validateLevels(Map<String, DataDecl> data, Map<String, TopDef> defs) {
+  void checkLevel(Level level, int scope, String where) {
+    if (levelHasOutOfRangeVar(level, scope)) {
+      throw CheckerError(
+        'MalformedLevel',
+        'CORE 3',
+        'level variable index is outside the $scope declaration level '
+            'parameters in $where',
+      );
+    }
+  }
+
+  void checkLevels(
+    List<Level> levels,
+    int scope,
+    int expected,
+    String where, {
+    bool mutual = false,
+  }) {
+    if (levels.length != expected) {
+      throw CheckerError(
+        mutual ? 'MutualLevelArity' : 'LevelInstantiationArity',
+        'CORE 3',
+        '$where supplies ${levels.length} level arguments, expected $expected',
+      );
+    }
+    for (final level in levels) {
+      checkLevel(level, scope, where);
+    }
+  }
+
+  void walk(Term term, int scope, String where) {
+    switch (term) {
+      case TType(:final level):
+        checkLevel(level, scope, where);
+      case TProp() || TSProp() || TBound():
+        return;
+      case TApp(:final fn, :final arg):
+        walk(fn, scope, where);
+        walk(arg, scope, where);
+      case TLam(:final domain, :final body):
+        walk(domain, scope, where);
+        walk(body, scope, where);
+      case TPi(:final domain, :final codomain):
+        walk(domain, scope, where);
+        walk(codomain, scope, where);
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        walk(scrutinee, scope, where);
+        if (motive != null) walk(motive, scope, where);
+        for (final c in cases) {
+          walk(c.body, scope, where);
+        }
+      case TProj(:final expr):
+        walk(expr, scope, where);
+      case TTop(:final name, :final levels):
+        final target = defs[name];
+        if (target != null) {
+          checkLevels(levels, scope, target.levelParamCount, where);
+        } else {
+          for (final l in levels) {
+            checkLevel(l, scope, where);
+          }
+        }
+      case TData(:final name, :final args, :final levels):
+        final target = data[name];
+        if (target != null) {
+          checkLevels(levels, scope, target.levelParamCount, where);
+        }
+        for (final a in args) {
+          walk(a, scope, where);
+        }
+      case TConstr(:final dataName, :final args, :final levels):
+        final target = data[dataName];
+        if (target != null) {
+          checkLevels(levels, scope, target.levelParamCount, where);
+        }
+        for (final a in args) {
+          walk(a, scope, where);
+        }
+      case TRec(:final dataName, :final motiveSort, :final levels):
+        final target = data[dataName];
+        if (target != null) {
+          checkLevels(levels, scope, target.levelParamCount, where);
+        }
+        if (motiveSort != null) walk(motiveSort, scope, where);
+      case TMutualRec(:final members, :final motiveSorts, :final levels):
+        var expected = 0;
+        for (final member in members) {
+          expected += data[member]?.levelParamCount ?? 0;
+        }
+        checkLevels(levels, scope, expected, where, mutual: true);
+        for (final sort in motiveSorts) {
+          if (sort != null) walk(sort, scope, where);
+        }
+    }
+  }
+
+  // TPi needs separate handling because the destructured union above is
+  // limited to a shared pattern; rewrite through a dedicated walker.
+  void walkType(Term term, int scope, String where) {
+    switch (term) {
+      case TPi(:final domain, :final codomain):
+        walkType(domain, scope, where);
+        walkType(codomain, scope, where);
+      case TLam(:final domain, :final body):
+        walkType(domain, scope, where);
+        walkType(body, scope, where);
+      default:
+        walk(term, scope, where);
+    }
+  }
+
+  for (final d in data.values) {
+    final scope = d.levelParamCount;
+    for (final p in d.params) {
+      walkType(p.type, scope, d.id);
+    }
+    for (final i in d.indices) {
+      walkType(i.type, scope, d.id);
+    }
+    walkType(d.sort, scope, d.id);
+    for (final c in d.ctors) {
+      walkType(c.type, scope, '${d.id}.${c.name}');
+      for (final a in c.args) {
+        walkType(a.type, scope, '${d.id}.${c.name}');
+      }
+      for (final t in c.resultIndices) {
+        walkType(t, scope, '${d.id}.${c.name}');
+      }
+      for (final t in c.resultParams) {
+        walkType(t, scope, '${d.id}.${c.name}');
+      }
+    }
+  }
+  for (final def in defs.values) {
+    final scope = def.levelParamCount;
+    walkType(def.type, scope, def.id);
+    walkType(def.body, scope, def.id);
+  }
 }
 
 /// Canonical JSON: object keys sorted, no insignificant whitespace.

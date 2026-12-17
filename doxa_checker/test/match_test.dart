@@ -28,7 +28,7 @@ void main() {
 
   test('a null-motive match in a checking position uses the expected type', () {
     expect(
-      () => checkType(toyContext(), match, const VType(1)),
+      () => checkType(toyContext(), match, const VType(LConst(1))),
       returnsNormally,
     );
   });
@@ -91,7 +91,7 @@ void main() {
       module: 'mod',
       params: <TelescopeEntry>[],
       indices: [TelescopeEntry(null, TData('mod/Nat', <Term>[]))],
-      sort: TType(0),
+      sort: TType(LConst(0)),
       ctors: <CtorDecl>[],
       paramsCovariant: <bool>[],
       fieldNames: <String>[],

@@ -72,22 +72,42 @@ final class LLevel extends Level {
   String toString() => 'LLevel($level)';
 }
 
-/// Level variable (declaration-scoped): bound per top-level declaration.
+/// Level variable (declaration-scoped), by de Bruijn index into the
+/// enclosing declaration's level-parameter list.
 final class LVar extends Level {
-  /// The field.
-  final String name;
+  /// Index into the declaration's ordered level parameters.
+  final int index;
 
-  /// The field.
-  const LVar(this.name);
-
-  @override
-  bool operator ==(Object other) => other is LVar && other.name == name;
+  /// Creates a level variable.
+  const LVar(this.index);
 
   @override
-  int get hashCode => Object.hash('LVar', name);
+  bool operator ==(Object other) => other is LVar && other.index == index;
 
   @override
-  String toString() => 'LVar($name)';
+  int get hashCode => Object.hash('LVar', index);
+
+  @override
+  String toString() => 'LVar($index)';
+}
+
+/// A level metavariable. Opaque until the elaborator solves or finalizes it;
+/// normalization orders it by [id] after all variables.
+final class LMeta extends Level {
+  /// The metavariable id in the enclosing [MetaContext].
+  final int id;
+
+  /// Creates a level metavariable reference.
+  const LMeta(this.id);
+
+  @override
+  bool operator ==(Object other) => other is LMeta && other.id == id;
+
+  @override
+  int get hashCode => Object.hash('LMeta', id);
+
+  @override
+  String toString() => 'LMeta($id)';
 }
 
 /// Level successor: `succ(l)` for `Type l : Type (l+1)`.
@@ -456,27 +476,39 @@ final class TData extends Term {
   /// Parameters and indices, positionally (params first, then indices).
   final List<Term> args;
 
+  /// Level arguments instantiated at the use site, in the inductive's
+  /// declared level-parameter order.
+  final List<Level> levels;
+
   /// Creates a data type reference.
-  const TData(this.name, this.args);
+  const TData(this.name, this.args, {this.levels = const <Level>[]});
 
   @override
   bool operator ==(Object other) {
     if (other is! TData ||
         other.name != name ||
-        other.args.length != args.length) {
+        other.args.length != args.length ||
+        other.levels.length != levels.length) {
       return false;
     }
     for (var i = 0; i < args.length; i++) {
       if (args[i] != other.args[i]) return false;
     }
+    for (var i = 0; i < levels.length; i++) {
+      if (levels[i] != other.levels[i]) return false;
+    }
     return true;
   }
 
   @override
-  int get hashCode => Object.hash('TData', name, Object.hashAll(args));
+  int get hashCode =>
+      Object.hash('TData', name, Object.hashAll(args), Object.hashAll(levels));
 
   @override
-  String toString() => args.isEmpty ? 'TData($name)' : 'TData($name, $args)';
+  String toString() =>
+      args.isEmpty && levels.isEmpty
+          ? 'TData($name)'
+          : 'TData($name, $args${levels.isEmpty ? '' : ', $levels'})';
 }
 
 /// The recursor for an inductive type.
@@ -517,23 +549,36 @@ final class TRec extends Term {
   /// inductive is the Coq-historical approach.
   final Term? motiveSort;
 
+  /// Level arguments instantiated at the use site, in the inductive's
+  /// declared level-parameter order.
+  final List<Level> levels;
+
   /// Creates a recursor reference for the inductive type named [dataName].
-  const TRec(this.dataName, {this.motiveSort});
+  const TRec(this.dataName, {this.motiveSort, this.levels = const <Level>[]});
 
   @override
-  bool operator ==(Object other) =>
-      other is TRec &&
-      other.dataName == dataName &&
-      other.motiveSort == motiveSort;
+  bool operator ==(Object other) {
+    if (other is! TRec ||
+        other.dataName != dataName ||
+        other.motiveSort != motiveSort ||
+        other.levels.length != levels.length) {
+      return false;
+    }
+    for (var i = 0; i < levels.length; i++) {
+      if (levels[i] != other.levels[i]) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode => Object.hash('TRec', dataName, motiveSort);
+  int get hashCode =>
+      Object.hash('TRec', dataName, motiveSort, Object.hashAll(levels));
 
   @override
   String toString() =>
-      motiveSort == null
+      motiveSort == null && levels.isEmpty
           ? 'TRec($dataName)'
-          : 'TRec($dataName, motiveSort: $motiveSort)';
+          : 'TRec($dataName, motiveSort: $motiveSort, levels: $levels)';
 }
 
 /// The combined recursor for a mutual `data ... and data ...` block.
@@ -573,8 +618,17 @@ final class TMutualRec extends Term {
   /// Constructor names across the block in declaration order.
   final List<String> branches;
 
+  /// Level arguments for the concatenated block level-parameter list.
+  final List<Level> levels;
+
   /// Creates a block recursor reference.
-  const TMutualRec(this.members, this.member, this.motiveSorts, this.branches);
+  const TMutualRec(
+    this.members,
+    this.member,
+    this.motiveSorts,
+    this.branches, {
+    this.levels = const <Level>[],
+  });
 
   @override
   bool operator ==(Object other) {
@@ -592,6 +646,10 @@ final class TMutualRec extends Term {
     for (var i = 0; i < branches.length; i++) {
       if (other.branches[i] != branches[i]) return false;
     }
+    if (other.levels.length != levels.length) return false;
+    for (var i = 0; i < levels.length; i++) {
+      if (other.levels[i] != levels[i]) return false;
+    }
     return true;
   }
 
@@ -602,6 +660,7 @@ final class TMutualRec extends Term {
     member,
     Object.hashAll(motiveSorts),
     Object.hashAll(branches),
+    Object.hashAll(levels),
   );
 
   @override
@@ -643,17 +702,28 @@ final class TTop extends Term {
   /// The top-level binding's name.
   final String name;
 
+  /// Level arguments instantiated at the use site, in the binding's
+  /// declared level-parameter order.
+  final List<Level> levels;
+
   /// Creates a top-level reference.
-  const TTop(this.name);
+  const TTop(this.name, {this.levels = const <Level>[]});
 
   @override
-  bool operator ==(Object other) => other is TTop && other.name == name;
+  bool operator ==(Object other) {
+    if (other is! TTop || other.name != name) return false;
+    if (other.levels.length != levels.length) return false;
+    for (var i = 0; i < levels.length; i++) {
+      if (levels[i] != other.levels[i]) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode => Object.hash('TTop', name);
+  int get hashCode => Object.hash('TTop', name, Object.hashAll(levels));
 
   @override
-  String toString() => 'TTop($name)';
+  String toString() => levels.isEmpty ? 'TTop($name)' : 'TTop($name, $levels)';
 }
 
 /// A metavariable placeholder, referenced by integer id.
@@ -717,32 +787,50 @@ final class TConstr extends Term {
   /// Positional args: data params first, then constructor-specific args.
   final List<Term> args;
 
+  /// Level arguments inherited from the enclosing inductive's level list.
+  final List<Level> levels;
+
   /// Creates a constructor reference.
-  const TConstr(this.dataName, this.ctorName, this.args);
+  const TConstr(
+    this.dataName,
+    this.ctorName,
+    this.args, {
+    this.levels = const <Level>[],
+  });
 
   @override
   bool operator ==(Object other) {
     if (other is! TConstr ||
         other.dataName != dataName ||
         other.ctorName != ctorName ||
-        other.args.length != args.length) {
+        other.args.length != args.length ||
+        other.levels.length != levels.length) {
       return false;
     }
     for (var i = 0; i < args.length; i++) {
       if (args[i] != other.args[i]) return false;
     }
+    for (var i = 0; i < levels.length; i++) {
+      if (levels[i] != other.levels[i]) return false;
+    }
     return true;
   }
 
   @override
-  int get hashCode =>
-      Object.hash('TConstr', dataName, ctorName, Object.hashAll(args));
+  int get hashCode => Object.hash(
+    'TConstr',
+    dataName,
+    ctorName,
+    Object.hashAll(args),
+    Object.hashAll(levels),
+  );
 
   @override
   String toString() =>
-      args.isEmpty
+      args.isEmpty && levels.isEmpty
           ? 'TConstr($dataName.$ctorName)'
-          : 'TConstr($dataName.$ctorName, $args)';
+          : 'TConstr($dataName.$ctorName, $args'
+              '${levels.isEmpty ? '' : ', $levels'})';
 }
 
 /// A dependent function type `(x: domain) -> codomain`.
@@ -1129,14 +1217,13 @@ Term _openAt(Term term, int depth, String name) => switch (term) {
     _openAt(body, depth + 1, name),
     name: n,
   ),
-  TData(name: final dn, :final args) => TData(dn, [
+  TData(name: final dn, :final args, :final levels) => TData(dn, [
     for (final a in args) _openAt(a, depth, name),
-  ]),
-  TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-    dataName,
-    ctorName,
-    [for (final a in args) _openAt(a, depth, name)],
-  ),
+  ], levels: levels),
+  TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+    TConstr(dataName, ctorName, [
+      for (final a in args) _openAt(a, depth, name),
+    ], levels: levels),
   TProj(:final expr, :final fieldName) => TProj(
     _openAt(expr, depth, name),
     fieldName,
@@ -1286,14 +1373,13 @@ Term _closeAt(Term term, int depth, String name) => switch (term) {
     _closeAt(body, depth + 1, name),
     name: n,
   ),
-  TData(name: final dn, :final args) => TData(dn, [
+  TData(name: final dn, :final args, :final levels) => TData(dn, [
     for (final a in args) _closeAt(a, depth, name),
-  ]),
-  TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-    dataName,
-    ctorName,
-    [for (final a in args) _closeAt(a, depth, name)],
-  ),
+  ], levels: levels),
+  TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+    TConstr(dataName, ctorName, [
+      for (final a in args) _closeAt(a, depth, name),
+    ], levels: levels),
   TProj(:final expr, :final fieldName) => TProj(
     _closeAt(expr, depth, name),
     fieldName,

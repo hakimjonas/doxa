@@ -64,6 +64,7 @@ import 'dart:math' show max;
 import 'check.dart';
 import 'ctx.dart';
 import 'env.dart';
+import 'level.dart';
 import 'meta.dart';
 import 'registry.dart';
 import 'surface.dart' show DoxaSpan;
@@ -137,6 +138,149 @@ final class ConvPostponed extends ConvResult {
 
   /// Creates a postponed conversion result.
   const ConvPostponed(this.constraintId);
+}
+
+// -------------------------------------------------------------------------
+// Level constraints and materialization.
+// -------------------------------------------------------------------------
+
+/// Resolve solved level metavariables in [level].
+Level _materializeLevel(Level level, MetaContext? metas) =>
+    metas == null ? level : metas.resolveLevels(level);
+
+/// Create and record a deferred level constraint when [left] or [right]
+/// still mentions an unsolved level metavariable. Returns null when no
+/// constraint is needed.
+ConvPostponed? _maybePostponeLevel(
+  Level left,
+  Level right,
+  LevelConstraintRelation relation,
+  MetaContext? metas,
+  DoxaSpan? span,
+) {
+  if (metas == null) return null;
+  if (!levelContainsMeta(left) && !levelContainsMeta(right)) return null;
+  final id = metas.allocateConstraintId();
+  final constraint = DeferredLevelConstraint(
+    id: id,
+    origin: span ?? metas.activeSpan,
+    left: left,
+    right: right,
+    relation: relation,
+    unsolvedLevelMetaIds:
+        {...levelMetaIds(left), ...levelMetaIds(right)}.toList()..sort(),
+  );
+  constraint.retry = () => _retryLevelConstraint(constraint, metas);
+  metas.addConstraint(constraint);
+  return ConvPostponed(id);
+}
+
+/// Retry one deferred level constraint.
+///
+/// Equality with a bare metavariable side solves that metavariable by the
+/// hard-equality rules; `?m = max(?m, l)` reduces to the lower bound
+/// `l <= ?m`; inequalities and compound equalities never assign a level
+/// metavariable during elaboration. With no unsolved meta the constraint is
+/// decided by [levelEq] or [levelLeq].
+ConstraintRetryOutcome _retryLevelConstraint(
+  DeferredLevelConstraint constraint,
+  MetaContext metas,
+) {
+  final left = metas.resolveLevels(constraint.left);
+  final right = metas.resolveLevels(constraint.right);
+  constraint.left = left;
+  constraint.right = right;
+  final unsolved = <int>{...levelMetaIds(left), ...levelMetaIds(right)};
+  constraint.unsolvedLevelMetaIds = unsolved.toList()..sort();
+  if (unsolved.isEmpty) {
+    final ok =
+        constraint.relation == LevelConstraintRelation.eq
+            ? levelEq(left, right)
+            : levelLeq(left, right);
+    return ok ? ConstraintRetryOutcome.solved : ConstraintRetryOutcome.failed;
+  }
+  if (constraint.relation == LevelConstraintRelation.eq) {
+    final nl = normalizeLevel(left);
+    final nr = normalizeLevel(right);
+    if (levelEq(nl, nr)) return ConstraintRetryOutcome.solved;
+    final lm = bareLevelMetaId(nl);
+    final rm = bareLevelMetaId(nr);
+    if (lm != null && rm != null) {
+      if (lm == rm) return ConstraintRetryOutcome.solved;
+      final later = lm > rm ? lm : rm;
+      final earlier = lm > rm ? rm : lm;
+      if (!metas.isLevelSolved(later)) {
+        metas.solveLevel(later, LMeta(earlier));
+      }
+      return ConstraintRetryOutcome.solved;
+    }
+    if (lm != null) {
+      if (levelMetaIds(nr).contains(lm)) {
+        final reduced = withoutBareLevelMetaComponent(nr, lm);
+        if (reduced != null) {
+          constraint.relation = LevelConstraintRelation.leq;
+          constraint.left = reduced;
+          constraint.right = LMeta(lm);
+          return ConstraintRetryOutcome.pending;
+        }
+        constraint.occursCheckMetaId = lm;
+        return ConstraintRetryOutcome.failed;
+      }
+      if (!metas.isLevelSolved(lm)) metas.solveLevel(lm, right);
+      return ConstraintRetryOutcome.solved;
+    }
+    if (rm != null) {
+      if (levelMetaIds(nl).contains(rm)) {
+        final reduced = withoutBareLevelMetaComponent(nl, rm);
+        if (reduced != null) {
+          constraint.relation = LevelConstraintRelation.leq;
+          constraint.left = reduced;
+          constraint.right = LMeta(rm);
+          return ConstraintRetryOutcome.pending;
+        }
+        constraint.occursCheckMetaId = rm;
+        return ConstraintRetryOutcome.failed;
+      }
+      if (!metas.isLevelSolved(rm)) metas.solveLevel(rm, left);
+      return ConstraintRetryOutcome.solved;
+    }
+  }
+  return ConstraintRetryOutcome.pending;
+}
+
+/// Compare two reference level lists strictly (equality).
+ConvResult _levelListsConvert(
+  List<Level> a,
+  List<Level> b,
+  MetaContext? metas,
+  DoxaSpan? span,
+) {
+  if (a.length != b.length) {
+    return const ConvMismatch(VUnknown(), VUnknown());
+  }
+  final resolvedA = [for (final l in a) _materializeLevel(l, metas)];
+  final resolvedB = [for (final l in b) _materializeLevel(l, metas)];
+  final pending = <int>[];
+  for (var i = 0; i < resolvedA.length; i++) {
+    final p = _maybePostponeLevel(
+      resolvedA[i],
+      resolvedB[i],
+      LevelConstraintRelation.eq,
+      metas,
+      span,
+    );
+    if (p != null) {
+      pending.add(p.constraintId);
+      continue;
+    }
+    if (!levelEq(resolvedA[i], resolvedB[i])) {
+      return ConvMismatch(VType(resolvedA[i]), VType(resolvedB[i]));
+    }
+  }
+  if (pending.isNotEmpty) {
+    return ConvPostponed(pending.first);
+  }
+  return _ok;
 }
 
 /// The canonical success value, reused to avoid per-call allocation.
@@ -351,12 +495,14 @@ final class _BuildData extends _Frame {
   final List<Term> args;
   final int nextIndex;
   final Env env;
+  final List<Level> levels;
   const _BuildData(
     this.name,
     this.collected,
     this.args,
     this.nextIndex,
     this.env,
+    this.levels,
   );
 }
 
@@ -369,12 +515,14 @@ final class _QDataArg extends _Frame {
   final List<Value> args;
   final int nextIndex;
   final int level;
+  final List<Level> levels;
   const _QDataArg(
     this.name,
     this.collected,
     this.args,
     this.nextIndex,
     this.level,
+    this.levels,
   );
 }
 
@@ -386,6 +534,7 @@ final class _QConstrArg extends _Frame {
   final List<Value> args;
   final int nextIndex;
   final int level;
+  final List<Level> levels;
   const _QConstrArg(
     this.dataName,
     this.ctorName,
@@ -393,6 +542,7 @@ final class _QConstrArg extends _Frame {
     this.args,
     this.nextIndex,
     this.level,
+    this.levels,
   );
 }
 
@@ -427,6 +577,7 @@ final class _BuildConstr extends _Frame {
   final DataDecl? data;
   final CtorDecl? ctor;
   final Map<String, TopBindingEntry>? topBindings;
+  final List<Level> levels;
   const _BuildConstr(
     this.dataName,
     this.ctorName,
@@ -437,6 +588,7 @@ final class _BuildConstr extends _Frame {
     this.data,
     this.ctor,
     this.topBindings,
+    this.levels,
   );
 }
 
@@ -806,6 +958,9 @@ final class _InferIndAfterCheck extends _Frame {
   /// are elaborated under the telescope binders (not the caller's).
   final Env teleEnv;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   const _InferIndAfterCheck({
     required this.dataDecl,
     required this.ctorDecl,
@@ -813,6 +968,7 @@ final class _InferIndAfterCheck extends _Frame {
     required this.args,
     required this.index,
     required this.teleEnv,
+    required this.levels,
   });
 }
 
@@ -827,6 +983,9 @@ final class _InferIndAfterEval extends _Frame {
   final int index;
   final Env teleEnv;
 
+  /// Level arguments instantiated at the reference.
+  final List<Level> levels;
+
   const _InferIndAfterEval({
     required this.dataDecl,
     required this.ctorDecl,
@@ -834,6 +993,7 @@ final class _InferIndAfterEval extends _Frame {
     required this.args,
     required this.index,
     required this.teleEnv,
+    required this.levels,
   });
 }
 
@@ -1357,7 +1517,8 @@ final class _QAppBuild extends _Frame {
 
 /// Evaluate [term] in [env] to a [Value].
 Value eval(Term term, Env env) =>
-    _drive(_Eval(term, env), <_Frame>[], env.dataDecls) as Value;
+    _drive(_Eval(term, env), <_Frame>[], env.dataDecls, metas: env.metas)
+        as Value;
 
 /// Force a [VDelayed] β-redex by running one β-step: eval the
 /// closure body in the closure's captured env extended with the
@@ -1438,8 +1599,8 @@ Value apply(Value fn, Value arg, [List<DataDecl>? dataDecls]) =>
     _drive(_Apply(fn, arg), <_Frame>[], dataDecls) as Value;
 
 /// Reify [value] to a [Term] at context depth [level].
-Term quote(int level, Value value) =>
-    _drive(_Quote(value, level), <_Frame>[], null) as Term;
+Term quote(int level, Value value, {MetaContext? metas}) =>
+    _drive(_Quote(value, level), <_Frame>[], null, metas: metas) as Term;
 
 /// Reify [value] at [level] with a [metas] context threaded into the
 /// driver, so `quote(VMatch)`'s arm-body substitution takes the
@@ -1594,7 +1755,7 @@ Object _drive(
       case _Eval(:final term, :final env):
         switch (term) {
           case TType(:final level):
-            step = _YieldV(VType(level));
+            step = _YieldV(VType(_materializeLevel(level, metas)));
 
           case TUnknown():
             step = const _YieldV(VUnknown());
@@ -1654,13 +1815,18 @@ Object _drive(
             );
             step = _Eval(boundTerm, env);
 
-          case TData(name: final n, args: final dataArgs):
+          case TData(name: final n, args: final dataArgs, :final levels):
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             if (dataArgs.isEmpty) {
-              step = _YieldV(VData(n, const <Value>[]));
+              step = _YieldV(VData(n, const <Value>[], levels: resolvedLevels));
             } else {
               // Seed an index-based accumulator; the frame's handler
               // mutates `collected` in place and advances `nextIndex`.
-              stack.add(_BuildData(n, <Value>[], dataArgs, 1, env));
+              stack.add(
+                _BuildData(n, <Value>[], dataArgs, 1, env, resolvedLevels),
+              );
               step = _Eval(dataArgs[0], env);
             }
 
@@ -1668,9 +1834,15 @@ Object _drive(
             dataName: final dn,
             ctorName: final cn,
             args: final ctorArgs,
+            :final levels,
           ):
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             if (ctorArgs.isEmpty) {
-              step = _YieldV(VConstr(dn, cn, const <Value>[]));
+              step = _YieldV(
+                VConstr(dn, cn, const <Value>[], levels: resolvedLevels),
+              );
             } else {
               final data = env.lookupData(dn);
               final ctor = data == null ? null : env.lookupCtor(dn, cn);
@@ -1685,7 +1857,9 @@ Object _drive(
                 topBindings,
               );
               if (next == ctorArgs.length) {
-                step = _YieldV(VConstr(dn, cn, collected));
+                step = _YieldV(
+                  VConstr(dn, cn, collected, levels: resolvedLevels),
+                );
               } else {
                 stack.add(
                   _BuildConstr(
@@ -1698,13 +1872,14 @@ Object _drive(
                     data,
                     ctor,
                     topBindings,
+                    resolvedLevels,
                   ),
                 );
                 step = _Eval(ctorArgs[next], env);
               }
             }
 
-          case TRec(:final dataName):
+          case TRec(:final dataName, :final levels):
             // Look up the DataDecl via the env's registry. TRec only
             // appears as the RHS of mechanically-generated recursor
             // bindings (see _elabData in elab.dart), so a missing
@@ -1718,13 +1893,20 @@ Object _drive(
                 'only emitted by _elabData for a registered data type.',
               );
             }
-            step = _YieldV(VRec(decl, const <Value>[]));
+            step = _YieldV(
+              VRec(
+                decl,
+                const <Value>[],
+                levels: [for (final l in levels) _materializeLevel(l, metas)],
+              ),
+            );
 
           case TMutualRec(
             :final members,
             :final member,
             :final motiveSorts,
             :final branches,
+            :final levels,
           ):
             // Resolve every block member through the env's registry.
             // Like TRec, the term is only emitted by the elaborator (a
@@ -1753,10 +1935,16 @@ Object _drive(
               );
             }
             step = _YieldV(
-              VMutualRec(block, memberIndex, motiveSorts, const <Value>[]),
+              VMutualRec(
+                block,
+                memberIndex,
+                motiveSorts,
+                const <Value>[],
+                levels: [for (final l in levels) _materializeLevel(l, metas)],
+              ),
             );
 
-          case TTop(:final name):
+          case TTop(:final name, :final levels):
             // Prefer the _drive-level threaded topBindings over the
             // closure-captured env map. Stored
             // VLam closures (built during `TopEnv.toCtx`'s incremental
@@ -1780,9 +1968,25 @@ Object _drive(
             // An opaque binding never unfolds: yield a neutral keyed
             // on the name. Checked before the VFun guard so opaque
             // recursive funs also stay stuck.
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             if (entry.isOpaque) {
-              step = _YieldV(VNeutral(NTop(name)));
+              step = _YieldV(VNeutral(NTop(name, levels: resolvedLevels)));
               break;
+            }
+            Value instantiatedValue = entry.value;
+            if (entry.levelParamCount > 0 && entry.declaredTerm != null) {
+              final term = substituteLevelParams(
+                entry.declaredTerm!,
+                resolvedLevels,
+              );
+              final instEnv = ENil.withRegistries(
+                dataDecls: env.dataDecls,
+                topBindings: topBindings ?? env.topBindings,
+                metas: metas,
+              );
+              instantiatedValue = eval(term, instEnv);
             }
             // A structurally-recursive `fun` yields a guarded VFun
             // (empty spine) instead of its raw VLam, so
@@ -1791,12 +1995,19 @@ Object _drive(
             // group's own check keep their stub value, guarding only
             // applies once the real VLam is installed.
             final dec = entry.recDecreasingArg;
-            if (dec != null && entry.value is! VNeutral) {
+            if (dec != null && instantiatedValue is! VNeutral) {
               step = _YieldV(
-                VFun(name, entry.value, dec, entry.recArity!, const <Value>[]),
+                VFun(
+                  name,
+                  instantiatedValue,
+                  dec,
+                  entry.recArity!,
+                  const <Value>[],
+                  levels: resolvedLevels,
+                ),
               );
             } else {
-              step = _YieldV(entry.value);
+              step = _YieldV(instantiatedValue);
             }
 
           case TMeta(:final id):
@@ -1911,18 +2122,29 @@ Object _drive(
             step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
             break;
           }
-          if (a.spine.isEmpty) {
-            step = const _YieldC(_ok);
+          final levelCheck = _levelListsConvert(
+            a.levels,
+            b.levels,
+            metas,
+            span,
+          );
+          if (levelCheck is ConvMismatch) {
+            step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
             break;
           }
-          // Compare spines pointwise: schedule the tail comparisons,
-          // then start on the head. (_ConvThen chains the rest.)
-          final pending = <_Frame>[];
-          for (var i = 1; i < a.spine.length; i++) {
-            pending.add(_ConvThen(_Conv(a.spine[i], b.spine[i], level)));
+          if (a.spine.isEmpty) {
+            step = _YieldC(levelCheck);
+            break;
           }
-          for (final f in pending.reversed) {
-            stack.add(f);
+          // Compare spines pointwise even when the level comparison is
+          // postponed: argument conversion can solve term metas and must
+          // not be skipped. The postponed obligation is merged after the
+          // spine chain succeeds.
+          if (levelCheck is ConvPostponed) {
+            stack.add(_ConvMergePending(levelCheck));
+          }
+          for (var i = a.spine.length - 1; i >= 1; i--) {
+            stack.add(_ConvThen(_Conv(a.spine[i], b.spine[i], level)));
           }
           step = _Conv(a.spine[0], b.spine[0], level);
           break;
@@ -1996,8 +2218,20 @@ Object _drive(
         switch ((a, b)) {
           // VType × VType: strict on levels.
           case (VType(level: final la), VType(level: final lb)):
+            final ra = _materializeLevel(la, metas);
+            final rb = _materializeLevel(lb, metas);
+            final pending = _maybePostponeLevel(
+              ra,
+              rb,
+              LevelConstraintRelation.eq,
+              metas,
+              span,
+            );
             step = _YieldC(
-              _levelEq(la, lb) ? _ok : _mismatchOrIrrelevance(a, b, dataDecls),
+              pending ??
+                  (_levelEq(ra, rb)
+                      ? _ok
+                      : _mismatchOrIrrelevance(a, b, dataDecls)),
             );
 
           // VUnknown × VUnknown: the only conversion the unknown
@@ -2245,16 +2479,35 @@ Object _drive(
                     stack.add(_ConvThen(_Conv(args1[i], args2[i], level)));
                   }
                   step = _Conv(v1, v2, level);
-                case (NTop(name: final tn1), NTop(name: final tn2)):
+                case (
+                  NTop(name: final tn1, levels: final tl1),
+                  NTop(name: final tn2, levels: final tl2),
+                ):
                   // Two top-level stubs converge iff they name the
-                  // same top binding, and their spines match pointwise.
+                  // same top binding with convertible level arguments,
+                  // and their spines match pointwise.
                   if (tn1 != tn2) {
                     step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
                   } else {
-                    for (var i = 0; i < args1.length; i++) {
-                      stack.add(_ConvThen(_Conv(args1[i], args2[i], level)));
+                    final levelCheck = _levelListsConvert(
+                      tl1,
+                      tl2,
+                      metas,
+                      span,
+                    );
+                    if (levelCheck is ConvMismatch) {
+                      step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+                    } else if (args1.isEmpty) {
+                      step = _YieldC(levelCheck);
+                    } else {
+                      if (levelCheck is ConvPostponed) {
+                        stack.add(_ConvMergePending(levelCheck));
+                      }
+                      for (var i = args1.length - 1; i >= 0; i--) {
+                        stack.add(_ConvThen(_Conv(args1[i], args2[i], level)));
+                      }
+                      step = const _YieldC(_ok);
                     }
-                    step = const _YieldC(_ok);
                   }
                 case (NMeta(id: final mn1), NMeta(id: final mn2)):
                   // metas == null path only. Treat as opaque: same
@@ -2294,57 +2547,88 @@ Object _drive(
           // VData × VData: same inductive name + pointwise-convertible
           // args.
           case (
-            VData(name: final n1, args: final a1),
-            VData(name: final n2, args: final a2),
+            VData(name: final n1, args: final a1, levels: final l1),
+            VData(name: final n2, args: final a2, levels: final l2),
           ):
             if (n1 != n2 || a1.length != a2.length) {
               step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
-            } else if (a1.isEmpty) {
-              step = const _YieldC(_ok);
             } else {
-              // Push arg-pair conv frames in reverse so they pop in
-              // forward order, same pattern as the VNeutral spine.
-              for (var i = a1.length - 1; i >= 1; i--) {
-                stack.add(_ConvThen(_Conv(a1[i], a2[i], level)));
+              final levelCheck = _levelListsConvert(l1, l2, metas, span);
+              if (levelCheck is ConvMismatch) {
+                step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+              } else if (a1.isEmpty) {
+                step = _YieldC(levelCheck);
+              } else {
+                // Compare arguments even when the level check is
+                // postponed, and merge the obligation after they succeed.
+                if (levelCheck is ConvPostponed) {
+                  stack.add(_ConvMergePending(levelCheck));
+                }
+                // Push arg-pair conv frames in reverse so they pop in
+                // forward order, same pattern as the VNeutral spine.
+                for (var i = a1.length - 1; i >= 1; i--) {
+                  stack.add(_ConvThen(_Conv(a1[i], a2[i], level)));
+                }
+                step = _Conv(a1[0], a2[0], level);
               }
-              step = _Conv(a1[0], a2[0], level);
             }
 
           // VConstr × VConstr: same data+ctor name + pointwise args.
           case (
-            VConstr(dataName: final dn1, ctorName: final cn1, args: final a1),
-            VConstr(dataName: final dn2, ctorName: final cn2, args: final a2),
+            VConstr(
+              dataName: final dn1,
+              ctorName: final cn1,
+              args: final a1,
+              levels: final l1,
+            ),
+            VConstr(
+              dataName: final dn2,
+              ctorName: final cn2,
+              args: final a2,
+              levels: final l2,
+            ),
           ):
             if (dn1 != dn2 || cn1 != cn2 || a1.length != a2.length) {
               step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
-            } else if (a1.isEmpty) {
-              step = const _YieldC(_ok);
-            } else {
-              // Proof-sorted argument positions are equal by definitional
-              // proof irrelevance and need no comparison. The telescope
-              // lookup is additive: when the registry, the data
-              // declaration, the constructor, or the argument count is
-              // unavailable, every position is compared as before.
-              List<bool>? irrelevant;
-              if (dataDecls != null) {
-                final dDecl = _lookupData(dn1, dataDecls);
-                final ctorDecl = dDecl == null ? null : _lookupCtor(dDecl, cn1);
-                if (dDecl != null && ctorDecl != null) {
-                  irrelevant = _constrArgIrrelevance(
-                    dDecl,
-                    ctorDecl,
-                    a1,
-                    dataDecls,
-                    topBindings,
-                  );
+            } else if (_levelListsConvert(l1, l2, metas, span)
+                case final levelCheck) {
+              if (levelCheck is ConvMismatch) {
+                step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+              } else if (a1.isEmpty) {
+                step = _YieldC(levelCheck);
+              } else {
+                // Proof-sorted argument positions are equal by definitional
+                // proof irrelevance and need no comparison. The telescope
+                // lookup is additive: when the registry, the data
+                // declaration, the constructor, or the argument count is
+                // unavailable, every position is compared as before.
+                List<bool>? irrelevant;
+                if (dataDecls != null) {
+                  final dDecl = _lookupData(dn1, dataDecls);
+                  final ctorDecl =
+                      dDecl == null ? null : _lookupCtor(dDecl, cn1);
+                  if (dDecl != null && ctorDecl != null) {
+                    irrelevant = _constrArgIrrelevance(
+                      dDecl,
+                      ctorDecl,
+                      a1,
+                      dataDecls,
+                      topBindings,
+                    );
+                  }
                 }
-              }
-              for (var i = a1.length - 1; i >= 0; i--) {
-                if (irrelevant == null || !irrelevant[i]) {
-                  stack.add(_ConvThen(_Conv(a1[i], a2[i], level)));
+                var compared = false;
+                if (levelCheck is ConvPostponed) {
+                  stack.add(_ConvMergePending(levelCheck));
                 }
+                for (var i = a1.length - 1; i >= 0; i--) {
+                  if (irrelevant == null || !irrelevant[i]) {
+                    stack.add(_ConvThen(_Conv(a1[i], a2[i], level)));
+                    compared = true;
+                  }
+                }
+                step = compared ? const _YieldC(_ok) : _YieldC(levelCheck);
               }
-              step = const _YieldC(_ok);
             }
 
           // VRec × VRec: same data decl (by identity, recursor bindings
@@ -2352,18 +2636,26 @@ Object _drive(
           // spine. Two stuck recursors compare equal iff they're applied
           // to convertible spines of the same length.
           case (
-            VRec(dataDecl: final d1, spine: final s1),
-            VRec(dataDecl: final d2, spine: final s2),
+            VRec(dataDecl: final d1, spine: final s1, levels: final l1),
+            VRec(dataDecl: final d2, spine: final s2, levels: final l2),
           ):
             if (!identical(d1, d2) || s1.length != s2.length) {
               step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
-            } else if (s1.isEmpty) {
-              step = const _YieldC(_ok);
             } else {
-              for (var i = s1.length - 1; i >= 1; i--) {
-                stack.add(_ConvThen(_Conv(s1[i], s2[i], level)));
+              final levelCheck = _levelListsConvert(l1, l2, metas, span);
+              if (levelCheck is ConvMismatch) {
+                step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+              } else if (s1.isEmpty) {
+                step = _YieldC(levelCheck);
+              } else {
+                if (levelCheck is ConvPostponed) {
+                  stack.add(_ConvMergePending(levelCheck));
+                }
+                for (var i = s1.length - 1; i >= 1; i--) {
+                  stack.add(_ConvThen(_Conv(s1[i], s2[i], level)));
+                }
+                step = _Conv(s1[0], s2[0], level);
               }
-              step = _Conv(s1[0], s2[0], level);
             }
 
           // VMutualRec × VMutualRec: same block (member lists identical
@@ -2372,8 +2664,18 @@ Object _drive(
           // with a per-member VRec, which the cases above and below
           // leave as a mismatch.
           case (
-            VMutualRec(block: final b1, memberIndex: final m1, spine: final s1),
-            VMutualRec(block: final b2, memberIndex: final m2, spine: final s2),
+            VMutualRec(
+              block: final b1,
+              memberIndex: final m1,
+              spine: final s1,
+              levels: final l1,
+            ),
+            VMutualRec(
+              block: final b2,
+              memberIndex: final m2,
+              spine: final s2,
+              levels: final l2,
+            ),
           ):
             var sameBlock = b1.length == b2.length && m1 == m2;
             if (sameBlock) {
@@ -2386,13 +2688,21 @@ Object _drive(
             }
             if (!sameBlock || s1.length != s2.length) {
               step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
-            } else if (s1.isEmpty) {
-              step = const _YieldC(_ok);
             } else {
-              for (var i = s1.length - 1; i >= 1; i--) {
-                stack.add(_ConvThen(_Conv(s1[i], s2[i], level)));
+              final levelCheck = _levelListsConvert(l1, l2, metas, span);
+              if (levelCheck is ConvMismatch) {
+                step = _YieldC(_mismatchOrIrrelevance(a, b, dataDecls));
+              } else if (s1.isEmpty) {
+                step = _YieldC(levelCheck);
+              } else {
+                if (levelCheck is ConvPostponed) {
+                  stack.add(_ConvMergePending(levelCheck));
+                }
+                for (var i = s1.length - 1; i >= 1; i--) {
+                  stack.add(_ConvThen(_Conv(s1[i], s2[i], level)));
+                }
+                step = _Conv(s1[0], s2[0], level);
               }
-              step = _Conv(s1[0], s2[0], level);
             }
 
           // VMatch × VMatch: stuck matches compare by scrutinee +
@@ -2734,8 +3044,18 @@ Object _drive(
         switch ((got, expected)) {
           // Type n ≤ Type m  iff  n ≤ m.
           case (VType(level: final lg), VType(level: final le)):
+            final rl = _materializeLevel(lg, metas);
+            final re = _materializeLevel(le, metas);
+            final pending = _maybePostponeLevel(
+              rl,
+              re,
+              LevelConstraintRelation.leq,
+              metas,
+              span,
+            );
             step = _YieldC(
-              _levelGte(le, lg) ? _ok : ConvMismatch(got, expected),
+              pending ??
+                  (_levelGte(re, rl) ? _ok : ConvMismatch(got, expected)),
             );
 
           // Prop ≤ Prop.
@@ -2776,7 +3096,8 @@ Object _drive(
       case _Infer(:final ctx, :final term):
         switch (term) {
           case TType(:final level):
-            step = _YieldV(VType(_normalizeLevel(LSucc(level))));
+            final resolved = _materializeLevel(level, metas);
+            step = _YieldV(VType(_normalizeLevel(LSucc(resolved))));
 
           case TUnknown():
             throw const UnknownTypeReached('infer');
@@ -2811,11 +3132,14 @@ Object _drive(
             stack.add(_LetHaveDomType(ctx, domain, bound, body, name, null));
             step = _Infer(ctx, domain);
 
-          case TData(:final name, :final args):
+          case TData(:final name, :final args, :final levels):
             // Look up the inductive declaration in the ctx's registry
             // (populated by TopEnv.toCtx()).
             final decl = ctx.lookupData(name);
             if (decl == null) throw UnknownDataOrCtor(name);
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             final expected = decl.params.length + decl.indices.length;
             if (args.length != expected) {
               throw InductiveArityMismatch(
@@ -2828,13 +3152,19 @@ Object _drive(
               // Nullary data type: its type is just the target sort,
               // evaluated under the empty telescope env (the sort can't
               // depend on parameters or indices since there are none).
-              step = _Eval(decl.sort, const ENil());
+              step = _Eval(
+                substituteLevelParams(decl.sort, resolvedLevels),
+                _teleEnvFor(ctx),
+              );
             } else {
               // Schedule check of args[0] against the first telescope
               // entry's type, then the AfterCheck frame drives the rest.
               final teleEnv = _teleEnvFor(ctx);
               final firstExpected = eval(
-                _indexTelescope(decl, null, 0).type,
+                substituteLevelParams(
+                  _indexTelescope(decl, null, 0).type,
+                  resolvedLevels,
+                ),
                 teleEnv,
               );
               stack.add(
@@ -2845,18 +3175,27 @@ Object _drive(
                   args: args,
                   index: 0,
                   teleEnv: teleEnv,
+                  levels: resolvedLevels,
                 ),
               );
               step = _Check(ctx, args[0], firstExpected);
             }
 
-          case TConstr(:final dataName, :final ctorName, :final args):
+          case TConstr(
+            :final dataName,
+            :final ctorName,
+            :final args,
+            :final levels,
+          ):
             final dataDecl = ctx.lookupData(dataName);
             if (dataDecl == null) throw UnknownDataOrCtor(dataName);
             final ctorDecl = ctx.lookupCtor(dataName, ctorName);
             if (ctorDecl == null) {
               throw UnknownDataOrCtor(dataName, ctorName);
             }
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             final expected = dataDecl.params.length + ctorDecl.args.length;
             if (args.length != expected) {
               throw InductiveArityMismatch(
@@ -2874,13 +3213,19 @@ Object _drive(
               // binding.
               final indexEnv = _teleEnvFor(ctx);
               final resultIndexVals = <Value>[
-                for (final t in ctorDecl.resultIndices) eval(t, indexEnv),
+                for (final t in ctorDecl.resultIndices)
+                  eval(substituteLevelParams(t, resolvedLevels), indexEnv),
               ];
-              step = _YieldV(VData(dataName, resultIndexVals));
+              step = _YieldV(
+                VData(dataName, resultIndexVals, levels: resolvedLevels),
+              );
             } else {
               final teleEnv = _teleEnvFor(ctx);
               final firstExpected = eval(
-                _indexTelescope(dataDecl, ctorDecl, 0).type,
+                substituteLevelParams(
+                  _indexTelescope(dataDecl, ctorDecl, 0).type,
+                  resolvedLevels,
+                ),
                 teleEnv,
               );
               stack.add(
@@ -2891,12 +3236,13 @@ Object _drive(
                   args: args,
                   index: 0,
                   teleEnv: teleEnv,
+                  levels: resolvedLevels,
                 ),
               );
               step = _Check(ctx, args[0], firstExpected);
             }
 
-          case TRec(:final dataName, :final motiveSort):
+          case TRec(:final dataName, :final motiveSort, :final levels):
             // The recursor's type is mechanically derived from the
             // DataDecl. Look up the decl and synthesize its type term;
             // evaluate that term under the ctx's env to return its
@@ -2904,8 +3250,14 @@ Object _drive(
             // large-elim variant (T.rect) instead of the default T.rec.
             final decl = ctx.lookupData(dataName);
             if (decl == null) throw UnknownDataOrCtor(dataName);
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             step = _Eval(
-              synthRecursorType(decl, motiveSort: motiveSort),
+              substituteLevelParams(
+                synthRecursorType(decl, motiveSort: motiveSort),
+                resolvedLevels,
+              ),
               ctx.env,
             );
 
@@ -2914,6 +3266,7 @@ Object _drive(
             :final member,
             :final motiveSorts,
             :final branches,
+            :final levels,
           ):
             // The block head's type is derived from every member's
             // DataDecl, mirroring TRec. The block is resolved in
@@ -2925,12 +3278,18 @@ Object _drive(
               block.add(decl);
             }
             _checkMutualRecBranches('infer', members, member, branches, block);
+            final resolvedLevels = [
+              for (final l in levels) _materializeLevel(l, metas),
+            ];
             step = _Eval(
-              synthMutualRecursorType(block, member, motiveSorts),
+              substituteLevelParams(
+                synthMutualRecursorType(block, member, motiveSorts),
+                resolvedLevels,
+              ),
               ctx.env,
             );
 
-          case TTop(:final name):
+          case TTop(:final name, :final levels):
             // Mirror the _Eval TTop dispatch, prefer the
             // _drive-level threaded topBindings over the
             // ctx env's map. See the matching comment in _Eval above.
@@ -2945,7 +3304,22 @@ Object _drive(
                 'names.',
               );
             }
-            step = _YieldV(entry.type);
+            if (entry.levelParamCount > 0 && entry.declaredType != null) {
+              final resolvedLevels = [
+                for (final l in levels) _materializeLevel(l, metas),
+              ];
+              final instEnv = ENil.withRegistries(
+                dataDecls: ctx.dataDecls,
+                topBindings: topBindings ?? ctx.env.topBindings,
+                metas: metas,
+              );
+              step = _Eval(
+                substituteLevelParams(entry.declaredType!, resolvedLevels),
+                instEnv,
+              );
+            } else {
+              step = _YieldV(entry.type);
+            }
 
           case TMeta(:final id):
             // Look up the meta's declared expected type in
@@ -3321,6 +3695,7 @@ Object _drive(
             :final decreasingArg,
             :final arity,
             :final spine,
+            :final levels,
           ):
             // Guarded fix-reduction. Accumulate the
             // arg onto the spine. Unfold (apply the underlying lambda to
@@ -3362,14 +3737,16 @@ Object _drive(
               }
               step = _YieldV(v);
             } else {
-              step = _YieldV(VFun(name, lam, decreasingArg, arity, newSpine));
+              step = _YieldV(
+                VFun(name, lam, decreasingArg, arity, newSpine, levels: levels),
+              );
             }
 
           case VNeutral(:final neutral):
             // Stuck application: extend the spine.
             step = _YieldV(VNeutral(NApp(neutral, arg)));
 
-          case VRec(:final dataDecl, :final spine):
+          case VRec(:final dataDecl, :final spine, :final levels):
             // Extend the recursor's spine. If the spine is now saturated
             // and the scrutinee position holds a canonical VConstr,
             // ι-reduction fires: dispatch to the method for that ctor,
@@ -3387,11 +3764,11 @@ Object _drive(
             // Re-dispatching here would treat the first result argument as
             // the scrutinee and apply the wrong method.
             if (spine.length >= arity) {
-              step = _YieldV(VRec(dataDecl, newSpine));
+              step = _YieldV(VRec(dataDecl, newSpine, levels: levels));
               break;
             }
             if (newSpine.length < arity) {
-              step = _YieldV(VRec(dataDecl, newSpine));
+              step = _YieldV(VRec(dataDecl, newSpine, levels: levels));
               break;
             }
             // Saturated. Check the scrutinee.
@@ -3400,7 +3777,7 @@ Object _drive(
               // Either not a canonical ctor, or a ctor of a different
               // data type (kernel invariant violation, type checker
               // should have rejected this). Stay stuck.
-              step = _YieldV(VRec(dataDecl, newSpine));
+              step = _YieldV(VRec(dataDecl, newSpine, levels: levels));
               break;
             }
             // Find the ctor's index to pick the corresponding method.
@@ -3519,6 +3896,7 @@ Object _drive(
             memberIndex: final memberIndex,
             motiveSorts: final motiveSorts,
             spine: final spine,
+            levels: final levels,
           ):
             // Block counterpart of the VRec case. The spine layout is
             // [params (P), motives (n), eliminated indices (I_m),
@@ -3536,7 +3914,13 @@ Object _drive(
             final arity = _mutualRecursorArity(block, memberIndex);
             if (spine.length >= arity || newSpine.length < arity) {
               step = _YieldV(
-                VMutualRec(block, memberIndex, motiveSorts, newSpine),
+                VMutualRec(
+                  block,
+                  memberIndex,
+                  motiveSorts,
+                  newSpine,
+                  levels: levels,
+                ),
               );
               break;
             }
@@ -3545,7 +3929,13 @@ Object _drive(
               // Not canonical, or a constructor of another member.
               // Stay stuck; the type checker rejects the latter.
               step = _YieldV(
-                VMutualRec(block, memberIndex, motiveSorts, newSpine),
+                VMutualRec(
+                  block,
+                  memberIndex,
+                  motiveSorts,
+                  newSpine,
+                  levels: levels,
+                ),
               );
               break;
             }
@@ -3714,7 +4104,7 @@ Object _drive(
             step = _Quote(value.force(), level);
 
           case VType(level: final l):
-            step = _YieldT(TType(l));
+            step = _YieldT(TType(_materializeLevel(l, metas)));
 
           case VUnknown():
             step = const _YieldT(TUnknown());
@@ -3772,10 +4162,10 @@ Object _drive(
                 // Descend into the wrapped stuck value; its quote form
                 // is the head of the app spine we just pushed.
                 step = _Quote(value, level);
-              case NTop(:final name):
+              case NTop(:final name, :final levels):
                 // A top-level stub quotes back to TTop(name), a
                 // kernel term the elaborator round-trips cleanly.
-                step = _YieldT(TTop(name));
+                step = _YieldT(TTop(name, levels: levels));
               case NMeta(:final id):
                 // Unsolved metavariable. Quote to TMeta(id);
                 // any spine applied to it was already pushed as
@@ -3791,11 +4181,11 @@ Object _drive(
                 );
             }
 
-          case VData(name: final n, args: final vargs):
+          case VData(name: final n, args: final vargs, :final levels):
             if (vargs.isEmpty) {
-              step = _YieldT(TData(n, const <Term>[]));
+              step = _YieldT(TData(n, const <Term>[], levels: levels));
             } else {
-              stack.add(_QDataArg(n, <Term>[], vargs, 1, level));
+              stack.add(_QDataArg(n, <Term>[], vargs, 1, level, levels));
               step = _Quote(vargs[0], level);
             }
 
@@ -3803,15 +4193,16 @@ Object _drive(
             dataName: final dn,
             ctorName: final cn,
             args: final vargs,
+            :final levels,
           ):
             if (vargs.isEmpty) {
-              step = _YieldT(TConstr(dn, cn, const <Term>[]));
+              step = _YieldT(TConstr(dn, cn, const <Term>[], levels: levels));
             } else {
-              stack.add(_QConstrArg(dn, cn, <Term>[], vargs, 1, level));
+              stack.add(_QConstrArg(dn, cn, <Term>[], vargs, 1, level, levels));
               step = _Quote(vargs[0], level);
             }
 
-          case VRec(:final dataDecl, :final spine):
+          case VRec(:final dataDecl, :final spine, :final levels):
             // Quote as TRec(dataName) applied to each spine entry via
             // a left-folded TApp chain. Uses _QAppArg / _QAppBuild
             // frames (the same pattern VNeutral uses for its spine).
@@ -3821,13 +4212,14 @@ Object _drive(
             for (var i = spine.length - 1; i >= 0; i--) {
               stack.add(_QAppArg(spine[i], level));
             }
-            step = _YieldT(TRec(dataDecl.name));
+            step = _YieldT(TRec(dataDecl.name, levels: levels));
 
           case VMutualRec(
             block: final block,
             memberIndex: final memberIndex,
             motiveSorts: final motiveSorts,
             spine: final spine,
+            :final levels,
           ):
             // Stuck block head: TMutualRec applied to its spine, the
             // same left-fold shape as VRec. The surface name is
@@ -3841,10 +4233,11 @@ Object _drive(
                 block[memberIndex].name,
                 motiveSorts,
                 _mutualBranches(block),
+                levels: levels,
               ),
             );
 
-          case VFun(:final name, :final spine):
+          case VFun(:final name, :final spine, :final levels):
             // A stuck guarded fun quotes to
             // `TTop(name)` applied to its accumulated spine, exactly
             // the shape it was built from, so the round-trip re-evals
@@ -3853,7 +4246,7 @@ Object _drive(
             for (var i = spine.length - 1; i >= 0; i--) {
               stack.add(_QAppArg(spine[i], level));
             }
-            step = _YieldT(TTop(name));
+            step = _YieldT(TTop(name, levels: levels));
 
           case VMatch(
             scrutinee: final sv,
@@ -4095,12 +4488,15 @@ Object _drive(
             :final args,
             :final nextIndex,
             :final env,
+            :final levels,
           ):
             collected.add(value);
             if (nextIndex == args.length) {
-              step = _YieldV(VData(name, collected));
+              step = _YieldV(VData(name, collected, levels: levels));
             } else {
-              stack.add(_BuildData(name, collected, args, nextIndex + 1, env));
+              stack.add(
+                _BuildData(name, collected, args, nextIndex + 1, env, levels),
+              );
               step = _Eval(args[nextIndex], env);
             }
 
@@ -4114,6 +4510,7 @@ Object _drive(
             :final data,
             :final ctor,
             :final topBindings,
+            :final levels,
           ):
             collected.add(value);
             final next = _delayProofArguments(
@@ -4126,7 +4523,9 @@ Object _drive(
               topBindings,
             );
             if (next == args.length) {
-              step = _YieldV(VConstr(dataName, ctorName, collected));
+              step = _YieldV(
+                VConstr(dataName, ctorName, collected, levels: levels),
+              );
             } else {
               stack.add(
                 _BuildConstr(
@@ -4139,6 +4538,7 @@ Object _drive(
                   data,
                   ctor,
                   topBindings,
+                  levels,
                 ),
               );
               step = _Eval(args[next], env);
@@ -4472,6 +4872,7 @@ Object _drive(
             :final args,
             :final index,
             :final teleEnv,
+            :final levels,
           ):
             // `value` is the check-success sentinel (= the expected
             // type of args[index]). Discard it; schedule evaluating
@@ -4485,6 +4886,7 @@ Object _drive(
                 args: args,
                 index: index,
                 teleEnv: teleEnv,
+                levels: levels,
               ),
             );
             step = _Eval(args[index], ctx.env);
@@ -4496,6 +4898,7 @@ Object _drive(
             :final args,
             :final index,
             :final teleEnv,
+            :final levels,
           ):
             // `value` is the evaluated args[index]. Extend the
             // telescope env and either schedule the next arg or
@@ -4508,7 +4911,10 @@ Object _drive(
                 // TData head: result is the target sort evaluated
                 // under the telescope env (though sorts don't actually
                 // depend on the telescope; evaluating is uniform).
-                step = _Eval(dataDecl.sort, extended);
+                step = _Eval(
+                  substituteLevelParams(dataDecl.sort, levels),
+                  extended,
+                );
               } else {
                 // TConstr head: result is
                 // VData(dataName, paramVals ++ resultIndexVals),
@@ -4527,17 +4933,24 @@ Object _drive(
                     extended.lookup(args.length - 1 - i),
                 ];
                 final resultIndexVals = <Value>[
-                  for (final t in ctorDecl.resultIndices) eval(t, extended),
+                  for (final t in ctorDecl.resultIndices)
+                    eval(substituteLevelParams(t, levels), extended),
                 ];
                 step = _YieldV(
-                  VData(dataDecl.name, [...paramVals, ...resultIndexVals]),
+                  VData(dataDecl.name, [
+                    ...paramVals,
+                    ...resultIndexVals,
+                  ], levels: levels),
                 );
               }
             } else {
               // Evaluate expected type of next arg under the extended
               // telescope env, then schedule its check.
               final nextExpected = eval(
-                _indexTelescope(dataDecl, ctorDecl, nextIndex).type,
+                substituteLevelParams(
+                  _indexTelescope(dataDecl, ctorDecl, nextIndex).type,
+                  levels,
+                ),
                 extended,
               );
               stack.add(
@@ -4548,6 +4961,7 @@ Object _drive(
                   args: args,
                   index: nextIndex,
                   teleEnv: extended,
+                  levels: levels,
                 ),
               );
               step = _Check(ctx, args[nextIndex], nextExpected);
@@ -5354,12 +5768,15 @@ Object _drive(
             :final args,
             :final nextIndex,
             :final level,
+            :final levels,
           ):
             collected.add(term);
             if (nextIndex == args.length) {
-              step = _YieldT(TData(name, collected));
+              step = _YieldT(TData(name, collected, levels: levels));
             } else {
-              stack.add(_QDataArg(name, collected, args, nextIndex + 1, level));
+              stack.add(
+                _QDataArg(name, collected, args, nextIndex + 1, level, levels),
+              );
               step = _Quote(args[nextIndex], level);
             }
 
@@ -5370,10 +5787,13 @@ Object _drive(
             :final args,
             :final nextIndex,
             :final level,
+            :final levels,
           ):
             collected.add(term);
             if (nextIndex == args.length) {
-              step = _YieldT(TConstr(dataName, ctorName, collected));
+              step = _YieldT(
+                TConstr(dataName, ctorName, collected, levels: levels),
+              );
             } else {
               stack.add(
                 _QConstrArg(
@@ -5383,6 +5803,7 @@ Object _drive(
                   args,
                   nextIndex + 1,
                   level,
+                  levels,
                 ),
               );
               step = _Quote(args[nextIndex], level);
@@ -5765,96 +6186,14 @@ Object _drive(
 // Level normalization and comparison (universe polymorphism).
 // ===========================================================================
 
-/// Normalize a level expression.
-///
-/// Flattens `LMax` chains, eliminates trivial cases:
-///   - `max(u, u) → u`
-///   - `max(0, u) → u`, `max(u, 0) → u`
-///   - `imax(u, 0) → 0` (impredicative: Prop codomain → Pi is Prop)
-///   - `imax(u, v)` when `v ≠ 0` → `max(u, v)`
-///   - `succ(LLevel(n))` → `LLevel(n+1)`
-Level _normalizeLevel(Level l) => switch (l) {
-  LMax(lhs: final l1, rhs: final l2) => _normalizeMax(l1, l2),
-  LImax(lhs: final l1, rhs: final l2) =>
-    _normalizeLevel(l2) == _l0 ? _l0 : _normalizeMax(l1, l2),
-  LSucc(of: final o) => switch (_normalizeLevel(o)) {
-    LLevel(level: final n) => LLevel(n + 1),
-    final ln => LSucc(ln),
-  },
-  LVar() || LLevel() => l,
-};
-
-Level _normalizeMax(Level a, Level b) {
-  final na = _normalizeLevel(a);
-  final nb = _normalizeLevel(b);
-  if (na == nb) return na;
-  if (na is LLevel && na.level == 0) return nb;
-  if (nb is LLevel && nb.level == 0) return na;
-  if (na is LLevel && nb is LLevel) {
-    return na.level >= nb.level ? na : nb;
-  }
-  // Flatten nested LMax.
-  final args = <Level>[];
-  void collect(Level l) {
-    if (l is LMax) {
-      collect(l.lhs);
-      collect(l.rhs);
-    } else {
-      args.add(l);
-    }
-  }
-
-  collect(LMax(na, nb));
-  args.sort(_levelCompare);
-  // Deduplicate: keep only maximal args (no other arg is GTE it).
-  final deduped = <Level>[];
-  for (final a in args) {
-    if (!deduped.any((d) => _levelGte(d, a))) {
-      deduped.removeWhere((d) => _levelGte(a, d));
-      deduped.add(a);
-    }
-  }
-  if (deduped.isEmpty) return _l0;
-  if (deduped.length == 1) return deduped.first;
-  return _rebuildMax(deduped);
-}
-
-int _levelCompare(Level a, Level b) {
-  final na = _normalizeLevel(a);
-  final nb = _normalizeLevel(b);
-  if (na is LLevel && nb is LLevel) return na.level.compareTo(nb.level);
-  if (na is LLevel) return -1;
-  if (nb is LLevel) return 1;
-  if (na is LVar && nb is LVar) return na.name.compareTo(nb.name);
-  if (na is LVar) return -1;
-  if (nb is LVar) return 1;
-  return 0;
-}
-
-Level _rebuildMax(List<Level> args) {
-  var result = args[0];
-  for (var i = 1; i < args.length; i++) {
-    result = LMax(result, args[i]);
-  }
-  return result;
-}
+/// Normalize a level expression to its canonical max-plus form.
+Level _normalizeLevel(Level l) => normalizeLevel(l);
 
 /// Structural `a >= b` on normalized levels. For cumulativity in _Subtype.
-bool _levelGte(Level a, Level b) {
-  final na = _normalizeLevel(a), nb = _normalizeLevel(b);
-  if (na == nb) return true;
-  // b is max(l1, ..., ln): a >= b iff a >= l1 && ... && a >= ln
-  if (nb is LMax) return _levelGte(na, nb.lhs) && _levelGte(na, nb.rhs);
-  // a is max: a >= b iff l1 >= b || ... || ln >= b
-  if (na is LMax) return _levelGte(na.lhs, nb) || _levelGte(na.rhs, nb);
-  // LLevel vs LVar: LLevel exact match only, LVar never >= LLevel(n>0)
-  if (na is LLevel && nb is LLevel) return na.level >= nb.level;
-  if (na is LVar && nb is LVar) return na.name == nb.name;
-  return false;
-}
+bool _levelGte(Level a, Level b) => levelLeq(b, a);
 
-/// Structural `l1 == l2` on normalized levels. For strict equality in _Conv.
-bool _levelEq(Level a, Level b) => _normalizeLevel(a) == _normalizeLevel(b);
+/// Strict `l1 == l2` on normalized levels. For strict equality in _Conv.
+bool _levelEq(Level a, Level b) => levelEq(a, b);
 
 // ===========================================================================
 // Sort helpers (internal).
@@ -6489,22 +6828,27 @@ Term? _translateTelescopeTerm(
         final bodyTerm = walk(body, depth + 1);
         if (bodyTerm == null) return null;
         return TLet(d, b, bodyTerm, name: name);
-      case TData(:final name, :final args):
+      case TData(:final name, :final args, :final levels):
         final out = <Term>[];
         for (final a in args) {
           final w = walk(a, depth);
           if (w == null) return null;
           out.add(w);
         }
-        return TData(name, out);
-      case TConstr(:final dataName, :final ctorName, :final args):
+        return TData(name, out, levels: levels);
+      case TConstr(
+        :final dataName,
+        :final ctorName,
+        :final args,
+        :final levels,
+      ):
         final out = <Term>[];
         for (final a in args) {
           final w = walk(a, depth);
           if (w == null) return null;
           out.add(w);
         }
-        return TConstr(dataName, ctorName, out);
+        return TConstr(dataName, ctorName, out, levels: levels);
       case TMatch(:final scrutinee, :final motive, :final cases):
         final sc = walk(scrutinee, depth);
         if (sc == null) return null;
@@ -6615,22 +6959,27 @@ Term? _renameBodyForSolution(
         final bt = walk(body, depth + 1);
         if (bt == null) return null;
         return TLet(d, b, bt, name: name);
-      case TData(:final name, :final args):
+      case TData(:final name, :final args, :final levels):
         final out = <Term>[];
         for (final a in args) {
           final w = walk(a, depth);
           if (w == null) return null;
           out.add(w);
         }
-        return TData(name, out);
-      case TConstr(:final dataName, :final ctorName, :final args):
+        return TData(name, out, levels: levels);
+      case TConstr(
+        :final dataName,
+        :final ctorName,
+        :final args,
+        :final levels,
+      ):
         final out = <Term>[];
         for (final a in args) {
           final w = walk(a, depth);
           if (w == null) return null;
           out.add(w);
         }
-        return TConstr(dataName, ctorName, out);
+        return TConstr(dataName, ctorName, out, levels: levels);
       case TMatch(:final scrutinee, :final motive, :final cases):
         final sc = walk(scrutinee, depth);
         if (sc == null) return null;
@@ -6769,7 +7118,7 @@ PostponedConstraint? _buildPostponedConstraint({
     rightTerm,
     ...?spineTerms,
   ], metas);
-  final PostponedConstraint constraint;
+  final TermPostponedConstraint constraint;
   if (patternProblem) {
     constraint = DeferredPatternProblem(
       id: id,
@@ -7839,14 +8188,13 @@ Term _substArmBody(
         walkSpineArg(body, argDepth + 1),
         name: name,
       ),
-      TData(:final name, :final args) => TData(name, [
+      TData(:final name, :final args, :final levels) => TData(name, [
         for (final a in args) walkSpineArg(a, argDepth),
-      ]),
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
-        [for (final a in args) walkSpineArg(a, argDepth)],
-      ),
+      ], levels: levels),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(dataName, ctorName, [
+          for (final a in args) walkSpineArg(a, argDepth),
+        ], levels: levels),
       TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
         walkSpineArg(scrutinee, argDepth),
         motive == null ? null : walkSpineArg(motive, argDepth),
@@ -7940,14 +8288,13 @@ Term _substArmBody(
         walk(body, depth + 1),
         name: name,
       ),
-      TData(:final name, :final args) => TData(name, [
+      TData(:final name, :final args, :final levels) => TData(name, [
         for (final a in args) walk(a, depth),
-      ]),
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
-        [for (final a in args) walk(a, depth)],
-      ),
+      ], levels: levels),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(dataName, ctorName, [
+          for (final a in args) walk(a, depth),
+        ], levels: levels),
       TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
         walk(scrutinee, depth),
         motive == null ? null : walk(motive, depth),
@@ -8481,6 +8828,26 @@ Ctx installMetaContext(Ctx ctx, MetaContext metas) {
 /// directly through the API).
 bool checkMetaSolution(Ctx ctx, Term solution, Value expected) {
   final beforeConstraints = ctx.metas?.nextConstraintId ?? 0;
+  bool levelOnlyAdded() {
+    final metas = ctx.metas;
+    if (metas == null) return true;
+    for (final c in metas.constraints) {
+      if (c.id >= beforeConstraints && c is! DeferredLevelConstraint) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool isLevelPostponement(ConvPostponed pending) {
+    final metas = ctx.metas;
+    if (metas == null) return false;
+    for (final c in metas.constraints) {
+      if (c.id == pending.constraintId) return c is DeferredLevelConstraint;
+    }
+    return false;
+  }
+
   var c = ctx;
   var t = solution;
   var e = expected;
@@ -8498,7 +8865,7 @@ bool checkMetaSolution(Ctx ctx, Term solution, Value expected) {
       throw TypeMismatch(e.domain, annotV, domainResult, level: c.level);
     }
     if (domainResult is ConvPostponed) {
-      return false;
+      if (!isLevelPostponement(domainResult)) return false;
     }
     c = c.extend(e.domain);
     final fresh = VNeutral(NVar(c.level - 1));
@@ -8507,7 +8874,7 @@ bool checkMetaSolution(Ctx ctx, Term solution, Value expected) {
   }
   check(c, t, e);
   final afterConstraints = ctx.metas?.nextConstraintId ?? 0;
-  if (afterConstraints != beforeConstraints) {
+  if (afterConstraints != beforeConstraints && !levelOnlyAdded()) {
     return false;
   }
   return true;
@@ -8769,14 +9136,13 @@ Term _shiftTBoundPastThreshold(
       uniShift(body, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) uniShift(a, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) uniShift(a, depth)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) uniShift(a, depth),
+      ], levels: levels),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       uniShift(scrutinee, depth),
       motive == null ? null : uniShift(motive, depth),
@@ -8859,14 +9225,13 @@ Term _shiftTBoundPastThreshold(
       walk(body, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) walk(a, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) walk(a, depth)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) walk(a, depth),
+      ], levels: levels),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       walk(scrutinee, depth),
       motive == null ? null : walk(motive, depth),
@@ -9342,14 +9707,13 @@ Term _substByLevelAt(Term term, Map<int, Value> substMap, int level) {
       walk(body, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) walk(a, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) walk(a, depth)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) walk(a, depth),
+      ], levels: levels),
     TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
       walk(scrutinee, depth),
       motive == null ? null : walk(motive, depth),
@@ -9854,6 +10218,9 @@ Term synthRecursorType(DataDecl d, {Term? motiveSort}) {
   final paramCount = d.params.length;
   final indexCount = d.indices.length;
   final ctorCount = d.ctors.length;
+  final dataLevels = <Level>[
+    for (var i = 0; i < d.levelParams.length; i++) LVar(i),
+  ];
 
   // Step 1: motive-applied-to-all-indices-and-scrutinee at the inner-
   // most point.
@@ -9900,7 +10267,7 @@ Term synthRecursorType(DataDecl d, {Term? motiveSort}) {
   for (var j = 0; j < indexCount; j++) {
     scrutTypeDataArgs.add(TBound(ctorCount + indexCount - 1 - j));
   }
-  final scrutType = TData(d.name, scrutTypeDataArgs);
+  final scrutType = TData(d.name, scrutTypeDataArgs, levels: dataLevels);
   result = TPi(scrutType, result, name: null);
 
   // Step 3: Wrap with Pi for each method, in reverse ctor order.
@@ -9929,7 +10296,7 @@ Term synthRecursorType(DataDecl d, {Term? motiveSort}) {
   // to the scrutinee." This is the standard dependent eliminator
   // for strictly-positive inductives.
   for (var i = ctorCount - 1; i >= 0; i--) {
-    final methodType = _synthMethodType(d, i);
+    final methodType = _synthMethodType(d, i, levels: dataLevels);
     result = TPi(methodType, result, name: null);
   }
 
@@ -9973,7 +10340,11 @@ Term synthRecursorType(DataDecl d, {Term? motiveSort}) {
   // caller is building a large-elimination variant (see
   // `synthRecursorType`'s doc, only valid for singleton-elim-
   // admitting Prop inductives).
-  final motiveType = _synthMotiveType(d, motiveSort: motiveSort);
+  final motiveType = _synthMotiveType(
+    d,
+    motiveSort: motiveSort,
+    levels: dataLevels,
+  );
   result = TPi(motiveType, result, name: 'P');
 
   // Step 6: Wrap with Pi for each param, in reverse order.
@@ -10069,6 +10440,14 @@ Term synthMutualRecursorType(
   final memberCount = block.length;
   final paramCount = sharedParams.params.length;
   final eliminated = block[memberIndex];
+  final levelSlices = <List<Level>>[];
+  var levelCursor = 0;
+  for (final d in block) {
+    levelSlices.add([
+      for (var i = 0; i < d.levelParams.length; i++) LVar(levelCursor + i),
+    ]);
+    levelCursor += d.levelParams.length;
+  }
   final indexCount = eliminated.indices.length;
   final branchCount = _mutualCtorCount(block);
 
@@ -10090,7 +10469,11 @@ Term synthMutualRecursorType(
     for (var j = 0; j < indexCount; j++)
       TBound(branchCount + (indexCount - 1 - j)),
   ];
-  result = TPi(TData(eliminated.name, scrutineeArgs), result, name: null);
+  result = TPi(
+    TData(eliminated.name, scrutineeArgs, levels: levelSlices[memberIndex]),
+    result,
+    name: null,
+  );
 
   // Wrap methods in reverse global order so method_0 is outermost.
   var globalIndex = branchCount - 1;
@@ -10103,6 +10486,7 @@ Term synthMutualRecursorType(
         c,
         globalIndex,
         memberIndex,
+        levelSlices,
       );
       result = TPi(methodType, result, name: null);
       globalIndex--;
@@ -10125,7 +10509,11 @@ Term synthMutualRecursorType(
   // motives sit between a motive's own indices and the shared params, so a
   // free reference in a later motive shifts past them.
   for (var i = memberCount - 1; i >= 0; i--) {
-    var motiveType = _synthMotiveType(block[i], motiveSort: motiveSorts[i]);
+    var motiveType = _synthMotiveType(
+      block[i],
+      motiveSort: motiveSorts[i],
+      levels: levelSlices[i],
+    );
     if (i > 0) {
       motiveType = _shiftTBoundPastThreshold(
         motiveType,
@@ -10170,6 +10558,7 @@ Term _synthMutualMethodType(
   int ctorIndex,
   int globalMethodIndex,
   int eliminatedIndex,
+  List<List<Level>> levelSlices,
 ) {
   final owner = block[ownerIndex];
   final ctor = owner.ctors[ctorIndex];
@@ -10229,14 +10618,13 @@ Term _synthMutualMethodType(
     TMeta() => t,
     TApp(:final fn, :final arg) => TApp(remapAtInner(fn), remapAtInner(arg)),
     TLam() || TPi() || TLet() => t,
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) remapAtInner(a),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) remapAtInner(a)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) remapAtInner(a),
+      ], levels: levels),
     TRec() => t,
     TQuot() => t,
     TQuotMk() => t,
@@ -10255,7 +10643,7 @@ Term _synthMutualMethodType(
   final ctorInstance = TConstr(owner.name, ctor.name, <Term>[
     for (var p = 0; p < paramCount; p++) TBound(paramDepthAtInner(p)),
     for (var j = 0; j < argCount; j++) TBound(argDepthAtInner(j)),
-  ]);
+  ], levels: levelSlices[ownerIndex]);
   inner = TApp(inner, ctorInstance);
 
   Term buildIHDomain(int mOutward) {
@@ -10327,14 +10715,13 @@ Term _synthMutualMethodType(
         rebase(body, depth + 1),
         name: name,
       ),
-      TData(:final name, :final args) => TData(name, [
+      TData(:final name, :final args, :final levels) => TData(name, [
         for (final a in args) rebase(a, depth),
-      ]),
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
-        [for (final a in args) rebase(a, depth)],
-      ),
+      ], levels: levels),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(dataName, ctorName, [
+          for (final a in args) rebase(a, depth),
+        ], levels: levels),
       TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
         rebase(scrutinee, depth),
         motive == null ? null : rebase(motive, depth),
@@ -10448,14 +10835,13 @@ Term _synthMutualMethodType(
       shiftArgType(body, j + 1, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) shiftArgType(a, j, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) shiftArgType(a, j, depth)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) shiftArgType(a, j, depth),
+      ], levels: levels),
     TRec() => t,
     TQuot() => t,
     TQuotMk() => t,
@@ -10490,7 +10876,7 @@ Iterable<Term> _mutualBaseIndices(Term type, int paramCount) {
 /// Build the motive's type: `(indices...) -> T[params] indices... -> Sort`.
 ///
 /// Constructed under a scope where only the data's params are bound.
-Term _synthMotiveType(DataDecl d, {Term? motiveSort}) {
+Term _synthMotiveType(DataDecl d, {Term? motiveSort, List<Level>? levels}) {
   final paramCount = d.params.length;
   final indexCount = d.indices.length;
 
@@ -10508,7 +10894,9 @@ Term _synthMotiveType(DataDecl d, {Term? motiveSort}) {
   for (var j = 0; j < indexCount; j++) {
     dataArgs.add(TBound(indexCount - 1 - j));
   }
-  result = TPi(TData(d.name, dataArgs), result, name: null);
+  final dataLevels =
+      levels ?? <Level>[for (var i = 0; i < d.levelParams.length; i++) LVar(i)];
+  result = TPi(TData(d.name, dataArgs, levels: dataLevels), result, name: null);
 
   // Wrap indices, innermost-first.
   for (var k = indexCount - 1; k >= 0; k--) {
@@ -10544,7 +10932,7 @@ Term _synthMotiveType(DataDecl d, {Term? motiveSort}) {
 ///    directly (no arrow wrapping). Positivity guarantees this.
 ///  * `ctor.resultIndices` reference only ctor-arg de Bruijn indices
 ///    (0..argCount-1), not params. Holds for all current examples.
-Term _synthMethodType(DataDecl d, int ctorIndex) {
+Term _synthMethodType(DataDecl d, int ctorIndex, {List<Level>? levels}) {
   final ctor = d.ctors[ctorIndex];
   final paramCount = d.params.length;
   final indexCount = d.indices.length;
@@ -10622,14 +11010,13 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
     TMeta() => t,
     TApp(:final fn, :final arg) => TApp(remapAtInner(fn), remapAtInner(arg)),
     TLam() || TPi() || TLet() => t,
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) remapAtInner(a),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) remapAtInner(a)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) remapAtInner(a),
+      ], levels: levels),
     TRec() => t,
     TMutualRec() => t,
     TQuot() => t,
@@ -10655,7 +11042,12 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
     for (var i = 0; i < paramCount; i++) TBound(paramDepthAtInner(i)),
     for (var j = 0; j < argCount; j++) TBound(argDepthAtInner(j)),
   ];
-  inner = TApp(inner, TConstr(d.name, ctor.name, ctorInstanceArgs));
+  final dataLevels =
+      levels ?? <Level>[for (var i = 0; i < d.levelParams.length; i++) LVar(i)];
+  inner = TApp(
+    inner,
+    TConstr(d.name, ctor.name, ctorInstanceArgs, levels: dataLevels),
+  );
 
   // Wrap IHs from innermost outward. The innermost-wrapped IH
   // corresponds to the LAST recursive position (recursivePositions.last).
@@ -10753,14 +11145,13 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       TMeta() => t,
       TApp(:final fn, :final arg) => TApp(remapArgType(fn), remapArgType(arg)),
       TLam() || TPi() || TLet() => t,
-      TData(:final name, :final args) => TData(name, [
+      TData(:final name, :final args, :final levels) => TData(name, [
         for (final a in args) remapArgType(a),
-      ]),
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
-        [for (final a in args) remapArgType(a)],
-      ),
+      ], levels: levels),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(dataName, ctorName, [
+          for (final a in args) remapArgType(a),
+        ], levels: levels),
       TRec() => t,
       TMutualRec() => t,
       TQuot() => t,
@@ -10825,14 +11216,13 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
         rebasePiTerm(body, depth + 1),
         name: name,
       ),
-      TData(:final name, :final args) => TData(name, [
+      TData(:final name, :final args, :final levels) => TData(name, [
         for (final a in args) rebasePiTerm(a, depth),
-      ]),
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
-        [for (final a in args) rebasePiTerm(a, depth)],
-      ),
+      ], levels: levels),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(dataName, ctorName, [
+          for (final a in args) rebasePiTerm(a, depth),
+        ], levels: levels),
       TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
         rebasePiTerm(scrutinee, depth),
         motive == null ? null : rebasePiTerm(motive, depth),
@@ -11086,14 +11476,13 @@ Term _synthMethodType(DataDecl d, int ctorIndex) {
       shiftArgType(body, j + 1, depth + 1),
       name: name,
     ),
-    TData(:final name, :final args) => TData(name, [
+    TData(:final name, :final args, :final levels) => TData(name, [
       for (final a in args) shiftArgType(a, j, depth),
-    ]),
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [for (final a in args) shiftArgType(a, j, depth)],
-    ),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) shiftArgType(a, j, depth),
+      ], levels: levels),
     TRec() => t,
     TMutualRec() => t,
     TQuot() => t,

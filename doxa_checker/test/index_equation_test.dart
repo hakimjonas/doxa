@@ -43,7 +43,7 @@ void main() {
     module: 'mod',
     params: <TelescopeEntry>[],
     indices: [TelescopeEntry(null, toyType), TelescopeEntry(null, toyType)],
-    sort: TType(0),
+    sort: TType(LConst(0)),
     ctors: [betweenCtor],
     paramsCovariant: <bool>[],
     fieldNames: <String>[],
@@ -69,7 +69,7 @@ void main() {
     module: 'mod',
     params: <TelescopeEntry>[],
     indices: [TelescopeEntry(null, toyType)],
-    sort: TType(0),
+    sort: TType(LConst(0)),
     ctors: [nextCtor],
     paramsCovariant: <bool>[],
     fieldNames: <String>[],
@@ -162,7 +162,7 @@ void main() {
     // The arm bound k at level 3; a comparison above the arm level cannot use
     // k = m or succ k = n.
     final after = Ctx(
-      [for (var i = 0; i < 5; i++) const VType(0)],
+      [for (var i = 0; i < 5; i++) const VType(LConst(0))],
       [for (var i = 0; i < 5; i++) VNeutral(NVar(i), const <Value>[])],
       globals,
     );

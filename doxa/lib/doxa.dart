@@ -5,6 +5,7 @@
 library;
 
 export 'src/term.dart';
+export 'src/level.dart';
 export 'src/value.dart';
 export 'src/env.dart';
 export 'src/ctx.dart';
@@ -92,6 +93,13 @@ export 'src/elab.dart'
         UnknownInstanceMethod,
         UnsupportedInstanceTarget,
         TacticFailed,
+        UnknownLevelVariable,
+        DuplicateLevelParam,
+        LevelAppArityMismatch,
+        UnexpectedLevelParams,
+        LevelConstraintFailed,
+        UnsolvedLevelConstraint,
+        UnsolvedLevelMeta,
         UnsolvedPostponedConstraint,
         TacticIncomplete,
         CalcEndpointUnresolved,

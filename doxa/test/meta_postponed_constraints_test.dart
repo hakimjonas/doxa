@@ -44,7 +44,7 @@ void main() {
       expect(result, isA<ConvPostponed>());
       expect(result.isOk, isFalse);
       expect(metas.constraints, hasLength(1));
-      final c = metas.constraints.single;
+      final c = metas.constraints.single as TermPostponedConstraint;
       expect(c.id, 0);
       expect(c.kind, PostponedConstraintKind.deferredPatternProblem);
       expect(c.state, PostponedConstraintState.pending);
@@ -106,7 +106,7 @@ void main() {
       );
       // Solving ?k to a rigid sort makes the spine permanently non-pattern.
       metas.solve(k, const TType(LLevel(0)));
-      final c = metas.constraints.single;
+      final c = metas.constraints.single as TermPostponedConstraint;
       expect(c.state, PostponedConstraintState.failed);
       expect(metas.isSolved(m), isFalse);
 

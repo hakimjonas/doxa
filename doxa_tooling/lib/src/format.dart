@@ -382,9 +382,31 @@ class _Formatter {
     }
   }
 
+  void _writeLevelParams(List<String> params) {
+    if (params.isEmpty) return;
+    _write('.{${params.join(', ')}}');
+  }
+
+  String _levelAtom(SLevel level) => switch (level) {
+    SLevelConst() || SLevelVar() => _formatLevel(level),
+    _ => '(${_formatLevel(level)})',
+  };
+
+  String _formatLevel(SLevel level) => switch (level) {
+    SLevelConst(:final value) => '$value',
+    SLevelVar(:final name) => name,
+    SLevelSucc(:final of) => 'succ ${_levelAtom(of)}',
+    SLevelMax(:final lhs, :final rhs) =>
+      'max ${_levelAtom(lhs)} ${_levelAtom(rhs)}',
+    SLevelImax(:final lhs, :final rhs) =>
+      'imax ${_levelAtom(lhs)} ${_levelAtom(rhs)}',
+  };
+
   void _visitValDecl(SValKind k) {
     if (!k.isOpaque && k.type != null && k.body.kind is SByKind) {
-      _write('theorem ${k.name}: ');
+      _write('theorem ${k.name}');
+      _writeLevelParams(k.levelParams);
+      _write(': ');
       _writeDoc(_visit(k.type!));
       _write(' := ');
       _writeDoc(_visit(k.body));
@@ -394,6 +416,7 @@ class _Formatter {
       _write('opaque ');
     }
     _write('val ${k.name}');
+    _writeLevelParams(k.levelParams);
     if (k.type != null) {
       _write(': ');
       _writeDoc(_visit(k.type!));
@@ -403,6 +426,7 @@ class _Formatter {
 
   void _visitTypeAlias(STypeAliasKind k) {
     _write('type ${k.name}');
+    _writeLevelParams(k.levelParams);
     _writeAssignment(k.body, sep: '=');
   }
 
@@ -424,6 +448,7 @@ class _Formatter {
 
   void _visitData(SDataKind k) {
     _write('data ${k.name}');
+    _writeLevelParams(k.levelParams);
     _visitTypeParamList(k.typeParams);
     _write(': ');
     _writeDoc(_visit(k.signature));
@@ -462,6 +487,7 @@ class _Formatter {
 
   void _visitDataBody(SDataKind k) {
     _write(k.name);
+    _writeLevelParams(k.levelParams);
     _visitTypeParamList(k.typeParams);
     _write(': ');
     _writeDoc(_visit(k.signature));
@@ -492,6 +518,7 @@ class _Formatter {
     }
     if (withKeyword) _write('fun ');
     _write(k.name);
+    _writeLevelParams(k.levelParams);
     _visitFunTypeParams(k.typeParams);
     _write('(');
     for (var i = 0; i < k.params.length; i++) {
@@ -625,6 +652,7 @@ class _Formatter {
 
   void _visitTypeclass(STypeclassKind k) {
     _write('typeclass ${k.name}');
+    _writeLevelParams(k.levelParams);
     _visitTypeParamList(k.typeParams);
     if (k.superclass != null) {
       _write(': ');
@@ -646,6 +674,7 @@ class _Formatter {
 
   void _visitClassMethod(SClassMethod m) {
     _write('fun ${m.name}');
+    _writeLevelParams(m.levelParams);
     final (params, retType) = _decomposeMethodType(m.type!);
     _write('(');
     for (var i = 0; i < params.length; i++) {
@@ -680,7 +709,9 @@ class _Formatter {
   }
 
   void _visitImpl(SImplKind k) {
-    _write('impl ');
+    _write('impl');
+    _writeLevelParams(k.levelParams);
+    _write(' ');
     _visitFunTypeParams(k.typeParams);
     if (k.typeParams.isNotEmpty) _space();
     final (head, args) = _unwindApp(k.typeclassRef);
@@ -715,8 +746,18 @@ class _Formatter {
 
   _Doc _visit(SExpr expr) => switch (expr.kind) {
     SIdentKind(:final name) => _Doc.txt(name),
-    STypeKind(:final level) =>
-      level == null ? _Doc.txt('Type') : _Doc.txt('Type $level'),
+    SLevelAppKind(:final target, :final levels) => _Doc.catAll([
+      _visit(target),
+      _Doc.txt('.{${levels.map(_formatLevel).join(', ')}}'),
+    ]),
+    STypeKind(:final level, :final levelExpr) =>
+      levelExpr != null
+          ? _Doc.txt(
+            levelExpr is SLevelConst
+                ? 'Type ${(levelExpr).value}'
+                : 'Type (${_formatLevel(levelExpr)})',
+          )
+          : (level == null ? _Doc.txt('Type') : _Doc.txt('Type $level')),
     SPropKind() => _Doc.txt('Prop'),
     SSPropKind() => _Doc.txt('SProp'),
     SAppKind() => _visitAppExpr(expr),

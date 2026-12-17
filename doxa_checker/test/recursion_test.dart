@@ -10,11 +10,24 @@ import 'package:doxa_checker/src/artifact.dart' show canonicalJson;
 import 'package:doxa_checker/src/term.dart';
 import 'package:test/test.dart';
 
-Map<String, Object?> _term(Term term) => switch (term) {
-  TType(:final level) => {
-    'tag': 'type',
-    'level': {'tag': 'const', 'value': level},
+Map<String, Object?> _levelJson(Level level) => switch (level) {
+  LConst(:final value) => {'tag': 'const', 'value': value},
+  LVar(:final index) => {'tag': 'var', 'index': index},
+  LSucc(:final of) => {'tag': 'succ', 'of': _levelJson(of)},
+  LMax(:final lhs, :final rhs) => {
+    'tag': 'max',
+    'lhs': _levelJson(lhs),
+    'rhs': _levelJson(rhs),
   },
+  LImax(:final lhs, :final rhs) => {
+    'tag': 'imax',
+    'lhs': _levelJson(lhs),
+    'rhs': _levelJson(rhs),
+  },
+};
+
+Map<String, Object?> _term(Term term) => switch (term) {
+  TType(:final level) => {'tag': 'type', 'level': _levelJson(level)},
   TProp() => {'tag': 'prop'},
   TSProp() => {'tag': 'sprop'},
   TBound(:final index) => {'tag': 'bound', 'index': index},
@@ -93,7 +106,7 @@ Map<String, Object?> _natDecl() => {
   'kind': 'inductive',
   'params': <Object?>[],
   'indices': <Object?>[],
-  'sort': _term(const TType(0)),
+  'sort': _term(const TType(LConst(0))),
   'paramsCovariant': <Object?>[],
   'constructors': [
     {

@@ -136,8 +136,11 @@ final class VData extends Value {
   /// Parameters and indices, positionally.
   final List<Value> args;
 
+  /// Level arguments instantiated at the use site.
+  final List<Level> levels;
+
   /// Creates a data type value.
-  const VData(this.name, this.args);
+  const VData(this.name, this.args, {this.levels = const <Level>[]});
 }
 
 /// A constructor value: `zero`, `succ n`, `cons x xs`.
@@ -156,8 +159,16 @@ final class VConstr extends Value {
   /// Positional args: data params first, then constructor-specific.
   final List<Value> args;
 
+  /// Level arguments inherited from the enclosing inductive.
+  final List<Level> levels;
+
   /// Creates a constructor value.
-  const VConstr(this.dataName, this.ctorName, this.args);
+  const VConstr(
+    this.dataName,
+    this.ctorName,
+    this.args, {
+    this.levels = const <Level>[],
+  });
 }
 
 /// A recursor value.
@@ -187,8 +198,11 @@ final class VRec extends Value {
   /// then the scrutinee at the final position.
   final List<Value> spine;
 
+  /// Level arguments instantiated at the use site.
+  final List<Level> levels;
+
   /// Creates a recursor value with the given accumulated [spine].
-  const VRec(this.dataDecl, this.spine);
+  const VRec(this.dataDecl, this.spine, {this.levels = const <Level>[]});
 }
 
 /// A mutual-block recursor value.
@@ -218,8 +232,17 @@ final class VMutualRec extends Value {
   /// Leading motives, methods, and the final scrutinee.
   final List<Value> spine;
 
+  /// Level arguments for the concatenated block level-parameter list.
+  final List<Level> levels;
+
   /// Creates a block recursor value with the given accumulated [spine].
-  const VMutualRec(this.block, this.memberIndex, this.motiveSorts, this.spine);
+  const VMutualRec(
+    this.block,
+    this.memberIndex,
+    this.motiveSorts,
+    this.spine, {
+    this.levels = const <Level>[],
+  });
 }
 
 /// A guarded recursive top-level function, partially or fully applied
@@ -272,8 +295,18 @@ final class VFun extends Value {
   /// Accumulated arguments in left-to-right application order.
   final List<Value> spine;
 
+  /// Level arguments instantiated at the use site.
+  final List<Level> levels;
+
   /// Creates a guarded recursive-function value.
-  const VFun(this.name, this.lam, this.decreasingArg, this.arity, this.spine);
+  const VFun(
+    this.name,
+    this.lam,
+    this.decreasingArg,
+    this.arity,
+    this.spine, {
+    this.levels = const <Level>[],
+  });
 }
 
 /// A single case arm of a stuck [VMatch].
@@ -616,8 +649,11 @@ final class NTop extends Neutral {
   /// The top-level binding's name.
   final String name;
 
+  /// Level arguments instantiated at the use site.
+  final List<Level> levels;
+
   /// Creates a top-level stub neutral.
-  const NTop(this.name);
+  const NTop(this.name, {this.levels = const <Level>[]});
 }
 
 /// A stuck primitive projection: `neutral.fieldName`.

@@ -45,6 +45,7 @@ import 'ctx.dart';
 import 'env.dart';
 import 'eval.dart';
 import 'import_path.dart' show PackageImportError, resolveImportPath;
+import 'level.dart';
 import 'meta.dart';
 import 'parse.dart' show parseProgram;
 import 'pretty.dart';
@@ -91,6 +92,179 @@ final class UnresolvedName extends ElabError {
 
   @override
   String toString() => 'UnresolvedName($name @ $span)';
+}
+
+/// A level name in a level expression does not name a declaration level
+/// parameter.
+final class UnknownLevelVariable extends ElabError {
+  /// The unresolved level name.
+  final String name;
+
+  /// The source span of the level expression.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an unknown-level-variable error.
+  const UnknownLevelVariable(this.name, this.span);
+
+  @override
+  String toString() => 'UnknownLevelVariable($name @ $span)';
+}
+
+/// A declaration lists the same level parameter name twice.
+final class DuplicateLevelParam extends ElabError {
+  /// The repeated name.
+  final String name;
+
+  /// The source span of the declaration's level-parameter list.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a duplicate-level-parameter error.
+  const DuplicateLevelParam(this.name, this.span);
+
+  @override
+  String toString() => 'DuplicateLevelParam($name @ $span)';
+}
+
+/// An explicit level application supplies the wrong number of levels.
+final class LevelAppArityMismatch extends ElabError {
+  /// The referenced declaration name.
+  final String target;
+
+  /// The expected level argument count.
+  final int expected;
+
+  /// The supplied level argument count.
+  final int actual;
+
+  /// The source span of the application.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a level-application arity error.
+  const LevelAppArityMismatch(
+    this.target,
+    this.expected,
+    this.actual,
+    this.span,
+  );
+
+  @override
+  String toString() =>
+      'LevelAppArityMismatch($target, expected $expected, got $actual @ $span)';
+}
+
+/// A method inside a typeclass or impl declared its own level parameters.
+final class UnexpectedLevelParams extends ElabError {
+  /// The method or declaration that carried the unexpected list.
+  final String target;
+
+  /// The source span of the level-parameter list.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an unexpected-level-parameters error.
+  const UnexpectedLevelParams(this.target, this.span);
+
+  @override
+  String toString() => 'UnexpectedLevelParams($target @ $span)';
+}
+
+/// A recorded level constraint was retried or finalized with no remaining
+/// metavariables and failed, or finalization found no satisfying assignment.
+final class LevelConstraintFailed extends ElabError {
+  /// The constraint id.
+  final int constraintId;
+
+  /// The relation, `=`, or `<=`.
+  final String relation;
+
+  /// Rendered left level.
+  final String left;
+
+  /// Rendered right level.
+  final String right;
+
+  /// The source origin span.
+  @override
+  final DoxaSpan span;
+
+  /// The resolved level substitution at failure.
+  final String substitution;
+
+  /// Creates a level-constraint-failed error.
+  const LevelConstraintFailed({
+    required this.constraintId,
+    required this.relation,
+    required this.left,
+    required this.right,
+    required this.span,
+    required this.substitution,
+  });
+
+  @override
+  String toString() =>
+      'LevelConstraintFailed(#$constraintId: $left $relation $right; '
+      'substitution: $substitution @ $span)';
+}
+
+/// A recorded level constraint remains pending on open level metavariables
+/// or a non-decomposable imax at a boundary.
+final class UnsolvedLevelConstraint extends ElabError {
+  /// The constraint id.
+  final int constraintId;
+
+  /// The relation, `=`, or `<=`.
+  final String relation;
+
+  /// Rendered left level.
+  final String left;
+
+  /// Rendered right level.
+  final String right;
+
+  /// Still-unsolved level metavariable ids.
+  final List<int> unsolvedLevelMetaIds;
+
+  /// The source origin span.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an unsolved-level-constraint error.
+  const UnsolvedLevelConstraint({
+    required this.constraintId,
+    required this.relation,
+    required this.left,
+    required this.right,
+    required this.unsolvedLevelMetaIds,
+    required this.span,
+  });
+
+  @override
+  String toString() =>
+      'UnsolvedLevelConstraint(#$constraintId: $left $relation $right; '
+      'unsolved level metas: $unsolvedLevelMetaIds @ $span)';
+}
+
+/// A level metavariable cannot be assigned because of an occurs check or a
+/// cycle.
+final class UnsolvedLevelMeta extends ElabError {
+  /// The unassignable metavariable id.
+  final int metaId;
+
+  /// Why it cannot be assigned.
+  final String reason;
+
+  /// The source origin span.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an unsolved-level-meta error.
+  const UnsolvedLevelMeta(this.metaId, this.reason, this.span);
+
+  @override
+  String toString() => 'UnsolvedLevelMeta(?$metaId: $reason @ $span)';
 }
 
 /// A recursive call in a `fun` body did not pass a strict sub-term
@@ -1334,6 +1508,9 @@ String _constraintKindName(PostponedConstraintKind kind) => switch (kind) {
   PostponedConstraintKind.deferredUnificationEquation =>
     'deferred unification equation',
   PostponedConstraintKind.deferredPatternProblem => 'deferred pattern problem',
+  PostponedConstraintKind.deferredLevelEquation => 'deferred level equation',
+  PostponedConstraintKind.deferredLevelInequality =>
+    'deferred level inequality',
 };
 
 /// A tactic block `by { ... }` finished but did not solve the goal.
@@ -1589,6 +1766,13 @@ final class InstanceInfo {
   /// Constraints the instance must discharge before selection.
   final List<InstanceConstraint> constraints;
 
+  /// The impl declaration's level-parameter names, in binding order.
+  final List<String> levelParameters;
+
+  /// The class-level arguments of the instance's dictionary type, one per
+  /// class level parameter, expressed over [levelParameters].
+  final List<Level> classLevels;
+
   /// The first head, or the joined tuple for a multi-parameter class.
   /// Retained for single-parameter callers and diagnostics.
   String get targetHead =>
@@ -1604,6 +1788,8 @@ final class InstanceInfo {
     this.targetParameters = const [],
     this.parameters = const [],
     this.constraints = const [],
+    this.levelParameters = const [],
+    this.classLevels = const [],
   });
 }
 
@@ -1936,6 +2122,9 @@ final class TopBinding {
   /// When true, this binding is opaque (never unfolds during conversion).
   final bool isOpaque;
 
+  /// Ordered source names of the binding's level parameters.
+  final List<String> levelParams;
+
   /// The automatic termination encoding selected for a `fun` binding.
   ///
   /// `acc-rect` for a single-measure function encoded by
@@ -1971,6 +2160,7 @@ final class TopBinding {
     this.recDecreasingArg,
     this.recArity,
     this.isOpaque = false,
+    this.levelParams = const <String>[],
     this.terminationEncoding,
     this.nestedMeasuredMatch = false,
     this.isPreBinding = false,
@@ -2240,6 +2430,9 @@ final class TopEnv {
         recDecreasingArg: b.recDecreasingArg,
         recArity: b.recArity,
         isOpaque: b.isOpaque,
+        levelParamCount: b.levelParams.length,
+        declaredType: b.type,
+        declaredTerm: b.term,
       );
     }
     importState._topEntriesCache = _TopEntriesCache(
@@ -2439,6 +2632,9 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
           typeV,
           valueV,
           isOpaque: binding.isOpaque,
+          levelParamCount: binding.levelParams.length,
+          declaredType: binding.type,
+          declaredTerm: binding.term,
         );
       }
       return _finishDeclBindings(result.bindings, metas);
@@ -2457,6 +2653,9 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
           typeV,
           VNeutral(NTop(b.name)),
           isOpaque: true,
+          levelParamCount: b.levelParams.length,
+          declaredType: b.type,
+          declaredTerm: b.term,
         );
       }
       final ctx = _ctxWithTopBindings(baseCtx, stubs, metas: metas);
@@ -2494,6 +2693,9 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
       typeV,
       VNeutral(NTop(binding.name)),
       isOpaque: binding.isOpaque,
+      levelParamCount: binding.levelParams.length,
+      declaredType: binding.type,
+      declaredTerm: binding.term,
     );
   }
   // Ctx with the group's stubs installed in topBindings AND the
@@ -2530,18 +2732,288 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
 /// tactic engine used to build, is rejected here with
 /// [InvalidMetaSolution] instead of being inlined into a stored
 /// declaration.
+/// Resolve level metavariables through [metas] plus a partial assignment.
+Level _resolveWithAssignment(
+  Level level,
+  MetaContext metas,
+  Map<int, Level> assignment,
+) {
+  Level walk(Level l, Set<int> visiting) => switch (l) {
+    LLevel() || LVar() => l,
+    LMeta(:final id) => () {
+      if (!visiting.add(id)) return l;
+      try {
+        final assigned = assignment[id];
+        if (assigned != null) return walk(assigned, visiting);
+        if (id >= 0 && id < metas.levelMetaCount) {
+          final entry = metas.lookupLevel(id);
+          if (entry is LevelMetaSolved) return walk(entry.solution, visiting);
+        }
+        return l;
+      } finally {
+        visiting.remove(id);
+      }
+    }(),
+    LSucc(:final of) => LSucc(walk(of, visiting)),
+    LMax(:final lhs, :final rhs) => LMax(
+      walk(lhs, visiting),
+      walk(rhs, visiting),
+    ),
+    LImax(:final lhs, :final rhs) => LImax(
+      walk(lhs, visiting),
+      walk(rhs, visiting),
+    ),
+  };
+  return normalizeLevel(walk(level, <int>{}));
+}
+
+void _collectLevelSubterms(Level level, Set<Level> out) {
+  out.add(level);
+  switch (level) {
+    case LSucc(:final of):
+      _collectLevelSubterms(of, out);
+    case LMax(:final lhs, :final rhs) || LImax(:final lhs, :final rhs):
+      _collectLevelSubterms(lhs, out);
+      _collectLevelSubterms(rhs, out);
+    case LLevel() || LVar() || LMeta():
+      break;
+  }
+}
+
+int _levelSuccDepth(Level level) => switch (level) {
+  LSucc(:final of) => 1 + _levelSuccDepth(of),
+  LMax(:final lhs, :final rhs) || LImax(:final lhs, :final rhs) => [
+    _levelSuccDepth(lhs),
+    _levelSuccDepth(rhs),
+  ].reduce((a, b) => a > b ? a : b),
+  LLevel() || LVar() || LMeta() => 0,
+};
+
+Map<int, List<Level>> _levelCandidates(
+  List<DeferredLevelConstraint> constraints,
+  MetaContext metas,
+  List<int> unsolvedIds,
+) {
+  final subterms = <Level>{const LLevel(0)};
+  var maxDepth = 0;
+  for (final c in constraints) {
+    final left = _resolveWithAssignment(c.left, metas, const {});
+    final right = _resolveWithAssignment(c.right, metas, const {});
+    _collectLevelSubterms(left, subterms);
+    _collectLevelSubterms(right, subterms);
+    final d1 = _levelSuccDepth(left);
+    final d2 = _levelSuccDepth(right);
+    if (d1 > maxDepth) maxDepth = d1;
+    if (d2 > maxDepth) maxDepth = d2;
+  }
+  final baseCandidates = <Level>{const LLevel(0)};
+  final rigidSubterms = <Level>[];
+  for (final sub in subterms) {
+    if (levelContainsMeta(sub)) continue;
+    final resolved = normalizeLevel(sub);
+    rigidSubterms.add(resolved);
+    var current = resolved;
+    for (var i = 0; i <= maxDepth + 1; i++) {
+      if (!levelContainsImax(current) || i == 0 && resolved == lZero) {
+        baseCandidates.add(current);
+      }
+      current = normalizeLevel(LSucc(current));
+    }
+  }
+  // Include the maximum of all rigid subterms as an additional candidate for
+  // systems whose least solution is a join not present as a subterm.
+  if (rigidSubterms.isNotEmpty) {
+    var allRigid = rigidSubterms.first;
+    for (var i = 1; i < rigidSubterms.length; i++) {
+      allRigid = levelMax(allRigid, rigidSubterms[i]);
+    }
+    if (!levelContainsImax(allRigid)) baseCandidates.add(allRigid);
+  }
+
+  // Direct lower bounds on each unsolved meta: a constraint `left <= ?m`
+  // requires the assignment to be at least `left`. The join of all such
+  // bounds is a candidate even when it is not a syntactic subterm of any
+  // single constraint (for example `u <= ?w` and `v <= ?w` need
+  // `?w = max(u, v)`).
+  final lowerBounds = <int, List<Level>>{
+    for (final id in unsolvedIds) id: <Level>[],
+  };
+  for (final c in constraints) {
+    if (c.relation != LevelConstraintRelation.leq) continue;
+    final right = normalizeLevel(
+      _resolveWithAssignment(c.right, metas, const {}),
+    );
+    final id = bareLevelMetaId(right);
+    if (id == null || !lowerBounds.containsKey(id)) continue;
+    final left = normalizeLevel(
+      _resolveWithAssignment(c.left, metas, const {}),
+    );
+    if (levelMetaIds(left).contains(id)) continue;
+    lowerBounds[id]!.add(left);
+  }
+
+  final byMeta = <int, List<Level>>{};
+  for (final id in unsolvedIds) {
+    final accepted = <Level>{};
+    void addCandidate(Level level) {
+      if (levelMetaIds(level).contains(id)) return;
+      var current = normalizeLevel(level);
+      for (var i = 0; i <= maxDepth + 1; i++) {
+        accepted.add(current);
+        current = normalizeLevel(LSucc(current));
+      }
+    }
+
+    for (final candidate in baseCandidates) {
+      addCandidate(candidate);
+    }
+    final bounds = lowerBounds[id]!..sort(levelCompare);
+    for (final bound in bounds) {
+      addCandidate(bound);
+    }
+    if (bounds.isNotEmpty) {
+      var join = bounds.first;
+      for (var i = 1; i < bounds.length; i++) {
+        join = levelMax(join, bounds[i]);
+      }
+      addCandidate(join);
+    }
+    final list = accepted.toList()..sort(levelCompare);
+    byMeta[id] = list.isEmpty ? <Level>[lZero] : list;
+  }
+  return byMeta;
+}
+
+bool _levelConstraintHolds(
+  DeferredLevelConstraint constraint,
+  MetaContext metas,
+  Map<int, Level> assignment,
+) {
+  final left = _resolveWithAssignment(constraint.left, metas, assignment);
+  final right = _resolveWithAssignment(constraint.right, metas, assignment);
+  return constraint.relation == LevelConstraintRelation.eq
+      ? levelEq(left, right)
+      : levelLeq(left, right);
+}
+
+/// Finalize level metavariables at a declaration or tactic boundary.
+///
+/// Solves the recorded level constraints by the lexicographically least
+/// assignment in level-meta allocation order, drawn from the candidate
+/// levels built from the constraint subterms and their successor offsets.
+/// Every unsolved level meta is assigned; an unsatisfiable system or a
+/// residual failed constraint rejects with [LevelConstraintFailed], and an
+/// occurs-check failure rejects with [UnsolvedLevelMeta].
+void _finalizeLevelMetas(MetaContext metas, {DoxaSpan? fallbackSpan}) {
+  metas.drainConstraints();
+  final active =
+      metas.constraints
+          .whereType<DeferredLevelConstraint>()
+          .where((c) => c.state != PostponedConstraintState.solved)
+          .toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+  for (final constraint in active) {
+    if (constraint.state == PostponedConstraintState.failed) {
+      _throwUnresolvedConstraint(constraint, metas, fallbackSpan: fallbackSpan);
+    }
+  }
+  final unsolvedIds = <int>[
+    for (var i = 0; i < metas.levelMetaCount; i++)
+      if (!metas.isLevelSolved(i)) i,
+  ];
+  if (unsolvedIds.isEmpty) {
+    // Retry constraints now that no level metas remain; any failure is
+    // reported by the boundary checker.
+    metas.drainConstraints();
+    return;
+  }
+  final candidates = _levelCandidates(active, metas, unsolvedIds);
+  final assignment = <int, Level>{};
+
+  bool search(int index) {
+    if (index == unsolvedIds.length) {
+      for (final c in active) {
+        if (!_levelConstraintHolds(c, metas, assignment)) return false;
+      }
+      return true;
+    }
+    final id = unsolvedIds[index];
+    for (final candidate in candidates[id]!) {
+      assignment[id] = candidate;
+      var feasible = true;
+      for (final c in active) {
+        final left = _resolveWithAssignment(c.left, metas, assignment);
+        final right = _resolveWithAssignment(c.right, metas, assignment);
+        if (!levelContainsMeta(left) && !levelContainsMeta(right)) {
+          final ok =
+              c.relation == LevelConstraintRelation.eq
+                  ? levelEq(left, right)
+                  : levelLeq(left, right);
+          if (!ok) {
+            feasible = false;
+            break;
+          }
+        }
+      }
+      if (feasible && search(index + 1)) return true;
+      assignment.remove(id);
+    }
+    return false;
+  }
+
+  if (!search(0)) {
+    final issuer = active.isEmpty ? null : active.first;
+    final left =
+        issuer == null ? null : _metaResolveLevelForError(metas, issuer.left);
+    final right =
+        issuer == null ? null : _metaResolveLevelForError(metas, issuer.right);
+    throw LevelConstraintFailed(
+      constraintId: issuer?.id ?? 0,
+      relation:
+          issuer == null
+              ? '='
+              : (issuer.relation == LevelConstraintRelation.eq ? '=' : '<='),
+      left: left == null ? '?' : _renderKernelLevel(left),
+      right: right == null ? '?' : _renderKernelLevel(right),
+      span: issuer?.origin ?? fallbackSpan ?? DoxaSpan.synthetic,
+      substitution: _renderLevelSubstitution(metas),
+    );
+  }
+  for (final id in unsolvedIds) {
+    final value = _resolveWithAssignment(assignment[id]!, metas, assignment);
+    if (!metas.isLevelSolved(id)) metas.solveLevel(id, value);
+  }
+  metas.drainConstraints();
+  final remaining =
+      active
+          .where(
+            (c) =>
+                metas.constraints.contains(c) &&
+                c.state != PostponedConstraintState.solved,
+          )
+          .toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+  if (remaining.isNotEmpty) {
+    final first = remaining.first;
+    _throwUnresolvedConstraint(first, metas, fallbackSpan: fallbackSpan);
+  }
+}
+
+Level _metaResolveLevelForError(MetaContext metas, Level level) =>
+    metas.resolveLevels(level);
+
 List<TopBinding> _finishDeclBindings(
   List<TopBinding> bindings,
   MetaContext? metas,
 ) {
   if (metas != null) {
     final fallbackSpan = bindings.isEmpty ? null : bindings.first.span;
-    // Explicit retry/drain at the declaration boundary. A solved
-    // constraint is removed, a failed one becomes a normal mismatch,
-    // and a pending one is the deterministic first unresolved
-    // diagnostic.
+    // Finalize level metavariables before installing bindings, then audit
+    // the solved term metavariables and reject any unresolved constraint.
+    _finalizeLevelMetas(metas, fallbackSpan: fallbackSpan);
     _rejectUnresolvedConstraints(metas, fallbackSpan: fallbackSpan);
     _validateSolvedMetas(metas);
+    _finalizeLevelMetas(metas, fallbackSpan: fallbackSpan);
     _rejectUnresolvedConstraints(metas, fallbackSpan: fallbackSpan);
   }
   return _finalizeDeclBindings(bindings, metas);
@@ -2562,6 +3034,31 @@ PostponedConstraint? _firstUnresolvedConstraint(
   return unresolved.isEmpty ? null : unresolved.first;
 }
 
+/// Render a kernel level for a diagnostic.
+String _renderKernelLevel(Level level) => switch (level) {
+  LLevel(:final level) => '$level',
+  LVar(:final index) => 'u$index',
+  LMeta(:final id) => '?u$id',
+  LSucc(:final of) => 'succ ${_renderKernelLevel(of)}',
+  LMax(:final lhs, :final rhs) =>
+    'max ${_renderKernelLevel(lhs)} ${_renderKernelLevel(rhs)}',
+  LImax(:final lhs, :final rhs) =>
+    'imax ${_renderKernelLevel(lhs)} ${_renderKernelLevel(rhs)}',
+};
+
+String _renderLevelSubstitution(MetaContext metas) {
+  final entries = <String>[];
+  for (var i = 0; i < metas.levelMetaCount; i++) {
+    final entry = metas.lookupLevel(i);
+    if (entry is LevelMetaSolved) {
+      entries.add(
+        '?u$i := ${_renderKernelLevel(metas.resolveLevels(entry.solution))}',
+      );
+    }
+  }
+  return entries.isEmpty ? '{}' : '{${entries.join(', ')}}';
+}
+
 /// Throw the diagnostic for one unresolved constraint in [metas].
 void _throwUnresolvedConstraint(
   PostponedConstraint constraint,
@@ -2569,32 +3066,62 @@ void _throwUnresolvedConstraint(
   DoxaSpan? fallbackSpan,
 }) {
   final origin = constraint.origin ?? fallbackSpan ?? DoxaSpan.synthetic;
+  if (constraint is DeferredLevelConstraint) {
+    final left = metas.resolveLevels(constraint.left);
+    final right = metas.resolveLevels(constraint.right);
+    final relation =
+        constraint.relation == LevelConstraintRelation.eq ? '=' : '<=';
+    if (constraint.state == PostponedConstraintState.failed) {
+      final occurs = constraint.occursCheckMetaId;
+      if (occurs != null) {
+        throw UnsolvedLevelMeta(occurs, 'level occurs check', origin);
+      }
+      throw LevelConstraintFailed(
+        constraintId: constraint.id,
+        relation: relation,
+        left: _renderKernelLevel(left),
+        right: _renderKernelLevel(right),
+        span: origin,
+        substitution: _renderLevelSubstitution(metas),
+      );
+    }
+    final unsolved =
+        <int>{...levelMetaIds(left), ...levelMetaIds(right)}.toList()..sort();
+    throw UnsolvedLevelConstraint(
+      constraintId: constraint.id,
+      relation: relation,
+      left: _renderKernelLevel(left),
+      right: _renderKernelLevel(right),
+      unsolvedLevelMetaIds: unsolved,
+      span: origin,
+    );
+  }
+  final termConstraint = constraint as TermPostponedConstraint;
   if (constraint.state == PostponedConstraintState.failed) {
-    final got = constraint.failureGot ?? constraint.leftValue;
-    final expected = constraint.failureExpected ?? constraint.rightValue;
+    final got = termConstraint.failureGot ?? termConstraint.leftValue;
+    final expected =
+        termConstraint.failureExpected ?? termConstraint.rightValue;
     throw TypeMismatch(
       got,
       expected,
       ConvMismatch(got, expected),
-      level: constraint.level,
+      level: termConstraint.level,
       span: origin,
     );
   }
   final left = prettyTermCompact(
-    constraint.leftTerm,
-    outerDepth: constraint.level,
+    termConstraint.leftTerm,
+    outerDepth: termConstraint.level,
   );
   final right = prettyTermCompact(
-    constraint.rightTerm,
-    outerDepth: constraint.level,
+    termConstraint.rightTerm,
+    outerDepth: termConstraint.level,
   );
   final unsolved = <int>[];
   for (final id in constraint.unsolvedMetaIds) {
     try {
       if (!metas.isSolved(id)) unsolved.add(id);
     } on StateError {
-      // The id was recorded before a speculative rollback; keep the
-      // recorded id so the diagnostic still names the blocked meta.
       unsolved.add(id);
     }
   }
@@ -2603,7 +3130,7 @@ void _throwUnresolvedConstraint(
     left: left,
     right: right,
     unsolvedMetaIds: unsolved,
-    reason: constraint.reason,
+    reason: termConstraint.reason,
     span: origin,
   );
 }
@@ -2695,6 +3222,41 @@ void _validateSolvedMeta(MetaContext metas, int id, TermMetaSolved entry) {
 /// Called at the tail of [checkDeclResult]. See that function's
 /// block comment and [inlineSolvedMetas]'s block comment for the
 /// motivation.
+/// Resolve solved term and level metavariables in every term of [d].
+DataDecl _inlineDataDecl(DataDecl d, MetaContext metas) {
+  Term inline(Term t) => inlineSolvedMetas(t, metas);
+  return DataDecl(
+    name: d.name,
+    params: [
+      for (final p in d.params) TelescopeEntry(p.name, inline(p.type), p.span),
+    ],
+    indices: [
+      for (final i in d.indices) TelescopeEntry(i.name, inline(i.type), i.span),
+    ],
+    sort: inline(d.sort),
+    ctors: [
+      for (final c in d.ctors)
+        CtorDecl(
+          dataName: c.dataName,
+          name: c.name,
+          args: [
+            for (final a in c.args)
+              TelescopeEntry(a.name, inline(a.type), a.span),
+          ],
+          resultIndices: [for (final t in c.resultIndices) inline(t)],
+          resultParams: [for (final t in c.resultParams) inline(t)],
+          type: inline(c.type),
+          source: c.source,
+          span: c.span,
+        ),
+    ],
+    paramsCovariant: d.paramsCovariant,
+    levelParams: d.levelParams,
+    source: d.source,
+    span: d.span,
+  );
+}
+
 List<TopBinding> _finalizeDeclBindings(
   List<TopBinding> bindings,
   MetaContext? metas,
@@ -2710,6 +3272,7 @@ List<TopBinding> _finalizeDeclBindings(
         recDecreasingArg: b.recDecreasingArg,
         recArity: b.recArity,
         isOpaque: b.isOpaque,
+        levelParams: b.levelParams,
         terminationEncoding: b.terminationEncoding,
         nestedMeasuredMatch: b.nestedMeasuredMatch,
       ),
@@ -3010,8 +3573,16 @@ Term _elabTacticBlock(
         lastFailSpan = metas.lookup(unsolved.first).span;
         continue;
       }
-      // Reject unresolved constraints created by a successful tactic
-      // alternative, matching the unsolved-meta check.
+      // Finalize level metavariables created by the successful
+      // alternative, then reject unresolved constraints, matching the
+      // declaration boundary.
+      try {
+        _finalizeLevelMetas(metas, fallbackSpan: span);
+      } on ElabError catch (error) {
+        lastFail = error.toString();
+        lastFailSpan = error.span;
+        continue;
+      }
       metas.drainConstraints();
       final unresolved = _firstUnresolvedConstraint(
         metas,
@@ -3277,6 +3848,219 @@ Term _appendAppTerm(
   return TApp(TApp(TApp(const TTop('append'), carrierT), lhsT), rhsT);
 }
 
+/// The level-parameter names in scope for [state]'s declaration.
+List<String> _stateLevelParams(_ElabState state) =>
+    state.ctx.metas?.levelParams ?? const <String>[];
+
+/// Elaborate a surface level expression in the declaration level scope.
+Level _elabLevel(_ElabState state, SLevel level, DoxaSpan span) {
+  final names = _stateLevelParams(state);
+  Level walk(SLevel l, DoxaSpan at) => switch (l) {
+    SLevelConst(:final value) => LLevel(value),
+    SLevelVar(:final name) => () {
+      final index = names.indexOf(name);
+      if (index < 0) throw UnknownLevelVariable(name, at);
+      return LVar(index);
+    }(),
+    SLevelSucc(:final of) => LSucc(walk(of, at)),
+    SLevelMax(:final lhs, :final rhs) => LMax(walk(lhs, at), walk(rhs, at)),
+    SLevelImax(:final lhs, :final rhs) => LImax(walk(lhs, at), walk(rhs, at)),
+  };
+  return normalizeLevel(walk(level, span));
+}
+
+/// Resolve a reference's level arguments: explicit levels elaborate in the
+/// enclosing scope; an omitted list allocates one fresh level meta per
+/// declared parameter in order.
+List<Level> _referenceLevels(
+  _ElabState state,
+  String target,
+  List<String> declared,
+  List<SLevel>? explicit,
+  DoxaSpan span,
+) {
+  if (explicit != null) {
+    if (explicit.length != declared.length) {
+      throw LevelAppArityMismatch(
+        target,
+        declared.length,
+        explicit.length,
+        span,
+      );
+    }
+    return [for (final e in explicit) _elabLevel(state, e, span)];
+  }
+  if (declared.isEmpty) return const <Level>[];
+  final metas = state.ctx.metas;
+  if (metas == null) {
+    return List<Level>.filled(declared.length, lZero);
+  }
+  return [
+    for (var i = 0; i < declared.length; i++)
+      LMeta(metas.freshLevelMeta(span: span)),
+  ];
+}
+
+TopBinding? _elabTopBindingByName(TopEnv env, String name) {
+  for (var i = env.bindings.length - 1; i >= 0; i--) {
+    if (env.bindings[i].name == name) return env.bindings[i];
+  }
+  return null;
+}
+
+/// Instantiate a top-level binding's type with the reference's levels.
+Value _instantiateTopType(
+  _ElabState state,
+  TopBindingEntry entry,
+  List<Level> levels,
+) {
+  if (entry.levelParamCount == 0 || entry.declaredType == null) {
+    return entry.type;
+  }
+  final instantiated = substituteLevelParams(entry.declaredType!, levels);
+  return eval(
+    instantiated,
+    ENil.withRegistries(
+      dataDecls: state.ctx.dataDecls,
+      topBindings: state.ctx.env.topBindings,
+      metas: state.ctx.metas,
+    ),
+  );
+}
+
+/// Infer one identifier reference, optionally with explicit level arguments.
+(Term, Value) _inferIdent(
+  _ElabState state,
+  String name,
+  DoxaSpan span, {
+  List<SLevel>? explicitLevels,
+}) {
+  final local = state.lookupLocal(name);
+  if (local != null) {
+    if (explicitLevels != null) {
+      throw LevelAppArityMismatch(name, 0, explicitLevels.length, span);
+    }
+    final (index, type, defSpan) = local;
+    _recordSemInfo(
+      state,
+      span,
+      name,
+      SemInfoKind.localVar,
+      type,
+      defSpan.isSynthetic ? null : defSpan,
+    );
+    return (TBound(index), type);
+  }
+  final dataDecl = state.topEnv.lookupData(name);
+  if (dataDecl != null) {
+    final levels = _referenceLevels(
+      state,
+      name,
+      dataDecl.levelParams,
+      explicitLevels,
+      span,
+    );
+    final sigTerm = substituteLevelParams(_dataSignatureTerm(dataDecl), levels);
+    final sigValue = eval(sigTerm, state.ctx.env);
+    _recordSemInfo(
+      state,
+      span,
+      name,
+      SemInfoKind.dataType,
+      sigValue,
+      dataDecl.span,
+    );
+    return (TData(name, const <Term>[], levels: levels), sigValue);
+  }
+  for (final d in state.topEnv.dataDecls) {
+    for (final c in d.ctors) {
+      if (c.name == name) {
+        final levels = _referenceLevels(
+          state,
+          name,
+          d.levelParams,
+          explicitLevels,
+          span,
+        );
+        final sigTerm = substituteLevelParams(ctorSignatureTerm(d, c), levels);
+        final sigValue = eval(sigTerm, state.ctx.env);
+        final definition = _generatedCtorDefinition(state, d, c);
+        _recordSemInfo(
+          state,
+          span,
+          name,
+          SemInfoKind.constructor,
+          sigValue,
+          c.span,
+          definitionName: definition.name,
+          definitionSpan: definition.span,
+          definitionFile: definition.file,
+        );
+        return (
+          TConstr(d.name, name, const <Term>[], levels: levels),
+          sigValue,
+        );
+      }
+    }
+  }
+  final topIndex = state.topEnv.indexOfFromEnd(name);
+  final qualified =
+      _resolveLocalClassMethod(state, name, span) ??
+      (topIndex < 0 ? _resolveUniqueClassMethod(state, name, span) : null);
+  if (qualified != null) {
+    final classEntry = state.ctx.env.lookupTop(qualified);
+    if (classEntry != null) {
+      final binding = _elabTopBindingByName(state.topEnv, qualified);
+      final levels = _referenceLevels(
+        state,
+        qualified,
+        binding?.levelParams ?? const <String>[],
+        explicitLevels,
+        span,
+      );
+      final entryType = _instantiateTopType(state, classEntry, levels);
+      _recordSemInfo(
+        state,
+        span,
+        qualified,
+        SemInfoKind.topBinding,
+        entryType,
+        state.topEnv.spanOf(qualified),
+      );
+      return (TTop(qualified, levels: levels), entryType);
+    }
+  }
+  if (topIndex < 0) {
+    throw UnresolvedName(name, span);
+  }
+  final topEntry = state.ctx.env.lookupTop(name);
+  if (topEntry == null) {
+    throw StateError(
+      '_inferExpr: TTop($name) has no env.topBindings entry '
+      'but topEnv.indexOfFromEnd resolved it. Kernel invariant '
+      'violation.',
+    );
+  }
+  final binding = _elabTopBindingByName(state.topEnv, name);
+  final levels = _referenceLevels(
+    state,
+    name,
+    binding?.levelParams ?? const <String>[],
+    explicitLevels,
+    span,
+  );
+  final entryType = _instantiateTopType(state, topEntry, levels);
+  _recordSemInfo(
+    state,
+    span,
+    name,
+    SemInfoKind.topBinding,
+    entryType,
+    state.topEnv.spanOf(name),
+  );
+  return (TTop(name, levels: levels), entryType);
+}
+
 /// Infer-mode elaboration: produce a Term paired with its inferred
 /// type as a Value.
 ///
@@ -3310,104 +4094,36 @@ Term _appendAppTerm(
         expr.span,
       );
     case SIdentKind(:final name):
-      final local = state.lookupLocal(name);
-      if (local != null) {
-        final (index, type, defSpan) = local;
-        _recordSemInfo(
-          state,
-          expr.span,
-          name,
-          SemInfoKind.localVar,
-          type,
-          defSpan.isSynthetic ? null : defSpan,
-        );
-        return (TBound(index), type);
-      }
-      // Inductive-type registry: resolve to TData / TConstr before
-      // falling back to the ordinary bindings list. Mirrors the
-      // precedence rule from `_elabExpr`.
-      final dataDecl = state.topEnv.lookupData(name);
-      if (dataDecl != null) {
-        final sigTerm = _dataSignatureTerm(dataDecl);
-        final sigValue = eval(sigTerm, state.ctx.env);
-        _recordSemInfo(
-          state,
-          expr.span,
-          name,
-          SemInfoKind.dataType,
-          sigValue,
-          dataDecl.span,
-        );
-        return (TData(name, const <Term>[]), sigValue);
-      }
-      for (final d in state.topEnv.dataDecls) {
-        for (final c in d.ctors) {
-          if (c.name == name) {
-            final sigTerm = ctorSignatureTerm(d, c);
-            final sigValue = eval(sigTerm, state.ctx.env);
-            final definition = _generatedCtorDefinition(state, d, c);
-            _recordSemInfo(
-              state,
-              expr.span,
-              name,
-              SemInfoKind.constructor,
-              sigValue,
-              c.span,
-              definitionName: definition.name,
-              definitionSpan: definition.span,
-              definitionFile: definition.file,
-            );
-            return (TConstr(d.name, name, const <Term>[]), sigValue);
-          }
-        }
-      }
-      // Bare-name precedence (SPEC "Projection names"): the current class
-      // or a local dictionary's class first, then a top-level binding, then
-      // a unique declaring class.
-      final topIndex = state.topEnv.indexOfFromEnd(name);
-      final qualified =
-          _resolveLocalClassMethod(state, name, expr.span) ??
-          (topIndex < 0
-              ? _resolveUniqueClassMethod(state, name, expr.span)
-              : null);
-      if (qualified != null) {
-        final classEntry = state.ctx.env.lookupTop(qualified);
-        if (classEntry != null) {
-          _recordSemInfo(
-            state,
-            expr.span,
-            qualified,
-            SemInfoKind.topBinding,
-            classEntry.type,
-            state.topEnv.spanOf(qualified),
-          );
-          return (TTop(qualified), classEntry.type);
-        }
-      }
-      if (topIndex < 0) {
-        throw UnresolvedName(name, expr.span);
-      }
-      final topEntry = state.ctx.env.lookupTop(name);
-      if (topEntry == null) {
-        throw StateError(
-          '_inferExpr: TTop($name) has no env.topBindings entry '
-          'but topEnv.indexOfFromEnd resolved it. Kernel invariant '
-          'violation.',
-        );
-      }
-      _recordSemInfo(
-        state,
-        expr.span,
-        name,
-        SemInfoKind.topBinding,
-        topEntry.type,
-        state.topEnv.spanOf(name),
-      );
-      return (TTop(name), topEntry.type);
+      return _inferIdent(state, name, expr.span);
 
-    case STypeKind(:final level):
-      final n = level ?? 0;
-      return (TType(LLevel(n)), VType(LLevel(n + 1)));
+    case SLevelAppKind(:final target, :final levels):
+      switch (target.kind) {
+        case SIdentKind(:final name):
+          return _inferIdent(state, name, expr.span, explicitLevels: levels);
+        case SDotKind():
+          final flat = _flattenDottedIdent(target);
+          if (flat != null) {
+            return _inferIdent(state, flat, expr.span, explicitLevels: levels);
+          }
+          throw UnresolvedName(
+            '<explicit level application on non-name>',
+            expr.span,
+          );
+        default:
+          throw UnresolvedName(
+            '<explicit level application on non-name>',
+            expr.span,
+          );
+      }
+
+    case STypeKind(:final level, :final levelExpr):
+      final Level lvl;
+      if (levelExpr != null) {
+        lvl = _elabLevel(state, levelExpr, expr.span);
+      } else {
+        lvl = LLevel(level ?? 0);
+      }
+      return (TType(lvl), VType(normalizeLevel(LSucc(lvl))));
 
     case SPropKind():
       return (const TProp(), _vType1);
@@ -3483,15 +4199,24 @@ Term _appendAppTerm(
           final qualified = '$declared.$name';
           final entry = state.ctx.env.lookupTop(qualified);
           if (entry != null) {
+            final binding = _elabTopBindingByName(state.topEnv, qualified);
+            final levels = _referenceLevels(
+              state,
+              qualified,
+              binding?.levelParams ?? const <String>[],
+              null,
+              expr.span,
+            );
+            final entryType = _instantiateTopType(state, entry, levels);
             _recordSemInfo(
               state,
               expr.span,
               qualified,
               SemInfoKind.topBinding,
-              entry.type,
+              entryType,
               state.topEnv.spanOf(qualified),
             );
-            return (TTop(qualified), entry.type);
+            return (TTop(qualified, levels: levels), entryType);
           }
         }
       }
@@ -3518,7 +4243,17 @@ Term _appendAppTerm(
         for (final d in ctorOwners) {
           for (final c in d.ctors) {
             if (c.name == name) {
-              final sigTerm = ctorSignatureTerm(d, c);
+              final levels = _referenceLevels(
+                state,
+                '$qualName.$name',
+                d.levelParams,
+                null,
+                expr.span,
+              );
+              final sigTerm = substituteLevelParams(
+                ctorSignatureTerm(d, c),
+                levels,
+              );
               final sigValue = eval(sigTerm, state.ctx.env);
               final definition = _generatedCtorDefinition(state, d, c);
               _recordSemInfo(
@@ -3532,13 +4267,26 @@ Term _appendAppTerm(
                 definitionSpan: definition.span,
                 definitionFile: definition.file,
               );
-              return (TConstr(d.name, name, const <Term>[]), sigValue);
+              return (
+                TConstr(d.name, name, const <Term>[], levels: levels),
+                sigValue,
+              );
             }
           }
         }
         final dataDecl = state.topEnv.lookupData(name);
         if (dataDecl != null) {
-          final sigTerm = _dataSignatureTerm(dataDecl);
+          final levels = _referenceLevels(
+            state,
+            '$qualName.$name',
+            dataDecl.levelParams,
+            null,
+            expr.span,
+          );
+          final sigTerm = substituteLevelParams(
+            _dataSignatureTerm(dataDecl),
+            levels,
+          );
           final sigValue = eval(sigTerm, state.ctx.env);
           _recordSemInfo(
             state,
@@ -3548,19 +4296,28 @@ Term _appendAppTerm(
             sigValue,
             dataDecl.span,
           );
-          return (TData(name, const <Term>[]), sigValue);
+          return (TData(name, const <Term>[], levels: levels), sigValue);
         }
         final topEntry = state.ctx.env.lookupTop(name);
         if (topEntry != null) {
+          final binding = _elabTopBindingByName(state.topEnv, name);
+          final levels = _referenceLevels(
+            state,
+            name,
+            binding?.levelParams ?? const <String>[],
+            null,
+            expr.span,
+          );
+          final entryType = _instantiateTopType(state, topEntry, levels);
           _recordSemInfo(
             state,
             expr.span,
             '$qualName.$name',
             SemInfoKind.topBinding,
-            topEntry.type,
+            entryType,
             state.topEnv.spanOf(name),
           );
-          return (TTop(name), topEntry.type);
+          return (TTop(name, levels: levels), entryType);
         }
       }
 
@@ -3595,15 +4352,24 @@ Term _appendAppTerm(
           'invariant violation.',
         );
       }
+      final binding = _elabTopBindingByName(state.topEnv, flat);
+      final levels = _referenceLevels(
+        state,
+        flat,
+        binding?.levelParams ?? const <String>[],
+        null,
+        expr.span,
+      );
+      final entryType = _instantiateTopType(state, topEntry, levels);
       _recordSemInfo(
         state,
         expr.span,
         flat,
         SemInfoKind.topBinding,
-        topEntry.type,
+        entryType,
         state.topEnv.spanOf(flat),
       );
-      return (TTop(flat), topEntry.type);
+      return (TTop(flat, levels: levels), entryType);
 
     case SPiKind(
       :final param,
@@ -3917,13 +4683,15 @@ Term _appendAppTerm(
 
         // 2c. Build result term.
         final builtT = switch (headT) {
-          TData(:final name, :final args) =>
-            TData(name, [...args, argT]) as Term,
-          TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-            dataName,
-            ctorName,
-            [...args, argT],
-          ),
+          TData(:final name, :final args, :final levels) =>
+            TData(name, [...args, argT], levels: levels) as Term,
+          TConstr(
+            :final dataName,
+            :final ctorName,
+            :final args,
+            :final levels,
+          ) =>
+            TConstr(dataName, ctorName, [...args, argT], levels: levels),
           _ => TApp(headT, argT),
         };
 
@@ -4458,7 +5226,7 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
 
   final initialTarget = VData(ref.classInfo.className, [
     for (final value in classMetaValues) _forceInstanceArg(state, value),
-  ]);
+  ], levels: dictDomain.levels);
   final localIndex = _localDictionaryIndex(
     state,
     ref.classInfo.className,
@@ -4467,7 +5235,11 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
   final solvedParams = [
     for (final value in classMetaValues) _forceInstanceArg(state, value),
   ];
-  final target = VData(ref.classInfo.className, solvedParams);
+  final target = VData(
+    ref.classInfo.className,
+    solvedParams,
+    levels: dictDomain.levels,
+  );
   if (solvedParams.any((value) => _containsUnsolvedMetaPrecise(state, value))) {
     throw NoInstanceFound(
       ref.classInfo.className,
@@ -5363,8 +6135,23 @@ VPi? _asHeadPi(_ElabState state, Value headV) {
 ) {
   final metas = state.ctx.metas;
   if (metas == null) return null;
-  final bareT = TConstr(dataDecl.name, ctorDecl.name, const <Term>[]);
-  final sigV = eval(ctorSignatureTerm(dataDecl, ctorDecl), state.ctx.env);
+  final ctorLevels = _referenceLevels(
+    state,
+    ctorDecl.name,
+    dataDecl.levelParams,
+    null,
+    head.span,
+  );
+  final bareT = TConstr(
+    dataDecl.name,
+    ctorDecl.name,
+    const <Term>[],
+    levels: ctorLevels,
+  );
+  final sigV = eval(
+    substituteLevelParams(ctorSignatureTerm(dataDecl, ctorDecl), ctorLevels),
+    state.ctx.env,
+  );
   final (headT, headV) = _insertImplicits(state, bareT, sigV, head.span);
   if (headT is! TConstr) return null;
   if (headT.args.length != dataDecl.params.length) return null;
@@ -5435,7 +6222,10 @@ Term? _checkCtorApp(
   for (final argExpr in args) {
     if (curV is! VPi) return null;
     final argT = _checkExpr(state, argExpr, curV.domain);
-    curT = TConstr(dataDecl.name, ctorDecl.name, [...curT.args, argT]);
+    curT = TConstr(dataDecl.name, ctorDecl.name, [
+      ...curT.args,
+      argT,
+    ], levels: curT.levels);
     curV = _evalPiCodomain(state, curV, eval(argT, state.ctx.env));
   }
 
@@ -5509,7 +6299,11 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
       TBound(argCount + (paramCount - 1 - i)),
     ...c.resultIndices,
   ];
-  Term result = TData(d.name, resultArgs);
+  Term result = TData(
+    d.name,
+    resultArgs,
+    levels: [for (var i = 0; i < d.levelParams.length; i++) LVar(i)],
+  );
   for (var i = argCount - 1; i >= 0; i--) {
     final e = c.args[i];
     result = TPi(e.type, result, name: e.name);
@@ -5594,7 +6388,7 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
       } else {
         final target = VData(domain.name, [
           for (final arg in domain.args) _forceInstanceArg(state, arg),
-        ]);
+        ], levels: domain.levels);
         final found = _searchInstance(
           state,
           classInfo,
@@ -5639,13 +6433,13 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
       span,
     );
     curT = switch (curT) {
-      TData(:final name, :final args) =>
-        TData(name, [...args, insertedMetaTerm]) as Term,
-      TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-        dataName,
-        ctorName,
-        [...args, insertedMetaTerm],
-      ),
+      TData(:final name, :final args, :final levels) =>
+        TData(name, [...args, insertedMetaTerm], levels: levels) as Term,
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(dataName, ctorName, [
+          ...args,
+          insertedMetaTerm,
+        ], levels: levels),
       _ => TApp(curT, insertedMetaTerm),
     };
     // Open the codomain with the meta's value; the resulting Value
@@ -5685,12 +6479,10 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
 (Term, Value) _consumeImplicit(_ElabState state, Term t, VPi pi, Term arg) {
   final argV = eval(arg, state.ctx.env);
   final newT = switch (t) {
-    TData(:final name, :final args) => TData(name, [...args, arg]) as Term,
-    TConstr(:final dataName, :final ctorName, :final args) => TConstr(
-      dataName,
-      ctorName,
-      [...args, arg],
-    ),
+    TData(:final name, :final args, :final levels) =>
+      TData(name, [...args, arg], levels: levels) as Term,
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [...args, arg], levels: levels),
     _ => TApp(t, arg),
   };
   final newV = eval(pi.codomain.body, pi.codomain.env.extend(argV));
@@ -5717,7 +6509,7 @@ int? _localDictionaryIndex(_ElabState state, String className, VData domain) {
       metas: metas,
       topBindings: state.ctx.env.topBindings,
     );
-    if (result is ConvOk) return i;
+    if (result is! ConvMismatch) return i;
     if (snapshot != null) metas!.restore(snapshot);
   }
   return null;
@@ -5947,7 +6739,23 @@ Term? _selectInstance(
       );
     }
   }
-  Term result = TTop(instance.bindingName);
+  final instanceLevelCount = instance.levelParameters.length;
+  final instanceLevels = List<Level?>.filled(instanceLevelCount, null);
+  if (goal.levels.length == instance.classLevels.length) {
+    for (var i = 0; i < instance.classLevels.length; i++) {
+      final classLevel = instance.classLevels[i];
+      if (classLevel is LVar && classLevel.index < instanceLevelCount) {
+        instanceLevels[classLevel.index] = goal.levels[i];
+      }
+    }
+  }
+  for (var i = 0; i < instanceLevels.length; i++) {
+    instanceLevels[i] ??= i < goal.levels.length ? goal.levels[i] : lZero;
+  }
+  Term result = TTop(
+    instance.bindingName,
+    levels: [for (final level in instanceLevels) level!],
+  );
   for (final parameter in instance.parameters) {
     final argument = substitution[parameter];
     if (argument == null) return null;
@@ -6267,6 +7075,7 @@ Term _elabExpr(
     // type depends on them; the shim discards it, and unknown types
     // never convert with real ones.
     case SIdentKind():
+    case SLevelAppKind():
     case SDotKind():
     case STypeKind():
     case SPropKind():
@@ -7139,6 +7948,21 @@ String? _flattenDottedIdent(SExpr expr) {
       // Type-applied qualifiers like `Acc[Nat].rec`: strip type args
       // and flatten to `Acc.rec` so the flat topBindings lookup works.
       return _flattenDottedIdent(fn);
+    case SLevelAppKind(:final target):
+      return _flattenDottedIdent(target);
+    default:
+      return null;
+  }
+}
+
+/// The plain identifier at the head of an application or level application,
+/// or null when the head is dotted or not a name.
+String? _plainIdentName(SExpr expr) {
+  switch (expr.kind) {
+    case SIdentKind(:final name):
+      return name;
+    case SLevelAppKind(:final target):
+      return _plainIdentName(target);
     default:
       return null;
   }
@@ -7204,7 +8028,8 @@ DeclResult _elabDecl(
         ..semInfos = <SemInfo>[]
         ..proofStateSink = proofStateSink;
   switch (kind) {
-    case SValKind(:final name, :final type, :final body):
+    case SValKind(:final name, :final type, :final body, :final levelParams):
+      _validateLevelParams(metas, levelParams, decl.span);
       final Term bodyTerm;
       final Term typeTerm;
       if (type != null) {
@@ -7262,6 +8087,7 @@ DeclResult _elabDecl(
             term: bodyTerm,
             span: decl.span,
             isOpaque: kind.isOpaque,
+            levelParams: levelParams,
           ),
         ],
         dataDecls: const <DataDecl>[],
@@ -7272,7 +8098,8 @@ DeclResult _elabDecl(
         namespaceBindings: const {},
       );
 
-    case STypeAliasKind(:final name, :final body):
+    case STypeAliasKind(:final name, :final body, :final levelParams):
+      _validateLevelParams(metas, levelParams, decl.span);
       final bodyTerm = _elabExpr(topEnv, const _LocalNil(), body, metas: metas);
       final inferred = infer(_ctxWithMetas(topEnv.toCtx(), metas), bodyTerm);
       final typeTerm = _inferredTypeTerm(
@@ -7288,6 +8115,7 @@ DeclResult _elabDecl(
             type: typeTerm,
             term: bodyTerm,
             span: decl.span,
+            levelParams: levelParams,
           ),
         ],
         dataDecls: const <DataDecl>[],
@@ -7322,12 +8150,31 @@ DeclResult _elabDecl(
         namespaceBindings: const {},
       );
 
-    case SDataKind():
+    case SDataKind(:final levelParams):
       // Elaborate the declaration into a DataDecl, and in the same
       // step produce the `T.rec` TopBinding (plus `T.rect` for Prop-
       // sorted singletons) so user code can reference the recursors
       // by name.
-      final dataDecl = _elabData(topEnv, decl.span, kind);
+      _validateLevelParams(metas, levelParams, decl.span);
+      // Data-declaration elaboration used to run without a MetaContext and
+      // therefore emitted no semantic-info entries for type-level names.
+      // Keep that behavior while supplying the context for level scopes and
+      // level metavariables.
+      final savedSemInfos = metas.semInfos;
+      metas.semInfos = null;
+      final DataDecl rawDataDecl;
+      try {
+        rawDataDecl = _elabData(topEnv, decl.span, kind, metas: metas);
+      } finally {
+        metas.semInfos = savedSemInfos;
+      }
+      // Constructor signatures can allocate level metavariables for
+      // omitted level arguments. Solve them here and inline the solved
+      // terms into the stored declaration before later declarations use
+      // it. The same MetaContext is finalized again at the check
+      // boundary; this call only settles what the data signature needs.
+      _finalizeLevelMetas(metas, fallbackSpan: decl.span);
+      final dataDecl = _inlineDataDecl(rawDataDecl, metas);
       final recBindings = _makeRecBindings(topEnv, dataDecl, decl.span);
       final nsNames = {
         for (final b in recBindings) b.name,
@@ -7348,7 +8195,18 @@ DeclResult _elabDecl(
       // whole block in two passes; each member gets its own T.rec
       // binding (plus `T.rect` if applicable) spanned to the member
       // (not the whole block).
-      final dataDecls = _elabDataBlock(topEnv, decl.span, members);
+      final savedSemInfos = metas.semInfos;
+      metas.semInfos = null;
+      final List<DataDecl> rawDataDecls;
+      try {
+        rawDataDecls = _elabDataBlock(topEnv, decl.span, members, metas: metas);
+      } finally {
+        metas.semInfos = savedSemInfos;
+      }
+      _finalizeLevelMetas(metas, fallbackSpan: decl.span);
+      final dataDecls = [
+        for (final d in rawDataDecls) _inlineDataDecl(d, metas),
+      ];
       final recBindings = [
         // Each recursor binding gets its parent data decl's span
         // (which is the member's span, not the block's) so
@@ -7422,7 +8280,9 @@ DeclResult _elabDecl(
       :final typeParams,
       :final methods,
       :final superclass,
+      :final levelParams,
     ):
+      _validateLevelParams(metas, levelParams, decl.span);
       return _elabTypeclass(
         topEnv,
         decl.span,
@@ -7430,16 +8290,24 @@ DeclResult _elabDecl(
         typeParams,
         methods,
         superclass,
+        levelParams: levelParams,
         metas: metas,
       );
 
-    case SImplKind(:final typeParams, :final typeclassRef, :final members):
+    case SImplKind(
+      :final typeParams,
+      :final typeclassRef,
+      :final members,
+      :final levelParams,
+    ):
+      _validateLevelParams(metas, levelParams, decl.span);
       return _elabImpl(
         topEnv,
         decl.span,
         typeParams,
         typeclassRef,
         members,
+        levelParams: levelParams,
         metas: metas,
       );
   }
@@ -7451,9 +8319,19 @@ const _superclassField = '_super';
 
 /// Build the applied class type `C[P1, ..., Pn]` from identifier
 /// references to the class's parameters.
-SExpr _classApplication(String className, List<String> paramNames) {
+SExpr _classApplication(
+  String className,
+  List<String> paramNames, {
+  List<String> levelParams = const <String>[],
+}) {
   const span = DoxaSpan.synthetic;
-  var result = SExpr(SIdentKind(className), span);
+  SExpr result = SExpr(SIdentKind(className), span);
+  if (levelParams.isNotEmpty) {
+    result = SExpr(
+      SLevelAppKind(result, [for (final name in levelParams) SLevelVar(name)]),
+      span,
+    );
+  }
   for (final p in paramNames) {
     result = SExpr(SAppKind(result, SExpr(SIdentKind(p), span)), span);
   }
@@ -7516,8 +8394,18 @@ DeclResult _elabTypeclass(
   List<(String, SExpr?)> typeParams,
   List<SClassMethod> methods,
   SExpr? superclass, {
+  List<String> levelParams = const <String>[],
   MetaContext? metas,
 }) {
+  _validateLevelParams(metas, levelParams, span);
+  for (final method in methods) {
+    if (method.levelParams.isNotEmpty) {
+      throw UnexpectedLevelParams(
+        '$name.${method.name}',
+        method.type?.span ?? span,
+      );
+    }
+  }
   final paramNames = [for (final tp in typeParams) tp.$1];
   final parameterSet = paramNames.toSet();
   String? superclassName;
@@ -7657,7 +8545,11 @@ DeclResult _elabTypeclass(
         for (var i = 0; i < methods.length; i++)
           if (fieldBinderNames[i] != methods[i].name) i,
       }.isNotEmpty;
-  final resultType = _classApplication(name, paramNames);
+  final resultType = _classApplication(
+    name,
+    paramNames,
+    levelParams: levelParams,
+  );
   var ctorType = resultType;
   for (var i = methods.length - 1; i >= 0; i--) {
     ctorType = SExpr(
@@ -7672,12 +8564,23 @@ DeclResult _elabTypeclass(
     );
   }
   final ctorDecl = SCtorDecl('mk$name', ctorType, DoxaSpan.synthetic);
-  final sDataKind = SDataKind(
-    name,
-    typeParams,
-    const SExpr(STypeKind(null), DoxaSpan.synthetic),
-    [ctorDecl],
-  );
+  // A monomorphic class dictionary stays at Type 0. A class with level
+  // parameters sorts at the maximum of those parameters, which is the
+  // universe of its parameter types and of method fields built from them.
+  SExpr classSort() {
+    if (levelParams.isEmpty) {
+      return const SExpr(STypeKind(null), DoxaSpan.synthetic);
+    }
+    SLevel level = SLevelVar(levelParams.first);
+    for (var i = 1; i < levelParams.length; i++) {
+      level = SLevelMax(level, SLevelVar(levelParams[i]));
+    }
+    return SExpr(STypeKind(null, levelExpr: level), DoxaSpan.synthetic);
+  }
+
+  final sDataKind = SDataKind(name, typeParams, classSort(), [
+    ctorDecl,
+  ], levelParams: levelParams);
 
   var dataDecl = _elabData(topEnv, span, sDataKind, metas: metas);
   if (renamedFields) {
@@ -7739,7 +8642,11 @@ DeclResult _elabTypeclass(
           Icit.implicit,
         ),
       ...methodBinders,
-      _FunBinder(dictName, _classApplication(name, paramNames), Icit.implicit),
+      _FunBinder(
+        dictName,
+        _classApplication(name, paramNames, levelParams: levelParams),
+        Icit.implicit,
+      ),
     ];
     SExpr body = SExpr(
       SDotKind(SExpr(SIdentKind(dictName), DoxaSpan.synthetic), method.name),
@@ -7769,6 +8676,7 @@ DeclResult _elabTypeclass(
         currentClass: name,
       ),
       span: span,
+      levelParams: levelParams,
     );
     projections.add(projection);
     // A law's type may name an operation declared earlier in the class.
@@ -8001,6 +8909,8 @@ void _forEachSurfaceIdent(
   switch (expr.kind) {
     case SIdentKind(:final name):
       if (!bound.contains(name)) visit(name, expr.span);
+    case SLevelAppKind(:final target):
+      _forEachSurfaceIdent(target, visit, bound: bound);
     case SDotKind(:final qualifier):
       _forEachSurfaceIdent(qualifier, visit, bound: bound);
     case SAppKind(:final fn, :final arg):
@@ -8148,6 +9058,7 @@ DataDecl _renameDictionaryFields(
     paramsCovariant: dataDecl.paramsCovariant,
     source: dataDecl.source,
     span: dataDecl.span,
+    levelParams: dataDecl.levelParams,
   );
 }
 
@@ -8229,8 +9140,15 @@ DeclResult _elabImpl(
   List<SFunTypeParam> typeParams,
   SExpr typeclassRef,
   List<SFunKind> members, {
+  List<String> levelParams = const <String>[],
   MetaContext? metas,
 }) {
+  _validateLevelParams(metas, levelParams, span);
+  for (final member in members) {
+    if (member.levelParams.isNotEmpty) {
+      throw UnexpectedLevelParams(member.name, span);
+    }
+  }
   final (className, argExprs) = _typeclassRefSpine(typeclassRef);
   final classInfo = topEnv.classRegistry[className];
   if (classInfo == null) {
@@ -8433,6 +9351,17 @@ DeclResult _elabImpl(
     );
   }
 
+  final classDeclForLevels = implState.topEnv.lookupData(className);
+  final classLevels = <Level>[
+    for (final classLevelName
+        in classDeclForLevels?.levelParams ?? const <String>[])
+      () {
+        final idx = levelParams.indexOf(classLevelName);
+        if (idx >= 0) return LVar(idx);
+        final fresh = metas?.freshLevelMeta(span: span);
+        return fresh == null ? lZero : LMeta(fresh);
+      }(),
+  ];
   final instanceInfo = InstanceInfo(
     targetType,
     targetHeads,
@@ -8446,6 +9375,8 @@ DeclResult _elabImpl(
         for (final c in tp.constraints)
           InstanceConstraint(_classRefName(c), tp.name),
     ],
+    levelParameters: levelParams,
+    classLevels: classLevels,
   );
 
   // A subclass instance embeds the parent dictionary. It is resolved at
@@ -8473,10 +9404,27 @@ DeclResult _elabImpl(
 
   // The binding's type is the class application under the instance's
   // binders: `(A: Type) -> (inst: Eqb A) -> Eqb (List A)`.
+  final (classHead, classArgs) = _surfaceAppSpine(typeclassRef);
+  SExpr implClassRef = typeclassRef;
+  if (classHead.kind is SIdentKind &&
+      (classHead.kind as SIdentKind).name == className &&
+      classLevels.isNotEmpty &&
+      classLevels.every((l) => l is LVar)) {
+    SExpr head = SExpr(
+      SLevelAppKind(classHead, [
+        for (final l in classLevels) SLevelVar(levelParams[(l as LVar).index]),
+      ]),
+      classHead.span,
+    );
+    for (final arg in classArgs) {
+      head = SExpr(SAppKind(head, arg), typeclassRef.span);
+    }
+    implClassRef = head;
+  }
   final bindingType = _buildFunType(
     topEnv,
     implBinders,
-    typeclassRef,
+    implClassRef,
     metas: metas,
   );
 
@@ -8523,7 +9471,10 @@ DeclResult _elabImpl(
       }
       fieldEnv = fieldEnv.extend(previousValue);
     }
-    final fieldType = eval(ctor.args[fieldIndex].type, fieldEnv);
+    final fieldType = eval(
+      substituteLevelParams(ctor.args[fieldIndex].type, classLevels),
+      fieldEnv,
+    );
     final Term term;
     if (method != null) {
       final (built, _) = _buildFunBodyFromFieldType(
@@ -8575,7 +9526,7 @@ DeclResult _elabImpl(
       ...argTerms,
       if (superclassDictionary != null) superclassDictionary,
       ...methodTerms,
-    ]),
+    ], levels: classLevels),
   );
 
   return (
@@ -8585,6 +9536,7 @@ DeclResult _elabImpl(
         type: bindingType,
         term: implTerm,
         span: span,
+        levelParams: levelParams,
       ),
     ],
     dataDecls: const <DataDecl>[],
@@ -8830,6 +9782,7 @@ TopBinding _elabFun(
   SFunKind kind, {
   MetaContext? metas,
 }) {
+  _validateLevelParams(metas, kind.levelParams, span);
   final allBinders = _funBinders(kind);
   final funBodyTerm = _buildFunBody(
     topEnv,
@@ -8850,6 +9803,7 @@ TopBinding _elabFun(
     term: funBodyTerm,
     span: span,
     isOpaque: kind.isOpaque,
+    levelParams: kind.levelParams,
   );
 }
 
@@ -9069,6 +10023,7 @@ TopBinding _elabFun(
   // (lifting it would require metavariables).
   final preBindings = <TopBinding>[];
   for (final m in members) {
+    _validateLevelParams(metas, m.fun.levelParams, m.span);
     final retType = m.fun.returnType;
     final typeTerm = _buildFunType(
       topEnv,
@@ -9086,6 +10041,7 @@ TopBinding _elabFun(
         span: m.span,
         isOpaque: true, // stays stuck as NTop during elaboration
         isPreBinding: true,
+        levelParams: m.fun.levelParams,
       ),
     );
   }
@@ -9107,6 +10063,7 @@ TopBinding _elabFun(
   );
   final elaborated = <TopBinding>[];
   for (final m in members) {
+    _validateLevelParams(metas, m.fun.levelParams, m.span);
     final encoded = automated[m.fun.name];
     final kind = encoded?.kind ?? m.fun;
     try {
@@ -9122,6 +10079,7 @@ TopBinding _elabFun(
               recDecreasingArg: built.recDecreasingArg,
               recArity: built.recArity,
               isOpaque: built.isOpaque,
+              levelParams: built.levelParams,
               terminationEncoding: encoded.encoding,
               nestedMeasuredMatch: encoded.nestedMeasuredMatch,
             ),
@@ -9229,6 +10187,7 @@ TopBinding _elabFun(
         recDecreasingArg: elaboratedDecreasing,
         recArity: arity,
         isOpaque: b.isOpaque,
+        levelParams: b.levelParams,
         terminationEncoding: b.terminationEncoding,
         nestedMeasuredMatch: b.nestedMeasuredMatch,
       ),
@@ -9493,6 +10452,21 @@ void _checkReservedNames(SDecl decl) {
       throw ReservedDeclarationName(name, span);
     }
   }
+}
+
+/// Validate a declaration's level-parameter names and install them as the
+/// active level scope in [metas].
+List<String> _validateLevelParams(
+  MetaContext? metas,
+  List<String> params,
+  DoxaSpan span,
+) {
+  final seen = <String>{};
+  for (final name in params) {
+    if (!seen.add(name)) throw DuplicateLevelParam(name, span);
+  }
+  if (metas != null) metas.levelParams = List<String>.unmodifiable(params);
+  return params;
 }
 
 void _checkDuplicate(TopEnv topEnv, SDecl decl) {
@@ -9932,6 +10906,7 @@ _EncodedFun _encodeMeasuredFun(
       wrapper,
       isOpaque: kind.isOpaque,
       paramSpans: kind.paramSpans,
+      levelParams: kind.levelParams,
     ),
     obligation: rewriter.obligationText,
     binders: rewriter.obligationBinders,
@@ -10142,6 +11117,7 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
       wrapper,
       isOpaque: kind.isOpaque,
       paramSpans: kind.paramSpans,
+      levelParams: kind.levelParams,
     ),
     obligation: null,
     binders: const <String>[],
@@ -10272,6 +11248,8 @@ final class _LexEncodingRewriter {
         if (name == firstParam) return state.first;
         if (name == secondParam) return state.second;
         return expr;
+      case SLevelAppKind(:final target, :final levels):
+        return SExpr(SLevelAppKind(_walk(target, state), levels), expr.span);
       case STypeKind():
       case SPropKind():
       case SSPropKind():
@@ -10701,6 +11679,8 @@ Set<String> _surfaceNames(SExpr expr) {
     switch (e.kind) {
       case SIdentKind(:final name):
         names.add(name);
+      case SLevelAppKind(:final target):
+        walk(target);
       case SDotKind(:final qualifier, :final name):
         names.add(name);
         walk(qualifier);
@@ -10881,6 +11861,8 @@ final class _MeasureEncodingRewriter {
       case SPropKind():
       case SSPropKind():
         return expr;
+      case SLevelAppKind(:final target, :final levels):
+        return SExpr(SLevelAppKind(_walk(target, state), levels), expr.span);
       case SDotKind(:final qualifier, :final name):
         return SExpr(SDotKind(_walk(qualifier, state), name), expr.span);
       case SAppKind():
@@ -12217,6 +13199,8 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
             expr.span,
           );
         }
+      case SLevelAppKind(:final target):
+        walk(target, subTerms, shadowed, masked);
       case STypeKind():
       case SPropKind():
       case SSPropKind():
@@ -12225,11 +13209,11 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
         walk(qualifier, subTerms, shadowed, masked);
       case SAppKind():
         final (head, args) = _flattenApp(expr);
-        final headKind = head.kind;
-        if (headKind is SIdentKind &&
-            headKind.name == kind.name &&
-            !shadowed.contains(headKind.name)) {
-          checkCall(headKind.name, args, expr.span, subTerms, masked);
+        final callName = _plainIdentName(head);
+        if (callName != null &&
+            callName == kind.name &&
+            !shadowed.contains(callName)) {
+          checkCall(callName, args, expr.span, subTerms, masked);
           for (final arg in args) {
             walk(arg, subTerms, shadowed, masked);
           }
@@ -12432,6 +13416,22 @@ void _walkForRecursion({
         // value. Reject: we can't verify the eventual call site.
         throw NonStructuralRecursion(name, expr.span);
       }
+    case SLevelAppKind(:final target):
+      _walkForRecursion(
+        expr: target,
+        blockMembers: blockMembers,
+        blockIsRecursive: blockIsRecursive,
+        designated: designated,
+        designatedIdx: designatedIdx,
+        subTerms: subTerms,
+        shadowed: shadowed,
+        memberDeclIdxs: memberDeclIdxs,
+        memberTypeParamCounts: memberTypeParamCounts,
+        memberValueParamCounts: memberValueParamCounts,
+        callerName: callerName,
+        unguardedCrossCalls: unguardedCrossCalls,
+      );
+      return;
     case STypeKind():
     case SPropKind():
     case SSPropKind():
@@ -12479,16 +13479,16 @@ void _walkForRecursion({
       // the head and the positional arg list. If the head is a
       // block member, check the designated-arg-position argument.
       final (head, args) = _flattenApp(expr);
-      final headKind = head.kind;
-      if (headKind is SIdentKind &&
-          blockMembers.contains(headKind.name) &&
-          !shadowed.contains(headKind.name)) {
+      final headName = _plainIdentName(head);
+      if (headName != null &&
+          blockMembers.contains(headName) &&
+          !shadowed.contains(headName)) {
         // A call may supply the callee's explicit type arguments before
         // its value arguments. `memberDeclIdxs` is value-relative, so the
         // offset is applied here: with `f A t`, the designated value
         // position 0 is `args[1]`.
-        final calleeTypeArgs = memberTypeParamCounts[headKind.name];
-        final calleeValueArgs = memberValueParamCounts[headKind.name];
+        final calleeTypeArgs = memberTypeParamCounts[headName];
+        final calleeValueArgs = memberValueParamCounts[headName];
         var offset = 0;
         if (calleeTypeArgs != null && calleeValueArgs != null) {
           if (calleeTypeArgs > 0 &&
@@ -12498,11 +13498,11 @@ void _walkForRecursion({
           } else if (args.length != calleeValueArgs) {
             // Neither a full type-and-value call nor a call with the type
             // arguments elided.
-            throw NonStructuralRecursion(headKind.name, expr.span);
+            throw NonStructuralRecursion(headName, expr.span);
           }
         }
         if (args.isEmpty) {
-          throw NonStructuralRecursion(headKind.name, head.span);
+          throw NonStructuralRecursion(headName, head.span);
         }
         // Try the CALLEE's designated arg index (from memberDeclIdxs)
         // first.  If the argument at that position is a valid sub-term,
@@ -12512,7 +13512,7 @@ void _walkForRecursion({
         // sub-term of n), while natWfHelp → natWf y_ uses the
         // callee's index (y_ is a sub-term of h).
         int daIdx;
-        final calleeIdx = memberDeclIdxs[headKind.name];
+        final calleeIdx = memberDeclIdxs[headName];
         if (calleeIdx != null && offset + calleeIdx < args.length) {
           final calleeArg = args[offset + calleeIdx];
           final calleeIdent = calleeArg.kind;
@@ -12527,25 +13527,25 @@ void _walkForRecursion({
           daIdx = offset + (designatedIdx ?? 0);
         }
         if (daIdx >= args.length) {
-          throw NonStructuralRecursion(headKind.name, expr.span);
+          throw NonStructuralRecursion(headName, expr.span);
         }
         final designatedArg = args[daIdx];
         final argIdent = designatedArg.kind;
         final argName = argIdent is SIdentKind ? argIdent.name : null;
         if (argName == null || !subTerms.contains(argName)) {
-          if (headKind.name == callerName) {
+          if (headName == callerName) {
             // Self-call unguarded: always a cycle, reject immediately.
-            throw NonStructuralRecursion(headKind.name, expr.span);
+            throw NonStructuralRecursion(headName, expr.span);
           }
           // Cross-call unguarded: collect for cycle analysis,
           // but only when we have a real caller (not from a
           // recursive descent within the same function body).
           if (callerName.isNotEmpty) {
             unguardedCrossCalls.add(
-              _CrossCall(callerName, headKind.name, expr.span),
+              _CrossCall(callerName, headName, expr.span),
             );
           } else {
-            throw NonStructuralRecursion(headKind.name, expr.span);
+            throw NonStructuralRecursion(headName, expr.span);
           }
         }
         // Walk the other args normally (they may contain more block
@@ -13090,6 +14090,8 @@ bool _hasRecursiveReferenceAt(
   switch (expr.kind) {
     case SIdentKind(:final name):
       return blockMembers.contains(name) && !shadowed.contains(name);
+    case SLevelAppKind(:final target):
+      return _hasRecursiveReferenceAt(target, blockMembers, shadowed);
     case STypeKind():
     case SPropKind():
     case SSPropKind():
@@ -13262,6 +14264,7 @@ class _DataHeader {
     paramsCovariant: List<bool>.filled(params.length, false),
     source: kind,
     span: span,
+    levelParams: kind.levelParams,
   );
 }
 
@@ -13272,21 +14275,31 @@ class _DataHeader {
 /// [DataDecl] in a scratch TopEnv. Used by both the single-data
 /// elaborator ([_elabData]) and the mutual-block elaborator
 /// ([_elabDataBlock]).
-_DataHeader _elabDataHeader(TopEnv topEnv, DoxaSpan span, SDataKind kind) {
+_DataHeader _elabDataHeader(
+  TopEnv topEnv,
+  DoxaSpan span,
+  SDataKind kind, {
+  MetaContext? metas,
+}) {
   // Pass 1: parameter telescope.
   final params = <TelescopeEntry>[];
   var paramScope = const _LocalNil() as _LocalScope;
   for (final tp in kind.typeParams) {
     final paramName = tp.$1;
     final paramKind = tp.$2 ?? const SExpr(STypeKind(null), DoxaSpan.synthetic);
-    final kindTerm = _elabExpr(topEnv, paramScope, paramKind);
+    final kindTerm = _elabExpr(topEnv, paramScope, paramKind, metas: metas);
     params.add(TelescopeEntry(paramName, kindTerm, paramKind.span));
     paramScope = paramScope.push(paramName);
   }
 
   // Pass 2: signature under params scope; peel the Pi chain into
   // indices + target sort.
-  final signatureTerm = _elabExpr(topEnv, paramScope, kind.signature);
+  final signatureTerm = _elabExpr(
+    topEnv,
+    paramScope,
+    kind.signature,
+    metas: metas,
+  );
   final indices = <TelescopeEntry>[];
   Term cursor = signatureTerm;
   var indexScope = paramScope;
@@ -13338,17 +14351,26 @@ bool _termIsSPropSorted(Term t, List<DataDecl> dataDecls) {
 /// and imposes no further argument-sort restriction. `SProp` keeps the
 /// constructor-field check. Non-concrete levels are rejected
 /// conservatively; the surface language writes only concrete levels.
-bool _ctorArgSortAllowed(Term dataSort, Value argSort) {
+bool _ctorArgSortAllowed(
+  Term dataSort,
+  Value argSort,
+  Ctx ctx,
+  DoxaSpan origin,
+) {
   if (dataSort is TProp || dataSort is TSProp) return true;
   if (dataSort is! TType) return true;
   if (argSort is VProp || argSort is VSProp) return true;
   if (argSort is VType) {
-    final dataLevel = dataSort.level;
-    final argLevel = argSort.level;
-    if (dataLevel is LLevel && argLevel is LLevel) {
-      return argLevel.level <= dataLevel.level;
-    }
-    return false;
+    final result = subtype(
+      ctx.level,
+      argSort,
+      VType(dataSort.level),
+      dataDecls: ctx.dataDecls,
+      metas: ctx.metas,
+      topBindings: ctx.env.topBindings,
+      span: origin,
+    );
+    return result is! ConvMismatch;
   }
   return false;
 }
@@ -13447,7 +14469,7 @@ List<CtorDecl> _elabDataCtors(
     var sortCtx = ctorState.ctx;
     for (var i = 0; i < args.length; i++) {
       final argSort = infer(sortCtx, args[i].type);
-      if (!_ctorArgSortAllowed(header.sort, argSort)) {
+      if (!_ctorArgSortAllowed(header.sort, argSort, sortCtx, args[i].span)) {
         throw DataCtorArgSortMismatch(
           kind.name,
           sctor.name,
@@ -13555,13 +14577,22 @@ List<TopBinding> _makeRecBindings(
 }) {
   // SProp-sorted data: only the default .rec (no .ind/.rect).
   // The motive sort stays as SProp; elimination into Type is forbidden.
+  final dataLevels = <Level>[
+    for (var i = 0; i < dataDecl.levelParams.length; i++) LVar(i),
+  ];
+  final recLevelParams = dataDecl.levelParams;
   if (dataDecl.sort is TSProp) {
     return [
       TopBinding(
         name: '${dataDecl.name}.rec',
         type: synthRecursorType(dataDecl, motiveSort: const TSProp()),
-        term: TRec(dataDecl.name, motiveSort: const TSProp()),
+        term: TRec(
+          dataDecl.name,
+          motiveSort: const TSProp(),
+          levels: dataLevels,
+        ),
         span: span,
+        levelParams: recLevelParams,
       ),
     ];
   }
@@ -13570,8 +14601,9 @@ List<TopBinding> _makeRecBindings(
     TopBinding(
       name: '${dataDecl.name}.rec',
       type: synthRecursorType(dataDecl),
-      term: TRec(dataDecl.name),
+      term: TRec(dataDecl.name, levels: dataLevels),
       span: span,
+      levelParams: recLevelParams,
     ),
   ];
   // Auto-emit T.ind (Prop motive) for Type-sorted data. Always valid,
@@ -13582,8 +14614,13 @@ List<TopBinding> _makeRecBindings(
       TopBinding(
         name: '${dataDecl.name}.ind',
         type: synthRecursorType(dataDecl, motiveSort: const TProp()),
-        term: TRec(dataDecl.name, motiveSort: const TProp()),
+        term: TRec(
+          dataDecl.name,
+          motiveSort: const TProp(),
+          levels: dataLevels,
+        ),
         span: span,
+        levelParams: recLevelParams,
       ),
     );
   }
@@ -13609,8 +14646,13 @@ List<TopBinding> _makeRecBindings(
         TopBinding(
           name: '${dataDecl.name}.rect',
           type: synthRecursorType(dataDecl, motiveSort: const TType(_l0)),
-          term: TRec(dataDecl.name, motiveSort: const TType(_l0)),
+          term: TRec(
+            dataDecl.name,
+            motiveSort: const TType(_l0),
+            levels: dataLevels,
+          ),
           span: span,
+          levelParams: recLevelParams,
         ),
       );
     }
@@ -13681,6 +14723,10 @@ List<TopBinding> _makeBlockRecBindings(TopEnv env, List<DataDecl> block) {
     everySingletonElim = block.every((d) => admitsSingletonElim(d, ctx));
   }
 
+  final combinedLevelParams = <String>[for (final d in block) ...d.levelParams];
+  final combinedLevels = <Level>[
+    for (var i = 0; i < combinedLevelParams.length; i++) LVar(i),
+  ];
   final bindings = <TopBinding>[];
   for (var i = 0; i < block.length; i++) {
     final member = block[i];
@@ -13694,8 +14740,15 @@ List<TopBinding> _makeBlockRecBindings(TopEnv env, List<DataDecl> block) {
         TopBinding(
           name: '$prefix.$suffix',
           type: synthMutualRecursorType(block, member.name, motiveSorts),
-          term: TMutualRec(members, member.name, motiveSorts, branches),
+          term: TMutualRec(
+            members,
+            member.name,
+            motiveSorts,
+            branches,
+            levels: combinedLevels,
+          ),
           span: member.span,
+          levelParams: combinedLevelParams,
         ),
       );
     }
@@ -13753,7 +14806,8 @@ DataDecl _elabData(
     ctorSeen[c.name] = c.span;
   }
 
-  final header = _elabDataHeader(topEnv, span, kind);
+  _validateLevelParams(metas, kind.levelParams, span);
+  final header = _elabDataHeader(topEnv, span, kind, metas: metas);
   // Scratch env with this data registered as a partial so its ctors'
   // signatures can reference the data name.
   final scratchEnv = TopEnv(
@@ -13774,6 +14828,7 @@ DataDecl _elabData(
     paramsCovariant: List.unmodifiable(paramsCovariant),
     source: kind,
     span: span,
+    levelParams: kind.levelParams,
   );
 }
 
@@ -13802,8 +14857,9 @@ DataDecl _elabData(
 List<DataDecl> _elabDataBlock(
   TopEnv topEnv,
   DoxaSpan blockSpan,
-  List<SDataBlockMember> members,
-) {
+  List<SDataBlockMember> members, {
+  MetaContext? metas,
+}) {
   // Uniqueness: data names must be distinct within the block and not
   // collide with anything in the outer topEnv. Ctor names across all
   // block members must be distinct too. Each collision diagnostic
@@ -13891,7 +14947,8 @@ List<DataDecl> _elabDataBlock(
               topEnv.namespaceBindings,
               topEnv.importState,
             );
-    final h = _elabDataHeader(headerEnv, m.span, m.data);
+    _validateLevelParams(metas, m.data.levelParams, m.span);
+    final h = _elabDataHeader(headerEnv, m.span, m.data, metas: metas);
     elaboratedHeaders[idx] = h;
     partials.add(h.partial());
   }
@@ -13911,7 +14968,8 @@ List<DataDecl> _elabDataBlock(
 
   final results = <DataDecl>[];
   for (final header in headers) {
-    final ctors = _elabDataCtors(header, scratchEnv, mutualNames);
+    _validateLevelParams(metas, header.kind.levelParams, header.span);
+    final ctors = _elabDataCtors(header, scratchEnv, mutualNames, metas: metas);
     final paramsCovariant = _computeParamsCovariant(header.params, ctors);
     results.add(
       DataDecl(
@@ -13923,6 +14981,7 @@ List<DataDecl> _elabDataBlock(
         paramsCovariant: List.unmodifiable(paramsCovariant),
         source: header.kind,
         span: header.span,
+        levelParams: header.kind.levelParams,
       ),
     );
   }
@@ -13971,6 +15030,8 @@ void _collectRefs(
       if (blockMembers.contains(name) && !shadowed.contains(name)) {
         acc.add(name);
       }
+    case SLevelAppKind(:final target):
+      _collectRefs(target, blockMembers, shadowed, acc);
     case STypeKind():
     case SPropKind():
     case SSPropKind():
