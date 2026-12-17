@@ -275,12 +275,26 @@ algebra in `doxa_checker/lib/src/level.dart` without importing the kernel.
 An imax-free level normalizes to a canonical maximum of a constant and atom
 terms with successor offsets, `max(c, x1 + d1, ..., xn + dn)`, with a constant
 dropped when an offset dominates it. `levelLeq` and `levelEq` compare the
-canonical forms. A symbolic `imax(lhs, rhs)` is decided by enumerating the
-zero and positive guards of the atoms it mentions, replacing each positive
-atom with a fresh successor variable. Level metavariables exist in the kernel
-during elaboration only; finalization assigns every one a level satisfying
-the recorded equality and inequality constraints, or reports
+canonical forms. A level that contains an unresolved `imax` keeps its
+compound structure during normalization; nested maxima and successors around
+`imax` are not passed to the max-plus canonicalizer. A symbolic `imax(lhs,
+rhs)` is decided by enumerating the zero and positive guards of the variables
+in the right operands of the `imax` nodes, replacing each positive guard
+variable with a fresh successor variable and leaving variables outside the
+guard set symbolic. The enumeration branches on the 2^|G| zero/positive
+valuations of the guard set G and has no atom-count cutoff.
+
+An equation `?m = max(?m, l)` reduces to the lower bound `l <= ?m` and stays
+pending for finalization. Level metavariables exist in the kernel during
+elaboration only; finalization assigns every one a level satisfying the
+recorded equality and inequality constraints, or reports
 `LevelConstraintFailed`, `UnsolvedLevelConstraint`, or `UnsolvedLevelMeta`.
+The assignment is the lexicographically least one in level-meta allocation
+order. The candidate domain for each meta contains the constraint subterms and
+their successor offsets, the maximum of the rigid subterms, and the direct
+lower-bound expressions together with their maximum. A join such as `max(u,
+v)` from two lower bounds `u <= ?w` and `v <= ?w` is therefore solved rather
+than reported as a failed constraint.
 
 The artifact level grammar is defined in section 7.3. The exporter normalizes
 every emitted level and rejects an unresolved level metavariable with

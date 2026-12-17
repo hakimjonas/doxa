@@ -221,11 +221,6 @@ ConstraintRetryOutcome _retryLevelConstraint(
           constraint.relation = LevelConstraintRelation.leq;
           constraint.left = reduced;
           constraint.right = LMeta(lm);
-          if (!levelContainsMeta(reduced)) {
-            return levelLeq(reduced, LMeta(lm))
-                ? ConstraintRetryOutcome.solved
-                : ConstraintRetryOutcome.failed;
-          }
           return ConstraintRetryOutcome.pending;
         }
         constraint.occursCheckMetaId = lm;
@@ -241,11 +236,6 @@ ConstraintRetryOutcome _retryLevelConstraint(
           constraint.relation = LevelConstraintRelation.leq;
           constraint.left = reduced;
           constraint.right = LMeta(rm);
-          if (!levelContainsMeta(reduced)) {
-            return levelLeq(reduced, LMeta(rm))
-                ? ConstraintRetryOutcome.solved
-                : ConstraintRetryOutcome.failed;
-          }
           return ConstraintRetryOutcome.pending;
         }
         constraint.occursCheckMetaId = rm;

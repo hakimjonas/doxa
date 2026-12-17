@@ -101,17 +101,27 @@ class _Printer {
   /// Counter for synthesized names when a binder has no hint.
   int synthCounter = 0;
 
+  String _levelAtomExpr(Level l) => switch (l) {
+    LLevel() || LVar() || LMeta() => _levelExpr(l),
+    _ => '(${_levelExpr(l)})',
+  };
+
   /// Pretty-print a [Level] as a `Type` expression.
+  String _levelExpr(Level l) => switch (l) {
+    LLevel(:final level) => '$level',
+    LVar(:final index) => '_u$index',
+    LMeta(:final id) => '?$id',
+    LSucc(:final of) => 'succ ${_levelAtomExpr(of)}',
+    LMax(:final lhs, :final rhs) =>
+      'max ${_levelAtomExpr(lhs)} ${_levelAtomExpr(rhs)}',
+    LImax(:final lhs, :final rhs) =>
+      'imax ${_levelAtomExpr(lhs)} ${_levelAtomExpr(rhs)}',
+  };
+
   String _prettyLevel(Level l) => switch (l) {
     LLevel(level: 0) => 'Type',
     LLevel(:final level) => 'Type $level',
-    LVar(:final index) => 'Type _u$index',
-    LMeta(:final id) => 'Type ?$id',
-    LSucc(:final of) => 'Type (succ ${_prettyLevel(of)})',
-    LMax(:final lhs, :final rhs) =>
-      'Type (max ${_prettyLevel(lhs)} ${_prettyLevel(rhs)})',
-    LImax(:final lhs, :final rhs) =>
-      'Type (imax ${_prettyLevel(lhs)} ${_prettyLevel(rhs)})',
+    _ => 'Type (${_levelExpr(l)})',
   };
 
   String term(Term t, int prec, {int depth = _maxDepth}) {

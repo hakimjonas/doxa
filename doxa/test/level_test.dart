@@ -104,6 +104,8 @@ void main() {
         isFalse,
       );
       expect(levelEq(const LImax(LVar(0), LVar(0)), const LVar(0)), isTrue);
+      // The fresh variable for guard u0 must not capture the non-guard u1.
+      expect(levelLeq(const LImax(LVar(1), LVar(0)), const LVar(0)), isFalse);
     });
 
     test('substitution rewrites constants, variables, and metavariables', () {
@@ -420,6 +422,263 @@ val bad : Type 0 := f (Type 0)
       expect(occurs, contains('?u4'));
     });
   });
+
+  group('Level finalization and boundaries', () {
+    DeclResult syntheticResult(
+      MetaContext metas, {
+      Term type = const TType(LLevel(1)),
+      Term term = const TType(LLevel(0)),
+    }) => (
+      bindings: [
+        TopBinding(name: 'x', type: type, term: term, span: DoxaSpan.synthetic),
+      ],
+      dataDecls: const <DataDecl>[],
+      corecursiveGroup: null,
+      prescopeBindings: false,
+      metas: metas,
+      classRegistry: const <String, ClassInfo>{},
+      namespaceBindings: const <String, Set<String>>{},
+    );
+
+    void finalizeMeta(MetaContext metas) {
+      checkDeclResult(TopEnv.empty, syntheticResult(metas));
+    }
+
+    test('a late lower bound solves to the larger successor', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      subtype(0, const VType(LVar(0)), VType(LMeta(meta)), metas: metas);
+      subtype(0, const VType(LSucc(LVar(0))), VType(LMeta(meta)), metas: metas);
+      finalizeMeta(metas);
+      expect(
+        levelEq(metas.levelSolutionOf(meta), const LSucc(LVar(0))),
+        isTrue,
+      );
+    });
+
+    test('independent lower bounds solve to their maximum', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      subtype(0, const VType(LVar(0)), VType(LMeta(meta)), metas: metas);
+      subtype(0, const VType(LVar(1)), VType(LMeta(meta)), metas: metas);
+      finalizeMeta(metas);
+      expect(
+        levelEq(metas.levelSolutionOf(meta), const LMax(LVar(0), LVar(1))),
+        isTrue,
+      );
+    });
+
+    test('an initially unconstrained meta accepts a later lower bound', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      subtype(0, const VType(LSucc(LVar(0))), VType(LMeta(meta)), metas: metas);
+      finalizeMeta(metas);
+      expect(
+        levelEq(metas.levelSolutionOf(meta), const LSucc(LVar(0))),
+        isTrue,
+      );
+    });
+
+    test('a hard equality conflicting with a lower bound fails', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      DeferredLevelConstraint pending(
+        int id,
+        Level left,
+        Level right,
+        LevelConstraintRelation relation,
+      ) {
+        final constraint = DeferredLevelConstraint(
+          id: id,
+          origin: DoxaSpan.synthetic,
+          left: left,
+          right: right,
+          relation: relation,
+        );
+        constraint.retry = () => ConstraintRetryOutcome.pending;
+        return constraint;
+      }
+
+      metas.addConstraint(
+        pending(0, LMeta(meta), const LVar(0), LevelConstraintRelation.eq),
+      );
+      metas.addConstraint(
+        pending(
+          1,
+          const LSucc(LVar(0)),
+          LMeta(meta),
+          LevelConstraintRelation.leq,
+        ),
+      );
+      expect(() => finalizeMeta(metas), throwsA(isA<LevelConstraintFailed>()));
+    });
+
+    test('a disjunctive maximum resolves by meta allocation order', () {
+      final metas = MetaContext();
+      final first = metas.freshLevelMeta();
+      final second = metas.freshLevelMeta();
+      subtype(
+        0,
+        const VType(LLevel(1)),
+        VType(LMax(LMeta(first), LMeta(second))),
+        metas: metas,
+      );
+      finalizeMeta(metas);
+      expect(metas.levelSolutionOf(first), const LLevel(0));
+      expect(metas.levelSolutionOf(second), const LLevel(1));
+    });
+
+    test('a term containing a meta materializes after a later equality', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      final result = syntheticResult(
+        metas,
+        type: const TType(LSucc(LMeta(0))),
+        term: const TType(LMeta(0)),
+      );
+      final equal = conv(
+        0,
+        VType(LMeta(meta)),
+        const VType(LVar(0)),
+        metas: metas,
+      );
+      expect(equal, isA<ConvPostponed>());
+      expect(metas.isLevelSolved(meta), isTrue);
+      final bindings = checkDeclResult(TopEnv.empty, result);
+      expect(termContainsLevelMeta(bindings.single.type), isFalse);
+      expect(termContainsLevelMeta(bindings.single.term), isFalse);
+      expect(bindings.single.type, const TType(LSucc(LVar(0))));
+      expect(bindings.single.term, const TType(LVar(0)));
+    });
+
+    test('snapshot and restore roll back a solved meta and its constraint', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      subtype(0, VType(LMeta(meta)), const VType(LLevel(1)), metas: metas);
+      expect(metas.constraints, hasLength(1));
+      final snapshot = metas.snapshot();
+      metas.solveLevel(meta, const LLevel(0));
+      expect(metas.isLevelSolved(meta), isTrue);
+      expect(metas.constraints, isEmpty);
+      metas.restore(snapshot);
+      expect(metas.isLevelSolved(meta), isFalse);
+      expect(metas.constraints, hasLength(1));
+      final restored = metas.constraints.single as DeferredLevelConstraint;
+      expect(restored.state, PostponedConstraintState.pending);
+    });
+
+    test('checked declarations contain no level metavariables', () {
+      final env = _check('''
+data Two.{w}[A: Type w, B: Type w] : Type w {
+  mkTwo : A -> B -> Two A B;
+}
+
+fun same.{u, v}(A: Type u, B: Type v, a: A, b: B): Two A B :=
+  mkTwo a b
+''');
+      expect(_envContainsLevelMeta(env), isFalse);
+    });
+
+    test('the declaration boundary reports UnsolvedLevelMeta', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      final result = conv(
+        0,
+        VType(LMeta(meta)),
+        const VType(LSucc(LMeta(0))),
+        metas: metas,
+      );
+      expect(result, isA<ConvPostponed>());
+      expect(() => finalizeMeta(metas), throwsA(isA<UnsolvedLevelMeta>()));
+    });
+
+    test('the declaration boundary reports UnsolvedLevelConstraint', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      final constraint = DeferredLevelConstraint(
+        id: 0,
+        origin: DoxaSpan.synthetic,
+        left: LMeta(meta),
+        right: LMeta(meta),
+        relation: LevelConstraintRelation.leq,
+      )..retry = () => ConstraintRetryOutcome.pending;
+      metas.addConstraint(constraint);
+      expect(
+        () => finalizeMeta(metas),
+        throwsA(isA<UnsolvedLevelConstraint>()),
+      );
+    });
+
+    test('a meta equation with max reduces to a pending lower bound', () {
+      final metas = MetaContext();
+      final meta = metas.freshLevelMeta();
+      final result = conv(
+        0,
+        VType(LMeta(meta)),
+        const VType(LMax(LMeta(0), LVar(0))),
+        metas: metas,
+      );
+      expect(result, isA<ConvPostponed>());
+      final constraint = metas.constraints.single as DeferredLevelConstraint;
+      expect(constraint.state, PostponedConstraintState.pending);
+      expect(constraint.relation, LevelConstraintRelation.leq);
+      finalizeMeta(metas);
+      expect(levelEq(metas.levelSolutionOf(meta), const LVar(0)), isTrue);
+    });
+
+    test('nested imax levels normalize without crashing', () {
+      const nested = LMax(LMax(LImax(LVar(0), LVar(1)), LVar(2)), LVar(3));
+      final normalized = normalizeLevel(nested);
+      expect(levelContainsImax(normalized), isTrue);
+      expect(normalizeLevel(normalized), normalized);
+      expect(
+        levelLeq(
+          const LImax(LVar(0), LMax(LVar(1), LVar(2))),
+          const LMax(LVar(0), LMax(LVar(1), LVar(2))),
+        ),
+        isTrue,
+      );
+      expect(
+        levelEq(
+          const LImax(LVar(0), LMax(LVar(1), LVar(2))),
+          const LMax(LVar(0), LMax(LVar(1), LVar(2))),
+        ),
+        isFalse,
+      );
+      final env = _check('''
+val big.{u0, u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15, u16}:
+    Type (succ (imax u0 u1)) := Type (imax u0 u1)
+
+val nested.{u, v, w, z}:
+    Type (succ (max (max (imax u v) w) z)) :=
+  Type (max (max (imax u v) w) z)
+''');
+      expect(env.bindings.any((b) => b.name == 'big'), isTrue);
+      expect(env.bindings.any((b) => b.name == 'nested'), isTrue);
+    });
+  });
+}
+
+bool _envContainsLevelMeta(TopEnv env) {
+  bool scan(Term term) => termContainsLevelMeta(term);
+  for (final binding in env.bindings) {
+    if (scan(binding.type) || scan(binding.term)) return true;
+  }
+  for (final data in env.dataDecls) {
+    if (scan(data.sort)) return true;
+    for (final entry in [...data.params, ...data.indices]) {
+      if (scan(entry.type)) return true;
+    }
+    for (final ctor in data.ctors) {
+      if (scan(ctor.type)) return true;
+      for (final entry in ctor.args) {
+        if (scan(entry.type)) return true;
+      }
+      if (ctor.resultIndices.any(scan)) return true;
+      if (ctor.resultParams.any(scan)) return true;
+    }
+  }
+  return false;
 }
 
 List<List<Level>> _topLevelsIn(Term term) {

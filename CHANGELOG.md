@@ -10,10 +10,12 @@ project is ready.
 
 - Added the universe level algebra in `doxa/lib/src/level.dart`: constants,
   declaration-scoped variable indices, metavariables, successor, maximum, and
-  `imax`; canonical max-plus normalization with dominated-constant clamping;
-  `levelLeq`/`levelEq` with guard enumeration over atom valuations for symbolic
-  `imax`; substitution, metavariable resolution, deterministic `levelCompare`,
-  and term-level level substitution and scanning. `doxa/lib/doxa.dart` exports
+  `imax`; canonical max-plus normalization with dominated-constant clamping,
+  while compound levels containing an unresolved `imax` keep their structure;
+  `levelLeq`/`levelEq` with guard enumeration over the variables in `imax`
+  right operands and no atom-count bound; substitution, metavariable
+  resolution, deterministic `levelCompare`, and term-level level substitution
+  and scanning. `doxa/lib/doxa.dart` exports
   the module.
 - Kernel terms, values, inductive declarations, and top bindings carry optional
   level lists and declaration level-parameter names: `TData`, `TConstr`,
@@ -24,8 +26,10 @@ project is ready.
 - Added level metavariables and deferred level constraints to `MetaContext`:
   level entry allocation, solve-once, snapshot/restore, resolution, and
   `DeferredLevelConstraint` with bare-meta equality solving and
-  `?m = max(?m, l)` reduction. Finalization assigns every unsolved level meta
-  by deterministic lexicographic search in allocation order. The diagnostics
+  `?m = max(?m, l)` reduction to a pending lower bound. Finalization assigns
+  every unsolved level meta by deterministic lexicographic search in
+  allocation order over candidates that include the constraint subterms,
+  their successor offsets, and the per-meta joined lower bounds. The diagnostics
   are `LevelConstraintFailed`, `UnsolvedLevelConstraint`, and
   `UnsolvedLevelMeta`. `checkMetaSolution` accepts validation whose only new
   obligations are deferred level constraints and keeps non-level postponements
@@ -65,8 +69,10 @@ project is ready.
   `doxa_tooling/test/export_test.dart` (schema v3, capability, v2 core
   compatibility, alpha-renamed core) and
   `doxa_tooling/test/format_test.dart`; `doxa_checker/test/checker_test.dart`
-  with monomorphic and polymorphic v3 fixtures. Kernel tests grow from 1061 to
-  1084, tooling tests from 1084 to 1088, and checker tests from 95 to 101.
+  with monomorphic and polymorphic v3 fixtures, including a checker-side
+  alpha-renaming pair with identical core bytes and core hash. Kernel tests
+  grow from 1061 to 1096, tooling tests from 1084 to 1088, and checker tests
+  from 95 to 103.
   Documentation: `docs/CORE.md`, `SPEC.md`, `docs/RELEASEWORTHY.md`,
   `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/SPEC_COVERAGE.md`,
   `docs/RELEASE_NOTES.md`, and `docs/tutorial.md`.

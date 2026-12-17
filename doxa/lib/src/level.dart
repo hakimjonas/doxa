@@ -15,10 +15,13 @@
 /// where `c == 0` is the empty constant and every `di >= 0`. Atom order is
 /// total: variables by index, then metavariables by id. Duplicate atoms keep
 /// the larger offset. `levelLeq` and `levelEq` compare the canonical forms.
-/// A level containing `imax` is decided by exhaustive guard enumeration over
-/// the atoms it mentions: each atom is either zero or positive, a positive
-/// atom is replaced by a fresh `y + 1`, and the imax-free result is compared
-/// canonically. The decision is exact for the natural-number interpretation.
+/// A level containing `imax` keeps its compound structure during
+/// normalization. Entailment and equality are decided by exhaustive guard
+/// enumeration over the variables in the right operands of the `imax`
+/// nodes: each guard variable is either zero or positive, a positive variable
+/// is replaced by a fresh `y + 1`, and the result is normalized and compared
+/// canonically. Variables outside the guard set stay symbolic. The decision is
+/// exact for the natural-number interpretation.
 library;
 
 import 'term.dart';
@@ -288,7 +291,7 @@ Level normalizeLevel(Level level) {
     case LMax(:final lhs, :final rhs):
       final left = normalizeLevel(lhs);
       final right = normalizeLevel(rhs);
-      if (left is LImax || right is LImax) {
+      if (levelContainsImax(left) || levelContainsImax(right)) {
         if (left is LImax) {
           final r = _zeroPredicate(left.rhs);
           if (r == _ZeroKind.alwaysZero) {
@@ -366,21 +369,37 @@ final class _AtomRef {
   int get hashCode => Object.hash(kind, id);
 }
 
-List<_AtomRef> _collectAtoms(Level a, Level b) {
+List<_AtomRef> _collectGuardAtoms(Level a, Level b) {
   final atoms = <_AtomRef>{};
-  void walk(Level l) {
+  void collectAll(Level l, Set<_AtomRef> out) {
     switch (l) {
       case LVar(:final index):
-        atoms.add(_AtomRef(0, index));
+        out.add(_AtomRef(0, index));
       case LMeta(:final id):
-        atoms.add(_AtomRef(1, id));
+        out.add(_AtomRef(1, id));
       case LLevel():
         break;
       case LSucc(:final of):
-        walk(of);
+        collectAll(of, out);
       case LMax(:final lhs, :final rhs) || LImax(:final lhs, :final rhs):
+        collectAll(lhs, out);
+        collectAll(rhs, out);
+    }
+  }
+
+  void walk(Level l) {
+    switch (l) {
+      case LImax(:final lhs, :final rhs):
+        collectAll(rhs, atoms);
         walk(lhs);
         walk(rhs);
+      case LSucc(:final of):
+        walk(of);
+      case LMax(:final lhs, :final rhs):
+        walk(lhs);
+        walk(rhs);
+      case LLevel() || LVar() || LMeta():
+        break;
     }
   }
 
@@ -403,11 +422,13 @@ Level _substituteGuard(
     LLevel() => l,
     LVar(:final index) => () {
       final atom = _AtomRef(0, index);
+      if (!fresh.containsKey(atom)) return l;
       if (positive.contains(atom)) return LSucc(LVar(fresh[atom]!));
       return lZero;
     }(),
     LMeta(:final id) => () {
       final atom = _AtomRef(1, id);
+      if (!fresh.containsKey(atom)) return l;
       if (positive.contains(atom)) return LSucc(LVar(fresh[atom]!));
       return lZero;
     }(),
@@ -416,8 +437,7 @@ Level _substituteGuard(
     LImax(:final lhs, :final rhs) => () {
       final left = normalizeLevel(walk(lhs));
       final right = normalizeLevel(walk(rhs));
-      final rightCanonical = _canonical(right);
-      if (rightCanonical.isZero) return lZero;
+      if (_zeroPredicate(right) == _ZeroKind.alwaysZero) return lZero;
       return normalizeLevel(LMax(left, right));
     }(),
   };
@@ -446,19 +466,33 @@ bool _canonicalEqual(_Canonical a, _Canonical b) {
   return true;
 }
 
-bool _withGuards(Level a, Level b, bool Function(Level, Level) decide) {
-  final atoms = _collectAtoms(a, b);
-  if (atoms.length > 16) {
-    // Exact enumeration is exponential. No typing rule constructs imax
-    // today, and the bound keeps a malformed diagnostic from hanging.
-    throw StateError(
-      'level imax decision exceeded 16 guard atoms (${atoms.length})',
-    );
-  }
+int _maxLevelVarIndex(Level a, Level b) {
   var maxVar = 0;
-  for (final atom in atoms) {
-    if (atom.kind == 0 && atom.id > maxVar) maxVar = atom.id;
+  void walk(Level l) {
+    switch (l) {
+      case LLevel() || LMeta():
+        break;
+      case LVar(:final index):
+        if (index > maxVar) maxVar = index;
+      case LSucc(:final of):
+        walk(of);
+      case LMax(:final lhs, :final rhs) || LImax(:final lhs, :final rhs):
+        walk(lhs);
+        walk(rhs);
+    }
   }
+
+  walk(a);
+  walk(b);
+  return maxVar;
+}
+
+bool _withGuards(Level a, Level b, bool Function(Level, Level) decide) {
+  final atoms = _collectGuardAtoms(a, b);
+  // Fresh guard variables must avoid every variable already present, not
+  // just the guard set, or a symbolic variable outside the guards would be
+  // captured by a fresh index.
+  final maxVar = _maxLevelVarIndex(a, b);
   final fresh = <_AtomRef, int>{
     for (var i = 0; i < atoms.length; i++) atoms[i]: maxVar + 1 + i,
   };
@@ -470,7 +504,7 @@ bool _withGuards(Level a, Level b, bool Function(Level, Level) decide) {
     }
     final left = _substituteGuard(a, positive, fresh);
     final right = _substituteGuard(b, positive, fresh);
-    if (!decide(left, right)) return false;
+    if (!decide(normalizeLevel(left), normalizeLevel(right))) return false;
   }
   return true;
 }

@@ -307,6 +307,64 @@ void main() {
     }
   });
 
+  test('alpha-renamed level parameters leave the core identical', () {
+    const firstPath = 'test/fixtures/poly_levels.export.json';
+    const secondPath = 'test/fixtures/poly_levels_alpha.export.json';
+    final first = loadArtifact(firstPath);
+    final second = loadArtifact(secondPath);
+    final firstSummary = checkArtifact(first);
+    final secondSummary = checkArtifact(second);
+    expect(first.formatVersion, 3);
+    expect(second.formatVersion, 3);
+    expect(first.capabilities, second.capabilities);
+    expect(first.coreSha256, second.coreSha256);
+    expect(firstSummary.declarations, secondSummary.declarations);
+    expect(firstSummary.inductives, secondSummary.inductives);
+    expect(firstSummary.definitions, secondSummary.definitions);
+    expect(firstSummary.groups, secondSummary.groups);
+    final firstRaw =
+        jsonDecode(File(firstPath).readAsStringSync()) as Map<String, Object?>;
+    final secondRaw =
+        jsonDecode(File(secondPath).readAsStringSync()) as Map<String, Object?>;
+    expect(canonicalJson(firstRaw['core']), canonicalJson(secondRaw['core']));
+  });
+
+  test('checker level algebra handles nested imax and guard variables', () {
+    const nested = LMax(LMax(LImax(LVar(0), LVar(1)), LVar(2)), LVar(3));
+    expect(
+      levelEq(
+        nested,
+        const LMax(LMax(LImax(LVar(0), LVar(1)), LVar(2)), LVar(3)),
+      ),
+      isTrue,
+    );
+    expect(
+      levelLeq(
+        const LImax(LVar(0), LMax(LVar(1), LVar(2))),
+        const LMax(LVar(0), LMax(LVar(1), LVar(2))),
+      ),
+      isTrue,
+    );
+    expect(
+      levelEq(
+        const LImax(LVar(0), LMax(LVar(1), LVar(2))),
+        const LMax(LVar(0), LMax(LVar(1), LVar(2))),
+      ),
+      isFalse,
+    );
+    Level wide = const LVar(0);
+    for (var i = 1; i < 20; i++) {
+      wide = LMax(wide, LVar(i));
+    }
+    expect(levelLeq(wide, wide), isTrue);
+    expect(
+      levelLeq(const LImax(LVar(20), LVar(21)), const LMax(LVar(20), LVar(21))),
+      isTrue,
+    );
+    // The fresh variable for guard u0 must not capture the non-guard u1.
+    expect(levelLeq(const LImax(LVar(1), LVar(0)), const LVar(0)), isFalse);
+  });
+
   test('a format version newer than the checker rejects', () {
     final artifact = _toy();
     final manifest = artifact['manifest']! as Map<String, Object?>;

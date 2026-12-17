@@ -5,7 +5,7 @@
 /// declaration's level-parameter list, successor, maximum, and impredicative
 /// maximum. Entailment and equality are decided by canonical max-plus forms;
 /// an expression containing imax is decided by enumerating the zero/positive
-/// guards of the atoms it mentions.
+/// guards of the variables in the right operands of its imax nodes.
 library;
 
 /// A universe level.
@@ -241,15 +241,17 @@ Level _guardSubstitute(
   Level walk(Level l) => switch (l) {
     LConst() => l,
     LVar(:final index) =>
-      positiveVars.contains(index)
-          ? LSucc(LVar(freshIndex[index]!))
-          : levelZero,
+      freshIndex.containsKey(index)
+          ? (positiveVars.contains(index)
+              ? LSucc(LVar(freshIndex[index]!))
+              : levelZero)
+          : l,
     LSucc(:final of) => _normalize(LSucc(walk(of))),
     LMax(:final lhs, :final rhs) => _normalize(LMax(walk(lhs), walk(rhs))),
     LImax(:final lhs, :final rhs) => () {
       final left = _normalize(walk(lhs));
       final right = _normalize(walk(rhs));
-      if (_atomsOf(right).isZero) return levelZero;
+      if (_zeroClass(right) == _ZeroClass.alwaysZero) return levelZero;
       return _normalize(LMax(left, right));
     }(),
   };
@@ -282,7 +284,7 @@ Level _normalize(Level level) {
           return _normalize(LMax(left, LMax(right.lhs, right.rhs)));
         }
       }
-      if (left is LImax || right is LImax) return LMax(left, right);
+      if (levelHasImax(left) || levelHasImax(right)) return LMax(left, right);
       return _rebuildAtoms(_mergeAtoms(_atomsOf(left), _atomsOf(right)));
     case LImax(:final lhs, :final rhs):
       final left = _normalize(lhs);
@@ -317,14 +319,51 @@ Level _rebuildAtoms(_Atoms atoms) {
   return result;
 }
 
-Set<int> _variablesOf(Level a, Level b) {
+Set<int> _guardVariablesOf(Level a, Level b) {
   final vars = <int>{};
+  void collectAll(Level l, Set<int> out) {
+    switch (l) {
+      case LConst():
+        break;
+      case LVar(:final index):
+        out.add(index);
+      case LSucc(:final of):
+        collectAll(of, out);
+      case LMax(:final lhs, :final rhs) || LImax(:final lhs, :final rhs):
+        collectAll(lhs, out);
+        collectAll(rhs, out);
+    }
+  }
+
+  void walk(Level l) {
+    switch (l) {
+      case LImax(:final lhs, :final rhs):
+        collectAll(rhs, vars);
+        walk(lhs);
+        walk(rhs);
+      case LSucc(:final of):
+        walk(of);
+      case LMax(:final lhs, :final rhs):
+        walk(lhs);
+        walk(rhs);
+      case LConst() || LVar():
+        break;
+    }
+  }
+
+  walk(a);
+  walk(b);
+  return vars;
+}
+
+int _maxVariableIndex(Level a, Level b) {
+  var maxVar = -1;
   void walk(Level l) {
     switch (l) {
       case LConst():
         break;
       case LVar(:final index):
-        vars.add(index);
+        if (index > maxVar) maxVar = index;
       case LSucc(:final of):
         walk(of);
       case LMax(:final lhs, :final rhs) || LImax(:final lhs, :final rhs):
@@ -335,15 +374,14 @@ Set<int> _variablesOf(Level a, Level b) {
 
   walk(a);
   walk(b);
-  return vars;
+  return maxVar;
 }
 
 bool _withGuards(Level a, Level b, bool Function(Level, Level) decide) {
-  final vars = _variablesOf(a, b).toList()..sort();
-  var maxVar = -1;
-  for (final v in vars) {
-    if (v > maxVar) maxVar = v;
-  }
+  final vars = _guardVariablesOf(a, b).toList()..sort();
+  // Fresh guard variables avoid every variable already present, not just the
+  // guard set, so a non-guard variable is never captured.
+  final maxVar = _maxVariableIndex(a, b);
   final fresh = <int, int>{
     for (var i = 0; i < vars.length; i++) vars[i]: maxVar + 1 + i,
   };

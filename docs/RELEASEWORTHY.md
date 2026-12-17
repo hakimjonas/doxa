@@ -124,7 +124,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-17)
 
-Verified on 2026-12-17: kernel 1084 tests, tooling 1088 tests, checker 101
+Verified on 2026-12-17: kernel 1096 tests, tooling 1088 tests, checker 103
 tests, and stdlib 6 tests; the doc-block run checks 77 blocks, 24 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `ca9733e8b064b5be41d8b1d6965d52f01a60566b9cb72fdd2bd134acd186d0b5`

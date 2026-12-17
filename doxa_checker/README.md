@@ -54,8 +54,10 @@ eliminator type, the branch-equation context, conversion with absolute de
 Bruijn levels, typing, group shape, and the toy-artifact checks. Schema v3
 level parameters, level variables, level arguments on references, `succ`,
 `max`, and `imax` are checked by `doxa_checker/lib/src/level.dart`, with
-canonical max-plus forms and guard enumeration; levels in values and
-references are compared and declaration level arguments are substituted.
+canonical max-plus forms, compound `imax`-containing levels kept structurally,
+and guard enumeration over the variables in `imax` right operands without an
+atom-count bound; levels in values and references are compared and declaration
+level arguments are substituted.
 
 The rational-v1 fragment passes all 638 declarations with all 35 recursion
 groups verified. The package-wide `stdlib` fragment passes all 641

@@ -2738,22 +2738,33 @@ Level _resolveWithAssignment(
   MetaContext metas,
   Map<int, Level> assignment,
 ) {
-  Level walk(Level l) => switch (l) {
+  Level walk(Level l, Set<int> visiting) => switch (l) {
     LLevel() || LVar() => l,
     LMeta(:final id) => () {
-      final assigned = assignment[id];
-      if (assigned != null) return walk(assigned);
-      if (id >= 0 && id < metas.levelMetaCount) {
-        final entry = metas.lookupLevel(id);
-        if (entry is LevelMetaSolved) return walk(entry.solution);
+      if (!visiting.add(id)) return l;
+      try {
+        final assigned = assignment[id];
+        if (assigned != null) return walk(assigned, visiting);
+        if (id >= 0 && id < metas.levelMetaCount) {
+          final entry = metas.lookupLevel(id);
+          if (entry is LevelMetaSolved) return walk(entry.solution, visiting);
+        }
+        return l;
+      } finally {
+        visiting.remove(id);
       }
-      return l;
     }(),
-    LSucc(:final of) => LSucc(walk(of)),
-    LMax(:final lhs, :final rhs) => LMax(walk(lhs), walk(rhs)),
-    LImax(:final lhs, :final rhs) => LImax(walk(lhs), walk(rhs)),
+    LSucc(:final of) => LSucc(walk(of, visiting)),
+    LMax(:final lhs, :final rhs) => LMax(
+      walk(lhs, visiting),
+      walk(rhs, visiting),
+    ),
+    LImax(:final lhs, :final rhs) => LImax(
+      walk(lhs, visiting),
+      walk(rhs, visiting),
+    ),
   };
-  return normalizeLevel(walk(level));
+  return normalizeLevel(walk(level, <int>{}));
 }
 
 void _collectLevelSubterms(Level level, Set<Level> out) {
@@ -2778,9 +2789,10 @@ int _levelSuccDepth(Level level) => switch (level) {
   LLevel() || LVar() || LMeta() => 0,
 };
 
-List<Level> _levelCandidates(
+Map<int, List<Level>> _levelCandidates(
   List<DeferredLevelConstraint> constraints,
   MetaContext metas,
+  List<int> unsolvedIds,
 ) {
   final subterms = <Level>{const LLevel(0)};
   var maxDepth = 0;
@@ -2794,22 +2806,82 @@ List<Level> _levelCandidates(
     if (d1 > maxDepth) maxDepth = d1;
     if (d2 > maxDepth) maxDepth = d2;
   }
-  final candidates = <Level>{};
+  final baseCandidates = <Level>{const LLevel(0)};
+  final rigidSubterms = <Level>[];
   for (final sub in subterms) {
-    var current = sub;
+    if (levelContainsMeta(sub)) continue;
+    final resolved = normalizeLevel(sub);
+    rigidSubterms.add(resolved);
+    var current = resolved;
     for (var i = 0; i <= maxDepth + 1; i++) {
-      if (!levelContainsMeta(current)) {
-        final resolved = normalizeLevel(current);
-        if (!levelContainsImax(resolved) || sub == const LLevel(0)) {
-          candidates.add(resolved);
-        }
+      if (!levelContainsImax(current) || i == 0 && resolved == lZero) {
+        baseCandidates.add(current);
       }
-      current = LSucc(current);
+      current = normalizeLevel(LSucc(current));
     }
   }
-  candidates.add(const LLevel(0));
-  final list = candidates.toList()..sort(levelCompare);
-  return list;
+  // Include the maximum of all rigid subterms as an additional candidate for
+  // systems whose least solution is a join not present as a subterm.
+  if (rigidSubterms.isNotEmpty) {
+    var allRigid = rigidSubterms.first;
+    for (var i = 1; i < rigidSubterms.length; i++) {
+      allRigid = levelMax(allRigid, rigidSubterms[i]);
+    }
+    if (!levelContainsImax(allRigid)) baseCandidates.add(allRigid);
+  }
+
+  // Direct lower bounds on each unsolved meta: a constraint `left <= ?m`
+  // requires the assignment to be at least `left`. The join of all such
+  // bounds is a candidate even when it is not a syntactic subterm of any
+  // single constraint (for example `u <= ?w` and `v <= ?w` need
+  // `?w = max(u, v)`).
+  final lowerBounds = <int, List<Level>>{
+    for (final id in unsolvedIds) id: <Level>[],
+  };
+  for (final c in constraints) {
+    if (c.relation != LevelConstraintRelation.leq) continue;
+    final right = normalizeLevel(
+      _resolveWithAssignment(c.right, metas, const {}),
+    );
+    final id = bareLevelMetaId(right);
+    if (id == null || !lowerBounds.containsKey(id)) continue;
+    final left = normalizeLevel(
+      _resolveWithAssignment(c.left, metas, const {}),
+    );
+    if (levelMetaIds(left).contains(id)) continue;
+    lowerBounds[id]!.add(left);
+  }
+
+  final byMeta = <int, List<Level>>{};
+  for (final id in unsolvedIds) {
+    final accepted = <Level>{};
+    void addCandidate(Level level) {
+      if (levelMetaIds(level).contains(id)) return;
+      var current = normalizeLevel(level);
+      for (var i = 0; i <= maxDepth + 1; i++) {
+        accepted.add(current);
+        current = normalizeLevel(LSucc(current));
+      }
+    }
+
+    for (final candidate in baseCandidates) {
+      addCandidate(candidate);
+    }
+    final bounds = lowerBounds[id]!..sort(levelCompare);
+    for (final bound in bounds) {
+      addCandidate(bound);
+    }
+    if (bounds.isNotEmpty) {
+      var join = bounds.first;
+      for (var i = 1; i < bounds.length; i++) {
+        join = levelMax(join, bounds[i]);
+      }
+      addCandidate(join);
+    }
+    final list = accepted.toList()..sort(levelCompare);
+    byMeta[id] = list.isEmpty ? <Level>[lZero] : list;
+  }
+  return byMeta;
 }
 
 bool _levelConstraintHolds(
@@ -2855,25 +2927,7 @@ void _finalizeLevelMetas(MetaContext metas, {DoxaSpan? fallbackSpan}) {
     metas.drainConstraints();
     return;
   }
-  final candidates = _levelCandidates(active, metas);
-  if (candidates.isEmpty) {
-    throw LevelConstraintFailed(
-      constraintId: active.isEmpty ? 0 : active.first.id,
-      relation:
-          active.isEmpty
-              ? '='
-              : (active.first.relation == LevelConstraintRelation.eq
-                  ? '='
-                  : '<='),
-      left: active.isEmpty ? '?' : _renderKernelLevel(active.first.left),
-      right: active.isEmpty ? '?' : _renderKernelLevel(active.first.right),
-      span:
-          active.isEmpty
-              ? (fallbackSpan ?? DoxaSpan.synthetic)
-              : (active.first.origin ?? fallbackSpan ?? DoxaSpan.synthetic),
-      substitution: _renderLevelSubstitution(metas),
-    );
-  }
+  final candidates = _levelCandidates(active, metas, unsolvedIds);
   final assignment = <int, Level>{};
 
   bool search(int index) {
@@ -2884,7 +2938,7 @@ void _finalizeLevelMetas(MetaContext metas, {DoxaSpan? fallbackSpan}) {
       return true;
     }
     final id = unsolvedIds[index];
-    for (final candidate in candidates) {
+    for (final candidate in candidates[id]!) {
       assignment[id] = candidate;
       var feasible = true;
       for (final c in active) {

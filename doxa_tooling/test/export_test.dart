@@ -1247,6 +1247,7 @@ val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
       _decl(polySummary, 'poly_levels/sample')['body'],
       isA<Map<String, Object?>>(),
     );
+    expect(result.text, isNot(contains('"tag":"meta"')));
   });
 
   test('alpha-renaming level parameters leaves the core identical', () {
