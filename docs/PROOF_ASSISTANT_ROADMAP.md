@@ -32,9 +32,9 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1115 | `cd doxa && dart test` |
-| Tooling tests | 1099 | `cd doxa_tooling && dart test` |
-| Checker tests | 104 | `cd doxa_checker && dart test` |
+| Kernel tests | 1121 | `cd doxa && dart test` |
+| Tooling tests | 1100 | `cd doxa_tooling && dart test` |
+| Checker tests | 111 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 77 checked, 24 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export (rational-v1 slice) | 638 declarations, 1.23 MB; file SHA-256 `0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |

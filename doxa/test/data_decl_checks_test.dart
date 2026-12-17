@@ -3,7 +3,9 @@
 library;
 
 import 'package:doxa/src/elab.dart';
+import 'package:doxa/src/level.dart';
 import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/prelude.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
@@ -18,6 +20,20 @@ SProgram _parse(String src) {
 }
 
 TopEnv _elab(String src) => elabProgram(_parse(src));
+
+bool _dataDeclHasLevelMeta(DataDecl d) {
+  bool has(Term t) => termContainsLevelMeta(t);
+  return d.params.any((e) => has(e.type)) ||
+      d.indices.any((e) => has(e.type)) ||
+      has(d.sort) ||
+      d.ctors.any(
+        (c) =>
+            c.args.any((e) => has(e.type)) ||
+            c.resultIndices.any(has) ||
+            c.resultParams.any(has) ||
+            has(c.type),
+      );
+}
 
 void main() {
   group('constructor argument sorts', () {
@@ -264,6 +280,80 @@ typeclass Eqb[A: Type] {
           );
         }
       }
+    });
+  });
+
+  group('SProp constructor fields', () {
+    test('an SProp inductive accepts an SProp-sorted quotient field', () {
+      final env = _elab('''
+data P : Prop { p : P; }
+data SP : SProp { sp : SP; }
+fun relSP(x: SP, y: SP): Prop := P
+data SBox : SProp {
+  box : (q: Quot(SP, relSP)) -> SBox;
+}
+''');
+      expect(env.lookupData('SBox'), isNotNull);
+    });
+
+    test('an SProp inductive rejects a non-SProp quotient field', () {
+      expect(
+        () => _elab('''
+data Unit : Type { unit : Unit; }
+data P : Prop { p : P; }
+fun relU(x: Unit, y: Unit): Prop := P
+data Bad : SProp {
+  bad : (q: Quot(Unit, relU)) -> Bad;
+}
+'''),
+        throwsA(
+          isA<SPropFieldNotProofIrrelevant>().having(
+            (e) => e.fieldName,
+            'fieldName',
+            'q',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('polymorphic data declarations', () {
+    const polyBox = '''
+data Box.{u}[A: Type (u)] : Type (u) {
+  box : (x: A) -> Eq A x x -> Box A;
+}
+''';
+
+    test('checkProgram returns data declarations with no level metas', () {
+      final env = checkProgram(_parse('$preludeSource\n$polyBox'));
+      final box = env.lookupData('Box')!;
+      expect(box.levelParams, ['u']);
+      expect(env.dataDecls.where(_dataDeclHasLevelMeta), isEmpty);
+    });
+
+    test('elabDecl and checkDeclResult return data declarations with no level '
+        'metas', () {
+      final prelude = loadPrelude();
+      final env = TopEnv(
+        prelude.bindings,
+        prelude.dataDecls,
+        const {},
+        prelude.namespaceBindings,
+      );
+      final produced = elabDecl(env, _parse(polyBox).decls.single);
+      expect(produced.dataDecls, hasLength(1));
+      expect(_dataDeclHasLevelMeta(produced.dataDecls.single), isFalse);
+      final checked = checkDeclResult(
+        TopEnv(
+          env.bindings,
+          [...env.dataDecls, ...produced.dataDecls],
+          env.classRegistry,
+          env.namespaceBindings,
+        ),
+        produced,
+      );
+      expect(checked, isNotEmpty);
+      expect(_dataDeclHasLevelMeta(produced.dataDecls.single), isFalse);
     });
   });
 }

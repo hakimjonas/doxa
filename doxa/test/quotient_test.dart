@@ -797,6 +797,41 @@ void main() {
       );
     });
 
+    test(
+      'VQuotSound classifies as a Prop-sorted proof without an Eq value',
+      () {
+        final ctx = _natEqCtx();
+        final soundV = eval(
+          TQuotSound(
+            const TConstr('Nat', 'zero', []),
+            const TConstr('Nat', 'zero', []),
+            _natRefl(),
+          ),
+          ctx.env,
+        );
+        expect(soundV, isA<VQuotSound>());
+        expect(
+          isProofSortedType(const VProofType(), const <DataDecl>[]),
+          isTrue,
+        );
+        expect(isProofSortedType(const VProofType(), _natDataDecls()), isTrue);
+        final otherV = eval(
+          TQuotSound(
+            const TConstr('Nat', 'zero', []),
+            const TConstr('Nat', 'zero', []),
+            _natRefl(),
+          ),
+          ctx.env,
+        );
+        // Conversion succeeds with a registry that has no Eq declaration, so
+        // the classifier does not fabricate an Eq value to read its sort.
+        expect(
+          conv(0, soundV, otherV, dataDecls: _natDataDecls()),
+          isA<ConvOk>(),
+        );
+      },
+    );
+
     // --- Parser tests ---
 
     test('parse Quot(Type, ...)', () {

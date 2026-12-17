@@ -66,6 +66,19 @@ final class VSProp extends Value {
   const VSProp();
 }
 
+/// The internal type of a proof whose proposition is not reconstructed by
+/// the irrelevance classifier.
+///
+/// `_inferValueType` returns this for a `VQuotSound`, whose type is the
+/// `Prop`-sorted equality of two quotient injections. The sentinel gives the
+/// classifier a well-formed `Prop`-sorted type without fabricating an
+/// arity-incomplete `Eq` application. It is internal to sort classification
+/// and never reaches evaluation or quotation.
+final class VProofType extends Value {
+  /// Creates the proof-type sentinel.
+  const VProofType();
+}
+
 /// A lambda value: its evaluated domain (needed by [quote]) and the
 /// body-plus-environment closure waiting for an argument.
 ///

@@ -575,12 +575,14 @@ data Vec[A: Type]: Nat -> Type {
 ```
 
 The elaborator checks constructor result shapes, verbatim result parameters,
-argument sorts, and positivity. A `Type n` inductive admits a constructor
-argument whose type has sort `Type m` with `m <= n`; arguments whose types are
-`Prop`- or `SProp`-sorted are admitted. A `Prop` or `SProp` inductive admits
-constructor arguments of any sort; `Prop` keeps its large-elimination
-restriction, and `SProp` keeps its field restriction. Parameters are part of the inductive's
-type, not its constructor arguments, so a `Type n` inductive may take a
+argument sorts, positivity, and the SProp field restriction. A `Type n`
+inductive admits a constructor argument whose type has sort `Type m` with
+`m <= n`; arguments whose types are `Prop`- or `SProp`-sorted are admitted. A
+`Prop` inductive admits constructor arguments of any sort and keeps its
+large-elimination restriction. An `SProp` inductive keeps the SProp field
+restriction: every constructor field must be SProp-sorted, or the declaration
+is rejected with `SPropFieldNotProofIrrelevant`. Parameters are part of the
+inductive's type, not its constructor arguments, so a `Type n` inductive may take a
 parameter whose type lives in a higher universe, as `Sigma[A: Type, B: A ->
 Type]` does. Every constructor result applies the declaration's parameters as
 bound variables, in order; a result such as `D Nat` for a parameter `A` is
@@ -588,7 +590,8 @@ rejected as `DataResultParamMismatch`. An argument sort outside the
 declaration's sort is rejected as `DataCtorArgSortMismatch`. The elaborator
 records data declarations and constructors for checking, matching, projections,
 and derived eliminator bindings, and records each constructor's result
-parameters in `CtorDecl.resultParams`.
+parameters in `CtorDecl.resultParams`. The independent checker applies the same
+constructor argument-sort and SProp field checks.
 
 Product-form data declarations contain fields whose result types do not refer to the data name. The parser desugars such a declaration to its own single `mk` constructor, scoped to that record:
 

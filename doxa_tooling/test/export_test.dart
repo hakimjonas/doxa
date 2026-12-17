@@ -1109,6 +1109,60 @@ fun withUnrelatedMatch(m: Nat): Nat decreases (m) decreasing_by {
     );
   });
 
+  test('a polymorphic data declaration exports with concrete Eq levels', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-poly-data-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/poly_data.doxa';
+    File(path).writeAsStringSync('''
+data Box.{u}[A: Type (u)] : Type (u) {
+  box : (x: A) -> Eq A x x -> Box A;
+}
+''');
+    final root = moduleIdForPath(path);
+    final result = exportFragment(
+      root: _source(path),
+      allowedModules: {root, preludeModuleId},
+      fragmentName: 'poly-v1',
+      outDir: Directory('${dir.path}/out'),
+      write: false,
+    );
+    final json = _json(result);
+    final box = _decl(json, '$root/Box');
+    expect(box['levelParamCount'], 1);
+    expect(box['params'], [
+      {
+        'name': 'A',
+        'type': {
+          'tag': 'type',
+          'level': {'tag': 'var', 'index': 0},
+        },
+      },
+    ]);
+    final ctor =
+        (box['constructors'] as List<dynamic>).single as Map<String, Object?>;
+    bool hasEqAtVar0(Object? node) {
+      if (node is Map) {
+        if (node['tag'] == 'data' &&
+            node['id'] == 'doxa_stdlib/stdlib/prelude/Eq') {
+          final levels = node['levels'];
+          if (levels is List &&
+              levels.length == 1 &&
+              levels.single is Map &&
+              (levels.single as Map)['tag'] == 'var' &&
+              (levels.single as Map)['index'] == 0) {
+            return true;
+          }
+        }
+        return node.values.any(hasEqAtVar0);
+      }
+      if (node is List) return node.any(hasEqAtVar0);
+      return false;
+    }
+
+    expect(hasEqAtVar0(ctor['type']), isTrue);
+    expect(result.text, isNot(contains('"tag":"meta"')));
+  });
+
   test('reserved quotient terms carry the quotient sort', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-quot-sort-');
     addTearDown(() => dir.deleteSync(recursive: true));

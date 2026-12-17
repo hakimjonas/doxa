@@ -86,10 +86,12 @@ checks are:
   `CtorDecl.resultParams` carries these terms; the checker verifies them and
   rejects a mismatch with `DataResultParamMismatch`.
 - Argument sorts: a `Type n` inductive admits an argument whose type has sort
-  `Type m` when `m <= n`, and admits `Prop` and `SProp` arguments. A `Prop` or
-  `SProp` inductive admits an argument of any sort; `Prop` keeps its
-  large-elimination restriction and `SProp` keeps its field check. A mismatch
-  is `DataCtorArgSortMismatch`.
+  `Type m` when `m <= n`, and admits `Prop` and `SProp` arguments. A `Prop`
+  inductive admits an argument of any sort and keeps its large-elimination
+  restriction. An `SProp` inductive admits an argument of any sort subject to
+  the SProp field restriction: every constructor field must be SProp-sorted,
+  or the declaration is rejected with `SPropFieldNotProofIrrelevant`. A sort
+  mismatch is `DataCtorArgSortMismatch`.
 - Constructor telescopes are well formed under the parameters and the preceding
   arguments.
 
@@ -99,7 +101,10 @@ and as a constructor argument, so `Sigma.sigmaPair` carried a `Type 1` field
 in a `Type 0` inductive. It is now the parameterized pair
 `Sigma[A: Type, B: A -> Type]`, and the checker accepts it. The kernel's
 `_elabDataCtors` in `doxa/lib/src/elab.dart` performs these checks and raises
-the two diagnostics.
+`DataCtorArgSortMismatch`, `DataResultParamMismatch`, and
+`SPropFieldNotProofIrrelevant`. The independent checker applies the same
+constructor argument-sort check (`CtorArgSort`) and SProp field check
+(`SPropFieldNotProofIrrelevant`).
 
 Every reference to `D` supplies the parameters positionally, followed by the
 indices: the core term is `D p... i...`. A constructor term `C p... a...`

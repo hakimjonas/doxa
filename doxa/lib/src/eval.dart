@@ -4175,6 +4175,7 @@ Object _drive(
           case VQuot():
           case VQuotMk():
           case VQuotSound():
+          case VProofType():
           case VUnknown():
             throw StateError(
               'apply: attempted to apply a non-function value '
@@ -4195,6 +4196,11 @@ Object _drive(
 
           case VUnknown():
             step = const _YieldT(TUnknown());
+
+          case VProofType():
+            throw StateError(
+              'quote: internal proof-type sentinel is not a term',
+            );
 
           case VProp():
             step = const _YieldT(TProp());
@@ -6449,8 +6455,8 @@ Value _sortTermToValue(Term sort) => switch (sort) {
 ///
 /// Used by the Prop-irrelevance check at conv mismatch sites. The
 /// returned Value only needs to be a suitable input to
-/// [_isPropSorted]; any value shape outside {VProp, VType, VPi, VData}
-/// is "unclassifiable" for irrelevance purposes and returns null.
+/// [_isPropSorted]; any value shape outside {VProp, VType, VPi, VData,
+/// VProofType} is "unclassifiable" for irrelevance purposes and returns null.
 ///
 /// - `VType(n) → VType(n+1)`.
 /// - `VProp → VType(1)` (Prop : Type 1, SPEC §8.2).
@@ -6462,6 +6468,8 @@ Value _sortTermToValue(Term sort) => switch (sort) {
 /// - `VConstr(dataName, …) → dataDecl.sort` of the parent data
 ///   (ctors live in the data's sort; params/indices don't matter
 ///   for sort classification).
+/// - `VQuotSound → VProofType`, the `Prop`-sorted sentinel for the equality
+///   proposition it inhabits.
 /// - `VRec`, `VLam`, `VMatch`, `VNeutral` → null. These either need
 ///   ctx (for binder / topBinding resolution) or don't admit a
 ///   direct classification at the registry level.
@@ -6533,20 +6541,15 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
     case VDelayed():
     case VQuotMk():
     case VQuotLift():
+    case VProofType():
       return null;
     case VQuotInd():
       return null;
-    case VQuotSound(:final lhs):
+    case VQuotSound():
       // `Quot.sound p` inhabits `Eq (Quot A R) (mk a) (mk b)`, which is
-      // Prop-sorted. Only the sort matters to the irrelevance check that
-      // calls this, and `_isPropSorted` classifies by the name alone, so an
-      // argument-less `Eq` sentinel is enough (and no fields are needed on
-      // the value).
-      final lhsLevel =
-          lhs is VQuotMk && lhs.sort is VType
-              ? (lhs.sort as VType).level
-              : lZero;
-      return VData('Eq', const <Value>[], levels: [lhsLevel]);
+      // Prop-sorted. The classifier only needs that sort, not the equality's
+      // operands.
+      return const VProofType();
   }
 }
 
@@ -6571,6 +6574,9 @@ bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
     case VType():
       // Value lives in Type n, not Prop.
       return false;
+    case VProofType():
+      // The classifier's sentinel for a Prop-sorted proof type.
+      return true;
     case VData(:final name):
       // The inductive's declared sort decides it.
       for (final d in dataDecls) {
@@ -6611,6 +6617,7 @@ bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
       return true;
     case VProp():
     case VType():
+    case VProofType():
       return false;
     case VData(:final name):
       for (final d in dataDecls) {

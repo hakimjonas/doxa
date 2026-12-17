@@ -2638,7 +2638,7 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
           declaredTerm: binding.term,
         );
       }
-      return _finishDeclResult(result, metas);
+      return _finishDeclBindings(result.bindings, metas);
     }
     // Pre-seed self-referencing bindings (decreases funs that
     // reference themselves via TTop).  Without this, checking the
@@ -2664,13 +2664,13 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
         final expectedV = eval(binding.type, ctx.env);
         check(ctx, binding.term, expectedV);
       }
-      return _finishDeclResult(result, metas);
+      return _finishDeclBindings(result.bindings, metas);
     }
     final ctx = _ctxWithMetas(topEnv.toCtx(), metas);
     for (final binding in result.bindings) {
       check(ctx, binding.term, eval(binding.type, ctx.env));
     }
-    return _finishDeclResult(result, metas);
+    return _finishDeclBindings(result.bindings, metas);
   }
   // Pre-scope the whole group by installing each member as a stub
   // in topBindings. The stub's type is the member's declared type;
@@ -2712,53 +2712,7 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
         metas != null ? inlineSolvedMetas(binding.term, metas) : binding.term;
     check(groupCtx, term, memberTypes[i]);
   }
-  return _finishDeclResult(result, metas);
-}
-
-/// Finalize bindings and the declaration's data registry records.
-///
-/// Level metavariables are per-declaration; a `DataDecl` produced by the
-/// declaration (a class dictionary, a polymorphic inductive) is merged by
-/// callers from [result.dataDecls], so its terms must carry the same
-/// finalized levels as the bindings.
-List<TopBinding> _finishDeclResult(DeclResult result, MetaContext? metas) {
-  final bindings = _finishDeclBindings(result.bindings, metas);
-  if (metas != null && result.dataDecls.isNotEmpty) {
-    for (var i = 0; i < result.dataDecls.length; i++) {
-      result.dataDecls[i] = _finalizeDataDecl(result.dataDecls[i], metas);
-    }
-  }
-  return bindings;
-}
-
-DataDecl _finalizeDataDecl(DataDecl d, MetaContext metas) {
-  Term t(Term term) => inlineSolvedMetas(term, metas);
-  List<TelescopeEntry> telescope(List<TelescopeEntry> entries) => [
-    for (final e in entries) TelescopeEntry(e.name, t(e.type), e.span),
-  ];
-  return DataDecl(
-    name: d.name,
-    params: telescope(d.params),
-    indices: telescope(d.indices),
-    sort: t(d.sort),
-    ctors: [
-      for (final c in d.ctors)
-        CtorDecl(
-          dataName: c.dataName,
-          name: c.name,
-          args: telescope(c.args),
-          resultIndices: [for (final r in c.resultIndices) t(r)],
-          resultParams: [for (final r in c.resultParams) t(r)],
-          type: t(c.type),
-          source: c.source,
-          span: c.span,
-        ),
-    ],
-    paramsCovariant: d.paramsCovariant,
-    levelParams: d.levelParams,
-    source: d.source,
-    span: d.span,
-  );
+  return _finishDeclBindings(result.bindings, metas);
 }
 
 /// Audit every solved term-meta's solution against the type recorded
@@ -14449,6 +14403,8 @@ bool _termIsSPropSorted(Term t, List<DataDecl> dataDecls) {
           if (d.name == name) return d.sort is TSProp;
         }
         return false;
+      case TQuot(:final sort):
+        return sort is TSProp;
       default:
         return false;
     }
@@ -14457,11 +14413,12 @@ bool _termIsSPropSorted(Term t, List<DataDecl> dataDecls) {
 
 /// True iff an argument sort is admitted by the declaration's sort.
 ///
-/// `Type n` admits `Type m` with `m <= n`, and admits `Prop` and
-/// `SProp` arguments. `Prop` keeps the large-elimination restriction
-/// and imposes no further argument-sort restriction. `SProp` keeps the
-/// constructor-field check. Non-concrete levels are rejected
-/// conservatively; the surface language writes only concrete levels.
+/// `Type n` admits `Type m` when `subtype` proves `m <= n` under the
+/// context's level constraints; symbolic and compound levels are checked
+/// by that entailment. `Type n` also admits `Prop` and `SProp` arguments.
+/// `Prop` and `SProp` admit arguments of any sort: `Prop` keeps the
+/// large-elimination restriction and `SProp` keeps the constructor-field
+/// check in `_elabDataCtors`.
 bool _ctorArgSortAllowed(
   Term dataSort,
   Value argSort,

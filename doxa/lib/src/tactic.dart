@@ -2386,7 +2386,7 @@ List<Value> _valueSubterms(Value value, int level) {
   void visit(Value v, int lvl) {
     out.add(v);
     switch (v) {
-      case VType() || VUnknown() || VProp() || VSProp():
+      case VType() || VUnknown() || VProp() || VSProp() || VProofType():
         break;
       case VLazy():
         visit(v.force(), lvl);
