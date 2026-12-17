@@ -6,6 +6,56 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Universe-polymorphic prelude `Eq` and sort-preserving quotients (item 6b)**
+
+- Declared the prelude equality as `Eq.{u}[A: Type (u)] : A -> A -> Prop` in
+  `doxa_stdlib/lib/stdlib/prelude.doxa` and the embedded
+  `doxa/lib/src/prelude.dart`. `Eq` references infer their level argument, the
+  derived `Eq.rec` and `Eq.rect` carry the level parameter, and declaration
+  finalization inlines solved levels into stored data declarations so later
+  declarations do not see stale level metavariables. Kernel and surface `Eq`
+  tests cover carriers at levels 0 and 1.
+- Made quotients sort-preserving in terms, values, evaluation, elaboration,
+  tactics, diagnostics, and quotation: `Quot(A, R)` takes the carrier's sort
+  (`Type n`, `Prop`, or `SProp`), and `mk` carries that sort. `lift` requires a
+  `Type`-sorted result at any level (`QuotLiftNeedsTypeResult` for `Prop` or
+  `SProp` results) and its compatibility proof uses `Eq` at the result sort's
+  level. `Quot.sound` works on `Type`-sorted quotients at every level and has
+  no statement on `Prop`- or `SProp`-sorted quotients. `Quot.ind` eliminates
+  into `Prop` and accepts `Prop` and `SProp` carriers. Conversion,
+  proof-irrelevance classification, level walkers, and substitution preserve
+  quotient sorts.
+- Updated the review export's reserved quotient encoding: compact tags are
+  `[12, carrier, relation, sort]` and `[13, arg, sort]`, and the inline forms
+  carry `"sort"`. The independent checker still rejects quotient terms and
+  capabilities; its fresh v3 coverage now checks a polymorphic prelude `Eq`
+  artifact, and its constructor-argument sort check matches the kernel
+  (`Prop` and `SProp` inductives admit arguments of any sort, `Type n` admits
+  sorts at most `n`).
+- Regenerated the `rational-v1` and `stdlib` exports, trust manifests, and
+  statement lock. The export file hashes are
+  `0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295` and
+  `0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523`;
+  core hashes are
+  `0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b` and
+  `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`;
+  trust manifest hashes are
+  `06c54bb10ad1d18f592d3c55bb4dd9dfd8065d61554df8495e2ad4ed97834bff` and
+  `4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7`.
+  Trust declaration records change only in `coreSha256`. The statement lock
+  changed for 42 of 59 declarations and kept 17 unchanged.
+- Tests: `doxa/test/quotient_test.dart`, `doxa/test/level_test.dart`,
+  `doxa_tooling/test/quotient_surface_test.dart`,
+  `doxa_tooling/test/prelude_sync_test.dart`,
+  `doxa_tooling/test/export_test.dart`, and
+  `doxa_checker/test/checker_test.dart` with
+  `doxa_checker/test/fixtures/toy_poly_eq_v3.export.json`. Kernel tests grow
+  from 1096 to 1115, tooling tests from 1088 to 1099, and checker tests from
+  103 to 104. Documentation: `docs/CORE.md`, `SPEC.md`, `README.md`,
+  `docs/RELEASEWORTHY.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`,
+  `docs/SPEC_COVERAGE.md`, `docs/RELEASE_NOTES.md`, `docs/tutorial.md`,
+  `docs/LIMIT_DECISIONS.md`, and `CHANGELOG.md`.
+
 **Universe levels and export schema v3**
 
 - Added the universe level algebra in `doxa/lib/src/level.dart`: constants,
@@ -57,14 +107,10 @@ project is ready.
   substitutes declaration level arguments, validates reference and mutual level
   arity and variable scope (`MalformedLevel`, `LevelInstantiationArity`,
   `MutualLevelArity`), and supports the `universe-polymorphism` capability.
-- The rational-v1 and stdlib export file hashes are now
-  `05671dea9b59187fcccb9ed7a56e60302b21ede443fced8f78995be1eb07ff1a` and
-  `ca9733e8b064b5be41d8b1d6965d52f01a60566b9cb72fdd2bd134acd186d0b5`.
-  The core hashes `4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`
-  and `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` and
-  both checked-in trust manifests are unchanged. The prelude `Eq` remains at
-  `Type 0` (item 6b) and quotient export and checker behavior are unchanged
-  (item 7).
+- The export file, core, trust-manifest, and statement-lock hashes were
+  unchanged by this increment; item 6b below regenerated them. The prelude
+  `Eq` update and quotient-sort work landed in item 6b, and quotient export
+  and checker behavior remain unchanged (item 7).
 - Tests: `doxa/test/level_test.dart` and `doxa/test/parse_test.dart`;
   `doxa_tooling/test/export_test.dart` (schema v3, capability, v2 core
   compatibility, alpha-renamed core) and

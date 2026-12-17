@@ -84,10 +84,12 @@ void main() {
       final id = metas.freshTermMeta(nat, ctx);
       metas.solve(
         id,
-        const TConstr('Eq', 'refl', [
-          TData('Nat', []),
-          TConstr('Nat', 'zero', []),
-        ]),
+        const TConstr(
+          'Eq',
+          'refl',
+          [TData('Nat', []), TConstr('Nat', 'zero', [])],
+          levels: [LLevel(0)],
+        ),
       );
 
       expect(
@@ -122,26 +124,36 @@ void main() {
         ),
         ctx.env,
       );
-      final goal = VData('Eq', [
-        const VData('Nat', <Value>[]),
-        VConstr('Nat', 'succ', [plusZero]),
-        const VConstr('Nat', 'succ', [VConstr('Nat', 'zero', <Value>[])]),
-      ]);
+      final goal = VData(
+        'Eq',
+        [
+          const VData('Nat', <Value>[]),
+          VConstr('Nat', 'succ', [plusZero]),
+          const VConstr('Nat', 'succ', [VConstr('Nat', 'zero', <Value>[])]),
+        ],
+        levels: const [LLevel(0)],
+      );
       final id = metas.freshTermMeta(goal, ctx);
 
       const motive = TLam(
         TData('Nat', []),
-        TData('Eq', [
-          TData('Nat', []),
-          TConstr('Nat', 'succ', [TBound(0)]),
-          TConstr('Nat', 'succ', [TConstr('Nat', 'zero', [])]),
-        ]),
+        TData(
+          'Eq',
+          [
+            TData('Nat', []),
+            TConstr('Nat', 'succ', [TBound(0)]),
+            TConstr('Nat', 'succ', [TConstr('Nat', 'zero', [])]),
+          ],
+          levels: [LLevel(0)],
+        ),
       );
-      const reflZero = TConstr('Eq', 'refl', [
-        TData('Nat', []),
-        TConstr('Nat', 'zero', []),
-      ]);
-      var oldRewrite = const TRec('Eq') as Term;
+      const reflZero = TConstr(
+        'Eq',
+        'refl',
+        [TData('Nat', []), TConstr('Nat', 'zero', [])],
+        levels: [LLevel(0)],
+      );
+      var oldRewrite = const TRec('Eq', levels: [LLevel(0)]) as Term;
       for (final arg in <Term>[
         const TData('Nat', []),
         motive,

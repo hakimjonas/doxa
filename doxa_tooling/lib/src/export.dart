@@ -961,11 +961,15 @@ final class _ExportLoader {
           ),
       ],
     ),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       _stripNames(carrier),
       _stripNames(relation),
+      _stripNames(sort),
     ),
-    TQuotMk(:final arg) => TQuotMk(_stripNames(arg)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(
+      _stripNames(arg),
+      _stripNames(sort),
+    ),
     TQuotLift(:final fn, :final proof) => TQuotLift(
       _stripNames(fn),
       _stripNames(proof),
@@ -1086,11 +1090,13 @@ final class _ExportLoader {
           }
         case TProj(:final expr):
           stack.add(expr);
-        case TQuot(:final carrier, :final relation):
+        case TQuot(:final carrier, :final relation, :final sort):
           stack.add(carrier);
           stack.add(relation);
-        case TQuotMk(:final arg):
+          stack.add(sort);
+        case TQuotMk(:final arg, :final sort):
           stack.add(arg);
+          stack.add(sort);
         case TQuotLift(:final fn, :final proof):
           stack.add(fn);
           stack.add(proof);
@@ -1822,7 +1828,7 @@ final class _ExportLoader {
           'ExportErasedTerm',
           'unexpected free variable "$name" in $where',
         );
-      case TQuot(:final carrier, :final relation):
+      case TQuot(:final carrier, :final relation, :final sort):
         if (!allowReservedTerms) {
           throw const ExportError(
             'ExportQuotientOutOfFragment',
@@ -1831,11 +1837,12 @@ final class _ExportLoader {
         }
         final carrierId = _subtermRef(carrier, where);
         final relationId = _subtermRef(relation, where);
+        final sortId = _sortRef(sort, where);
         return _internSubterm(
-          ['quot', carrierId, relationId],
-          [12, carrierId, relationId],
+          ['quot', carrierId, relationId, sortId],
+          [12, carrierId, relationId, sortId],
         );
-      case TQuotMk(:final arg):
+      case TQuotMk(:final arg, :final sort):
         if (!allowReservedTerms) {
           throw const ExportError(
             'ExportQuotientOutOfFragment',
@@ -1843,7 +1850,8 @@ final class _ExportLoader {
           );
         }
         final argId = _subtermRef(arg, where);
-        return _internSubterm(['quotMk', argId], [13, argId]);
+        final sortId = _sortRef(sort, where);
+        return _internSubterm(['quotMk', argId, sortId], [13, argId, sortId]);
       case TQuotLift(:final fn, :final proof):
         if (!allowReservedTerms) {
           throw const ExportError(
@@ -2070,20 +2078,25 @@ final class _ExportLoader {
         'ExportErasedTerm',
         'unexpected free variable "$name" in $where',
       ),
-    TQuot(:final carrier, :final relation) =>
+    TQuot(:final carrier, :final relation, :final sort) =>
       allowReservedTerms
           ? {
             'tag': 'quot',
             'carrier': _term(carrier, where),
             'relation': _term(relation, where),
+            'sort': _sortTerm(sort, where),
           }
           : throw const ExportError(
             'ExportQuotientOutOfFragment',
             'quotient formation is outside the first fragment',
           ),
-    TQuotMk(:final arg) =>
+    TQuotMk(:final arg, :final sort) =>
       allowReservedTerms
-          ? {'tag': 'quotMk', 'arg': _term(arg, where)}
+          ? {
+            'tag': 'quotMk',
+            'arg': _term(arg, where),
+            'sort': _sortTerm(sort, where),
+          }
           : throw const ExportError(
             'ExportQuotientOutOfFragment',
             'quotient injection is outside the first fragment',

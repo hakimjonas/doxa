@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 
 const _manifestPath = '../docs/trust/rational-v1.json';
 const _rationalCoreSha256 =
-    '4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289';
+    '0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b';
 
 Map<String, Object?> _declaration(Map<String, Object?> manifest, String id) {
   final declarations = manifest['declarations']! as List<Object?>;

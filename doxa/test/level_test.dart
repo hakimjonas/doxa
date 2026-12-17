@@ -7,6 +7,7 @@ import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/level.dart';
 import 'package:doxa/src/meta.dart';
 import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/prelude.dart';
 import 'package:doxa/src/report.dart';
 import 'package:doxa/src/source.dart';
 import 'package:doxa/src/surface.dart';
@@ -656,6 +657,81 @@ val nested.{u, v, w, z}:
       expect(env.bindings.any((b) => b.name == 'big'), isTrue);
       expect(env.bindings.any((b) => b.name == 'nested'), isTrue);
     });
+  });
+
+  group('Polymorphic prelude Eq', () {
+    test('prelude Eq carries a level parameter and no level metavariables', () {
+      final prelude = loadPrelude();
+      final eq = prelude.dataDecls.firstWhere((d) => d.name == 'Eq');
+      expect(eq.levelParams, ['u']);
+      expect(eq.params.single.type, const TType(LVar(0)));
+      expect(eq.ctors.single.type, isA<TPi>());
+      final rec = prelude.bindings.firstWhere((b) => b.name == 'Eq.rec');
+      final rect = prelude.bindings.firstWhere((b) => b.name == 'Eq.rect');
+      expect(rec.levelParams, ['u']);
+      expect(rect.levelParams, ['u']);
+      final env = TopEnv(
+        prelude.bindings,
+        prelude.dataDecls,
+        const {},
+        prelude.namespaceBindings,
+      );
+      expect(_envContainsLevelMeta(env), isFalse);
+    });
+
+    test(
+      'Eq elaborates at level 0 and level 1; = infers the carrier level',
+      () {
+        final prelude = loadPrelude();
+        var env = TopEnv(
+          prelude.bindings,
+          prelude.dataDecls,
+          const {},
+          prelude.namespaceBindings,
+        );
+        const src = '''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+val eq0 : Eq Nat zero zero := refl zero
+val eq1 : Eq (Type 0) Nat Nat := refl Nat
+val eqNat : zero = zero := refl zero
+val eqType : Nat = Nat := refl Nat
+''';
+        for (final decl in _parse(src).decls) {
+          final produced = elabDecl(env, decl);
+          final runningData = [...env.dataDecls, ...produced.dataDecls];
+          final running = TopEnv(env.bindings, runningData, {
+            ...env.classRegistry,
+            ...produced.classRegistry,
+          }, env.namespaceBindings);
+          final checked = checkDeclResult(running, produced);
+          env = TopEnv(
+            [...env.bindings, ...checked],
+            runningData,
+            running.classRegistry,
+            mergeNamespace(env.namespaceBindings, produced.namespaceBindings),
+          );
+        }
+        const nat = TData('Nat', <Term>[]);
+        const zero = TConstr('Nat', 'zero', <Term>[]);
+        TopBinding binding(String name) =>
+            env.bindings.firstWhere((b) => b.name == name);
+        expect(
+          binding('eq0').type,
+          const TData('Eq', [nat, zero, zero], levels: [LLevel(0)]),
+        );
+        expect(
+          binding('eq1').type,
+          const TData('Eq', [TType(LLevel(0)), nat, nat], levels: [LLevel(1)]),
+        );
+        expect(binding('eqNat').type, binding('eq0').type);
+        expect(binding('eqType').type, binding('eq1').type);
+        expect(_envContainsLevelMeta(env), isFalse);
+      },
+    );
   });
 }
 

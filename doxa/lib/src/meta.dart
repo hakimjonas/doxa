@@ -943,11 +943,12 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
               span: c.span,
             ),
         ]),
-      TQuot(:final carrier, :final relation) => TQuot(
+      TQuot(:final carrier, :final relation, :final sort) => TQuot(
         walk(carrier),
         walk(relation),
+        walk(sort),
       ),
-      TQuotMk(:final arg) => TQuotMk(walk(arg)),
+      TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg), walk(sort)),
       TQuotLift(:final fn, :final proof) => TQuotLift(walk(fn), walk(proof)),
       TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
         walk(lhs),
@@ -1137,11 +1138,15 @@ Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
           ),
       ],
     ),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       walk(carrier, depth),
       walk(relation, depth),
+      walk(sort, depth),
     ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg, depth)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(
+      walk(arg, depth),
+      walk(sort, depth),
+    ),
     TQuotLift(:final fn, :final proof) => TQuotLift(
       walk(fn, depth),
       walk(proof, depth),
@@ -1398,11 +1403,15 @@ Term _shiftFreeIndices(Term term, int shiftBy) {
           ),
       ],
     ),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       walk(carrier, depth),
       walk(relation, depth),
+      walk(sort, depth),
     ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg, depth)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(
+      walk(arg, depth),
+      walk(sort, depth),
+    ),
     TQuotLift(:final fn, :final proof) => TQuotLift(
       walk(fn, depth),
       walk(proof, depth),

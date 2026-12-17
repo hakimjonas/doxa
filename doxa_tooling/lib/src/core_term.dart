@@ -172,15 +172,20 @@ final class CoreSubterms {
           'field': _asString(field[2], 'projection field'),
         };
       case 12:
-        final field = _field(node, 3, id);
+        final field = _field(node, 4, id);
         result = {
           'tag': 'quot',
           'carrier': _child(field[1], id),
           'relation': _child(field[2], id),
+          'sort': _child(field[3], id),
         };
       case 13:
-        final field = _field(node, 2, id);
-        result = {'tag': 'quotMk', 'arg': _child(field[1], id)};
+        final field = _field(node, 3, id);
+        result = {
+          'tag': 'quotMk',
+          'arg': _child(field[1], id),
+          'sort': _child(field[2], id),
+        };
       case 14:
         final field = _field(node, 3, id);
         result = {
@@ -512,9 +517,10 @@ Term decodeCoreTerm(Object? value) {
       return TQuot(
         decodeCoreTerm(map['carrier']),
         decodeCoreTerm(map['relation']),
+        decodeCoreTerm(map['sort']),
       );
     case 'quotMk':
-      return TQuotMk(decodeCoreTerm(map['arg']));
+      return TQuotMk(decodeCoreTerm(map['arg']), decodeCoreTerm(map['sort']));
     case 'quotLift':
       return TQuotLift(decodeCoreTerm(map['fn']), decodeCoreTerm(map['proof']));
     case 'quotSound':

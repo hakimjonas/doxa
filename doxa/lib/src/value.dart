@@ -405,21 +405,29 @@ final class VQuot extends Value {
   /// The field.
   final Value relation;
 
+  /// The stored sort: `VType(level)`, `VProp`, or `VSProp`.
+  final Value sort;
+
   /// The field.
-  const VQuot(this.carrier, this.relation);
+  const VQuot(this.carrier, this.relation, this.sort);
 }
 
 /// A quotient element value: `Quot.mk(a)`.
 ///
 /// The value-level image of [TQuotMk]. Two injections are definitionally
-/// equal when their arguments are; the relation does not enter conversion
-/// (only the propositional `Quot.sound` does).
+/// equal according to the quotient's sort: `Prop` and `SProp` injections
+/// by proof irrelevance, `Type` injections when their arguments convert.
+/// The relation does not enter conversion (only the propositional
+/// `Quot.sound` does).
 final class VQuotMk extends Value {
   /// The injected element.
   final Value arg;
 
+  /// The stored quotient sort: `VType(level)`, `VProp`, or `VSProp`.
+  final Value sort;
+
   /// Creates a quotient injection value.
-  const VQuotMk(this.arg);
+  const VQuotMk(this.arg, this.sort);
 }
 
 /// The induced map of a quotient elimination, `Quot.lift(f, proof)`,

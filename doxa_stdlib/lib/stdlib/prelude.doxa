@@ -14,7 +14,7 @@
 // elimination into Type follows from SPEC §8.2's singleton rule
 // (one ctor with no informative args, `refl`'s single arg `x` is
 // index-determined, non-informative).
-data Eq[A: Type]: A -> A -> Prop {
+data Eq.{u}[A: Type (u)]: A -> A -> Prop {
   refl: (x: A) -> Eq A x x;
 }
 

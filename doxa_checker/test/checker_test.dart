@@ -281,6 +281,28 @@ void main() {
     }
   });
 
+  test('a fresh v3 artifact with polymorphic prelude Eq checks', () {
+    const path = 'test/fixtures/toy_poly_eq_v3.export.json';
+    final artifact = loadArtifact(path);
+    final summary = checkArtifact(artifact);
+    expect(artifact.formatVersion, 3);
+    expect(artifact.capabilities, contains('universe-polymorphism'));
+    expect(summary.fragment, 'toy-v1');
+    expect(summary.declarations, 9);
+    expect(summary.inductives, 4);
+    expect(summary.definitions, 5);
+    expect(summary.groups, 1);
+    final eq = artifact.globals.data['doxa_stdlib/stdlib/prelude/Eq']!;
+    expect(eq.levelParamCount, 1);
+    expect(eq.params.single.type, const TType(LVar(0)));
+    final reflType = eq.ctors.single.type as TPi;
+    expect(reflType.domain, const TType(LVar(0)));
+    final argPi = reflType.codomain as TPi;
+    final result = argPi.codomain as TData;
+    expect(result.name, 'doxa_stdlib/stdlib/prelude/Eq');
+    expect(result.levels, const [LVar(0)]);
+  });
+
   test('a polymorphic v3 artifact checks with level substitution', () {
     final artifact = loadArtifact('test/fixtures/poly_levels.export.json');
     final summary = checkArtifact(artifact);

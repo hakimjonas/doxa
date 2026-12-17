@@ -697,11 +697,12 @@ Term substituteLevelParams(Term term, List<Level> levels) {
             span: c.span,
           ),
       ]),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       walk(carrier),
       walk(relation),
+      walk(sort),
     ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg), walk(sort)),
     TQuotLift(:final fn, :final proof) => TQuotLift(walk(fn), walk(proof)),
     TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
       walk(lhs),
@@ -799,11 +800,12 @@ Term mapTermLevels(Term term, Level Function(Level) f) {
             span: c.span,
           ),
       ]),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       walk(carrier),
       walk(relation),
+      walk(sort),
     ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg), walk(sort)),
     TQuotLift(:final fn, :final proof) => TQuotLift(walk(fn), walk(proof)),
     TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
       walk(lhs),
@@ -860,11 +862,12 @@ bool _termContainsLevelMeta(Term term) {
       return _termContainsLevelMeta(scrutinee) ||
           (motive != null && _termContainsLevelMeta(motive)) ||
           cases.any((c) => _termContainsLevelMeta(c.body));
-    case TQuot(:final carrier, :final relation):
+    case TQuot(:final carrier, :final relation, :final sort):
       return _termContainsLevelMeta(carrier) ||
-          _termContainsLevelMeta(relation);
-    case TQuotMk(:final arg):
-      return _termContainsLevelMeta(arg);
+          _termContainsLevelMeta(relation) ||
+          _termContainsLevelMeta(sort);
+    case TQuotMk(:final arg, :final sort):
+      return _termContainsLevelMeta(arg) || _termContainsLevelMeta(sort);
     case TQuotLift(:final fn, :final proof):
       return _termContainsLevelMeta(fn) || _termContainsLevelMeta(proof);
     case TQuotSound(:final lhs, :final rhs, :final proof):

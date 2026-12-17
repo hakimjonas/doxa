@@ -296,9 +296,10 @@ val boxedLevel: Box (Type 0) := box.{succ 0} Nat
 val idNat: Nat := id.{0} Nat zero
 ```
 
-The prelude declares `Eq[A: Type]` at `Type 0`; it is not yet
-universe-polymorphic. Consequently `Eq` at higher carriers and the quotient
-compatibility proof that uses it remain at `Type 0`.
+The prelude declares `Eq.{u}[A: Type (u)] : A -> A -> Prop`. An `Eq`
+reference with omitted levels allocates a metavariable for the carrier's sort,
+so `Eq` works at higher carriers, and a quotient compatibility proof uses `Eq`
+at the level of its result type's sort.
 
 ---
 
@@ -1602,20 +1603,22 @@ the elimination computes: `lift f h (mk p)` is `f p` definitionally.
 
 `Quot.ind` is the propositional elimination. The form `Quot.ind h` is a
 check-mode form against `(q: Quot(A, R)) -> P q`, with a proposition-valued
-motive `P`; its proof `h` must inhabit `(a: A) -> P (mk a)`, and a Type-sorted
-motive is rejected with `QuotIndNeedsPropResult`. The elimination computes:
-applied to `mk a`, `Quot.ind h` reduces to `h a`. `Quot(A, R)` sorts at the
-carrier's `Type` level: `A` at `Type n` gives the quotient at `Type n`, and the
-carrier terms `Prop` and `Type`, each at `Type 1`, give a quotient at `Type 1`;
-`mk` and `Quot.ind` work at those `Type` levels. A carrier whose own type is
-`Prop` has no surface sort: the elaborator returns `Unknown`, and checking the
-form against `Prop`, `Type`, or `Type 1` reports `expected <sort>, found
-Unknown`. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
-because the prelude `Eq[A: Type]` is fixed at `Type 0`; the limitation is the
-monomorphic `Eq` universe, not the quotient carrier. Current behavior is as
-described above. The agreed direction for universe polymorphism, quotient
-sorts, and quotient export and independent-checker support is in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 6 and 7.
+motive `P`; its proof `h` must inhabit `(a: A) -> P (mk a)`, and a `Type`- or
+`SProp`-sorted motive is rejected with `QuotIndNeedsPropResult`. The
+elimination computes: applied to `mk a`, `Quot.ind h` reduces to `h a`.
+
+`Quot(A, R)` preserves the carrier's sort: `A` at `Type n` gives the quotient
+at `Type n`, a carrier term whose type is `Prop` gives a quotient at `Prop`,
+and a carrier term whose type is `SProp` gives a quotient at `SProp`. `mk`
+works at each of those sorts. `lift`'s result type must be `Type`-sorted and
+is available at every level; a `Prop`- or `SProp`-sorted result is rejected
+with `QuotLiftNeedsTypeResult`, and the compatibility proof uses `Eq` at the
+result sort's level. `Quot.sound` works on a `Type`-sorted quotient at every
+level; it has no statement on a `Prop`- or `SProp`-sorted quotient because
+`Eq` takes a `Type`-sorted carrier. The prelude `Eq` is universe-polymorphic,
+so these boundaries follow from the quotient and `Eq` sorts rather than a
+fixed `Type 0` carrier. Quotient export and independent-checker support remain
+the direction in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 7.
 
 ---
 
@@ -1820,9 +1823,11 @@ of identity proofs is not derivable, and it is not even statable since
 
 ## 16. Reviewing a development
 
-`doxa export` writes the declaration export at schema v3 (monomorphic
-fragments keep the v2 core bytes; the `formatVersion` is 3). Its semantic
-layer carries each
+`doxa export` writes the declaration export at schema v3 (a v3 export whose
+declarations have no level parameters and only constant levels omits the new
+fields; the current prelude `Eq` has a level parameter, so the checked-in
+fragments declare `universe-polymorphism`; the `formatVersion` is 3). Its
+semantic layer carries each
 source declaration's source kind, module, span, display strings, and the
 source-level trust fields: the tactic blocks with their kind and span, and the
 recursion form and measure. The single-file command keeps the stable
@@ -1934,7 +1939,8 @@ them. `--export` takes an `export.json`; `--audit` takes the trust manifest
 written by `doxa audit`. The default export is an in-process artifact. For
 `rational.doxa` it is the `rational-v1` export; for another file it is a
 `review-v1` export. The `review-v1` export enables the core schema's reserved
-quotient and SProp tags so a review can see those trust flags. The normal
+quotient and SProp tags (the `quot` and `quotMk` tags carry the quotient's
+sort) so a review can see those trust flags. The normal
 generic `doxa export --fragment` keeps its existing fragment diagnostics and
 refuses every quotient form. `Quot.ind` has no reserved export tag, so a file
 whose closure uses it cannot be exported or reviewed. The agreed direction for

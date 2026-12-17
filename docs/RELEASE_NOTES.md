@@ -84,7 +84,8 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 - First-class metavariable infrastructure (tactic-ready)
 
 **Propositional equality**
-- `Eq` as an ordinary indexed inductive (not a kernel primitive)
+- `Eq` as an ordinary indexed inductive (not a kernel primitive), declared in
+  the prelude as `Eq.{u}[A: Type (u)] : A -> A -> Prop`
 - Auto-`refl` synthesis when sides are definitionally equal
 - `sym`, `trans`, `cong`, `subst` derived from `Eq.rec`
 - `calc` chains infer a repeated `_` endpoint from the previous step or the goal
@@ -115,10 +116,14 @@ checked programs outside the exported fragments and their trust manifests.
 - WasmGC browser demo (`doxa_tooling/web/doxa_check.wasm`)
 - Structured JSON output for programmatic consumers
 - The export schema is v3: declaration level parameters, reference level
-  arguments, and compact and inline level encodings are optional fields, and
-  the `universe-polymorphism` capability is declared when a fragment uses
-  them. Monomorphic exports omit the new fields and keep the v2 core bytes and
-  `coreSha256`; the independent checker accepts formats 1, 2, and 3. The export semantic layer carries tactic blocks and source recursion
+  arguments, compact and inline level encodings, and the
+  `universe-polymorphism` capability when a fragment uses them. A v3 export
+  whose declarations have no level parameters and only constant levels omits
+  the new fields and keeps the v2 core bytes and `coreSha256`. The prelude
+  `Eq` is level-polymorphic, so the checked-in `rational-v1` and `stdlib`
+  exports declare `universe-polymorphism`; the independent checker accepts
+  formats 1, 2, and 3. The review export's reserved `quot` and `quotMk` tags
+  carry the quotient's sort. The export semantic layer carries tactic blocks and source recursion
   records. The recursion `encoding` is `acc-rect` for the single-measure
   measured encoder and `lexicographic-tuple` for the two-parameter
   lexicographic encoder, and null on the guarded recursive path; a nested
@@ -298,35 +303,31 @@ agreed dispositions and the proposed priority map are in
 - **Universe polymorphism**: the kernel, surface, v3 export, and independent
   checker implement declaration level parameters, level variables,
   `succ`/`max`/`imax`, cumulativity through `levelLeq`, and deferred level
-  constraints finalized at declaration and tactic-alternative boundaries.
-  Library code stays at concrete levels, and the prelude still declares
-  `Eq[A: Type]` at `Type 0`; a universe-polymorphic `Eq` and the quotient-sort
-  interaction at higher universes remain part of
-  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6. `docs/SPEC_COVERAGE.md`
-  maps the universe clauses in "Terms and sorts"
-  (`doxa/test/subtype_test.dart`, `doxa/test/level_test.dart`).
+  constraints finalized at declaration and tactic-alternative boundaries. The
+  prelude declares `Eq.{u}[A: Type (u)] : A -> A -> Prop`, so `Eq` is
+  available at every carrier sort and the quotient boundaries follow from the
+  quotient and `Eq` sorts. Library declarations other than the prelude stay
+  at concrete levels. `docs/SPEC_COVERAGE.md` maps the universe clauses in
+  "Terms and sorts" (`doxa/test/subtype_test.dart`,
+  `doxa/test/level_test.dart`, `doxa/test/quotient_test.dart`).
 - **Mutual block parameter telescopes**: a block whose members do not share
   one parameter telescope gets no combined heads; its per-member recursors
   remain. A per-member parameter form is a documented limit; the agreed
   disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
   item 1).
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
-  `(x: A) -> (y: A) -> Prop`; the quotient sorts at the carrier's `Type` level,
-  and `mk`, `lift`, `Quot.sound`, and `Quot.ind` are checked and compute.
-  `Quot.ind` checks against a propositional family and computes
-  (`doxa/test/quotient_test.dart:852`). `mk` and `Quot.ind` work for
-  higher-sort `Type` quotients. A carrier whose own type is `Prop` has no
-  surface sort: the elaborator returns `Unknown`, so checking it against
-  `Prop`, `Type`, or `Type 1` reports `expected <sort>, found Unknown`. The
-  limit is the monomorphic prelude `Eq[A: Type]` at `Type 0`
-  (`doxa_stdlib/lib/stdlib/prelude.doxa:17`): `lift`'s result type and
-  `Quot.sound` are restricted to `Type 0` (a higher-sort lift fails at its
-  compatibility proof). The prelude `Eq` update is part of
-  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6. The quotient-surface tests are in
-  `doxa_tooling/test/quotient_surface_test.dart`. Quotient export and
-  independent-checker support are not implemented; the agreed direction for
-  quotients, a universe-polymorphic `Eq`, and quotient sorts is in
-  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 6 and 7.
+  `(x: A) -> (y: A) -> Prop`; the quotient preserves the carrier's sort over
+  `Type`, `Prop`, and `SProp`. `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
+  checked and compute. `mk` works at each quotient sort, `Quot.ind` checks
+  against a propositional family and computes (`doxa/test/quotient_test.dart`),
+  and `lift` requires a `Type`-sorted result at any level
+  (`QuotLiftNeedsTypeResult` for a `Prop`- or `SProp`-sorted result).
+  `Quot.sound` works on `Type`-sorted quotients at every level and has no
+  statement on `Prop`- or `SProp`-sorted quotients, where `Eq` has no
+  `Type`-sorted carrier. The quotient-surface tests are in
+  `doxa_tooling/test/quotient_surface_test.dart`. Quotient export in the first
+  fragment and independent-checker support are not implemented; the agreed
+  direction is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 7.
 - **Pattern unification**: the solver implements complete Miller pattern
   unification for arbitrary distinct-variable spines over a metavariable's
   real Pi telescope, flex-flex intersection with projection pruning,

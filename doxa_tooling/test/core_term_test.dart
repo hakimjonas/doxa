@@ -71,6 +71,62 @@ void main() {
     expect(projection, const TProj(TTop('ratZero'), 'num'));
   });
 
+  test('decodes quotient terms with their sort', () {
+    final quot = decodeCoreTerm({
+      'tag': 'quot',
+      'carrier': {'tag': 'bound', 'index': 0},
+      'relation': {'tag': 'prop'},
+      'sort': {'tag': 'prop'},
+    });
+    expect(quot, const TQuot(TBound(0), TProp(), TProp()));
+
+    final mk = decodeCoreTerm({
+      'tag': 'quotMk',
+      'arg': {'tag': 'bound', 'index': 0},
+      'sort': {
+        'tag': 'type',
+        'level': {'tag': 'const', 'value': 0},
+      },
+    });
+    expect(mk, const TQuotMk(TBound(0), TType(LLevel(0))));
+
+    final table = CoreSubterms(<Object?>[
+      [3, 0],
+      [1],
+      [
+        0,
+        [0, 0],
+      ],
+      [12, 0, 1, 2],
+      [13, 0, 2],
+    ]);
+    expect(table.resolveTerm(3), {
+      'tag': 'quot',
+      'carrier': {'tag': 'bound', 'index': 0},
+      'relation': {'tag': 'prop'},
+      'sort': {
+        'tag': 'type',
+        'level': {'tag': 'const', 'value': 0},
+      },
+    });
+    expect(table.resolveTerm(4), {
+      'tag': 'quotMk',
+      'arg': {'tag': 'bound', 'index': 0},
+      'sort': {
+        'tag': 'type',
+        'level': {'tag': 'const', 'value': 0},
+      },
+    });
+    expect(
+      () => CoreSubterms(<Object?>[
+        [3, 0],
+        [1],
+        [12, 0, 1],
+      ]).resolveTerm(2),
+      throwsA(isA<CoreTermError>()),
+    );
+  });
+
   test('a malformed term is a CoreTermError', () {
     expect(
       () => decodeCoreTerm({'tag': 'data', 'args': <Object?>[]}),

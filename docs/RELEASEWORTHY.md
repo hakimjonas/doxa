@@ -56,11 +56,12 @@ The 13 facades (`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`,
 declaration-free module records; the embedded prelude remains the prelude
 record. `docs/trust/stdlib.json` is the checked-in manifest: 641 records,
 fragment `stdlib`, core hash
-`cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f`. The
+`305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`. The
 independent checker accepts the package-wide artifact with 641 declarations
 (28 inductives, 613 definitions, 35 groups). The stable `rational-v1` slice
-remains checked in and unchanged: 638 declarations in 24 modules and 35
-groups, manifest `docs/trust/rational-v1.json`, the 59-statement lock, and 638
+remains checked in: 638 declarations in 24 modules and 35 groups, manifest
+`docs/trust/rational-v1.json` (only its `coreSha256` changed with item 6b),
+the 59-statement lock (42 hashes changed and 17 unchanged), and 638
 checked declarations. The statement specification
 `doxa_stdlib/lib/spec/statements.doxa` is comparator input, and the examples
 are standalone checked programs; neither is part of the package-wide manifest.
@@ -124,27 +125,29 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-17)
 
-Verified on 2026-12-17: kernel 1096 tests, tooling 1088 tests, checker 103
+Verified on 2026-12-17: kernel 1115 tests, tooling 1099 tests, checker 104
 tests, and stdlib 6 tests; the doc-block run checks 77 blocks, 24 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
-`ca9733e8b064b5be41d8b1d6965d52f01a60566b9cb72fdd2bd134acd186d0b5`
+`0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523`
 (641 declarations, 28 inductives, 613 definitions, 38 modules, 35 groups; core
-hash `cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f`;
+hash `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`;
 trust manifest `docs/trust/stdlib.json` SHA-256
-`2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483`). The
+`4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7`). The
 stable `rational-v1` slice exports as file
-`05671dea9b59187fcccb9ed7a56e60302b21ede443fced8f78995be1eb07ff1a`
+`0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295`
 (638 declarations, 24 modules, and 35 groups; core hash
-`4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289`; trust
-manifest `7077d5cbacf136a8f79645ff32a87d9d84636bebcf1d887dcdab3db77843813d`).
+`0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`; trust
+manifest `06c54bb10ad1d18f592d3c55bb4dd9dfd8065d61554df8495e2ad4ed97834bff`).
 Both fragments audit with 15 entries and no findings, `doxa compare --strict`
 matches 59/59 statements with the 59-entry lock, and the independent checker
 accepts 638 declarations for `rational-v1` and 641 declarations
 (28 inductives, 613 definitions, 35 groups) for `stdlib`; a reported rational
-run took 1.36 s. The checker verifies the structural guard rule for all 35
+run took 1.36 s. The statement lock was regenerated for the
+universe-polymorphic prelude `Eq`: 42 of 59 statement hashes changed and 17
+stayed. The checker verifies the structural guard rule for all 35
 recursion groups (37 recursive definitions); encoded well-founded recursion
 stays on the ordinary typing and conversion path.
-`Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart:852`).
+`Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart`).
 Parser recovery keeps a malformed declaration from hiding its neighbours:
 `parseProgram` returns the recovered declarations with the parse errors, the CST
 marks the skipped text with an unexpected-region node, and the LSP resolves
@@ -159,19 +162,18 @@ program, the exporter, the review command, and the import resolver, refuse a
 The declaration-boundary audit is closed. The remaining limits concern
 completeness. Solved metavariables are validated at the solve site, and the
 implemented rules are specified in [`SPEC.md`](../SPEC.md).
-Quotient construction, `mk`, `Quot.ind`, and soundness are checked;
-`Quot(A, R)` sorts at the carrier's `Type` level and `mk` and `Quot.ind` work
-for higher-sort `Type` quotients. A carrier whose own type is `Prop` has no
-surface sort (`Unknown`), so checking it against `Prop`, `Type`, or `Type 1`
-reports `expected <sort>, found Unknown`. The Eq universe is monomorphic: the
-prelude declares `Eq[A: Type]` with its carrier at `Type 0`
-(`doxa_stdlib/lib/stdlib/prelude.doxa:17`), so `lift`'s result type and
-`Quot.sound` are restricted to `Type 0` even though the quotient carrier is
-not. The kernel, surface, v3 export, and independent checker implement
-universe level parameters and level expressions; updating the prelude `Eq` to
-be universe-polymorphic is the remaining part of
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 6. The quotient tests are
-`doxa/test/quotient_test.dart` and
+Quotient construction, `mk`, `Quot.ind`, and soundness are checked.
+`Quot(A, R)` preserves the carrier's sort: `A` at `Type n` gives the quotient
+at `Type n`, a carrier term whose type is `Prop` gives a quotient at `Prop`,
+and one whose type is `SProp` gives a quotient at `SProp`. `mk` injects into
+each of those sorts. `Quot.ind` eliminates into `Prop` and rejects `Type` and
+`SProp` motives. `lift` requires a `Type`-sorted result and accepts one at any
+level; a `Prop`- or `SProp`-sorted result is rejected as
+`QuotLiftNeedsTypeResult`. The prelude declares
+`Eq.{u}[A: Type (u)] : A -> A -> Prop`, so `Quot.sound` works for `Type`-sorted
+quotients at every level and is rejected on `Prop`- and `SProp`-sorted
+quotients, where `Eq` cannot take the quotient as a `Type`-sorted carrier.
+The quotient tests are `doxa/test/quotient_test.dart` and
 `doxa_tooling/test/quotient_surface_test.dart`.
 The termination surface covers structural recursion, a parameter measure, a
 sum measure, a `decreasing_by` block, a proof-parameter side condition for a
@@ -226,8 +228,12 @@ application and the quote memo.
 
 The core export uses schema v3, which keeps the shared subterm table
 introduced in v2 and adds declaration level parameters and level expressions.
-Monomorphic fragments omit the new fields and keep the v2 core bytes and
-`coreSha256`; only `manifest.formatVersion` changes. The
+A v3 export whose declarations carry no level parameters and only constant
+levels omits the new fields and keeps the v2 core bytes and `coreSha256`; only
+`manifest.formatVersion` changes. The prelude `Eq` now has a level parameter,
+so the `rational-v1` and `stdlib` exports declare `universe-polymorphism` and
+carry level arguments on `Eq` references; their non-prelude declarations omit
+`levelParamCount`. The
 638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
 551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
 the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
@@ -270,8 +276,10 @@ superclasses with the derived parent dictionary, local dictionaries,
 multi-parameter classes, and default method bodies. A default fills an
 omitted instance method and may reference a superclass method and methods
 declared earlier in the class. The forward-reference check scans `by` blocks.
-Quotients have
-`mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked relation, so a
+Quotients have `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked
+relation and preserve the carrier's sort over `Type`, `Prop`, and `SProp`;
+the prelude `Eq` is universe-polymorphic at its carrier sort, so `lift`'s
+compatibility proof and `Quot.sound` follow the result and quotient sorts. A
 property of an arbitrary quotient element is provable. A top-level declaration
 named `mk` is rejected with `ReservedDeclarationName`, because `mk` in
 application position is the quotient injection; constructors and class methods

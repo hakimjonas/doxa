@@ -1026,6 +1026,9 @@ final class TMatch extends Term {
 
 /// Quotient type formation: `Quot(A, R)` where A is the carrier and
 /// R: A → A → Prop is the equivalence relation.
+///
+/// [sort] is the quotient's stored sort, `TType(level)`, `TProp`, or
+/// `TSProp`, matching the sort of the carrier type.
 final class TQuot extends Term {
   /// The field.
   final Term carrier;
@@ -1033,18 +1036,24 @@ final class TQuot extends Term {
   /// The field.
   final Term relation;
 
+  /// The stored sort: `TType(level)`, `TProp`, or `TSProp`.
+  final Term sort;
+
   /// The field.
-  const TQuot(this.carrier, this.relation);
+  const TQuot(this.carrier, this.relation, this.sort);
 
   @override
   bool operator ==(Object other) =>
-      other is TQuot && other.carrier == carrier && other.relation == relation;
+      other is TQuot &&
+      other.carrier == carrier &&
+      other.relation == relation &&
+      other.sort == sort;
 
   @override
-  int get hashCode => Object.hash('TQuot', carrier, relation);
+  int get hashCode => Object.hash('TQuot', carrier, relation, sort);
 
   @override
-  String toString() => 'TQuot($carrier, $relation)';
+  String toString() => 'TQuot($carrier, $relation, $sort)';
 }
 
 /// Inject an element into a quotient: `Quot.mk(a)`.
@@ -1056,17 +1065,21 @@ final class TQuotMk extends Term {
   /// The injected element.
   final Term arg;
 
+  /// The stored quotient sort: `TType(level)`, `TProp`, or `TSProp`.
+  final Term sort;
+
   /// Creates a quotient injection.
-  const TQuotMk(this.arg);
+  const TQuotMk(this.arg, this.sort);
 
   @override
-  bool operator ==(Object other) => other is TQuotMk && other.arg == arg;
+  bool operator ==(Object other) =>
+      other is TQuotMk && other.arg == arg && other.sort == sort;
 
   @override
-  int get hashCode => Object.hash('TQuotMk', arg);
+  int get hashCode => Object.hash('TQuotMk', arg, sort);
 
   @override
-  String toString() => 'TQuotMk($arg)';
+  String toString() => 'TQuotMk($arg, $sort)';
 }
 
 /// Eliminate from a quotient: `Quot.lift(f, proof)`.
@@ -1245,11 +1258,12 @@ Term _openAt(Term term, int depth, String name) => switch (term) {
         ),
     ],
   ),
-  TQuot(:final carrier, :final relation) => TQuot(
+  TQuot(:final carrier, :final relation, :final sort) => TQuot(
     _openAt(carrier, depth, name),
     _openAt(relation, depth, name),
+    sort,
   ),
-  TQuotMk(:final arg) => TQuotMk(_openAt(arg, depth, name)),
+  TQuotMk(:final arg, :final sort) => TQuotMk(_openAt(arg, depth, name), sort),
   TQuotLift(:final fn, :final proof) => TQuotLift(
     _openAt(fn, depth, name),
     _openAt(proof, depth, name),
@@ -1401,11 +1415,12 @@ Term _closeAt(Term term, int depth, String name) => switch (term) {
         ),
     ],
   ),
-  TQuot(:final carrier, :final relation) => TQuot(
+  TQuot(:final carrier, :final relation, :final sort) => TQuot(
     _closeAt(carrier, depth, name),
     _closeAt(relation, depth, name),
+    sort,
   ),
-  TQuotMk(:final arg) => TQuotMk(_closeAt(arg, depth, name)),
+  TQuotMk(:final arg, :final sort) => TQuotMk(_closeAt(arg, depth, name), sort),
   TQuotLift(:final fn, :final proof) => TQuotLift(
     _closeAt(fn, depth, name),
     _closeAt(proof, depth, name),

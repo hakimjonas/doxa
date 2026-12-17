@@ -167,23 +167,35 @@ void main() {
       'prelude',
       'projections',
       'proof-irrelevance',
+      'universe-polymorphism',
       'universes',
     ]);
-    // Monomorphic v3 exports omit the level fields and the
-    // universe-polymorphism capability, and keep the v2 core bytes.
-    expect(manifest['capabilities'], isNot(contains('universe-polymorphism')));
+    // The prelude Eq is the only level-polymorphic declaration in the toy
+    // export; every other declaration omits levelParamCount.
     final toyCore = artifact['core'] as Map<String, Object?>;
     for (final declaration
         in (toyCore['declarations'] as List<dynamic>)
             .cast<Map<String, Object?>>()) {
-      expect(declaration.containsKey('levelParamCount'), isFalse);
+      if (declaration['id'] == 'doxa_stdlib/stdlib/prelude/Eq') {
+        expect(declaration['levelParamCount'], 1);
+      } else {
+        expect(declaration.containsKey('levelParamCount'), isFalse);
+      }
     }
     for (final node
         in (toyCore['subterms'] as List<dynamic>).cast<List<Object?>>()) {
       if (node.isEmpty) continue;
       final tag = node.first;
       if (tag is int && {7, 8, 9, 16, 17}.contains(tag)) {
-        expect(node.length, isNot(anyOf(hasLevelsFor(tag))));
+        final carriesLevels = hasLevelsFor(tag).contains(node.length);
+        if (carriesLevels) {
+          // Only prelude Eq references carry a level list in this export.
+          expect(
+            node.contains('doxa_stdlib/stdlib/prelude/Eq'),
+            isTrue,
+            reason: 'unexpected level list on $node',
+          );
+        }
       }
     }
 
@@ -1097,6 +1109,58 @@ fun withUnrelatedMatch(m: Nat): Nat decreases (m) decreasing_by {
     );
   });
 
+  test('reserved quotient terms carry the quotient sort', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-quot-sort-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/quot_sort.doxa';
+    File(path).writeAsStringSync('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+fun rel(x: Nat, y: Nat): Prop := Eq Nat zero zero
+
+val qType : Type := Quot(Nat, rel)
+val inject : (p: Nat) -> Quot(Nat, rel) := (p: Nat) => mk p
+''');
+    final root = moduleIdForPath(path);
+    final result = exportFragment(
+      root: _source(path),
+      allowedModules: {root, preludeModuleId},
+      fragmentName: 'review-v1',
+      outDir: Directory('${dir.path}/out'),
+      write: false,
+      allowReservedTerms: true,
+    );
+    final json = _json(result);
+    final core = json['core']! as Map<String, Object?>;
+    final nodes = (core['subterms']! as List<Object?>).cast<List<Object?>>();
+    final quotNode = nodes.firstWhere((node) => node.first == 12);
+    expect(quotNode, hasLength(4));
+    expect(nodes[quotNode[3] as int].first, anyOf(0, 1, 2));
+    final mkNode = nodes.firstWhere((node) => node.first == 13);
+    expect(mkNode, hasLength(3));
+    expect(nodes[mkNode[2] as int].first, anyOf(0, 1, 2));
+
+    final qType = _resolvedCore(json)['declarations'] as List<dynamic>;
+    final qRecord = qType.cast<Map<String, Object?>>().firstWhere(
+      (d) => d['id'] == '$root/qType',
+    );
+    expect(
+      decodeCoreTerm(qRecord['body']),
+      const TQuot(TData('Nat', <Term>[]), TTop('rel'), TType(LLevel(0))),
+    );
+    final injectRecord = qType.cast<Map<String, Object?>>().firstWhere(
+      (d) => d['id'] == '$root/inject',
+    );
+    final injectBody = decodeCoreTerm(injectRecord['body']);
+    expect(injectBody, isA<TLam>());
+    final mkBody = (injectBody as TLam).body;
+    expect(mkBody, isA<TQuotMk>());
+    expect((mkBody as TQuotMk).sort, const TType(LLevel(0)));
+  });
+
   test('SProp and quotient forms are export errors', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-err-');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -1180,7 +1244,7 @@ val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
     );
   });
 
-  test('monomorphic v3 keeps the v2 core bytes', () {
+  test('monomorphic declarations keep their v2 exported forms', () {
     final v2 =
         jsonDecode(
               File(
@@ -1189,11 +1253,38 @@ val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
             )
             as Map<String, Object?>;
     expect((v2['manifest']! as Map<String, Object?>)['formatVersion'], 2);
-    expect(canonicalJson(artifact['core']), canonicalJson(v2['core']));
-    expect(
-      manifest['coreSha256'],
-      (v2['manifest']! as Map<String, Object?>)['coreSha256'],
-    );
+    final v2Resolved = _resolvedCore(v2)['declarations'] as List<dynamic>;
+    final v3Resolved = _resolvedCore(artifact)['declarations'] as List<dynamic>;
+    Map<String, Map<String, Object?>> byId(Object? decls) => {
+      for (final d in (decls as List).cast<Map<String, Object?>>())
+        d['id'] as String: d,
+    };
+    final before = byId(v2Resolved);
+    final after = byId(v3Resolved);
+    for (final id in before.keys) {
+      // Only the prelude Eq declaration and the proof that references it
+      // changed, because prelude Eq is now level-polymorphic.
+      if (id == 'doxa_stdlib/stdlib/prelude/Eq' || id == 'toy/proof') {
+        continue;
+      }
+      expect(canonicalJson(after[id]), canonicalJson(before[id]), reason: id);
+    }
+    final eq = after['doxa_stdlib/stdlib/prelude/Eq']!;
+    expect(eq['levelParamCount'], 1);
+    expect((eq['params']! as List).single, {
+      'name': 'A',
+      'type': {
+        'tag': 'type',
+        'level': {'tag': 'var', 'index': 0},
+      },
+    });
+    final proof = after['toy/proof']!;
+    expect((proof['type']! as Map)['levels'], [
+      {'tag': 'const', 'value': 0},
+    ]);
+    expect((proof['body']! as Map)['levels'], [
+      {'tag': 'const', 'value': 0},
+    ]);
     expect(manifest['formatVersion'], 3);
   });
 
