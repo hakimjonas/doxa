@@ -103,14 +103,14 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
-`rev = "5d9b9bbd9a18b6885b46965cb1e1a8c2d4fdf819"`, and exercised in CI
+`rev = "2712deb7589ea1179654ac9bdac1f7c944216f2e"`, and exercised in CI
 against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has
 `decreasing_by`, `returning`, equality-type, append, impl
 type-parameter-group, declaration level-parameter, level-expression,
-level-application, and contextual `succ` cases; the full-parse acceptance
-covers the standard library including `prelude.doxa`, both example
-directories, and the positive parser fixtures. The pin commit is pushed to
-`tree-sitter-doxa` main.
+level-application, contextual `succ`, and typeclass and impl method
+level-parameter cases; the full-parse acceptance covers the standard library
+including `prelude.doxa`, both example directories, and the positive parser
+fixtures. The pin commit is pushed to `tree-sitter-doxa` main.
 
 ## Phase 25.5: stabilize
 
@@ -288,16 +288,17 @@ a sequence of explicit and implicit groups in either order
 (`impl [A: Monoid]{n: Nat} Monoid[Vec A n]`); `fun` and `typeclass` keep the
 single group. The corpus has a `decreasing_by` and `returning` case, an
 equality-type case, an append case, two impl group-sequence cases, cases for
-declaration level parameters on all declaration forms and on mutual
-fun/data members, level expressions (`Type u`, `Type 5`,
-`Type (succ (max u v))`, `Type (imax u v)`), explicit level applications
-(`id.{0}`, `f.{succ u}`, dotted `.{...}`, and `List.{u}[A]`), and a
-contextual `succ` case, with the expected trees. `generate.sh` writes the IR hash to
+declaration level parameters on all declaration forms, on mutual
+fun/data members, and on typeclass and impl methods, level expressions
+(`Type u`, `Type 5`, `Type (succ (max u v))`, `Type (imax u v)`), explicit
+level applications (`id.{0}`, `f.{succ u}`, dotted `.{...}`, and
+`List.{u}[A]`), and a contextual `succ` case, with the expected trees.
+`generate.sh` writes the IR hash to
 `GENERATED_FROM`, copies the corpus to `test/corpus`, and runs the full-parse
 acceptance over the standard library, both example directories, and the
 positive parser fixtures. The CI has a regenerate-and-diff job and an IR-hash
 check; the Zed job runs the corpus. The Zed pin is
-`5d9b9bbd9a18b6885b46965cb1e1a8c2d4fdf819`, pushed to `tree-sitter-doxa`
+`2712deb7589ea1179654ac9bdac1f7c944216f2e`, pushed to `tree-sitter-doxa`
 main. The TextMate keyword and operator lists are updated, and the Zed
 queries capture the pinned grammar's arithmetic and comparison operators and
 its `mk`, `lift`, and `Quot` tokens. The `grammar_lockstep_test.dart` test

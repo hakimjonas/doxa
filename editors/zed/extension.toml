@@ -8,7 +8,7 @@ repository = "https://github.com/hakimjonas/doxa"
 
 [grammars.doxa]
 repository = "https://github.com/hakimjonas/tree-sitter-doxa"
-rev = "5d9b9bbd9a18b6885b46965cb1e1a8c2d4fdf819"
+rev = "2712deb7589ea1179654ac9bdac1f7c944216f2e"
 
 [language_servers.doxa-lsp]
 name = "Doxa Language Server"

@@ -9,14 +9,17 @@ project is ready.
 **Grammar level-syntax lockstep**
 
 - Extended `tool/grammar/doxa.ir.json` with declaration level parameters,
-  level arguments, and level expressions, and regenerated the `tree-sitter-doxa`
-  parser, node types, and corpus. The new pin is
-  `5d9b9bbd9a18b6885b46965cb1e1a8c2d4fdf819`, and the IR SHA-256 is
-  `f13797068e512e5dc4eb02ce3d1bde51c0b0e60e7754434200ed70a9e07a9296`.
+  level arguments, and level expressions, regenerated the `tree-sitter-doxa`
+  parser, node types, and corpus, and added method-level level parameters to
+  `class_method` and `impl_method` while removing the `class_method` type
+  parameters the Dart parser does not accept. The new pin is
+  `2712deb7589ea1179654ac9bdac1f7c944216f2e`, and the IR SHA-256 is
+  `9ba6aab7665932e2e395c07baaee461e018b0e7994d124f7c6f957daa001143c`.
   The corpus covers level parameters on `val`, `type`, `theorem`, `fun`,
-  `data`, `typeclass`, `impl`, and mutual `fun`/`data` members, level
-  expressions, explicit level applications, and contextual `succ`; full-parse
-  acceptance covers every standard-library file including `prelude.doxa`.
+  `data`, `typeclass`, `impl`, mutual `fun`/`data` members, typeclass
+  methods, and impl methods, level expressions, explicit level applications,
+  and contextual `succ`; full-parse acceptance covers every standard-library
+  file including `prelude.doxa`.
   `VERSION` remains 0.8.4, and the 6b exports, trust manifests, and statement
   lock are unchanged.
 

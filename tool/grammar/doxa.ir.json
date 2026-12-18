@@ -987,8 +987,12 @@
         {
           "kind": "optional",
           "content": {
-            "kind": "ref",
-            "name": "_type_parameters"
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {
@@ -1114,6 +1118,17 @@
           "content": {
             "kind": "ref",
             "name": "identifier"
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {

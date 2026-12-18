@@ -339,6 +339,14 @@ val bad : A := A.{0}
       expect(error.target, 'C.m');
     });
 
+    test('level parameters on an impl method are rejected', () {
+      final error = _error<UnexpectedLevelParams>(
+        'typeclass C[A: Type] { fun m(x: A): A; } '
+        'impl[A: Type] C[A] { fun m.{v}(x: A): A := x; }\n',
+      );
+      expect(error.target, 'm');
+    });
+
     test('an unsatisfiable level system reports LevelConstraintFailed', () {
       final error = _error<LevelConstraintFailed>('''
 data Nat : Type {
