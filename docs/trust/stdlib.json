@@ -1,5 +1,5 @@
 {
-  "coreSha256": "cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f",
+  "coreSha256": "305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9",
   "declarations": [
     {"id":"doxa_stdlib/stdlib/algebra/AddCommGroup","kind":"typeclass","module":"doxa_stdlib/stdlib/algebra","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/algebra/AddCommGroup.addComm","kind":"fun","module":"doxa_stdlib/stdlib/algebra","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},

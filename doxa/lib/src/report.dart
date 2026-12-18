@@ -314,6 +314,17 @@ String reportCheckError(
         '  the result type may not read the quotient element; '
         'got: ${_prettyValueAt(expected, 0)}',
       );
+    case QuotLiftNeedsTypeResult(:final expected, :final actualSort):
+      sb.writeln(
+        "${c.error('error')}: quotient elimination needs a Type-sorted result",
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  `Quot.lift` builds an equality over a Type-sorted result; '
+        'a Prop- or SProp-sorted result has no equality statement here. '
+        'Motive result sort: ${_prettyValueAt(actualSort, 0)}.',
+      );
+      sb.writeln('  Expected function type: ${_prettyValueAt(expected, 0)}');
     case QuotIndNeedsPropResult(:final expected, :final actualSort):
       sb.writeln(
         "${c.error('error')}: quotient eliminator needs a propositional result",
@@ -323,7 +334,7 @@ String reportCheckError(
         '  `Quot.ind` eliminates into Prop; a Type-sorted dependent result',
       );
       sb.writeln(
-        '  is the constant `lift` case. Motive result sort: '
+        '  or an SProp-sorted one is not provided. Motive result sort: '
         '${_prettyValueAt(actualSort, 0)}.',
       );
       sb.writeln('  Expected function type: ${_prettyValueAt(expected, 0)}');

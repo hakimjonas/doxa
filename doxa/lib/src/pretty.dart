@@ -187,10 +187,10 @@ class _Printer {
       prec,
       depth: depth,
     ),
-    TQuot(:final carrier, :final relation) =>
+    TQuot(:final carrier, :final relation, sort: _) =>
       'Quot(${term(carrier, _precTop, depth: depth - 1)}, '
           '${term(relation, _precTop, depth: depth - 1)})',
-    TQuotMk(:final arg) =>
+    TQuotMk(:final arg, sort: _) =>
       'Quot.mk(${term(arg, _precAppArg, depth: depth - 1)})',
     TQuotLift(:final fn, :final proof) =>
       'Quot.lift(${term(fn, _precAppArg, depth: depth - 1)}, '
@@ -457,9 +457,9 @@ bool _refBound(Term t, int depth) => switch (t) {
     _refBound(scrutinee, depth) ||
         (motive != null && _refBound(motive, depth)) ||
         cases.any((c) => _refBound(c.body, depth + c.nBinders)),
-  TQuot(:final carrier, :final relation) =>
+  TQuot(:final carrier, :final relation, sort: _) =>
     _refBound(carrier, depth) || _refBound(relation, depth),
-  TQuotMk(:final arg) => _refBound(arg, depth),
+  TQuotMk(:final arg, sort: _) => _refBound(arg, depth),
   TQuotLift(:final fn, :final proof) =>
     _refBound(fn, depth) || _refBound(proof, depth),
   TQuotSound(:final lhs, :final rhs, :final proof) =>

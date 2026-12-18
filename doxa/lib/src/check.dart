@@ -449,11 +449,31 @@ final class QuotLiftNeedsConstantResult extends DoxaCheckError {
   String toString() => 'QuotLiftNeedsConstantResult(expected: $expected)';
 }
 
+/// `Quot.lift` was checked against a function type whose result is not a
+/// `Type`-sorted result.
+///
+/// The compatibility equation is an `Eq` proposition over a `Type`-sorted
+/// result; a `Prop` or `SProp` result has no `Eq` statement at that level.
+final class QuotLiftNeedsTypeResult extends DoxaCheckError {
+  /// The function type that was supplied.
+  final Value expected;
+
+  /// The sort of the result type.
+  final Value actualSort;
+
+  /// Creates the error.
+  const QuotLiftNeedsTypeResult(this.expected, this.actualSort);
+
+  @override
+  String toString() =>
+      'QuotLiftNeedsTypeResult(expected: $expected, sort: $actualSort)';
+}
+
 /// The motive of `Quot.ind` returns something other than a proposition.
 ///
 /// Elimination into `Prop` is sound by proof irrelevance without a
-/// relation-respect proof. A Type-sorted dependent result is a different
-/// elimination; `lift` covers the constant Type-sorted case.
+/// relation-respect proof. A `Type`- or `SProp`-sorted dependent result is
+/// a different elimination; `lift` covers the constant `Type`-sorted case.
 final class QuotIndNeedsPropResult extends DoxaCheckError {
   /// The function type that was supplied.
   final Value expected;

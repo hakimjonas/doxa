@@ -224,6 +224,17 @@
         {
           "kind": "optional",
           "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
             "kind": "seq",
             "elements": [
               {
@@ -271,6 +282,17 @@
           }
         },
         {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
+          }
+        },
+        {
           "kind": "lit",
           "value": "="
         },
@@ -297,6 +319,17 @@
           "content": {
             "kind": "ref",
             "name": "identifier"
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {
@@ -353,6 +386,17 @@
           "content": {
             "kind": "ref",
             "name": "identifier"
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {
@@ -753,6 +797,17 @@
         {
           "kind": "optional",
           "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
             "kind": "ref",
             "name": "_type_parameters"
           }
@@ -862,6 +917,17 @@
         {
           "kind": "optional",
           "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
             "kind": "ref",
             "name": "_type_parameters"
           }
@@ -921,8 +987,12 @@
         {
           "kind": "optional",
           "content": {
-            "kind": "ref",
-            "name": "_type_parameters"
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {
@@ -981,6 +1051,17 @@
           "value": "impl"
         },
         {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
+          }
+        },
+        {
           "kind": "repeat",
           "content": {
             "kind": "ref",
@@ -1037,6 +1118,17 @@
           "content": {
             "kind": "ref",
             "name": "identifier"
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {
@@ -2095,6 +2187,10 @@
       "members": [
         {
           "kind": "ref",
+          "name": "level_arguments"
+        },
+        {
+          "kind": "ref",
           "name": "bracket_arguments"
         },
         {
@@ -2188,21 +2284,223 @@
         }
       ]
     },
-    "_universe_type": {
+    "level_parameters": {
       "kind": "seq",
       "elements": [
         {
           "kind": "lit",
-          "value": "Type"
+          "value": "."
         },
         {
-          "kind": "optional",
+          "kind": "lit",
+          "value": "{"
+        },
+        {
+          "kind": "ref",
+          "name": "identifier"
+        },
+        {
+          "kind": "repeat",
           "content": {
-            "kind": "ref",
-            "name": "number"
+            "kind": "seq",
+            "elements": [
+              {
+                "kind": "lit",
+                "value": ","
+              },
+              {
+                "kind": "ref",
+                "name": "identifier"
+              }
+            ]
           }
+        },
+        {
+          "kind": "lit",
+          "value": "}"
         }
       ]
+    },
+    "level_arguments": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "."
+        },
+        {
+          "kind": "lit",
+          "value": "{"
+        },
+        {
+          "kind": "ref",
+          "name": "level_expression"
+        },
+        {
+          "kind": "repeat",
+          "content": {
+            "kind": "seq",
+            "elements": [
+              {
+                "kind": "lit",
+                "value": ","
+              },
+              {
+                "kind": "ref",
+                "name": "level_expression"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "lit",
+          "value": "}"
+        }
+      ]
+    },
+    "level_expression": {
+      "kind": "choice",
+      "members": [
+        {
+          "kind": "ref",
+          "name": "level_succ"
+        },
+        {
+          "kind": "ref",
+          "name": "level_max"
+        },
+        {
+          "kind": "ref",
+          "name": "level_imax"
+        },
+        {
+          "kind": "ref",
+          "name": "level_atom"
+        }
+      ]
+    },
+    "level_succ": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "succ"
+        },
+        {
+          "kind": "ref",
+          "name": "level_atom"
+        }
+      ]
+    },
+    "level_max": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "max"
+        },
+        {
+          "kind": "ref",
+          "name": "level_atom"
+        },
+        {
+          "kind": "ref",
+          "name": "level_atom"
+        }
+      ]
+    },
+    "level_imax": {
+      "kind": "seq",
+      "elements": [
+        {
+          "kind": "lit",
+          "value": "imax"
+        },
+        {
+          "kind": "ref",
+          "name": "level_atom"
+        },
+        {
+          "kind": "ref",
+          "name": "level_atom"
+        }
+      ]
+    },
+    "level_atom": {
+      "kind": "choice",
+      "members": [
+        {
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": "("
+            },
+            {
+              "kind": "ref",
+              "name": "level_expression"
+            },
+            {
+              "kind": "lit",
+              "value": ")"
+            }
+          ]
+        },
+        {
+          "kind": "ref",
+          "name": "number"
+        },
+        {
+          "kind": "ref",
+          "name": "identifier"
+        }
+      ]
+    },
+    "_universe_type": {
+      "kind": "prec_right",
+      "value": 1,
+      "content": {
+        "kind": "seq",
+        "elements": [
+          {
+            "kind": "lit",
+            "value": "Type"
+          },
+          {
+            "kind": "optional",
+            "content": {
+              "kind": "choice",
+              "members": [
+                {
+                  "kind": "ref",
+                  "name": "number"
+                },
+                {
+                  "kind": "ref",
+                  "name": "identifier"
+                },
+                {
+                  "kind": "seq",
+                  "elements": [
+                    {
+                      "kind": "lit",
+                      "value": "("
+                    },
+                    {
+                      "kind": "ref",
+                      "name": "level_expression"
+                    },
+                    {
+                      "kind": "lit",
+                      "value": ")"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
     },
     "identifier": {
       "kind": "token",
@@ -2243,6 +2541,17 @@
           "content": {
             "kind": "ref",
             "name": "identifier"
+          }
+        },
+        {
+          "kind": "optional",
+          "content": {
+            "kind": "field",
+            "name": "level_parameters",
+            "content": {
+              "kind": "ref",
+              "name": "level_parameters"
+            }
           }
         },
         {

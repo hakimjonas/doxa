@@ -210,8 +210,18 @@ final class _Checker {
           left: entry.type,
         );
       }
-      _checkCtorArgSort(data, ctor, inductiveSort, type, j, current);
+      _checkCtorArgSort(data, ctor, type, j);
       final value = eval(entry.type, current.env);
+      if (data.sort is TSProp && !isSPropSorted(current, value)) {
+        final field = entry.name == null ? '${j + 1}' : '"${entry.name}"';
+        throw CheckerError(
+          'SPropFieldNotProofIrrelevant',
+          'CORE 2.2',
+          'constructor "${ctor.name}" field $field is not SProp-sorted',
+          declaration: data.id,
+          left: entry.type,
+        );
+      }
       current = current.fresh(value);
     }
     // Result shape and verbatim result parameters.
@@ -268,13 +278,18 @@ final class _Checker {
   void _checkCtorArgSort(
     DataDecl data,
     CtorDecl ctor,
-    Value inductiveSort,
     Value argSort,
     int index,
-    Ctx ctx,
   ) {
-    if (inductiveSort is! VType) return;
-    if (argSort is VType && levelLeq(argSort.level, inductiveSort.level)) {
+    // Match the kernel's `_ctorArgSortAllowed`: Prop- and SProp-sorted
+    // inductives admit arguments of any sort (Prop is impredicative, and an
+    // SProp inductive's fields are checked separately in _checkConstructor),
+    // and a `Type n` inductive admits an argument of sort `Type m` when
+    // `m <= n`.
+    final dataSort = data.sort;
+    if (dataSort is TProp || dataSort is TSProp) return;
+    if (dataSort is! TType) return;
+    if (argSort is VType && levelLeq(argSort.level, dataSort.level)) {
       return;
     }
     if (argSort is VProp || argSort is VSProp) return;

@@ -23,7 +23,7 @@ import 'surface.dart';
 /// The Doxa prelude source (Eq + Acc). Keep in sync with
 /// `doxa_stdlib/lib/stdlib/prelude.doxa` in the standard-library package.
 const String preludeSource = '''
-data Eq[A: Type] : A -> A -> Prop {
+data Eq.{u}[A: Type (u)] : A -> A -> Prop {
   refl : (x: A) -> Eq[A] x x;
 }
 

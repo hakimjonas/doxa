@@ -1,11 +1,11 @@
 /// The `= ` equality sugar elaborates to `Eq A lhs rhs`.
 library;
 
-import 'package:doxa/src/check.dart' show NotAType;
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/prelude.dart';
 import 'package:doxa/src/surface.dart';
+import 'package:doxa/src/term.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
 
@@ -16,7 +16,8 @@ SProgram _parse(String src) {
   fail('parse failed: $result');
 }
 
-/// Elaborate [src] from the ambient prelude, without kernel-checking bodies.
+/// Elaborate and kernel-check [src] from the ambient prelude, finalizing
+/// declaration level metavariables as the checker does.
 TopEnv _elab(String src) {
   final prelude = loadPrelude();
   var env = TopEnv(
@@ -27,8 +28,17 @@ TopEnv _elab(String src) {
   );
   for (final decl in _parse(src).decls) {
     final produced = elabDecl(env, decl);
+    final checked = checkDeclResult(
+      TopEnv(
+        env.bindings,
+        [...env.dataDecls, ...produced.dataDecls],
+        env.classRegistry,
+        env.namespaceBindings,
+      ),
+      produced,
+    );
     env = TopEnv(
-      [...env.bindings, ...produced.bindings],
+      [...env.bindings, ...checked],
       [...env.dataDecls, ...produced.dataDecls],
       {...env.classRegistry, ...produced.classRegistry},
       mergeNamespace(env.namespaceBindings, produced.namespaceBindings),
@@ -65,13 +75,17 @@ void main() {
     expect(binding('calcEq').type, binding('calcExplicit').type);
   });
 
-  test('a proposition carrier is rejected', () {
-    expect(
-      () => _elab('''
+  test('a proposition carrier elaborates at level 1', () {
+    final env = _elab('''
 data Unit : Type { unit : Unit; }
 val bad : (p: Prop) -> p = p := (p: Prop) => refl p
-'''),
-      throwsA(isA<NotAType>()),
+''');
+    final bad = env.bindings.firstWhere((b) => b.name == 'bad');
+    final type = bad.type;
+    expect(type, isA<TPi>());
+    expect(
+      (type as TPi).codomain,
+      const TData('Eq', [TProp(), TBound(0), TBound(0)], levels: [LLevel(1)]),
     );
   });
 }

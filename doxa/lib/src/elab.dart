@@ -38,6 +38,7 @@ import 'check.dart'
         QuotFnNotRespectingRelation,
         QuotIndNeedsPropResult,
         QuotLiftNeedsConstantResult,
+        QuotLiftNeedsTypeResult,
         QuotSoundNeedsInjection,
         TypeMismatch,
         UnknownTypeReached;
@@ -4448,20 +4449,32 @@ Value _instantiateTopType(
       // `lhs = rhs` is sugar for `Eq A lhs rhs`. Infer the left endpoint to
       // obtain the carrier, check the right endpoint against it, and build
       // the `Eq` value directly. The explicit `Eq A lhs rhs` form is an
-      // ordinary application and reaches the same value.
+      // ordinary application and reaches the same value. `Eq` is
+      // universe-polymorphic, so its level is the sort level of the carrier.
       final (lhsT, lhsTypeV) = _inferExpr(state, lhs);
       final carrierT = quote(state.ctx.level, lhsTypeV);
+      Level? eqLevel;
       if (lhsTypeV is! VUnknown) {
-        // Eq's carrier parameter is at Type 0. A proposition carrier (Prop)
-        // and a higher-universe carrier are both rejected here, matching the
-        // explicit `Eq A lhs rhs` application.
         final sortV = infer(state.ctx, carrierT);
-        if (sortV is! VType || sortV.level != const LLevel(0)) {
+        if (sortV is! VType) {
           throw NotAType(sortV);
         }
+        eqLevel = sortV.level;
       }
       final rhsT = _checkExpr(state, rhs, lhsTypeV);
-      return (TData('Eq', [carrierT, lhsT, rhsT]), const VProp());
+      final eqLevelParams =
+          state.topEnv.lookupData('Eq')?.levelParams.length ?? 1;
+      return (
+        TData(
+          'Eq',
+          [carrierT, lhsT, rhsT],
+          levels:
+              eqLevelParams > 0 && eqLevel != null
+                  ? [eqLevel]
+                  : const <Level>[],
+        ),
+        const VProp(),
+      );
 
     case SAppendKind(:final lhs, :final rhs):
       // `xs ++ ys` is sugar for `append A xs ys`. Infer the left list to
@@ -4762,6 +4775,11 @@ Value _instantiateTopType(
 
     case SQuotKind(:final carrier, :final relation):
       final (carrierT, carrierV) = _inferExpr(state, carrier);
+      // `Quot(A, R)` is sort-preserving: its sort is the carrier's type,
+      // which must be a sort (`Type u`, `Prop`, or `SProp`).
+      if (carrierV is! VType && carrierV is! VProp && carrierV is! VSProp) {
+        throw NotAType(carrierV);
+      }
       // The relation must be `A -> A -> Prop`. Checking it here (rather
       // than inferring and discarding its type) keeps the diagnostic on
       // the relation's own span; the kernel rule repeats the check as the
@@ -4771,12 +4789,9 @@ Value _instantiateTopType(
         relation,
         quotRelationType(state.ctx, eval(carrierT, state.ctx.env)),
       );
-      final quotTerm = TQuot(carrierT, relationT);
-      // `Quot(A, R)` sits at the carrier's universe when the carrier
-      // is a Type; otherwise its sort is unknown.
-      final resultV =
-          carrierV is VType ? VType(carrierV.level) : const VUnknown();
-      return (quotTerm, resultV);
+      final sortT = quotSortValueTerm(carrierV, metas: state.ctx.metas);
+      final quotTerm = TQuot(carrierT, relationT, sortT);
+      return (quotTerm, carrierV);
 
     // The three quotient forms are check-mode rules: the expected type
     // supplies the quotient, the relation, and the result type.
@@ -5319,7 +5334,9 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
     final expectedV = forceHeadMeta(state.ctx, expected);
     if (expectedV is VData &&
         expectedV.name == 'Eq' &&
-        expectedV.args.length == 3) {
+        expectedV.args.length == 3 &&
+        state.topEnv.lookupData('Eq')?.levelParams.length ==
+            expectedV.levels.length) {
       final a = expectedV.args[0];
       var x = expectedV.args[1];
       var y = expectedV.args[2];
@@ -5379,7 +5396,7 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       }
       final aTerm = quote(state.ctx.level, a);
       final xTerm = quote(state.ctx.level, x);
-      return TConstr('Eq', 'refl', [aTerm, xTerm]);
+      return TConstr('Eq', 'refl', [aTerm, xTerm], levels: expectedV.levels);
     }
   }
 
@@ -5391,7 +5408,10 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       final expectedV = forceHeadMeta(state.ctx, expected);
       if (expectedV is! VQuot) throw NotAQuotient(expectedV);
       final argT = _checkExpr(state, arg, expectedV.carrier);
-      return TQuotMk(argT);
+      return TQuotMk(
+        argT,
+        quotSortValueTerm(expectedV.sort, metas: state.ctx.metas),
+      );
     case SQuotLiftKind(:final fn, :final proof):
       final expectedV = forceHeadMeta(state.ctx, expected);
       if (expectedV is! VPi) throw NotAFunction(expectedV);
@@ -5403,6 +5423,14 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       // in `_Check(TQuotLift)`.
       if (mentionsEnclosingBinder(expectedV.codomain.body)) {
         throw QuotLiftNeedsConstantResult(expectedV);
+      }
+      final resultSort = quotLiftResultSort(
+        state.ctx,
+        quotV,
+        expectedV.codomain,
+      );
+      if (resultSort is! VType) {
+        throw QuotLiftNeedsTypeResult(expectedV, resultSort);
       }
       final level = state.ctx.level;
       final bodyV = eval(
@@ -5420,6 +5448,7 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
         relation: quotV.relation,
         fn: eval(fnT, state.ctx.env),
         body: bodyV,
+        resultLevel: resultSort.level,
       );
       final Term proofT;
       try {
@@ -5430,7 +5459,10 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       }
       return TQuotLift(fnT, proofT);
     case SQuotSoundKind(:final proof):
-      final shape = quotSoundShape(forceHeadMeta(state.ctx, expected));
+      final shape = quotSoundShape(
+        forceHeadMeta(state.ctx, expected),
+        metas: state.ctx.metas,
+      );
       if (shape == null) {
         throw QuotSoundNeedsInjection(forceHeadMeta(state.ctx, expected));
       }
@@ -5468,12 +5500,14 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       final expectedV = forceHeadMeta(state.ctx, expected);
       if (expectedV is VData &&
           expectedV.name == 'Eq' &&
-          expectedV.args.length == 3) {
+          expectedV.args.length == 3 &&
+          state.topEnv.lookupData('Eq')?.levelParams.length ==
+              expectedV.levels.length) {
         final carrierV = expectedV.args[0];
         final carrierT = quote(state.ctx.level, carrierV);
         final lhsT = _checkExpr(state, lhs, carrierV);
         final rhsT = _checkExpr(state, rhs, carrierV);
-        return TData('Eq', [carrierT, lhsT, rhsT]);
+        return TData('Eq', [carrierT, lhsT, rhsT], levels: expectedV.levels);
       }
       break;
     case SAppendKind(:final lhs, :final rhs):
@@ -5750,22 +5784,21 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
       );
     }
     carrier = goalCarrier;
-    final carrierSort = infer(state.ctx, quote(level, carrier));
-    if (carrierSort is! VType) {
-      throw NotAType(carrierSort);
-    }
     firstTerm = quote(level, goalLhs);
   } else {
     final (term, inferredCarrier) = _inferExpr(state, firstStep.lhs);
     carrier = inferredCarrier;
-    final carrierSort = infer(state.ctx, quote(level, carrier));
-    if (carrierSort is! VType) {
-      throw NotAType(carrierSort);
-    }
     firstTerm = term;
   }
 
-  Value eqOf(Value lhs, Value rhs) => VData('Eq', [carrier, lhs, rhs]);
+  final carrierSort = infer(state.ctx, quote(level, carrier));
+  if (carrierSort is! VType) {
+    throw NotAType(carrierSort);
+  }
+  final eqLevel = carrierSort.level;
+
+  Value eqOf(Value lhs, Value rhs) =>
+      VData('Eq', [carrier, lhs, rhs], levels: [eqLevel]);
 
   final lhsValues = <Value>[eval(firstTerm, state.ctx.env)];
   final rhsValues = <Value>[];
@@ -5831,6 +5864,7 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
     chain = _chainTrans(
       state,
       level,
+      eqLevel,
       carrier,
       lhsValues[i],
       rhsValues[i],
@@ -5852,6 +5886,7 @@ Term _checkExprInner(_ElabState state, SExpr expr, Value expected) {
 Term _chainTrans(
   _ElabState state,
   int level,
+  Level eqLevel,
   Value carrier,
   Value x,
   Value y,
@@ -5861,7 +5896,10 @@ Term _chainTrans(
 ) {
   final entry = state.ctx.env.lookupTop('transE');
   if (entry != null && _isTransitivityType(entry.type)) {
-    Term term = const TTop('transE');
+    Term term = TTop(
+      'transE',
+      levels: entry.levelParamCount == 0 ? const <Level>[] : [eqLevel],
+    );
     for (final arg in [
       quote(level, carrier),
       quote(level, x),
@@ -5874,7 +5912,7 @@ Term _chainTrans(
     }
     return term;
   }
-  return _eqTrans(level, carrier, x, y, z, eval(p, state.ctx.env), q);
+  return _eqTrans(level, eqLevel, carrier, x, y, z, eval(p, state.ctx.env), q);
 }
 
 /// Whether [type] is shaped like the six-argument transitivity type.
@@ -5893,7 +5931,10 @@ bool _isTransitivityType(Value type) {
       cur.codomain.env.extend(VNeutral(NVar(base + i))),
     );
   }
-  return cur is VData && cur.name == 'Eq' && cur.args.length == 3;
+  return cur is VData &&
+      cur.name == 'Eq' &&
+      cur.args.length == 3 &&
+      cur.levels.length == 1;
 }
 
 /// Check a `calc` chain against an expected type.
@@ -5909,7 +5950,8 @@ Term _checkCalc(_ElabState state, SCalcKind kind, Value expected) {
   Value? goalCarrier;
   if (expectedV is VData &&
       expectedV.name == 'Eq' &&
-      expectedV.args.length == 3) {
+      expectedV.args.length == 3 &&
+      expectedV.levels.length == 1) {
     goalCarrier = expectedV.args[0];
     goalLhs = expectedV.args[1];
     goalRhs = expectedV.args[2];
@@ -5959,6 +6001,7 @@ Term _checkCalc(_ElabState state, SCalcKind kind, Value expected) {
 /// under the binding of `q`.
 Term _eqTrans(
   int level,
+  Level eqLevel,
   Value carrier,
   Value x,
   Value y,
@@ -5969,7 +6012,7 @@ Term _eqTrans(
   final inner = level + 1;
   final aVar = VNeutral(NVar(inner));
   final bVar = VNeutral(NVar(inner + 1));
-  final eqAB = VData('Eq', [carrier, aVar, bVar]);
+  final eqAB = VData('Eq', [carrier, aVar, bVar], levels: [eqLevel]);
   final motive = TLam(
     quote(inner, carrier),
     TLam(
@@ -5977,8 +6020,8 @@ Term _eqTrans(
       TLam(
         quote(inner + 2, eqAB),
         TPi(
-          quote(inner + 3, VData('Eq', [carrier, bVar, z])),
-          quote(inner + 4, VData('Eq', [carrier, aVar, z])),
+          quote(inner + 3, VData('Eq', [carrier, bVar, z], levels: [eqLevel])),
+          quote(inner + 4, VData('Eq', [carrier, aVar, z], levels: [eqLevel])),
         ),
       ),
     ),
@@ -5986,11 +6029,14 @@ Term _eqTrans(
   final method = TLam(
     quote(inner, carrier),
     TLam(
-      quote(inner + 1, VData('Eq', [carrier, VNeutral(NVar(inner)), z])),
+      quote(
+        inner + 1,
+        VData('Eq', [carrier, VNeutral(NVar(inner)), z], levels: [eqLevel]),
+      ),
       const TBound(0),
     ),
   );
-  Term rec = const TRec('Eq');
+  Term rec = TRec('Eq', levels: [eqLevel]);
   for (final arg in [
     quote(inner, carrier),
     motive,
@@ -6001,8 +6047,8 @@ Term _eqTrans(
   ]) {
     rec = TApp(rec, arg);
   }
-  final eqYZ = VData('Eq', [carrier, y, z]);
-  final eqXZ = VData('Eq', [carrier, x, z]);
+  final eqYZ = VData('Eq', [carrier, y, z], levels: [eqLevel]);
+  final eqXZ = VData('Eq', [carrier, x, z], levels: [eqLevel]);
   final transType = TPi(quote(inner, eqYZ), quote(inner + 1, eqXZ));
   final apply = TLet(
     transType,
@@ -7223,8 +7269,10 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
   // function-parameter scrutinee in a mutual-fun block) recover the
   // arguments from the scrutinee's type in the context.
   List<Value>? scrutineeAllArgs;
+  var scrutineeLevels = const <Level>[];
   if (scrutineeV is VData && scrutineeData != null) {
     scrutineeAllArgs = scrutineeV.args;
+    scrutineeLevels = scrutineeV.levels;
   } else if (scrutineeV is VNeutral &&
       scrutineeV.neutral is NVar &&
       scrutineeData != null) {
@@ -7234,6 +7282,7 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
       final scrutType = state.ctx.lookupType(scrutIdx);
       if (scrutType is VData && scrutType.name == scrutineeData.name) {
         scrutineeAllArgs = scrutType.args;
+        scrutineeLevels = scrutType.levels;
       }
     }
   }
@@ -7343,7 +7392,7 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
             : VData(scrutineeData.name, [
               ...paramsV,
               for (var t = 0; t < indexCount; t++) VNeutral(NVar(level + t)),
-            ]);
+            ], levels: scrutineeLevels);
     final domConv = conv(
       level + indexCount,
       curType.domain,
@@ -8691,7 +8740,23 @@ DeclResult _elabTypeclass(
     );
   }
 
-  final recBindings = _makeRecBindings(scratch, dataDecl, span);
+  // Class field signatures can allocate level metavariables for omitted
+  // level arguments (notably `Eq` over a class parameter). Finalize them
+  // here and inline the solved levels into the stored dictionary
+  // declaration, before the recursors are synthesized from it and before
+  // later declarations reuse it under a fresh MetaContext.
+  if (metas != null) {
+    _finalizeLevelMetas(metas, fallbackSpan: span);
+    dataDecl = _inlineDataDecl(dataDecl, metas);
+  }
+  final recEnv = TopEnv(
+    scratch.bindings,
+    [...topEnv.dataDecls, dataDecl],
+    scratch.classRegistry,
+    scratch.namespaceBindings,
+    scratch.importState,
+  );
+  final recBindings = _makeRecBindings(recEnv, dataDecl, span);
 
   return (
     bindings: [...recBindings, ...projections],
@@ -14338,6 +14403,8 @@ bool _termIsSPropSorted(Term t, List<DataDecl> dataDecls) {
           if (d.name == name) return d.sort is TSProp;
         }
         return false;
+      case TQuot(:final sort):
+        return sort is TSProp;
       default:
         return false;
     }
@@ -14346,11 +14413,12 @@ bool _termIsSPropSorted(Term t, List<DataDecl> dataDecls) {
 
 /// True iff an argument sort is admitted by the declaration's sort.
 ///
-/// `Type n` admits `Type m` with `m <= n`, and admits `Prop` and
-/// `SProp` arguments. `Prop` keeps the large-elimination restriction
-/// and imposes no further argument-sort restriction. `SProp` keeps the
-/// constructor-field check. Non-concrete levels are rejected
-/// conservatively; the surface language writes only concrete levels.
+/// `Type n` admits `Type m` when `subtype` proves `m <= n` under the
+/// context's level constraints; symbolic and compound levels are checked
+/// by that entailment. `Type n` also admits `Prop` and `SProp` arguments.
+/// `Prop` and `SProp` admit arguments of any sort: `Prop` keeps the
+/// large-elimination restriction and `SProp` keeps the constructor-field
+/// check in `_elabDataCtors`.
 bool _ctorArgSortAllowed(
   Term dataSort,
   Value argSort,

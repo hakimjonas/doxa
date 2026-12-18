@@ -12,11 +12,11 @@ import 'package:doxa_tooling/src/trust.dart';
 import 'package:test/test.dart';
 
 const _stdlibCoreSha256 =
-    'cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f';
+    '305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9';
 const _stdlibExportSha256 =
-    'ca9733e8b064b5be41d8b1d6965d52f01a60566b9cb72fdd2bd134acd186d0b5';
+    '0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523';
 const _stdlibManifestSha256 =
-    '2296673d5a3da36d32bc67aaa6564b3d0bed7d81b15abae7e936c733e5fda483';
+    '4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7';
 
 const _facadeIds = [
   'doxa_stdlib/stdlib/Algebra/package',

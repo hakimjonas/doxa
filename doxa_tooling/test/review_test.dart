@@ -300,7 +300,7 @@ void main() {
     );
     expect(
       sha256.convert(utf8.encode(result.text)).toString(),
-      '05671dea9b59187fcccb9ed7a56e60302b21ede443fced8f78995be1eb07ff1a',
+      '0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295',
     );
     expect(result.declarationCount, 638);
     final json = jsonDecode(result.text) as Map<String, Object?>;
@@ -308,7 +308,7 @@ void main() {
     expect(core.containsKey('blocks'), isFalse);
     expect(
       (json['manifest']! as Map<String, Object?>)['coreSha256'],
-      '4b65483bdcf14ad43d515328d6695893e04bf3265efd86ead51eab9915ffe289',
+      '0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b',
     );
   }, timeout: const Timeout(Duration(minutes: 2)));
 

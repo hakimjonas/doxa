@@ -123,7 +123,7 @@ void main() {
     final text = subMeasure.term.toString();
     expect(text, contains('TTop(Nat.rec)'));
     expect(text, contains('TTop(subStepLt)'));
-    expect(text, contains('TTop(Eq.rec)'));
+    expect(text, contains('TTop(Eq.rec, [LLevel(0)])'));
     expect(text, contains('TTop(eqSelf)'));
   });
 

@@ -9,7 +9,7 @@ the reason is noted in the gaps section.
 | SPEC section | Clause | Test file | Test name(s) | Covers? |
 |---|---|---|---|---|
 | Pipeline | `doxa check` loads the prelude, resolves imports, parses, elaborates, and checks | `doxa_tooling/test/programs_test.dart` | "Positive programs (must type-check)", "Negative programs (must fail with matching diagnostic)" | Yes |
-| Pipeline | The prelude declares `Eq` and `Acc` | `doxa_tooling/test/prelude_sync_test.dart` | "embedded prelude matches doxa_stdlib/lib/stdlib/prelude.doxa" | Yes |
+| Pipeline | The prelude declares `Eq.{u}[A: Type (u)]` and `Acc` | `doxa_tooling/test/prelude_sync_test.dart` | "embedded prelude matches doxa_stdlib/lib/stdlib/prelude.doxa", "Eq is universe-polymorphic at its carrier sort", "derived Eq recursors carry the level parameter" | Yes |
 | Pipeline | Relative, selective, and aliased imports | `doxa_tooling/test/import_test.dart` | "import \"stdlib/nat.doxa\" makes Nat, plus, etc. available", "import paths resolve relative to importing file", "transitive import works (list imports nat which imports bool)" | Yes |
 | Pipeline | `package:` imports resolve through the nearest package configuration and never fall back | `doxa_tooling/test/package_import_test.dart` | "checkSource resolves the library through the configuration", "reports a missing configuration instead of falling back" | Yes |
 | Pipeline | A missing, undeclared, or malformed package specifier is an error | `doxa_tooling/test/package_import_test.dart` | "names a package missing from the configuration", "reports a malformed package specifier" | Yes |
@@ -50,7 +50,7 @@ the reason is noted in the gaps section.
 | Inductive types and matching | A family motive lowers to `T.rec`/`T.ind`, including the indexed telescope | `doxa/test/match_family_test.dart`, `doxa/test/indexed_induction_test.dart` | "the equation-carrying family lowers to Nat.rec", "a Prop family lowers to Nat.ind", "the family computes on each constructor", "the same value written with Nat.rec checks", "a family domain that is not the scrutinee type is rejected", "a family result that is not the expected type is rejected", "a wildcard arm is rejected", "an indexed family without the index telescope is rejected", "the index telescope lowers vlengthIndex to the vector recursor", "the named hypothesis is the family at the recursive arg index", "a compound scrutinee index closes at the constructor indices", "an append law at a compound index needs no transport", "a two-index family peels both index binders", "the match proof and the tactic proof share the same type" | Yes |
 | Inductive types and matching | Constant-type and Pi `returning` forms stay on `TMatch`; per arm the expected type, data parameter values, and arm binder types refine under the constructor's result indices, the scrutinee is replaced by the constructor value carrying the refined data parameters, hypotheses refine under the result indices except a direct unnamed wildcard result-index neutral, and naming the binder refines it | `doxa/test/match_refine_test.dart`, `doxa_tooling/test/programs_test.dart` | "a parameterized constant-type match refines the scrutinee with data parameters", "a parameterized Pi-returning match refines the arm binder", "a parameterized outer hypothesis is refined with the constructor value", "an indexed constant-type match refines indices and the scrutinee", "an indexed Pi-returning match refines the arm binder", "indexed hypotheses refine the scrutinee and its index in both arms", "a wrong indexed constant arm keeps its inner span", "a wrong Pi-returning arm keeps its inner span", "a dependent parameter refines with the scrutinee index", "a dependent-parameter Pi-returning match refines the arm binder", "a dependent-parameter hypothesis refines with the scrutinee", "wildcard and named index binders refine a hypothesis", "a direct wildcard result index keeps the outer index in a hypothesis", "Positive programs (must type-check)" (`match_refine_parameterized.doxa`) | Yes |
 | Local bindings and quotients | Block bindings, `val rec`, optional local types, parenthesized argument position | `doxa/test/let_test.dart` | "block with one annotated binding parses to SLetKind", "elab infers an unannotated binding from the bound expr", "block checked against expected type (success)", "a checked block tail takes its motive from the result type", "a checked let body takes the motive from the expected type", "an ill-typed checked let body still throws", "10,000-deep checked binding completes without blowing stack" | Yes |
-| Local bindings and quotients | `Quot(A, R)` formation checks the relation against `(x: A) -> (y: A) -> Prop` and sorts at the carrier's `Type` level; a carrier whose own type is `Prop` has surface sort `Unknown`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are check-mode rules; the eliminations compute by ι; the equality `Quot.sound` gives is propositional; `mk` and `Quot.ind` work for higher-sort `Type` quotients; `lift`'s result type and `Quot.sound` are restricted to `Type 0` because prelude `Eq[A: Type]` is at `Type 0` | `doxa/test/quotient_test.dart`, `doxa_tooling/test/quotient_surface_test.dart` | "Quot with carrier term Prop (the sort) infers at Type 1", "Quot with carrier term Prop (the sort) is Type-sorted, not Prop-sorted", "TQuotMk checks against a quotient type", "TQuotLift checks against a function from a quotient", "TQuotSound checks against an equality of injections", "Quot.ind checks against a propositional family and computes", "lift applies to an injection by ι-reduction", "a lift function that does not respect the relation is rejected", "infer TQuot rejects a relation that is not a relation", "VQuotMk equal args compare structurally, not by identity", "the acceptance module checks through the CLI", "a quotient with carrier term Prop (the sort) forms at Type 1", "mk works at a quotient with carrier term Prop (the sort)", "Quot.ind works at a quotient with carrier term Prop (the sort) into Prop", "lift from a quotient with carrier term Prop (the sort) into a Type 0 result checks", "a carrier whose type is Prop is rejected with found Unknown", "lift into Type is rejected through the compatibility proof", "Quot.sound is rejected on a quotient with carrier term Prop (the sort)" | Yes |
+| Local bindings and quotients | `Quot(A, R)` formation checks the relation against `(x: A) -> (y: A) -> Prop` and preserves the carrier's sort over `Type`, `Prop`, and `SProp`; `mk`, `lift`, `Quot.sound`, and `Quot.ind` are check-mode rules; the eliminations compute by ι; the equality `Quot.sound` gives is propositional; `mk` works at each quotient sort; `lift` requires a `Type`-sorted result, accepts any level, and its compatibility proof uses `Eq` at the result sort's level; `Quot.sound` works on `Type`-sorted quotients at every level with the universe-polymorphic prelude `Eq` and has no statement on `Prop`- or `SProp`-sorted quotients; `Quot.ind` eliminates into `Prop` and accepts `Prop` and `SProp` carriers | `doxa/test/quotient_test.dart`, `doxa_tooling/test/quotient_surface_test.dart` | "Quot sorts at the carrier sort for Type, Prop, and SProp", "TQuotMk checks against a quotient type", "TQuotLift checks against a function from a quotient", "TQuotSound checks against an equality of injections", "Quot.ind checks against a propositional family and computes", "lift applies to an injection by ι-reduction", "a lift function that does not respect the relation is rejected", "infer TQuot rejects a relation that is not a relation", "VQuotMk equal args compare structurally, not by identity", "Quot.sound works at Type 0, Type 1, and a higher Type", "Quot.sound forms no statement for Prop- or SProp-sorted quotients", "Quot.lift checks Type-sorted results at several levels", "Quot.lift rejects Prop- and SProp-sorted results", "Quot.ind rejects SProp results and accepts Prop and SProp carriers", "the acceptance module checks through the CLI", "a quotient with carrier term Prop (the sort) forms at Type 1", "mk works at a quotient with carrier term Prop (the sort)", "Quot.ind works at a quotient with carrier term Prop (the sort) into Prop", "lift from a quotient with carrier term Prop (the sort) into a Type 0 result checks", "a Prop-typed carrier quotient sorts at Prop", "an SProp-typed carrier quotient sorts at SProp", "a Prop-sorted carrier is rejected against Type and Type 1", "lift into Type checks with the compatibility proof at level 1", "lift into a Prop-sorted result is rejected", "lift into an SProp-sorted result is rejected", "Quot.sound works on a quotient with carrier term Prop (the sort)", "Quot.sound is rejected on a Prop-sorted quotient", "Quot.ind rejects an SProp-sorted result" | Yes |
 | Typeclasses | A class elaborates to a dictionary and a projection | `doxa/test/typeclass_elab_test.dart` | "elaborates to a dictionary type and a projection" | Yes |
 | Typeclasses | A class may declare more than one method | `doxa/test/typeclass_elab_test.dart` | "a two-method class elaborates both projections and reduces", "method types mention the class parameter" | Yes |
 | Typeclasses | An `impl` registers a dictionary and a call reduces through it | `doxa/test/typeclass_elab_test.dart`, `doxa_tooling/test/typeclass_surface_test.dart` | "impl registers an instance and a call reduces through it", "impl declaration is accepted for a declared class" | Yes |
@@ -94,9 +94,8 @@ disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
 item 1). `doxa_tooling/test/mutual_data_test.dart` checks the skip.
 
 The agreed dispositions for the documented limits, including the different
-telescope shape, the monomorphic prelude `Eq`, and the quotient universe
-boundary, are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current behavior
-is unchanged.
+telescope shape and quotient export and independent-checker support, are in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current behavior is unchanged.
 
 ## Closed gaps
 
@@ -108,15 +107,26 @@ keep their structure, symbolic `imax` is decided by guard enumeration over
 the right-operand variables without an atom-count bound, and level constraints
 finalize at declaration and tactic-alternative boundaries over a candidate
 domain that includes the per-meta lower-bound joins and successor offsets.
-The prelude `Eq` remains at `Type 0`, and quotient export and checker support
-remain items 6 and 7 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
+The universe-polymorphic prelude `Eq` and sort-preserving quotients are
+delivered as item 6b. `Eq` is declared as
+`Eq.{u}[A: Type (u)] : A -> A -> Prop`; `Quot(A, R)` preserves the carrier's
+sort over `Type`, `Prop`, and `SProp`, `mk` works at each sort, `lift`
+requires a `Type`-sorted result at any level, `Quot.sound` works on
+`Type`-sorted quotients at every level and has no statement on `Prop`- or
+`SProp`-sorted quotients, and `Quot.ind` eliminates into `Prop`. The review
+export's reserved `quot` and `quotMk` tags carry the quotient's sort. Quotient
+export in the first fragment and independent-checker support remain item 7 in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 `doxa/test/level_test.dart` checks the algebra, surface syntax, errors, and
-diagnostics; `doxa_tooling/test/export_test.dart` checks schema v3, the
-capability, v2 core compatibility, and alpha-renamed core identity;
+diagnostics; `doxa/test/quotient_test.dart` and
+`doxa_tooling/test/quotient_surface_test.dart` check the sort-preserving
+quotient rules and polymorphic `Eq` at several levels;
+`doxa_tooling/test/export_test.dart` checks schema v3, the capability, v2 core
+compatibility, and alpha-renamed core identity;
 `doxa_checker/test/checker_test.dart` checks formats 1, 2, and 3, polymorphic
-level substitution, alpha-renamed declarations with identical core bytes and
-core hash, malformed levels, arity errors, version 4 rejection, and the
-capability gate.
+level substitution, a fresh v3 artifact with polymorphic prelude `Eq`,
+alpha-renamed declarations with identical core bytes and core hash, malformed
+levels, arity errors, version 4 rejection, and the capability gate.
 
 The nested constructor-argument gap is closed. A constructor application in
 argument position solves its data parameters from the enclosing Pi domain

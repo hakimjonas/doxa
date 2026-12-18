@@ -379,10 +379,14 @@ void main() {
   group('dependent motive', () {
     // P e = Eq Even e e, Q o = Eq Odd o o, with the Prop-sorted block
     // head. The inferred result type mentions the scrutinee twice.
-    Term eqEven(Term x) => TData('Eq', <Term>[_evenT, x, x]);
-    Term eqOdd(Term x) => TData('Eq', <Term>[_oddT, x, x]);
-    Term reflEven(Term x) => TConstr('Eq', 'refl', <Term>[_evenT, x]);
-    Term reflOdd(Term x) => TConstr('Eq', 'refl', <Term>[_oddT, x]);
+    Term eqEven(Term x) =>
+        TData('Eq', <Term>[_evenT, x, x], levels: const [LLevel(0)]);
+    Term eqOdd(Term x) =>
+        TData('Eq', <Term>[_oddT, x, x], levels: const [LLevel(0)]);
+    Term reflEven(Term x) =>
+        TConstr('Eq', 'refl', <Term>[_evenT, x], levels: const [LLevel(0)]);
+    Term reflOdd(Term x) =>
+        TConstr('Eq', 'refl', <Term>[_oddT, x], levels: const [LLevel(0)]);
 
     final pDep = TLam(_evenT, eqEven(const TBound(0)), name: 'e');
     final qDep = TLam(_oddT, eqOdd(const TBound(0)), name: 'o');

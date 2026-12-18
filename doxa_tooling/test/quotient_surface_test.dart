@@ -152,8 +152,34 @@ val liftNat: Quot(Prop, relProp) -> Nat :=
       },
     );
 
-    test('a carrier whose type is Prop is rejected with found Unknown', () {
-      for (final sort in ['Type', 'Prop', 'Type 1']) {
+    test('a Prop-typed carrier quotient sorts at Prop', () {
+      final r = runSource('''
+$_pairPrelude
+fun relP(x: Eq Nat zero zero, y: Eq Nat zero zero): Prop := Eq Nat zero zero
+
+val q: Prop := Quot(Eq Nat zero zero, relP)
+val q2: Quot(Eq Nat zero zero, relP) := mk (refl zero)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('an SProp-typed carrier quotient sorts at SProp', () {
+      final r = runSource('''
+$_pairPrelude
+data SP: SProp {
+  sp: SP;
+}
+
+fun relSP(x: SP, y: SP): Prop := Eq Nat zero zero
+
+val q: SProp := Quot(SP, relSP)
+val q2: Quot(SP, relSP) := mk sp
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a Prop-sorted carrier is rejected against Type and Type 1', () {
+      for (final sort in ['Type', 'Type 1']) {
         final r = runSource('''
 $_pairPrelude
 fun relP(x: Eq Nat zero zero, y: Eq Nat zero zero): Prop := Eq Nat zero zero
@@ -162,29 +188,65 @@ val q: $sort := Quot(Eq Nat zero zero, relP)
 ''');
         expect(r.code, 1, reason: 'sort: $sort');
         expect(r.stderr, contains('error: type mismatch'));
-        expect(r.stderr, contains('expected $sort, found Unknown'));
+        expect(r.stderr, contains('found Prop'));
       }
     });
 
-    test('lift into Type is rejected through the compatibility proof', () {
+    test('a carrier whose type is not a sort is rejected', () {
+      final r = runSource('''
+$_pairPrelude
+fun relNat(x: Nat, y: Nat): Prop := Eq Nat zero zero
+
+val q: Type := Quot(zero, relNat)
+''');
+      expect(r.code, 1);
+      expect(r.stderr, contains('error: not a type'));
+    });
+
+    test('lift into Type checks with the compatibility proof at level 1', () {
       final r = runSource('''
 $_pairPrelude
 fun relProp(A: Prop, B: Prop): Prop := Eq Nat zero zero
 
 val liftType: Quot(Prop, relProp) -> Type :=
   lift((A: Prop) => Nat,
-       (x: Prop) => (y: Prop) => (h: relProp x y) => refl zero)
+       (x: Prop) => (y: Prop) => (h: relProp x y) => refl Nat)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('lift into a Prop-sorted result is rejected', () {
+      final r = runSource('''
+$_pairPrelude
+val liftProp: Quot(Pair, sameSum) -> Eq Nat zero zero :=
+  lift(zero, zero)
 ''');
       expect(r.code, 1);
       expect(
         r.stderr,
-        contains('quotient lift function does not respect the relation'),
+        contains('quotient elimination needs a Type-sorted result'),
       );
-      expect(r.stderr, contains('Eq Type Nat Nat'));
+    });
+
+    test('lift into an SProp-sorted result is rejected', () {
+      final r = runSource('''
+$_pairPrelude
+data SP: SProp {
+  sp: SP;
+}
+
+val liftSProp: Quot(Pair, sameSum) -> SP :=
+  lift(zero, zero)
+''');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('quotient elimination needs a Type-sorted result'),
+      );
     });
 
     test(
-      'Quot.sound is rejected on a quotient with carrier term Prop (the sort)',
+      'Quot.sound works on a quotient with carrier term Prop (the sort)',
       () {
         final r = runSource('''
 $_pairPrelude
@@ -194,11 +256,40 @@ val soundProp: (x: Prop) -> (y: Prop) -> relProp x y ->
     Eq (Quot(Prop, relProp)) (mk x) (mk y) :=
   (x: Prop) => (y: Prop) => (h: relProp x y) => Quot.sound h
 ''');
-        expect(r.code, 1);
-        expect(r.stderr, contains('error: type mismatch'));
-        expect(r.stderr, contains('expected Type, found Type 1'));
+        expect(r.code, 0, reason: 'stderr: ${r.stderr}');
       },
     );
+
+    test('Quot.sound is rejected on a Prop-sorted quotient', () {
+      final r = runSource('''
+$_pairPrelude
+fun relP(x: Eq Nat zero zero, y: Eq Nat zero zero): Prop := Eq Nat zero zero
+
+val soundProp: (x: Eq Nat zero zero) -> (y: Eq Nat zero zero) -> relP x y ->
+    Eq (Quot(Eq Nat zero zero, relP)) (mk x) (mk y) :=
+  (x: Eq Nat zero zero) => (y: Eq Nat zero zero) =>
+    (h: relP x y) => Quot.sound h
+''');
+      expect(r.code, 1);
+      expect(r.stderr, contains('found Prop'));
+    });
+
+    test('Quot.ind rejects an SProp-sorted result', () {
+      final r = runSource('''
+$_pairPrelude
+data SP: SProp {
+  sp: SP;
+}
+
+val bad: (q: Quot(Pair, sameSum)) -> SP :=
+  Quot.ind ((p: Pair) => sp)
+''');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('quotient eliminator needs a propositional result'),
+      );
+    });
 
     test('mk checks against the expected quotient type', () {
       final r = runSource('''

@@ -11,7 +11,8 @@ in [`docs/CORE.md`](docs/CORE.md).
 
 `doxa check FILE` loads the ambient prelude, resolves imports, parses the
 program, elaborates declarations, and checks the elaborated terms. The prelude
-declares `Eq` and `Acc`.
+declares the universe-polymorphic equality
+`Eq.{u}[A: Type (u)] : A -> A -> Prop` and `Acc`.
 
 Imports use quoted paths. A path is either relative to the importing file or a
 `package:` URI of the form `package:<name>/<path>`. A `package:` import is
@@ -140,7 +141,7 @@ opaque fun id[A: Type](x: A): A := x
 
 `Type`, `Prop`, and `SProp` are sorts. `Type` accepts an optional universe level: a decimal constant (`Type 0`), a bound level variable (`Type u`), or a parenthesized compound expression (`Type (succ (max u v))`). A level expression is built from non-negative constants, bound names, `succ`, `max`, and `imax`, with parentheses; it is not a general term. `Prop` and `SProp` do not take a level argument. `Prop` and `SProp` are impredicative: a dependent function type whose codomain is in either is itself in that sort.
 
-A top-level declaration binds level parameters with `.{u, v}` immediately after its name. `val`, `theorem`, `type`, `fun`, `data`, `typeclass`, and `impl` accept the list. A typeclass or impl method may not declare its own level list and is rejected with `UnexpectedLevelParams`. Duplicate names are `DuplicateLevelParam`, an unknown level name is `UnknownLevelVariable`, and a reference to a declaration with level parameters may supply explicit arguments with `name.{e1, ...}`; the wrong count is `LevelAppArityMismatch`. An omitted level list allocates level metavariables that finalization solves from the declaration's equality and inequality constraints. An equation `?m = max(?m, l)` reduces to the pending lower bound `l <= ?m`. An unsatisfiable system is `LevelConstraintFailed`, an occurs check is `UnsolvedLevelMeta`, and a pending constraint left at a boundary is `UnsolvedLevelConstraint`.
+A top-level declaration binds level parameters with `.{u, v}` immediately after its name. `val`, `theorem`, `type`, `fun`, `data`, `typeclass`, and `impl` accept the list. A typeclass or impl method may not declare its own level list and is rejected with `UnexpectedLevelParams`. Duplicate names are `DuplicateLevelParam`, an unknown level name is `UnknownLevelVariable`, and a reference to a declaration with level parameters may supply explicit arguments with `name.{e1, ...}`; the wrong count is `LevelAppArityMismatch`. An omitted level list allocates level metavariables that finalization solves from the declaration's equality and inequality constraints. An equation `?m = max(?m, l)` reduces to the pending lower bound `l <= ?m`. An unsatisfiable system is `LevelConstraintFailed`, an occurs check is `UnsolvedLevelMeta`, and a pending constraint left at a boundary is `UnsolvedLevelConstraint`. The prelude `Eq.{u}[A: Type (u)] : A -> A -> Prop` uses a level parameter, so an `Eq` reference with omitted levels allocates a metavariable for the carrier's sort.
 
 Levels normalize to canonical max-plus forms, while a level containing an unresolved `imax` keeps its compound structure; `levelLeq` decides cumulativity and `levelEq` decides strict equality, with symbolic `imax` decided by guard enumeration over the variables G in the right operands of its `imax` nodes, branching on the 2^|G| zero/positive valuations of G. `Type n` checks against `Type m` when `levelLeq n m`. Pi types are covariant in the codomain and contravariant in the domain. Definitional equality remains strict on levels, and cumulativity does not cross sorts: `Prop` does not check against `Type 0`, and `Type 0` does not check against `Prop`.
 
@@ -574,11 +575,14 @@ data Vec[A: Type]: Nat -> Type {
 ```
 
 The elaborator checks constructor result shapes, verbatim result parameters,
-argument sorts, and positivity. A `Type n` inductive admits a constructor
-argument whose type has sort `Type m` with `m <= n`; arguments whose types are
-`Prop` or `SProp` are admitted, `Prop` keeps its large-elimination restriction,
-and `SProp` keeps its field restriction. Parameters are part of the inductive's
-type, not its constructor arguments, so a `Type n` inductive may take a
+argument sorts, positivity, and the SProp field restriction. A `Type n`
+inductive admits a constructor argument whose type has sort `Type m` with
+`m <= n`; arguments whose types are `Prop`- or `SProp`-sorted are admitted. A
+`Prop` inductive admits constructor arguments of any sort and keeps its
+large-elimination restriction. An `SProp` inductive keeps the SProp field
+restriction: every constructor field must be SProp-sorted, or the declaration
+is rejected with `SPropFieldNotProofIrrelevant`. Parameters are part of the
+inductive's type, not its constructor arguments, so a `Type n` inductive may take a
 parameter whose type lives in a higher universe, as `Sigma[A: Type, B: A ->
 Type]` does. Every constructor result applies the declaration's parameters as
 bound variables, in order; a result such as `D Nat` for a parameter `A` is
@@ -586,7 +590,8 @@ rejected as `DataResultParamMismatch`. An argument sort outside the
 declaration's sort is rejected as `DataCtorArgSortMismatch`. The elaborator
 records data declarations and constructors for checking, matching, projections,
 and derived eliminator bindings, and records each constructor's result
-parameters in `CtorDecl.resultParams`.
+parameters in `CtorDecl.resultParams`. The independent checker applies the same
+constructor argument-sort and SProp field checks.
 
 Product-form data declarations contain fields whose result types do not refer to the data name. The parser desugars such a declaration to its own single `mk` constructor, scoped to that record:
 
@@ -733,15 +738,12 @@ legal and is reached qualified, as in `A.mk` or `C.mk`.
 
 `Quot(A, R)` forms a type when `A` is a type and `R` inhabits
 `(x: A) -> (y: A) -> Prop`; the relation is checked, so a non-relation is
-rejected at its own span. The surface elaborator sorts the quotient at a
-`Type` carrier's level: `A` at `Type n` gives `Quot(A, R)` at `Type n`, and
-the carrier terms `Prop` and `Type`, each at `Type 1`, give a quotient at
-`Type 1`. A carrier whose own type is `Prop` has no surface sort: the
-elaborator returns `Unknown`, so checking `Quot(A, R)` against `Prop`, `Type`,
-or `Type 1` reports `expected <sort>, found Unknown`. The kernel's `infer`
-accepts a `Prop` carrier and sorts such a quotient at `Prop`; the surface form
-does not claim a sort for that carrier. Quotient formation, `mk`, and
-`Quot.ind` work at the `Type` carrier levels above.
+rejected at its own span. The quotient preserves its carrier's sort: `A` at
+`Type n` gives `Quot(A, R)` at `Type n`, a carrier term whose type is `Prop`
+gives `Quot(A, R)` at `Prop`, and a carrier term whose type is `SProp` gives
+`Quot(A, R)` at `SProp`. The carrier terms `Prop` and `Type`, each at
+`Type 1`, give a quotient at `Type 1`. A carrier whose type is not a sort is
+rejected with `NotAType`.
 
 `mk` injects an element. It is a check-mode form: the expected type must be
 `Quot(A, R)`, and the argument is checked against `A`. Infer mode has no rule,
@@ -751,31 +753,29 @@ because the carrier and the relation come from the expected type; the
 `lift f h` is the induced map, of type `Quot(A, R) -> B`. It is also a
 check-mode form, against a function type whose domain is a quotient. With
 `f : A -> B` and `R` the relation, the compatibility proof `h` must inhabit
-`(x: A) -> (y: A) -> R x y -> Eq B (f x) (f y)`; a proof of any other type is
-reported as `QuotFnNotRespectingRelation`. The result type `B` may not
-depend on the quotient element: the elimination returns a type fixed in
-advance, and a dependent codomain is rejected with
-`QuotLiftNeedsConstantResult`. The result type `B` must live at `Type 0`: the
-compatibility proof uses the prelude `Eq B (f x) (f y)`, whose carrier is at
-`Type 0`, so a higher-sort result fails at the compatibility proof with
-`QuotFnNotRespectingRelation`. Infer mode has no rule
+`(x: A) -> (y: A) -> R x y -> Eq B (f x) (f y)`, where the `Eq` is at the
+level of `B`'s sort; a proof of any other type is reported as
+`QuotFnNotRespectingRelation`. The result type `B` may not depend on the
+quotient element: the elimination returns a type fixed in advance, and a
+dependent codomain is rejected with `QuotLiftNeedsConstantResult`. The result
+type `B` must be `Type`-sorted; a `Prop`- or `SProp`-sorted result is
+rejected with `QuotLiftNeedsTypeResult`. Infer mode has no rule
 (`QuotLiftInInferMode`).
 
 `Quot.sound h` proves `Eq (Quot A R) (mk a) (mk b)` from `h : R a b`. The
 equation is propositional: `mk a` and `mk b` are definitionally equal only
 when `a` and `b` are. Two injections of related but distinct elements are
 equal only through `Quot.sound` and its transports, so a function that does
-not respect the relation cannot be used to distinguish them. The equation's
-carrier is `Quot A R` at `Type 0`, because the prelude declares `Eq[A: Type]`
-with its carrier parameter at `Type 0`; on a higher-sort quotient the expected
-equality is rejected at its type with a type mismatch. `Quot.sound` takes its
-two elements from the expected equality and is a check-mode form
-(`QuotSoundInInferMode`).
+not respect the relation cannot be used to distinguish them. The equality is
+`Eq` at the quotient's sort: it works for a `Type`-sorted quotient at every
+level, and a `Prop`- or `SProp`-sorted quotient has no `Eq` statement because
+`Eq` takes a `Type`-sorted carrier. `Quot.sound` takes its two elements from
+the expected equality and is a check-mode form (`QuotSoundInInferMode`).
 
 `Quot.ind h` is the dependent elimination into `Prop`. It is a check-mode form
 against `(q : Quot A R) -> P q`: the expected type supplies the quotient and
 the motive `P`, and `h` must inhabit `(a : A) -> P (mk a)`. The motive must be
-proposition-valued; a Type-sorted result is rejected with
+proposition-valued; a `Type`- or `SProp`-sorted result is rejected with
 `QuotIndNeedsPropResult`, because the constant Type-sorted case is `lift`.
 Infer mode has no rule (`QuotIndInInferMode`).
 
@@ -789,18 +789,16 @@ proof-irrelevant, so different proofs of the same result do not distinguish
 the eliminators. Two `Quot.sound` proofs are equal by proof irrelevance
 because the equation is a proposition.
 
-`Quot(A, R)` sorts at the carrier's `Type` level, and `mk` and `Quot.ind`
-work at higher `Type` sorts; a carrier whose own type is `Prop` is the surface
-limit above. `lift`'s result type and `Quot.sound` are restricted to `Type 0`
-because the prelude declares `Eq[A: Type]` with its carrier parameter at
-`Type 0`; the restriction is the monomorphic `Eq` universe, not the quotient
-carrier. A `lift` whose result type lives above `Type 0` fails at its
-compatibility proof, whose equation is `Eq B (f x) (f y)`. Elimination into
-`Prop` is sound without a relation-respect proof: the kernel has definitional
-proof irrelevance (SPEC §8.2), so any two proofs of a proposition are
-definitionally equal, and the transport along `Quot.sound` is trivial at the
-proof level. `lift` remains the constant Type-sorted elimination, which needs
-the compatibility proof.
+`Quot(A, R)` preserves the carrier's sort across `Type`, `Prop`, and `SProp`,
+and `mk` works at each sort. `lift`'s result must be `Type`-sorted and is
+available at every level; the compatibility proof uses `Eq` at the result
+sort's level. `Quot.sound` is available on `Type`-sorted quotients at every
+level and has no statement on `Prop`- or `SProp`-sorted quotients. Elimination
+into `Prop` is sound without a relation-respect proof: the kernel has
+definitional proof irrelevance (SPEC §8.2), so any two proofs of a proposition
+are definitionally equal, and the transport along `Quot.sound` is trivial at
+the proof level. `lift` remains the constant Type-sorted elimination, which
+needs the compatibility proof.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/proofs.doxa"

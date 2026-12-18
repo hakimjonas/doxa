@@ -8,9 +8,9 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-const grammarRev = '76bd7b4925a556b591fce45e7fd17ea0c26befe9';
+const grammarRev = '2712deb7589ea1179654ac9bdac1f7c944216f2e';
 const grammarIrSha256 =
-    '9496c3fcb9d66a06fb9209d04318b8b97024b4f4789c10fc07294c3770c89b9e';
+    '9ba6aab7665932e2e395c07baaee461e018b0e7994d124f7c6f957daa001143c';
 
 void main() {
   test('the Zed pin and the IR hash are the grammar-lockstep constants', () {

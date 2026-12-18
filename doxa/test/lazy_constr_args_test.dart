@@ -60,12 +60,13 @@ DataDecl _natDecl() => DataDecl(
 
 DataDecl _eqDecl() => DataDecl(
   name: 'Eq',
-  params: const [TelescopeEntry('A', TType(LLevel(0)), _span)],
+  params: const [TelescopeEntry('A', TType(LVar(0)), _span)],
   indices: const [
     TelescopeEntry('x', TBound(0), _span),
     TelescopeEntry('y', TBound(0), _span),
   ],
   sort: const TProp(),
+  levelParams: const ['u'],
   ctors: [
     CtorDecl(
       dataName: 'Eq',
@@ -73,7 +74,7 @@ DataDecl _eqDecl() => DataDecl(
       args: const <TelescopeEntry>[],
       resultIndices: const [TBound(0), TBound(0)],
       resultParams: const [TBound(1)],
-      type: const TData('Eq', <Term>[]),
+      type: const TData('Eq', <Term>[], levels: [LVar(0)]),
       source: _ctorSource('refl'),
       span: _span,
     ),
@@ -97,11 +98,15 @@ DataDecl _boxDecl() => DataDecl(
         TelescopeEntry('n', TData('Nat', <Term>[]), _span),
         TelescopeEntry(
           'p',
-          TData('Eq', [
-            TData('Nat', <Term>[]),
-            TData('Nat', <Term>[]),
-            TData('Nat', <Term>[]),
-          ]),
+          TData(
+            'Eq',
+            [
+              TData('Nat', <Term>[]),
+              TData('Nat', <Term>[]),
+              TData('Nat', <Term>[]),
+            ],
+            levels: [LLevel(0)],
+          ),
           _span,
         ),
       ],
@@ -118,7 +123,7 @@ DataDecl _boxDecl() => DataDecl(
 );
 
 const Term _zero = TConstr('Nat', 'zero', <Term>[]);
-const Term _refl = TConstr('Eq', 'refl', <Term>[]);
+const Term _refl = TConstr('Eq', 'refl', <Term>[], levels: [LLevel(0)]);
 const Term _unbound = TBound(9);
 
 Term _box(Term proof) => TConstr('Box', 'box', <Term>[_zero, proof]);

@@ -447,7 +447,7 @@ TacticFn Function(Term) exact =
       final goalType = s.goalType;
       try {
         final inferredType = infer(s.ctx, term);
-        if (conv(s.ctx.level, inferredType, goalType, s: s) is ConvOk) {
+        if (_convSucceeds(conv(s.ctx.level, inferredType, goalType, s: s))) {
           solveCurrentGoal(s, term);
           return TacticOk(term, s.metas);
         }
@@ -472,10 +472,18 @@ TacticResult refl(TacticState s) {
   if (args.length != 3) {
     return TacticFail('refl: Eq has ${args.length} args, expected 3');
   }
+  final expectedLevels =
+      s.ctx.lookupData('Eq')?.levelParams.length ?? data.levels.length;
+  if (data.levels.length != expectedLevels) {
+    return TacticFail(
+      'refl: Eq has ${data.levels.length} level arguments, '
+      'expected $expectedLevels',
+    );
+  }
   // For refl we need x and y to be convertible.
   final x = args[1];
   final y = args[2];
-  if (conv(s.ctx.level, x, y, s: s) is! ConvOk) {
+  if (!_convSucceeds(conv(s.ctx.level, x, y, s: s))) {
     return const TacticFail(
       'refl: the two sides of the equality are not definitionally equal',
     );
@@ -483,10 +491,10 @@ TacticResult refl(TacticState s) {
   // Build TConstr("Eq", "refl", [A_term, x_term]).
   final aTerm = quote(s.ctx.level, args[0]);
   final xTerm = quote(s.ctx.level, x);
-  final reflTerm = TConstr('Eq', 'refl', [aTerm, xTerm]);
+  final reflTerm = TConstr('Eq', 'refl', [aTerm, xTerm], levels: data.levels);
   try {
     final inferred = infer(s.ctx, reflTerm);
-    if (conv(s.ctx.level, inferred, goalType, s: s) is ConvOk) {
+    if (_convSucceeds(conv(s.ctx.level, inferred, goalType, s: s))) {
       // Leaf tactic: solve the goal itself, matching `exact` and `apply`.
       solveCurrentGoal(s, reflTerm);
       return TacticOk(reflTerm, s.metas);
@@ -572,7 +580,9 @@ TacticFn Function(Term) tacticApply =
       }
       final goalType = s.goalType;
       final resultType = infer(s.ctx, result);
-      final matches = conv(s.ctx.level, resultType, goalType, s: s) is ConvOk;
+      final matches = _convSucceeds(
+        conv(s.ctx.level, resultType, goalType, s: s),
+      );
       // With explicit holes the conclusion can only be checked once the
       // user's proofs fill them; the kernel re-checks the final term.
       // Without holes, a mismatched lemma is rejected here as before.
@@ -610,8 +620,14 @@ TacticFn Function(Term) rewrite =
       if (eqArgs.length != 3) {
         return const TacticFail('rewrite: Eq has wrong arity');
       }
+      final expectedLevels =
+          s.ctx.lookupData('Eq')?.levelParams.length ?? pType.levels.length;
+      if (pType.levels.length != expectedLevels) {
+        return const TacticFail('rewrite: Eq has wrong level arity');
+      }
       final transport = _rewriteTransport(
         s,
+        eqLevels: pType.levels,
         aType: eqArgs[0],
         x: eqArgs[1],
         y: eqArgs[2],
@@ -635,6 +651,7 @@ TacticFn Function(Term) rewrite =
 /// the recursor to a proof of that subgoal.
 ({Term recursor, int subMeta}) _rewriteTransport(
   TacticState s, {
+  required List<Level> eqLevels,
   required Value aType,
   required Value x,
   required Value y,
@@ -667,7 +684,7 @@ TacticFn Function(Term) rewrite =
 
   final aVar = VNeutral(NVar(level));
   final bVar = VNeutral(NVar(level + 1));
-  final eqAB = VData('Eq', [aType, aVar, bVar]);
+  final eqAB = VData('Eq', [aType, aVar, bVar], levels: eqLevels);
 
   // sym p : Eq[A] y x. The method of Eq.rec for `refl` is
   // `(z: A) -> P z z (refl z)`, so here it is the function
@@ -678,15 +695,18 @@ TacticFn Function(Term) rewrite =
       quote(level + 1, aType),
       TLam(
         quote(level + 2, eqAB),
-        quote(level + 3, VData('Eq', [aType, bVar, aVar])),
+        quote(level + 3, VData('Eq', [aType, bVar, aVar], levels: eqLevels)),
       ),
     ),
   );
   final symMethod = TLam(
     quote(level, aType),
-    TConstr('Eq', 'refl', [quote(level + 1, aType), const TBound(0)]),
+    TConstr('Eq', 'refl', [
+      quote(level + 1, aType),
+      const TBound(0),
+    ], levels: eqLevels),
   );
-  var symProof = const TRec('Eq') as Term;
+  var symProof = TRec('Eq', levels: eqLevels) as Term;
   for (final arg in [
     quote(level, aType),
     symMotive,
@@ -722,7 +742,7 @@ TacticFn Function(Term) rewrite =
 
   // Base instantiated at the equation's left endpoint, y: the
   // subgoal is G[x:=y].
-  final reflY = VConstr('Eq', 'refl', [aType, y]);
+  final reflY = VConstr('Eq', 'refl', [aType, y], levels: eqLevels);
   final subgoalTerm = goalAt(level + 3, 1);
   final subgoalType = eval(
     subgoalTerm,
@@ -732,7 +752,7 @@ TacticFn Function(Term) rewrite =
 
   // Eq.rec A P y x (λ z h. h) (sym p) : G[x:=y] -> G.
   final motiveSort = _motiveSortFor(s.ctx, goalType);
-  var recursor = TRec('Eq', motiveSort: motiveSort) as Term;
+  var recursor = TRec('Eq', motiveSort: motiveSort, levels: eqLevels) as Term;
   for (final arg in [
     quote(level, aType),
     motive,
@@ -822,6 +842,7 @@ _ScrutineeMotive _buildScrutineeMotive(
   TacticState s,
   DataDecl dataDecl,
   List<Value> dataArgs,
+  List<Level> dataLevels,
   Value goalType,
   int scrutLevel,
 ) {
@@ -854,7 +875,7 @@ _ScrutineeMotive _buildScrutineeMotive(
   final scrutTypeV = VData(dataDecl.name, [
     ...paramsV,
     for (var t = 0; t < indexCount; t++) VNeutral(NVar(level + t)),
-  ]);
+  ], levels: dataLevels);
   // The motive body is the goal with the scrutinee and each index
   // value replaced by its binder. The body sits under all
   // index binders plus the scrutinee binder, hence quoted at
@@ -928,6 +949,7 @@ TacticFn Function(int) _inductionAt =
         s,
         dataDecl,
         dataArgs,
+        xType.levels,
         goalType,
         scrutLevel,
       );
@@ -1073,7 +1095,8 @@ TacticFn Function(int) _inductionAt =
       // sort, and Prop does not cumulate into Type, so a Prop goal
       // checked against a Type-sorted motive is rejected.
       final motiveSort = _motiveSortFor(s.ctx, goalType);
-      var proofTerm = TRec(dataName, motiveSort: motiveSort) as Term;
+      var proofTerm =
+          TRec(dataName, motiveSort: motiveSort, levels: xType.levels) as Term;
       // Apply params.
       for (var i = 0; i < paramCount; i++) {
         proofTerm = TApp(proofTerm, quote(level, paramsV[i]));
@@ -1307,11 +1330,11 @@ TacticResult trivial(TacticState s) {
   while (currentCtx is CCons) {
     final c = currentCtx;
     try {
-      if (conv(s.ctx.level, c.type, s.goalType, s: s) is ConvOk) {
+      if (_convSucceeds(conv(s.ctx.level, c.type, s.goalType, s: s))) {
         final term = TBound(idx);
         try {
           final inferred = infer(s.ctx, term);
-          if (conv(s.ctx.level, inferred, s.goalType, s: s) is ConvOk) {
+          if (_convSucceeds(conv(s.ctx.level, inferred, s.goalType, s: s))) {
             // Leaf tactic: solve the goal itself, matching `exact`.
             solveCurrentGoal(s, term);
             return TacticOk(term, s.metas);
@@ -1449,7 +1472,10 @@ TacticResult omega(TacticState s) {
   }
 
   // If the goal is Eq Nat a b, normalise and compare a, b.
-  if (goalType is VData && goalType.name == 'Eq' && goalType.args.length == 3) {
+  if (goalType is VData &&
+      goalType.name == 'Eq' &&
+      goalType.args.length == 3 &&
+      goalType.levels.length == 1) {
     final lhs = goalType.args[1];
     final rhs = goalType.args[2];
     final lhsNorm = quote(level, eval(quote(level, lhs), s.ctx.env));
@@ -1580,7 +1606,10 @@ TacticResult natArith(TacticState s) {
 
 /// Match `Eq Bool lhs true_`, returning the left side.
 (Term, Term)? _matchBoolEq(Term type) {
-  if (type is! TData || type.name != 'Eq' || type.args.length != 3) {
+  if (type is! TData ||
+      type.name != 'Eq' ||
+      type.args.length != 3 ||
+      type.levels.length != 1) {
     return null;
   }
   final carrier = type.args[0];
@@ -1630,7 +1659,7 @@ TacticResult? _solveLtSideCondition(TacticState s, Term a, Term b) {
     for (final hypothesis in hypotheses) {
       final lhs = _boolEqLhsValue(hypothesis.typeValue, 'true_');
       if (lhs != null &&
-          conv(s.ctx.level, lhs, expectedLtTrue, s: s) is ConvOk) {
+          _convSucceeds(conv(s.ctx.level, lhs, expectedLtTrue, s: s))) {
         return exact(
           TApp(TApp(TApp(const TTop('ltTrueLt'), a), b), hypothesis.proof),
         )(s);
@@ -1645,7 +1674,7 @@ TacticResult? _solveLtSideCondition(TacticState s, Term a, Term b) {
       for (final hypothesis in hypotheses) {
         final lhs = _boolEqLhsValue(hypothesis.typeValue, 'true_');
         if (lhs != null &&
-            conv(s.ctx.level, lhs, expectedLeqTrue, s: s) is ConvOk) {
+            _convSucceeds(conv(s.ctx.level, lhs, expectedLeqTrue, s: s))) {
           return exact(
             TApp(TApp(TApp(const TTop('ltOfLeq'), a), succB), hypothesis.proof),
           )(s);
@@ -1742,7 +1771,7 @@ TacticResult? _solveLeqSideCondition(TacticState s, Term a, Term b) {
   if (expectedLt != null) {
     for (final hypothesis in hypotheses) {
       final lhs = _boolEqLhsValue(hypothesis.typeValue, 'false_');
-      if (lhs != null && conv(level, lhs, expectedLt, s: s) is ConvOk) {
+      if (lhs != null && _convSucceeds(conv(level, lhs, expectedLt, s: s))) {
         return exact(
           TApp(TApp(TApp(const TTop('ltFalseLeq'), b), a), hypothesis.proof),
         )(s);
@@ -1837,7 +1866,10 @@ TacticResult? _solveLeqSideCondition(TacticState s, Term a, Term b) {
 /// The left side of an `Eq Bool _ ctor` type whose right side is the named
 /// `Bool` constructor, or `null`.
 Value? _boolEqLhsValue(Value type, String ctorName) {
-  if (type is! VData || type.name != 'Eq' || type.args.length != 3) {
+  if (type is! VData ||
+      type.name != 'Eq' ||
+      type.args.length != 3 ||
+      type.levels.length != 1) {
     return null;
   }
   final carrier = type.args[0];
@@ -1917,10 +1949,12 @@ Term _ltTerm(Term a, Term b) => TApp(TApp(const TTop('lt'), a), b);
 Term _leqTerm(Term a, Term b) => TApp(TApp(const TTop('leq'), a), b);
 
 /// `refl true_`, the evidence a concrete `lt`-to-`true_` fact needs.
-const Term _reflTrue = TConstr('Eq', 'refl', [
-  TData('Bool', []),
-  TConstr('Bool', 'true_', []),
-]);
+const Term _reflTrue = TConstr(
+  'Eq',
+  'refl',
+  [TData('Bool', []), TConstr('Bool', 'true_', [])],
+  levels: [LLevel(0)],
+);
 
 /// Evaluate [term] in the tactic's context, or return `null` when the
 /// term mentions a name this module has not declared (for example `lt` in a
@@ -1933,11 +1967,19 @@ Value? _tryEval(TacticState s, Term term) {
   }
 }
 
+/// Whether a conversion result is accepted by a tactic step. A postponed
+/// result records a constraint that the tactic block's boundary checks:
+/// unresolved constraints reject the alternative, while a level constraint
+/// solved during the drain proceeds like `ConvOk`.
+bool _convSucceeds(ConvResult result) =>
+    result is ConvOk || result is ConvPostponed;
+
 /// Whether two terms are convertible in the tactic's context.
 bool _convTerms(TacticState s, Term a, Term b) {
   try {
-    return conv(s.ctx.level, eval(a, s.ctx.env), eval(b, s.ctx.env), s: s)
-        is ConvOk;
+    return _convSucceeds(
+      conv(s.ctx.level, eval(a, s.ctx.env), eval(b, s.ctx.env), s: s),
+    );
   } catch (_) {
     return false;
   }
@@ -1989,7 +2031,11 @@ TacticResult? _literalNatArithmetic(TacticState s) {
     return const TacticFail('omega: the literal Lt is false');
   }
 
-  if (goalTerm.name != 'Eq' || goalTerm.args.length != 3) return null;
+  if (goalTerm.name != 'Eq' ||
+      goalTerm.args.length != 3 ||
+      goalTerm.levels.length != 1) {
+    return null;
+  }
   final carrier = goalTerm.args[0];
   if (carrier is! TData) return null;
   if (carrier.name != 'Nat' && carrier.name != 'Bool') return null;
@@ -2177,6 +2223,7 @@ TacticFn Function(List<Term>) simp =
         }
         final transport = _rewriteTransport(
           state,
+          eqLevels: match.eqLevels,
           aType: match.aType,
           x: match.x,
           y: match.y,
@@ -2194,7 +2241,15 @@ TacticFn Function(List<Term>) simp =
 /// Candidates are visited outermost first. Each rule instantiation takes a
 /// [MetaContext] snapshot; a failed match restores it, so a rule that
 /// cannot be solved leaves no metas behind.
-({String ruleName, Value aType, Value x, Value y, Term proof})? _findSimpMatch(
+({
+  String ruleName,
+  List<Level> eqLevels,
+  Value aType,
+  Value x,
+  Value y,
+  Term proof,
+})?
+_findSimpMatch(
   TacticState state,
   List<_SimpRuleSource> sources,
   Value goalType,
@@ -2209,7 +2264,9 @@ TacticFn Function(List<Term>) simp =
           state.metas.restore(snapshot);
           continue;
         }
-        final matched = conv(level, rule.lhs, candidate, s: state) is ConvOk;
+        final matched = _convSucceeds(
+          conv(level, rule.lhs, candidate, s: state),
+        );
         if (matched && rule.metaIds.every(state.metas.isSolved)) {
           final rhsTerm = inlineSolvedMetas(
             quote(level, rule.rhs),
@@ -2220,6 +2277,7 @@ TacticFn Function(List<Term>) simp =
           if (_simpRewriteChanges(goalType, candidate, rhs, level)) {
             return (
               ruleName: source.name,
+              eqLevels: rule.eqLevels,
               aType: rule.aType,
               x: candidate,
               y: rhs,
@@ -2240,7 +2298,14 @@ TacticFn Function(List<Term>) simp =
 /// Instantiate [source]'s Pi binders with fresh metas and require the
 /// result to be an `Eq` type. Returns `null` without restoring metas; the
 /// caller owns the snapshot.
-({Value aType, Value lhs, Value rhs, Term proof, List<int> metaIds})?
+({
+  List<Level> eqLevels,
+  Value aType,
+  Value lhs,
+  Value rhs,
+  Term proof,
+  List<int> metaIds,
+})?
 _instantiateSimpRule(TacticState s, _SimpRuleSource source) {
   var type = source.type;
   var proof = source.proof;
@@ -2258,10 +2323,15 @@ _instantiateSimpRule(TacticState s, _SimpRuleSource source) {
     final metaValue = eval(metaTerm, s.ctx.metaEnv);
     type = eval(pi.codomain.body, pi.codomain.env.extend(metaValue));
   }
-  if (type is! VData || type.name != 'Eq' || type.args.length != 3) {
+  if (type is! VData ||
+      type.name != 'Eq' ||
+      type.args.length != 3 ||
+      type.levels.length !=
+          (s.ctx.lookupData('Eq')?.levelParams.length ?? type.levels.length)) {
     return null;
   }
   return (
+    eqLevels: type.levels,
     aType: type.args[0],
     lhs: type.args[1],
     rhs: type.args[2],
@@ -2291,16 +2361,16 @@ Term? _simpRefl(TacticState s) {
   final goalType = s.goalType;
   if (goalType is! VData || goalType.name != 'Eq') return null;
   final args = goalType.args;
-  if (args.length != 3) return null;
+  if (args.length != 3 || goalType.levels.length != 1) return null;
   final level = s.ctx.level;
   final reflTerm = TConstr('Eq', 'refl', [
     quote(level, args[0]),
     quote(level, args[1]),
-  ]);
+  ], levels: goalType.levels);
   try {
-    if (conv(level, args[1], args[2], s: s) is! ConvOk) return null;
+    if (!_convSucceeds(conv(level, args[1], args[2], s: s))) return null;
     final inferred = infer(s.ctx, reflTerm);
-    if (conv(level, inferred, goalType, s: s) is ConvOk) return reflTerm;
+    if (_convSucceeds(conv(level, inferred, goalType, s: s))) return reflTerm;
   } catch (_) {}
   return null;
 }
@@ -2316,7 +2386,7 @@ List<Value> _valueSubterms(Value value, int level) {
   void visit(Value v, int lvl) {
     out.add(v);
     switch (v) {
-      case VType() || VUnknown() || VProp() || VSProp():
+      case VType() || VUnknown() || VProp() || VSProp() || VProofType():
         break;
       case VLazy():
         visit(v.force(), lvl);
@@ -2359,10 +2429,10 @@ List<Value> _valueSubterms(Value value, int level) {
       case VMatch(:final scrutinee, :final motive):
         visit(scrutinee, lvl);
         if (motive != null) visit(motive, lvl);
-      case VQuot(:final carrier, :final relation):
+      case VQuot(:final carrier, :final relation, sort: _):
         visit(carrier, lvl);
         visit(relation, lvl);
-      case VQuotMk(:final arg):
+      case VQuotMk(:final arg, sort: _):
         visit(arg, lvl);
       case VQuotLift(:final fn, :final proof):
         visit(fn, lvl);
@@ -2457,12 +2527,15 @@ TacticResult tacticConstructor(TacticState s) {
     // A constructor term carries the data parameters first, then the
     // constructor's own arguments; the kernel's constructor signature
     // and the recursor's instance both use that order.
-    final ctorTerm = TConstr(dataName, ctor.name, [...paramTerms, ...argTerms]);
+    final ctorTerm = TConstr(dataName, ctor.name, [
+      ...paramTerms,
+      ...argTerms,
+    ], levels: goalType.levels);
 
     // Check if ctor term matches goal type.
     try {
       final ctorType = infer(s.ctx, ctorTerm);
-      if (conv(s.ctx.level, ctorType, goalType, s: s) is ConvOk) {
+      if (_convSucceeds(conv(s.ctx.level, ctorType, goalType, s: s))) {
         if (argMetas.isEmpty) {
           // A nullary constructor is a leaf proof; no subgoals remain.
           solveCurrentGoal(s, ctorTerm);
@@ -2540,6 +2613,7 @@ TacticFn Function(String) tacticCases =
         s,
         dataDecl,
         dataArgs,
+        xType.levels,
         goalType,
         scrutLevel,
       );
@@ -2660,7 +2734,8 @@ TacticFn Function(String) tacticCases =
       // motive targets the goal's sort, the way induction does: a
       // Prop-sorted goal needs `T.ind`, not the Type default.
       final motiveSort = _motiveSortFor(s.ctx, goalType);
-      var proofTerm = TRec(dataName, motiveSort: motiveSort) as Term;
+      var proofTerm =
+          TRec(dataName, motiveSort: motiveSort, levels: xType.levels) as Term;
       for (var i = 0; i < paramCount; i++) {
         proofTerm = TApp(proofTerm, quote(level, dataArgs[i]));
       }
@@ -2737,7 +2812,7 @@ Term _replaceTermInTerm(Term t, Term from, Term to) {
         _replaceTermInTerm(body, from, to),
         name: name,
       );
-    case TData(:final name, :final args):
+    case TData(:final name, :final args, :final levels):
       final newArgs = <Term>[];
       var changed = false;
       for (final a in args) {
@@ -2745,8 +2820,8 @@ Term _replaceTermInTerm(Term t, Term from, Term to) {
         newArgs.add(na);
         if (!identical(na, a)) changed = true;
       }
-      return changed ? TData(name, newArgs) : t;
-    case TConstr(:final dataName, :final ctorName, :final args):
+      return changed ? TData(name, newArgs, levels: levels) : t;
+    case TConstr(:final dataName, :final ctorName, :final args, :final levels):
       final newArgs = <Term>[];
       var changed = false;
       for (final a in args) {
@@ -2754,7 +2829,7 @@ Term _replaceTermInTerm(Term t, Term from, Term to) {
         newArgs.add(na);
         if (!identical(na, a)) changed = true;
       }
-      return changed ? TConstr(dataName, ctorName, newArgs) : t;
+      return changed ? TConstr(dataName, ctorName, newArgs, levels: levels) : t;
     case TMatch(:final scrutinee, :final motive, :final cases):
       return TMatch(
         _replaceTermInTerm(scrutinee, from, to),
@@ -2770,13 +2845,17 @@ Term _replaceTermInTerm(Term t, Term from, Term to) {
             ),
         ],
       );
-    case TQuot(:final carrier, :final relation):
+    case TQuot(:final carrier, :final relation, :final sort):
       return TQuot(
         _replaceTermInTerm(carrier, from, to),
         _replaceTermInTerm(relation, from, to),
+        _replaceTermInTerm(sort, from, to),
       );
-    case TQuotMk(:final arg):
-      return TQuotMk(_replaceTermInTerm(arg, from, to));
+    case TQuotMk(:final arg, :final sort):
+      return TQuotMk(
+        _replaceTermInTerm(arg, from, to),
+        _replaceTermInTerm(sort, from, to),
+      );
     case TQuotLift(:final fn, :final proof):
       return TQuotLift(
         _replaceTermInTerm(fn, from, to),

@@ -859,6 +859,7 @@ String _checkErrorKind(DoxaCheckError error) => switch (error) {
   QuotIndInInferMode _ => 'quot_ind_in_infer_mode',
   QuotFnNotRespectingRelation _ => 'quot_fn_not_respecting_relation',
   QuotLiftNeedsConstantResult _ => 'quot_lift_needs_constant_result',
+  QuotLiftNeedsTypeResult _ => 'quot_lift_needs_type_result',
   QuotIndNeedsPropResult _ => 'quot_ind_needs_prop_result',
   QuotSoundNeedsInjection _ => 'quot_sound_needs_injection',
 };

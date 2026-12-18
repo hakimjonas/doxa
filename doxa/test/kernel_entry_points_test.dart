@@ -65,10 +65,12 @@ val id : (A: Type) -> A -> A := (A: Type) => (x: A) => x
       final id = metas.freshTermMeta(nat, ctx);
       metas.solve(
         id,
-        const TConstr('Eq', 'refl', [
-          TData('Nat', []),
-          TConstr('Nat', 'zero', []),
-        ]),
+        const TConstr(
+          'Eq',
+          'refl',
+          [TData('Nat', []), TConstr('Nat', 'zero', [])],
+          levels: [LLevel(0)],
+        ),
       );
       final decl = (
         bindings: <TopBinding>[

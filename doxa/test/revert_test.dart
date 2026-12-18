@@ -7,6 +7,7 @@ import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/prelude.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/tactic.dart';
+import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
@@ -67,9 +68,13 @@ data Nat : Type {
   const nat = VData('Nat', <Value>[]);
   final n = VNeutral(NVar(base.level));
   final ctx1 = base.extend(nat);
-  final hType = VData('Eq', [nat, n, n]);
+  final hType = VData('Eq', [nat, n, n], levels: const [LLevel(0)]);
   final ctx2 = ctx1.extend(hType);
-  const goal = VData('Eq', [nat, VNeutral(NVar(1)), VNeutral(NVar(1))]);
+  const goal = VData(
+    'Eq',
+    [nat, VNeutral(NVar(1)), VNeutral(NVar(1))],
+    levels: [LLevel(0)],
+  );
   final id = metas.freshTermMeta(goal, ctx2);
   return (TacticState(metas, ctx2, id, const ['h', 'n']), metas);
 }

@@ -134,7 +134,7 @@ void main() {
   test('the generated term carries the motive and Eq.rec transport', () {
     final text = swap.term.toString();
     expect(text, contains('TLam[__wf_q]'));
-    expect(text, contains('TTop(Eq.rec)'));
+    expect(text, contains('TTop(Eq.rec, [LLevel(0)])'));
     expect(text, contains('TTop(eqSelf)'));
     expect(text, contains('TConstr(Lt.ltSucc'));
   });

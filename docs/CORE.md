@@ -87,8 +87,11 @@ checks are:
   rejects a mismatch with `DataResultParamMismatch`.
 - Argument sorts: a `Type n` inductive admits an argument whose type has sort
   `Type m` when `m <= n`, and admits `Prop` and `SProp` arguments. A `Prop`
-  inductive keeps its large-elimination restriction. An `SProp` inductive keeps
-  its SProp field check. A mismatch is `DataCtorArgSortMismatch`.
+  inductive admits an argument of any sort and keeps its large-elimination
+  restriction. An `SProp` inductive admits an argument of any sort subject to
+  the SProp field restriction: every constructor field must be SProp-sorted,
+  or the declaration is rejected with `SPropFieldNotProofIrrelevant`. A sort
+  mismatch is `DataCtorArgSortMismatch`.
 - Constructor telescopes are well formed under the parameters and the preceding
   arguments.
 
@@ -98,7 +101,10 @@ and as a constructor argument, so `Sigma.sigmaPair` carried a `Type 1` field
 in a `Type 0` inductive. It is now the parameterized pair
 `Sigma[A: Type, B: A -> Type]`, and the checker accepts it. The kernel's
 `_elabDataCtors` in `doxa/lib/src/elab.dart` performs these checks and raises
-the two diagnostics.
+`DataCtorArgSortMismatch`, `DataResultParamMismatch`, and
+`SPropFieldNotProofIrrelevant`. The independent checker applies the same
+constructor argument-sort check (`CtorArgSort`) and SProp field check
+(`SPropFieldNotProofIrrelevant`).
 
 Every reference to `D` supplies the parameters positionally, followed by the
 indices: the core term is `D p... i...`. A constructor term `C p... a...`
@@ -248,17 +254,28 @@ eliminator is what the schema encodes as a `recursor` head in section 7.
 ### 2.4 Quotients
 
 The kernel implements quotient type formation, injection, `lift`, the
-soundness proof, and the propositional eliminator `Quot.ind`. The schema
-reserves term tags for formation, injection, `lift`, and `Quot.sound`
-(section 4); `Quot.ind` has no reserved tag. The first fragment does not use
-quotients. A quotient form in the fragment is an `ExportQuotientOutOfFragment`
-error, not a skipped declaration. The normal export refuses every quotient
-form; the review export enables the four reserved tags, but `Quot.ind` still
-fails with `ExportQuotientOutOfFragment`, so a file whose closure uses
-`Quot.ind` cannot be reviewed. The independent checker rejects the reserved
-quotient terms and the `quotients` and `quotient-elim` capabilities
-(`UnsupportedTerm` and `UnsupportedCapability`), so no artifact containing
-quotient forms can be independently checked.
+soundness proof, and the propositional eliminator `Quot.ind`. Formation
+preserves the carrier's sort: a carrier `A` at `Type n` forms a quotient at
+`Type n`, a carrier term whose type is `Prop` forms a quotient at `Prop`, and
+one whose type is `SProp` forms a quotient at `SProp`. The prelude
+`Eq.{u}[A: Type (u)] : A -> A -> Prop` lets `Quot.sound` form the equality of
+injections for a `Type`-sorted quotient at every level; a `Prop`- or
+`SProp`-sorted quotient has no `Eq` statement because `Eq` takes a
+`Type`-sorted carrier. `lift` admits a `Type`-sorted result at any level and
+rejects a `Prop`- or `SProp`-sorted result with `QuotLiftNeedsTypeResult`;
+`Quot.ind` admits only a `Prop`-sorted result and rejects `Type` and `SProp`
+motive sorts with `QuotIndNeedsPropResult`. The schema reserves term tags for
+formation, injection, `lift`, and `Quot.sound` (section 4), adding the
+quotient's sort to the `quot` and `quotMk` tags; `Quot.ind` has no reserved
+tag. The first fragment does not use quotients. A quotient form in the
+fragment is an `ExportQuotientOutOfFragment` error, not a skipped
+declaration. The normal export refuses every quotient form; the review export
+enables the four reserved tags, but `Quot.ind` still fails with
+`ExportQuotientOutOfFragment`, so a file whose closure uses `Quot.ind` cannot
+be reviewed. The independent checker rejects the reserved quotient terms and
+the `quotients` and `quotient-elim` capabilities (`UnsupportedTerm` and
+`UnsupportedCapability`), so no artifact containing quotient forms can be
+independently checked.
 
 ## 3. Universes
 
@@ -300,8 +317,12 @@ The artifact level grammar is defined in section 7.3. The exporter normalizes
 every emitted level and rejects an unresolved level metavariable with
 `ExportUnresolvedLevelMeta`. A reference whose supplied level arguments do not
 match the target declaration's parameter count is `ExportLevelArityMismatch`.
-The schema carries `var` and the compound forms in v3; monomorphic fragments
-still emit only constant levels and omit every new field.
+The schema carries `var` and the compound forms in v3; a v3 export whose
+declarations carry no level parameters and only constant levels still emits
+only constant levels and omits every new field. The prelude declares
+`Eq.{u}[A: Type (u)] : A -> A -> Prop`, so the `rational-v1` and `stdlib`
+exports declare `universe-polymorphism` and carry a level argument on `Eq`
+references and its constructor.
 
 The universe rules are in section 8.1.
 
@@ -332,8 +353,8 @@ two implementations.
 | `TMeta id` | erased | `ExportErasedTerm` naming the meta id |
 | `TUnknown` | erased | `ExportErasedTerm` |
 | `TFree name` | erased | `ExportErasedTerm`; top-level terms are closed |
-| `TQuot carrier relation` | core, reserved | `{"tag":"quot",...}`; `ExportQuotientOutOfFragment` in v1 |
-| `TQuotMk arg` | core, reserved | `{"tag":"quotMk","arg":arg}`; same as above |
+| `TQuot carrier relation sort` | core, reserved | `{"tag":"quot","carrier":carrier,"relation":relation,"sort":sort}`; `ExportQuotientOutOfFragment` in v1 |
+| `TQuotMk arg sort` | core, reserved | `{"tag":"quotMk","arg":arg,"sort":sort}`; same as above |
 | `TQuotLift fn proof` | core, reserved | `{"tag":"quotLift","fn":fn,"proof":proof}`; same as above |
 | `TQuotSound lhs rhs proof` | core, reserved | `{"tag":"quotSound","lhs":lhs,"rhs":rhs,"proof":proof}`; same as above |
 
@@ -454,14 +475,16 @@ the missing capability. The capabilities are:
 | `prelude` | the artifact includes the prelude declarations; the checker supplies no built-ins |
 
 The `rational-v1` and package-wide `stdlib` fragments declare `inductives`,
-`match-sugar`, `prelude`, `projections`, `proof-irrelevance`, and `universes`.
-They declare no `universe-polymorphism` because their declarations have no
-level parameters, and they do not declare `quotients`, `quotient-elim`, or
-`sprop`. A fragment with a declaration level parameter declares
-`universe-polymorphism`. The `projections` capability is used because class
-projections elaborate to `TProj`, as section 4.2 describes. The capability
-list is sorted lexicographically. The checker validates capabilities against
-its supported set and accepts any non-empty fragment name; see section 9.
+`match-sugar`, `prelude`, `projections`, `proof-irrelevance`,
+`universe-polymorphism`, and `universes`. They declare `universe-polymorphism`
+because the embedded prelude `Eq` has a level parameter; their other
+declarations have no level parameters. They do not declare `quotients`,
+`quotient-elim`, or `sprop`. A fragment with a declaration level parameter
+declares `universe-polymorphism`. The `projections` capability is used
+because class projections elaborate to `TProj`, as section 4.2 describes. The
+capability list is sorted lexicographically. The checker validates
+capabilities against its supported set and accepts any non-empty fragment
+name; see section 9.
 
 ## 6. Two layers
 
@@ -489,11 +512,13 @@ The export is one file, `DIR/export.json`, written by
 `doxa export --out DIR --fragment NAME PATH [PATH ...]` for a generic
 fragment. The top-level object has three keys: `manifest`, `core`, and
 `semantic`. Schema v3 adds declaration level parameters, reference level
-arguments, and compound level encodings. A monomorphic v3 export omits the new
-fields and has the same core bytes and `coreSha256` as its v2 form; only
-`manifest.formatVersion` differs. The readers also accept v1 artifacts, which
-carry inline terms and no subterm table, and v2 artifacts, which have the
-subterm table and no level fields.
+arguments, and compound level encodings. A v3 export whose declarations have
+no level parameters and only constant levels omits the new fields and has the
+same core bytes and `coreSha256` as its v2 form; only
+`manifest.formatVersion` differs. The embedded prelude `Eq` has a level
+parameter, so current exports carry the new fields. The readers also accept
+v1 artifacts, which carry inline terms and no subterm table, and v2 artifacts,
+which have the subterm table and no level fields.
 
 ### 7.1 Manifest
 
@@ -656,8 +681,8 @@ A v2 core term position is a `<term-ref>`, a non-negative integer index into
 [9,"<inductive id>",<sort or null>,[<ctor>...][,[<level>...]]] recursor
 [10,<scrutinee>,<motive or null>,[[<ctor or null>,<nBinders>,<body>]...]] match
 [11,<expr>,"<field>"]                    proj
-[12,<carrier>,<relation>]                quot
-[13,<arg>]                               quotMk
+[12,<carrier>,<relation>,<sort>]         quot
+[13,<arg>,<sort>]                        quotMk
 [14,<fn>,<proof>]                        quotLift
 [15,<lhs>,<rhs>,<proof>]                 quotSound
 [16,"<declaration id>"[,[<level>...]]]   name
@@ -682,7 +707,9 @@ The trailing `[<level>...]` on a `data`, `ctor`, `recursor`, `name`, or
 when the target declaration has no level parameters. For a `mutualRecursor`
 node the list concatenates the members' level arguments in `members` order.
 A node's child indices are strictly lower than its own index, so the table is
-acyclic and a single pass decodes it. The writer assigns indices in the order it
+acyclic and a single pass decodes it. The `<sort>` field of the `quot` and
+`quotMk` nodes is a `<term-ref>` to the quotient's sort term (`type`, `prop`,
+or `sprop`). The writer assigns indices in the order it
 completes nodes while walking the declarations; the declarations are then
 sorted by `id`. Two structurally equal subterms have the same node and are
 emitted once.
@@ -707,8 +734,8 @@ The inline forms are:
 {"tag":"mutualRecursor","members":["<inductive id>",...],"member":"<inductive id>","motiveSorts":[<sort term or null>,...],"branches":["<constructor name>",...][,"levels":[<level>...]]}
 {"tag":"match","scrutinee":<term>,"motive":<term or null>,"cases":[{"ctor":"<constructor name>"|null,"nBinders":<integer>,"body":<term>}]}
 {"tag":"proj","expr":<term>,"field":"<field name>"}
-{"tag":"quot","carrier":<term>,"relation":<term>}
-{"tag":"quotMk","arg":<term>}
+{"tag":"quot","carrier":<term>,"relation":<term>,"sort":<sort term>}
+{"tag":"quotMk","arg":<term>,"sort":<sort term>}
 {"tag":"quotLift","fn":<term>,"proof":<term>}
 {"tag":"quotSound","lhs":<term>,"rhs":<term>,"proof":<term>}
 ```
@@ -1199,11 +1226,13 @@ with `ExportErasedTerm`.
 
 ## 10. Prelude decision
 
-The prelude is exported as ordinary declarations. It declares `Eq` and `Acc` as
-inductives, and the checker derives their eliminators like any other. The
-manifest lists the prelude as a module and declares the `prelude` capability.
-The consequence is that the checker's core has no built-in types and no
-special-cased `Eq`. Its initial environment is empty except for the artifact.
+The prelude is exported as ordinary declarations. It declares
+`Eq.{u}[A: Type (u)] : A -> A -> Prop` and `Acc` as inductives, and the checker
+derives their eliminators like any other. The manifest lists the prelude as a
+module and declares the `prelude` capability; because `Eq` has a level
+parameter, it also declares `universe-polymorphism`. The consequence is that
+the checker's core has no built-in types and no special-cased `Eq`. Its
+initial environment is empty except for the artifact.
 This removes an implicit trust surface: a reader can audit the prelude in the
 same form as the rest of the export.
 
@@ -1219,11 +1248,7 @@ This increment does not provide:
 
 - a Lean, Coq, Agda, or Dedukti translation;
 - quotient or `SProp` declarations in the `rational-v1` or `stdlib` fragments;
-- a reserved export tag for `Quot.ind`;
-- a universe-polymorphic prelude `Eq` and the quotient-sort boundary at higher
-  universes. The prelude declares `Eq[A: Type]` at `Type 0`, so `lift`'s result
-  type and `Quot.sound` remain restricted to `Type 0` even though the kernel
-  and the v3 schema carry declaration level parameters and level variables.
+- a reserved export tag for `Quot.ind`.
 
 These are limits of the first-increment design, not permanent project non-goals.
 The agreed dispositions for documented limits and the prioritized capability

@@ -258,13 +258,13 @@ ConvResult _levelListsConvert(
   if (a.length != b.length) {
     return const ConvMismatch(VUnknown(), VUnknown());
   }
-  final resolvedA = [for (final l in a) _materializeLevel(l, metas)];
-  final resolvedB = [for (final l in b) _materializeLevel(l, metas)];
   final pending = <int>[];
-  for (var i = 0; i < resolvedA.length; i++) {
+  for (var i = 0; i < a.length; i++) {
+    var left = _materializeLevel(a[i], metas);
+    var right = _materializeLevel(b[i], metas);
     final p = _maybePostponeLevel(
-      resolvedA[i],
-      resolvedB[i],
+      left,
+      right,
       LevelConstraintRelation.eq,
       metas,
       span,
@@ -273,8 +273,10 @@ ConvResult _levelListsConvert(
       pending.add(p.constraintId);
       continue;
     }
-    if (!levelEq(resolvedA[i], resolvedB[i])) {
-      return ConvMismatch(VType(resolvedA[i]), VType(resolvedB[i]));
+    left = _materializeLevel(a[i], metas);
+    right = _materializeLevel(b[i], metas);
+    if (!levelEq(left, right)) {
+      return ConvMismatch(VType(left), VType(right));
     }
   }
   if (pending.isNotEmpty) {
@@ -597,13 +599,15 @@ final class _BuildConstr extends _Frame {
 final class _EvalQuot extends _Frame {
   final Term relation;
   final Env env;
+  final Value sort;
   final Value? carrier;
-  const _EvalQuot(this.relation, this.env, [this.carrier]);
+  const _EvalQuot(this.relation, this.env, this.sort, [this.carrier]);
 }
 
 /// After a [TQuotMk]'s arg is evaluated, produce [VQuotMk].
 final class _EvalQuotMk extends _Frame {
-  const _EvalQuotMk();
+  final Value sort;
+  const _EvalQuotMk(this.sort);
 }
 
 /// After a [TQuotLift]'s function is evaluated, evaluate the compatibility
@@ -1203,26 +1207,40 @@ final class _InferQuotHaveCarrierType extends _Frame {
   final Ctx ctx;
   final Term carrier;
   final Term relation;
-  const _InferQuotHaveCarrierType(this.ctx, this.carrier, this.relation);
+  final Term sort;
+  const _InferQuotHaveCarrierType(
+    this.ctx,
+    this.carrier,
+    this.relation,
+    this.sort,
+  );
 }
 
 /// After evaluating a [TQuot]'s carrier, quote it and check the relation.
 final class _InferQuotHaveCarrierV extends _Frame {
   final Ctx ctx;
   final Term relation;
+  final Term sort;
   final _Sort carrierSort;
-  const _InferQuotHaveCarrierV(this.ctx, this.relation, this.carrierSort);
+  const _InferQuotHaveCarrierV(
+    this.ctx,
+    this.relation,
+    this.sort,
+    this.carrierSort,
+  );
 }
 
 /// After quoting the carrier (term arrived in _YieldT), build expected rel type and check.
 final class _InferQuotAfterCarrierQuote extends _Frame {
   final Ctx ctx;
   final Term relation;
+  final Term sort;
   final _Sort carrierSort;
   final Value carrier;
   const _InferQuotAfterCarrierQuote(
     this.ctx,
     this.relation,
+    this.sort,
     this.carrierSort,
     this.carrier,
   );
@@ -1291,18 +1309,21 @@ final class _QMatchBuild extends _Frame {
 final class _QQuotRelation extends _Frame {
   final Value relation;
   final int level;
-  const _QQuotRelation(this.relation, this.level);
+  final Term sortTerm;
+  const _QQuotRelation(this.relation, this.level, this.sortTerm);
 }
 
 /// After a [VQuot]'s relation is quoted, combine into a [TQuot].
 final class _QQuotBuild extends _Frame {
   final Term carrier;
-  const _QQuotBuild(this.carrier);
+  final Term sortTerm;
+  const _QQuotBuild(this.carrier, this.sortTerm);
 }
 
 /// After a [VQuotMk]'s arg is quoted, produce [TQuotMk].
 final class _QQuotMk extends _Frame {
-  const _QQuotMk();
+  final Term sortTerm;
+  const _QQuotMk(this.sortTerm);
 }
 
 /// After a [VQuotLift]'s function is quoted, quote the compatibility proof.
@@ -2026,12 +2047,12 @@ Object _drive(
             stack.add(_MatchAfterScrutinee(motive, cases, env));
             step = _Eval(scrutinee, env);
 
-          case TQuot(:final carrier, :final relation):
-            stack.add(_EvalQuot(relation, env));
+          case TQuot(:final carrier, :final relation, :final sort):
+            stack.add(_EvalQuot(relation, env, _quotSortValue(sort, metas)));
             step = _Eval(carrier, env);
 
-          case TQuotMk(:final arg):
-            stack.add(const _EvalQuotMk());
+          case TQuotMk(:final arg, :final sort):
+            stack.add(_EvalQuotMk(_quotSortValue(sort, metas)));
             step = _Eval(arg, env);
 
           case TQuotLift(:final fn, :final proof):
@@ -2227,12 +2248,17 @@ Object _drive(
               metas,
               span,
             );
-            step = _YieldC(
-              pending ??
-                  (_levelEq(ra, rb)
-                      ? _ok
-                      : _mismatchOrIrrelevance(a, b, dataDecls)),
-            );
+            if (pending != null) {
+              step = _YieldC(pending);
+            } else {
+              final resolvedA = _materializeLevel(la, metas);
+              final resolvedB = _materializeLevel(lb, metas);
+              step = _YieldC(
+                _levelEq(resolvedA, resolvedB)
+                    ? _ok
+                    : _mismatchOrIrrelevance(a, b, dataDecls),
+              );
+            }
 
           // VUnknown × VUnknown: the only conversion the unknown
           // marker admits. It is not a sort, not a Pi, not a data
@@ -2977,19 +3003,48 @@ Object _drive(
               }
             }
 
-          // VQuot × VQuot: compare carriers, then relations.
+          // VQuot × VQuot: compare carriers, relations, then sorts.
           case (
-            VQuot(carrier: final c1, relation: final r1),
-            VQuot(carrier: final c2, relation: final r2),
+            VQuot(carrier: final c1, relation: final r1, sort: final s1),
+            VQuot(carrier: final c2, relation: final r2, sort: final s2),
           ):
+            stack.add(_ConvThen(_Conv(s1, s2, level)));
             stack.add(_ConvThen(_Conv(r1, r2, level)));
             step = _Conv(c1, c2, level);
 
-          // VQuotMk × VQuotMk: compare the injected elements. Distinct
-          // elements stay distinct; related elements are equal only through
-          // the propositional `Quot.sound`, which conversion does not see.
-          case (VQuotMk(arg: final a1), VQuotMk(arg: final a2)):
-            step = _Conv(a1, a2, level);
+          // VQuotMk × VQuotMk: the stored sort decides. Prop-sorted
+          // injections convert by proof irrelevance and SProp-sorted
+          // injections by strict irrelevance; Type-sorted injections
+          // compare their levels and then their arguments. Distinct
+          // Type-sorted elements stay distinct until `Quot.sound`.
+          case (
+            VQuotMk(arg: final a1, sort: final s1),
+            VQuotMk(arg: final a2, sort: final s2),
+          ):
+            final sort1 = _materializeSortValue(s1, metas);
+            final sort2 = _materializeSortValue(s2, metas);
+            if (sort1 is VProp && sort2 is VProp) {
+              step = const _YieldC(_ok);
+            } else if (sort1 is VSProp && sort2 is VSProp) {
+              step = const _YieldC(_ok);
+            } else if (sort1 is VType && sort2 is VType) {
+              final levelCheck = _levelListsConvert(
+                [sort1.level],
+                [sort2.level],
+                metas,
+                span,
+              );
+              if (levelCheck is ConvMismatch) {
+                step = _YieldC(ConvMismatch(a, b));
+              } else {
+                if (levelCheck is ConvPostponed) {
+                  stack.add(_ConvMergePending(levelCheck));
+                }
+                step = _Conv(a1, a2, level);
+              }
+            } else {
+              step = _YieldC(ConvMismatch(a, b));
+            }
 
           // VQuotLift × VQuotLift: compare the function and the proof
           // pointwise. The proofs are propositional, so proof irrelevance
@@ -3053,10 +3108,17 @@ Object _drive(
               metas,
               span,
             );
-            step = _YieldC(
-              pending ??
-                  (_levelGte(re, rl) ? _ok : ConvMismatch(got, expected)),
-            );
+            if (pending != null) {
+              step = _YieldC(pending);
+            } else {
+              final resolvedGot = _materializeLevel(lg, metas);
+              final resolvedExpected = _materializeLevel(le, metas);
+              step = _YieldC(
+                _levelGte(resolvedExpected, resolvedGot)
+                    ? _ok
+                    : ConvMismatch(got, expected),
+              );
+            }
 
           // Prop ≤ Prop.
           case (VProp(), VProp()):
@@ -3377,8 +3439,8 @@ Object _drive(
             stack.add(_InferMatchAfterMotive(ctx, term));
             step = _Eval(motive, ctx.env);
 
-          case TQuot(:final carrier, :final relation):
-            stack.add(_InferQuotHaveCarrierType(ctx, carrier, relation));
+          case TQuot(:final carrier, :final relation, :final sort):
+            stack.add(_InferQuotHaveCarrierType(ctx, carrier, relation, sort));
             step = _Infer(ctx, carrier);
             break;
 
@@ -3435,7 +3497,9 @@ Object _drive(
             term.args.isEmpty &&
             expected is VData &&
             expected.name == 'Eq' &&
-            expected.args.length == 3) {
+            expected.args.length == 3 &&
+            ctx.lookupData('Eq')?.levelParams.length ==
+                expected.levels.length) {
           final a = expected.args[0];
           final x = expected.args[1];
           final y = expected.args[2];
@@ -3460,7 +3524,11 @@ Object _drive(
           // boundary instead of being reported as ConvOk here.
           final aTerm = quote(ctx.level, a);
           final xTerm = quote(ctx.level, x);
-          step = _Check(ctx, TConstr('Eq', 'refl', [aTerm, xTerm]), expected);
+          step = _Check(
+            ctx,
+            TConstr('Eq', 'refl', [aTerm, xTerm], levels: expected.levels),
+            expected,
+          );
           break;
         }
         // Quotient forms have check-mode rules only; their infer-mode
@@ -3470,6 +3538,17 @@ Object _drive(
         if (term is TQuotMk) {
           final expectedV = forceHeadMeta(ctx, expected);
           if (expectedV is! VQuot) throw NotAQuotient(expectedV);
+          final storedSort = _quotSortValue(term.sort, metas);
+          if (!_sortValuesEqual(storedSort, expectedV.sort, metas)) {
+            final expectedSort = _materializeSortValue(expectedV.sort, metas);
+            final actualSort = _materializeSortValue(storedSort, metas);
+            throw TypeMismatch(
+              actualSort,
+              expectedSort,
+              ConvMismatch(actualSort, expectedSort),
+              level: ctx.level,
+            );
+          }
           // The injected element inhabits the carrier.
           check(ctx, term.arg, expectedV.carrier);
           step = _YieldV(expected);
@@ -3486,6 +3565,10 @@ Object _drive(
           if (mentionsEnclosingBinder(expectedV.codomain.body)) {
             throw QuotLiftNeedsConstantResult(expectedV);
           }
+          final resultSort = quotLiftResultSort(ctx, quotV, expectedV.codomain);
+          if (resultSort is! VType) {
+            throw QuotLiftNeedsTypeResult(expectedV, resultSort);
+          }
           final bodyV = eval(
             expectedV.codomain.body,
             expectedV.codomain.env.extend(VNeutral(NVar(ctx.level))),
@@ -3497,6 +3580,7 @@ Object _drive(
             relation: quotV.relation,
             fn: eval(term.fn, ctx.env),
             body: bodyV,
+            resultLevel: resultSort.level,
           );
           try {
             check(ctx, term.proof, compat);
@@ -3509,7 +3593,10 @@ Object _drive(
           break;
         }
         if (term is TQuotSound) {
-          final shape = quotSoundShape(forceHeadMeta(ctx, expected));
+          final shape = quotSoundShape(
+            forceHeadMeta(ctx, expected),
+            metas: ctx.metas,
+          );
           if (shape == null) {
             throw QuotSoundNeedsInjection(forceHeadMeta(ctx, expected));
           }
@@ -4088,6 +4175,7 @@ Object _drive(
           case VQuot():
           case VQuotMk():
           case VQuotSound():
+          case VProofType():
           case VUnknown():
             throw StateError(
               'apply: attempted to apply a non-function value '
@@ -4108,6 +4196,11 @@ Object _drive(
 
           case VUnknown():
             step = const _YieldT(TUnknown());
+
+          case VProofType():
+            throw StateError(
+              'quote: internal proof-type sentinel is not a term',
+            );
 
           case VProp():
             step = const _YieldT(TProp());
@@ -4319,12 +4412,13 @@ Object _drive(
             stack.add(_QuoteAt(level));
             step = _Eval(closure.body, closure.env.extend(arg));
 
-          case VQuot(:final carrier, :final relation):
-            stack.add(_QQuotRelation(relation, level));
+          case VQuot(:final carrier, :final relation, :final sort):
+            final sortTerm = quotSortValueTerm(sort, metas: metas);
+            stack.add(_QQuotRelation(relation, level, sortTerm));
             step = _Quote(carrier, level);
 
-          case VQuotMk(:final arg):
-            stack.add(const _QQuotMk());
+          case VQuotMk(:final arg, :final sort):
+            stack.add(_QQuotMk(quotSortValueTerm(sort, metas: metas)));
             step = _Quote(arg, level);
 
           case VQuotLift(:final fn, :final proof):
@@ -4544,19 +4638,24 @@ Object _drive(
               step = _Eval(args[next], env);
             }
 
-          case _EvalQuot(:final relation, :final env, :final carrier):
+          case _EvalQuot(
+            :final relation,
+            :final env,
+            :final sort,
+            :final carrier,
+          ):
             if (carrier == null) {
               // First yield: value is the evaluated carrier.
               // Re-push with carrier stored, then eval relation.
-              stack.add(_EvalQuot(relation, env, value));
+              stack.add(_EvalQuot(relation, env, sort, value));
               step = _Eval(relation, env);
             } else {
               // Second yield: value is the evaluated relation.
-              step = _YieldV(VQuot(carrier, value));
+              step = _YieldV(VQuot(carrier, value, sort));
             }
 
-          case _EvalQuotMk():
-            step = _YieldV(VQuotMk(value));
+          case _EvalQuotMk(:final sort):
+            step = _YieldV(VQuotMk(value, sort));
 
           case _EvalProj(:final fieldName):
             if (value is VLazy) {
@@ -5614,19 +5713,38 @@ Object _drive(
             :final ctx,
             :final carrier,
             :final relation,
+            :final sort,
           ):
             final carrierSort = _asSort(value);
             if (carrierSort == null) throw NotAType(value);
-            stack.add(_InferQuotHaveCarrierV(ctx, relation, carrierSort));
+            final storedSort = _quotSortValue(sort, metas);
+            if (!_sortValuesEqual(storedSort, value, metas)) {
+              final got = _materializeSortValue(storedSort, metas);
+              final expectedSort = _materializeSortValue(value, metas);
+              throw TypeMismatch(
+                got,
+                expectedSort,
+                ConvMismatch(got, expectedSort),
+                level: ctx.level,
+              );
+            }
+            stack.add(_InferQuotHaveCarrierV(ctx, relation, sort, carrierSort));
             step = _Eval(carrier, ctx.env);
 
           case _InferQuotHaveCarrierV(
             :final ctx,
             :final relation,
+            :final sort,
             :final carrierSort,
           ):
             stack.add(
-              _InferQuotAfterCarrierQuote(ctx, relation, carrierSort, value),
+              _InferQuotAfterCarrierQuote(
+                ctx,
+                relation,
+                sort,
+                carrierSort,
+                value,
+              ),
             );
             step = _Quote(value, ctx.level);
 
@@ -5875,15 +5993,15 @@ Object _drive(
             // `term` = motiveT.
             step = _YieldT(TMatch(scrutineeT, term, caseTerms));
 
-          case _QQuotRelation(:final relation, :final level):
-            stack.add(_QQuotBuild(term));
+          case _QQuotRelation(:final relation, :final level, :final sortTerm):
+            stack.add(_QQuotBuild(term, sortTerm));
             step = _Quote(relation, level);
 
-          case _QQuotBuild(:final carrier):
-            step = _YieldT(TQuot(carrier, term));
+          case _QQuotBuild(:final carrier, :final sortTerm):
+            step = _YieldT(TQuot(carrier, term, sortTerm));
 
-          case _QQuotMk():
-            step = _YieldT(TQuotMk(term));
+          case _QQuotMk(:final sortTerm):
+            step = _YieldT(TQuotMk(term, sortTerm));
 
           case _QQuotLiftProof(:final proof, :final level):
             stack.add(_QQuotLiftBuild(term));
@@ -5915,6 +6033,7 @@ Object _drive(
           case _InferQuotAfterCarrierQuote(
             :final ctx,
             :final relation,
+            sort: _,
             :final carrierSort,
             :final carrier,
           ):
@@ -6243,6 +6362,41 @@ Value _sortToValue(_Sort s) => switch (s) {
   _TypeN(:final level) => VType(level),
 };
 
+/// Evaluate a stored quotient sort term to its value.
+Value _quotSortValue(Term sort, MetaContext? metas) => switch (sort) {
+  TType(:final level) => VType(_materializeLevel(level, metas)),
+  TProp() => const VProp(),
+  TSProp() => const VSProp(),
+  _ => throw StateError('quotient sort is not a sort: $sort'),
+};
+
+/// Materialize the level in a quotient sort value.
+Value _materializeSortValue(Value sort, MetaContext? metas) => switch (sort) {
+  VType(:final level) => VType(_materializeLevel(level, metas)),
+  VProp() || VSProp() => sort,
+  _ => sort,
+};
+
+/// Whether two quotient sort values are the same sort at the same level.
+bool _sortValuesEqual(Value a, Value b, MetaContext? metas) {
+  final left = _materializeSortValue(a, metas);
+  final right = _materializeSortValue(b, metas);
+  return switch ((left, right)) {
+    (VType(level: final l1), VType(level: final l2)) => levelEq(l1, l2),
+    (VProp(), VProp()) => true,
+    (VSProp(), VSProp()) => true,
+    _ => false,
+  };
+}
+
+/// Quote a quotient sort value back to its term form.
+Term quotSortValueTerm(Value sort, {MetaContext? metas}) => switch (sort) {
+  VType(:final level) => TType(_materializeLevel(level, metas)),
+  VProp() => const TProp(),
+  VSProp() => const TSProp(),
+  _ => throw StateError('quotient sort value is not a sort: $sort'),
+};
+
 /// Classify whether a [Term] that sits as a type in a given `env`
 /// resolves to a `Prop`-sorted type. Used by Prop-irrelevance: when
 /// both values at a conv mismatch have types whose sort is `Prop`,
@@ -6275,6 +6429,8 @@ bool _isPropSortedTerm(Term t, List<DataDecl> dataDecls) {
           if (d.name == name) return d.sort is TProp;
         }
         return false;
+      case TQuot(:final sort):
+        return sort is TProp;
       default:
         return false;
     }
@@ -6299,8 +6455,8 @@ Value _sortTermToValue(Term sort) => switch (sort) {
 ///
 /// Used by the Prop-irrelevance check at conv mismatch sites. The
 /// returned Value only needs to be a suitable input to
-/// [_isPropSorted]; any value shape outside {VProp, VType, VPi, VData}
-/// is "unclassifiable" for irrelevance purposes and returns null.
+/// [_isPropSorted]; any value shape outside {VProp, VType, VPi, VData,
+/// VProofType} is "unclassifiable" for irrelevance purposes and returns null.
 ///
 /// - `VType(n) → VType(n+1)`.
 /// - `VProp → VType(1)` (Prop : Type 1, SPEC §8.2).
@@ -6312,6 +6468,8 @@ Value _sortTermToValue(Term sort) => switch (sort) {
 /// - `VConstr(dataName, …) → dataDecl.sort` of the parent data
 ///   (ctors live in the data's sort; params/indices don't matter
 ///   for sort classification).
+/// - `VQuotSound → VProofType`, the `Prop`-sorted sentinel for the equality
+///   proposition it inhabits.
 /// - `VRec`, `VLam`, `VMatch`, `VNeutral` → null. These either need
 ///   ctx (for binder / topBinding resolution) or don't admit a
 ///   direct classification at the registry level.
@@ -6356,7 +6514,7 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
         if (d.name == name) return _sortTermToValue(d.sort);
       }
       return null;
-    case VConstr(:final dataName, :final args):
+    case VConstr(:final dataName, :final args, :final levels):
       // The type of a VConstr is the VData its ctor produces, i.e.,
       // `D[params] indices...`. For irrelevance, `_isPropSorted` on
       // that VData resolves by looking up D's sort. We carry the args
@@ -6368,10 +6526,12 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
           final paramCount = d.params.length;
           final dataArgs =
               args.length >= paramCount ? args.sublist(0, paramCount) : args;
-          return VData(dataName, dataArgs);
+          return VData(dataName, dataArgs, levels: levels);
         }
       }
       return null;
+    case VQuot(:final sort):
+      return sort;
     case VLam():
     case VRec():
     case VMutualRec():
@@ -6379,19 +6539,17 @@ Value? _inferValueType(Value v, List<DataDecl> dataDecls) {
     case VMatch():
     case VNeutral():
     case VDelayed():
-    case VQuot():
     case VQuotMk():
     case VQuotLift():
+    case VProofType():
       return null;
     case VQuotInd():
       return null;
     case VQuotSound():
       // `Quot.sound p` inhabits `Eq (Quot A R) (mk a) (mk b)`, which is
-      // Prop-sorted. Only the sort matters to the irrelevance check that
-      // calls this, and `_isPropSorted` classifies by the name alone, so an
-      // argument-less `Eq` sentinel is enough (and no fields are needed on
-      // the value).
-      return const VData('Eq', <Value>[]);
+      // Prop-sorted. The classifier only needs that sort, not the equality's
+      // operands.
+      return const VProofType();
   }
 }
 
@@ -6416,12 +6574,17 @@ bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
     case VType():
       // Value lives in Type n, not Prop.
       return false;
+    case VProofType():
+      // The classifier's sentinel for a Prop-sorted proof type.
+      return true;
     case VData(:final name):
       // The inductive's declared sort decides it.
       for (final d in dataDecls) {
         if (d.name == name) return d.sort is TProp;
       }
       return false;
+    case VQuot(:final sort):
+      return sort is VProp;
     case VPi():
       // PTS: a Pi is Prop-sorted iff its codomain is. Delegate to the
       // term walker.
@@ -6434,7 +6597,6 @@ bool _isPropSorted(Value type, List<DataDecl> dataDecls) {
     case VMatch():
     case VNeutral():
     case VDelayed():
-    case VQuot():
     case VQuotMk():
     case VQuotLift():
     case VQuotInd():
@@ -6455,12 +6617,15 @@ bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
       return true;
     case VProp():
     case VType():
+    case VProofType():
       return false;
     case VData(:final name):
       for (final d in dataDecls) {
         if (d.name == name) return d.sort is TSProp;
       }
       return false;
+    case VQuot(:final sort):
+      return sort is VSProp;
     case VPi():
       return _isSPropSortedTerm(
         type.codomain.body,
@@ -6474,7 +6639,6 @@ bool _isSPropSorted(Value type, List<DataDecl> dataDecls) {
     case VMatch():
     case VNeutral():
     case VDelayed():
-    case VQuot():
     case VQuotMk():
     case VQuotLift():
     case VQuotInd():
@@ -6515,6 +6679,8 @@ bool _isSPropSortedTerm(Term t, List<DataDecl> dataDecls) {
           if (d.name == name) return d.sort is TSProp;
         }
         return false;
+      case TQuot(:final sort):
+        return sort is TSProp;
       default:
         return false;
     }
@@ -6869,15 +7035,15 @@ Term? _translateTelescopeTerm(
           );
         }
         return TMatch(sc, mo, out);
-      case TQuot(:final carrier, :final relation):
+      case TQuot(:final carrier, :final relation, :final sort):
         final c = walk(carrier, depth);
         if (c == null) return null;
         final r = walk(relation, depth);
         if (r == null) return null;
-        return TQuot(c, r);
-      case TQuotMk(:final arg):
+        return TQuot(c, r, sort);
+      case TQuotMk(:final arg, :final sort):
         final a = walk(arg, depth);
-        return a == null ? null : TQuotMk(a);
+        return a == null ? null : TQuotMk(a, sort);
       case TQuotLift(:final fn, :final proof):
         final f = walk(fn, depth);
         if (f == null) return null;
@@ -7000,15 +7166,15 @@ Term? _renameBodyForSolution(
           );
         }
         return TMatch(sc, mo, out);
-      case TQuot(:final carrier, :final relation):
+      case TQuot(:final carrier, :final relation, :final sort):
         final c = walk(carrier, depth);
         if (c == null) return null;
         final r = walk(relation, depth);
         if (r == null) return null;
-        return TQuot(c, r);
-      case TQuotMk(:final arg):
+        return TQuot(c, r, sort);
+      case TQuotMk(:final arg, :final sort):
         final a = walk(arg, depth);
-        return a == null ? null : TQuotMk(a);
+        return a == null ? null : TQuotMk(a, sort);
       case TQuotLift(:final fn, :final proof):
         final f = walk(fn, depth);
         if (f == null) return null;
@@ -8209,11 +8375,15 @@ Term _substArmBody(
             ),
         ],
       ),
-      TQuot(:final carrier, :final relation) => TQuot(
+      TQuot(:final carrier, :final relation, :final sort) => TQuot(
         walkSpineArg(carrier, argDepth),
         walkSpineArg(relation, argDepth),
+        sort,
       ),
-      TQuotMk(:final arg) => TQuotMk(walkSpineArg(arg, argDepth)),
+      TQuotMk(:final arg, :final sort) => TQuotMk(
+        walkSpineArg(arg, argDepth),
+        sort,
+      ),
       TQuotLift(:final fn, :final proof) => TQuotLift(
         walkSpineArg(fn, argDepth),
         walkSpineArg(proof, argDepth),
@@ -8309,11 +8479,12 @@ Term _substArmBody(
             ),
         ],
       ),
-      TQuot(:final carrier, :final relation) => TQuot(
+      TQuot(:final carrier, :final relation, :final sort) => TQuot(
         walk(carrier, depth),
         walk(relation, depth),
+        sort,
       ),
-      TQuotMk(:final arg) => TQuotMk(walk(arg, depth)),
+      TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg, depth), sort),
       TQuotLift(:final fn, :final proof) => TQuotLift(
         walk(fn, depth),
         walk(proof, depth),
@@ -8648,16 +8819,17 @@ Value quotLiftCompatibilityType(
   required Value relation,
   required Value fn,
   required Value body,
+  required Level resultLevel,
 }) {
   final level = ctx.level;
   final x = VNeutral(NVar(level));
   final y = VNeutral(NVar(level + 1));
   final relationXY = apply(apply(relation, x, ctx.dataDecls), y, ctx.dataDecls);
-  final equation = VData('Eq', [
-    body,
-    apply(fn, x, ctx.dataDecls),
-    apply(fn, y, ctx.dataDecls),
-  ]);
+  final equation = VData(
+    'Eq',
+    [body, apply(fn, x, ctx.dataDecls), apply(fn, y, ctx.dataDecls)],
+    levels: [resultLevel],
+  );
   return eval(
     TPi(
       quote(level, carrier),
@@ -8699,17 +8871,17 @@ Ctx _ctxToDepth(Ctx ctx, int depth) {
   return c;
 }
 
-/// The sort of the motive's result `P q` under a fresh quotient element.
+/// The sort of the result family at a fresh quotient element.
 ///
-/// `Quot.ind` eliminates into `Prop`; a Type-sorted family is the constant
-/// `lift` case and is rejected with `QuotIndNeedsPropResult`.
-Value quotIndResultSort(Ctx ctx, VQuot quot, Closure codomain) {
+/// Shared by `Quot.lift` (whose codomain must not depend on the binder)
+/// and `Quot.ind` (whose codomain is the motive's result).
+Value _quotCodomainResultSort(Ctx ctx, Value binderType, Closure codomain) {
   // Infer the codomain term in the closure's own context, extended with a
   // fresh quotient element. Inferring the quoted value instead would
   // unfold a stuck lift into a `TQuotLift`, which has no infer rule.
   if (_envSuffixMatches(codomain.env, ctx.env)) {
     final prefix = _ctxToDepth(ctx, codomain.env.depth);
-    return infer(prefix.extend(quot), codomain.body);
+    return infer(prefix.extend(binderType), codomain.body);
   }
   // A closure from a different environment: classify the evaluated
   // codomain conservatively. A shape that cannot be classified is not a
@@ -8719,6 +8891,17 @@ Value quotIndResultSort(Ctx ctx, VQuot quot, Closure codomain) {
   final pq = eval(codomain.body, codomain.env.extend(q));
   return _inferValueType(pq, ctx.dataDecls) ?? const VUnknown();
 }
+
+/// The sort of `Quot.lift`'s result type `B`.
+Value quotLiftResultSort(Ctx ctx, VQuot quot, Closure codomain) =>
+    _quotCodomainResultSort(ctx, quot, codomain);
+
+/// The sort of the motive's result `P q` under a fresh quotient element.
+///
+/// `Quot.ind` eliminates into `Prop`; a `Type`- or `SProp`-sorted family
+/// is rejected with `QuotIndNeedsPropResult`.
+Value quotIndResultSort(Ctx ctx, VQuot quot, Closure codomain) =>
+    _quotCodomainResultSort(ctx, quot, codomain);
 
 /// The motive term and the injection-proof type for `Quot.ind`.
 ///
@@ -8734,7 +8917,7 @@ Value quotIndResultSort(Ctx ctx, VQuot quot, Closure codomain) {
   final pq = eval(codomain.body, codomain.env.extend(q));
   final motive = TLam(quote(level, quot), quote(level + 1, pq));
   final a = VNeutral(NVar(level));
-  final pMkA = eval(codomain.body, codomain.env.extend(VQuotMk(a)));
+  final pMkA = eval(codomain.body, codomain.env.extend(VQuotMk(a, quot.sort)));
   final proofType = eval(
     TPi(quote(level, quot.carrier), quote(level + 1, pMkA)),
     _registryEnvOf(ctx),
@@ -8748,17 +8931,44 @@ Value quotIndMotiveValue(Ctx ctx, VQuot quot, Closure codomain) =>
     VLam(quot, codomain);
 
 /// Decompose an expected `Eq (Quot A R) (Quot.mk a) (Quot.mk b)`, the shape
-/// `Quot.sound` needs. Returns null when [expected] is not that shape.
-({VQuot quot, Value lhs, Value rhs})? quotSoundShape(Value expected) {
+/// `Quot.sound` needs. Returns null when [expected] is not that shape, the
+/// quotient is not `Type`-sorted, or the equality's level argument does not
+/// match the quotient's `Type` level.
+({VQuot quot, Value lhs, Value rhs})? quotSoundShape(
+  Value expected, {
+  MetaContext? metas,
+}) {
   if (expected is! VData ||
       expected.name != 'Eq' ||
-      expected.args.length != 3) {
+      expected.args.length != 3 ||
+      expected.levels.length != 1) {
     return null;
   }
   final quot = expected.args[0];
   final lhs = expected.args[1];
   final rhs = expected.args[2];
-  if (quot is! VQuot || lhs is! VQuotMk || rhs is! VQuotMk) return null;
+  if (quot is! VQuot) return null;
+  if (lhs is! VQuotMk || rhs is! VQuotMk) return null;
+  final quotSort = quot.sort;
+  if (quotSort is! VType) return null;
+  if (!_sortValuesEqual(lhs.sort, quotSort, metas) ||
+      !_sortValuesEqual(rhs.sort, quotSort, metas)) {
+    return null;
+  }
+  var eqLevel = _materializeLevel(expected.levels.single, metas);
+  var quotLevel = _materializeLevel(quotSort.level, metas);
+  if (!levelEq(eqLevel, quotLevel)) {
+    final pending = _maybePostponeLevel(
+      eqLevel,
+      quotLevel,
+      LevelConstraintRelation.eq,
+      metas,
+      null,
+    );
+    eqLevel = _materializeLevel(expected.levels.single, metas);
+    quotLevel = _materializeLevel(quotSort.level, metas);
+    if (!levelEq(eqLevel, quotLevel) && pending == null) return null;
+  }
   return (quot: quot, lhs: lhs.arg, rhs: rhs.arg);
 }
 
@@ -9157,11 +9367,12 @@ Term _shiftTBoundPastThreshold(
           ),
       ],
     ),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       uniShift(carrier, depth),
       uniShift(relation, depth),
+      sort,
     ),
-    TQuotMk(:final arg) => TQuotMk(uniShift(arg, depth)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(uniShift(arg, depth), sort),
     TQuotLift(:final fn, :final proof) => TQuotLift(
       uniShift(fn, depth),
       uniShift(proof, depth),
@@ -9246,11 +9457,12 @@ Term _shiftTBoundPastThreshold(
           ),
       ],
     ),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       walk(carrier, depth),
       walk(relation, depth),
+      sort,
     ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg, depth)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg, depth), sort),
     TQuotLift(:final fn, :final proof) => TQuotLift(
       walk(fn, depth),
       walk(proof, depth),
@@ -9728,11 +9940,12 @@ Term _substByLevelAt(Term term, Map<int, Value> substMap, int level) {
           ),
       ],
     ),
-    TQuot(:final carrier, :final relation) => TQuot(
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
       walk(carrier, depth),
       walk(relation, depth),
+      sort,
     ),
-    TQuotMk(:final arg) => TQuotMk(walk(arg, depth)),
+    TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg, depth), sort),
     TQuotLift(:final fn, :final proof) => TQuotLift(
       walk(fn, depth),
       walk(proof, depth),
@@ -10031,6 +10244,8 @@ bool? _termProofSorted(Term term, List<DataDecl> dataDecls) {
       return false;
     case TData(:final name):
       return _dataSortProofSorted(name, dataDecls);
+    case TQuot(:final sort):
+      return sort is TProp || sort is TSProp;
     case TPi(:final codomain):
       // The value classifier delegates a Pi to the term classifiers, which
       // walk the codomain and accept only a data type there. A literal
@@ -10736,11 +10951,12 @@ Term _synthMutualMethodType(
             ),
         ],
       ),
-      TQuot(:final carrier, :final relation) => TQuot(
+      TQuot(:final carrier, :final relation, :final sort) => TQuot(
         rebase(carrier, depth),
         rebase(relation, depth),
+        sort,
       ),
-      TQuotMk(:final arg) => TQuotMk(rebase(arg, depth)),
+      TQuotMk(:final arg, :final sort) => TQuotMk(rebase(arg, depth), sort),
       TQuotLift(:final fn, :final proof) => TQuotLift(
         rebase(fn, depth),
         rebase(proof, depth),
@@ -11237,11 +11453,15 @@ Term _synthMethodType(DataDecl d, int ctorIndex, {List<Level>? levels}) {
             ),
         ],
       ),
-      TQuot(:final carrier, :final relation) => TQuot(
+      TQuot(:final carrier, :final relation, :final sort) => TQuot(
         rebasePiTerm(carrier, depth),
         rebasePiTerm(relation, depth),
+        sort,
       ),
-      TQuotMk(:final arg) => TQuotMk(rebasePiTerm(arg, depth)),
+      TQuotMk(:final arg, :final sort) => TQuotMk(
+        rebasePiTerm(arg, depth),
+        sort,
+      ),
       TQuotLift(:final fn, :final proof) => TQuotLift(
         rebasePiTerm(fn, depth),
         rebasePiTerm(proof, depth),
@@ -11576,7 +11796,7 @@ Value substNVarsAt(
       newArgs.add(na);
       if (!identical(na, a)) changed = true;
     }
-    return changed ? VData(value.name, newArgs) : value;
+    return changed ? VData(value.name, newArgs, levels: value.levels) : value;
   }
   if (value is VConstr) {
     final newArgs = <Value>[];
@@ -11586,7 +11806,9 @@ Value substNVarsAt(
       newArgs.add(na);
       if (!identical(na, a)) changed = true;
     }
-    return changed ? VConstr(value.dataName, value.ctorName, newArgs) : value;
+    return changed
+        ? VConstr(value.dataName, value.ctorName, newArgs, levels: value.levels)
+        : value;
   }
   if (value is VQuot) {
     final carrier = substNVarsAt(value.carrier, replacements, level, env);
@@ -11594,11 +11816,11 @@ Value substNVarsAt(
     return identical(carrier, value.carrier) &&
             identical(relation, value.relation)
         ? value
-        : VQuot(carrier, relation);
+        : VQuot(carrier, relation, value.sort);
   }
   if (value is VQuotMk) {
     final arg = substNVarsAt(value.arg, replacements, level, env);
-    return identical(arg, value.arg) ? value : VQuotMk(arg);
+    return identical(arg, value.arg) ? value : VQuotMk(arg, value.sort);
   }
   if (value is VQuotLift) {
     final fn = substNVarsAt(value.fn, replacements, level, env);
@@ -11647,6 +11869,7 @@ Value substNVarsAt(
       value.decreasingArg,
       value.arity,
       newSpine,
+      levels: value.levels,
     );
   }
   if (value is VMatch) {
@@ -11778,7 +12001,7 @@ Value substNVar(Value value, int scrutLevel, Value replacement) {
       newArgs.add(na);
       if (!identical(na, a)) changed = true;
     }
-    return changed ? VData(value.name, newArgs) : value;
+    return changed ? VData(value.name, newArgs, levels: value.levels) : value;
   }
   if (value is VConstr) {
     final newArgs = <Value>[];
@@ -11788,7 +12011,45 @@ Value substNVar(Value value, int scrutLevel, Value replacement) {
       newArgs.add(na);
       if (!identical(na, a)) changed = true;
     }
-    return changed ? VConstr(value.dataName, value.ctorName, newArgs) : value;
+    return changed
+        ? VConstr(value.dataName, value.ctorName, newArgs, levels: value.levels)
+        : value;
+  }
+  if (value is VQuot) {
+    final carrier = substNVar(value.carrier, scrutLevel, replacement);
+    final relation = substNVar(value.relation, scrutLevel, replacement);
+    return identical(carrier, value.carrier) &&
+            identical(relation, value.relation)
+        ? value
+        : VQuot(carrier, relation, value.sort);
+  }
+  if (value is VQuotMk) {
+    final arg = substNVar(value.arg, scrutLevel, replacement);
+    return identical(arg, value.arg) ? value : VQuotMk(arg, value.sort);
+  }
+  if (value is VQuotLift) {
+    final fn = substNVar(value.fn, scrutLevel, replacement);
+    final proof = substNVar(value.proof, scrutLevel, replacement);
+    return identical(fn, value.fn) && identical(proof, value.proof)
+        ? value
+        : VQuotLift(fn, proof);
+  }
+  if (value is VQuotSound) {
+    final lhs = substNVar(value.lhs, scrutLevel, replacement);
+    final rhs = substNVar(value.rhs, scrutLevel, replacement);
+    final proof = substNVar(value.proof, scrutLevel, replacement);
+    return identical(lhs, value.lhs) &&
+            identical(rhs, value.rhs) &&
+            identical(proof, value.proof)
+        ? value
+        : VQuotSound(lhs, rhs, proof);
+  }
+  if (value is VQuotInd) {
+    final motive = substNVar(value.motive, scrutLevel, replacement);
+    final proof = substNVar(value.proof, scrutLevel, replacement);
+    return identical(motive, value.motive) && identical(proof, value.proof)
+        ? value
+        : VQuotInd(motive, proof);
   }
   if (value is VPi) {
     final nd = substNVar(value.domain, scrutLevel, replacement);
@@ -11827,6 +12088,7 @@ Value substNVar(Value value, int scrutLevel, Value replacement) {
       value.decreasingArg,
       value.arity,
       newSpine,
+      levels: value.levels,
     );
   }
   if (value is VMatch) {

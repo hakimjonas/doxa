@@ -66,6 +66,19 @@ final class VSProp extends Value {
   const VSProp();
 }
 
+/// The internal type of a proof whose proposition is not reconstructed by
+/// the irrelevance classifier.
+///
+/// `_inferValueType` returns this for a `VQuotSound`, whose type is the
+/// `Prop`-sorted equality of two quotient injections. The sentinel gives the
+/// classifier a well-formed `Prop`-sorted type without fabricating an
+/// arity-incomplete `Eq` application. It is internal to sort classification
+/// and never reaches evaluation or quotation.
+final class VProofType extends Value {
+  /// Creates the proof-type sentinel.
+  const VProofType();
+}
+
 /// A lambda value: its evaluated domain (needed by [quote]) and the
 /// body-plus-environment closure waiting for an argument.
 ///
@@ -405,21 +418,29 @@ final class VQuot extends Value {
   /// The field.
   final Value relation;
 
+  /// The stored sort: `VType(level)`, `VProp`, or `VSProp`.
+  final Value sort;
+
   /// The field.
-  const VQuot(this.carrier, this.relation);
+  const VQuot(this.carrier, this.relation, this.sort);
 }
 
 /// A quotient element value: `Quot.mk(a)`.
 ///
 /// The value-level image of [TQuotMk]. Two injections are definitionally
-/// equal when their arguments are; the relation does not enter conversion
-/// (only the propositional `Quot.sound` does).
+/// equal according to the quotient's sort: `Prop` and `SProp` injections
+/// by proof irrelevance, `Type` injections when their arguments convert.
+/// The relation does not enter conversion (only the propositional
+/// `Quot.sound` does).
 final class VQuotMk extends Value {
   /// The injected element.
   final Value arg;
 
+  /// The stored quotient sort: `VType(level)`, `VProp`, or `VSProp`.
+  final Value sort;
+
   /// Creates a quotient injection value.
-  const VQuotMk(this.arg);
+  const VQuotMk(this.arg, this.sort);
 }
 
 /// The induced map of a quotient elimination, `Quot.lift(f, proof)`,

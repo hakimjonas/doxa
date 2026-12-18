@@ -139,6 +139,23 @@ Anchors: `doxa_stdlib/lib/stdlib/prelude.doxa`; `doxa/lib/src/eval.dart` and
 `doxa/lib/src/term.dart` universe representation; `doxa/test/quotient_test.dart`;
 `doxa_tooling/test/quotient_surface_test.dart`.
 
+Status: item 6b is implemented. The prelude declares
+`Eq.{u}[A: Type (u)] : A -> A -> Prop`; `Eq` is used at each carrier sort with
+inferred levels, and the derived `Eq.rec`/`Eq.rect` carry the level parameter.
+`Quot(A, R)` preserves the carrier's sort over `Type n`, `Prop`, and `SProp`;
+`mk` works at each sort, `lift` requires a `Type`-sorted result at any level
+and uses `Eq` at the result sort's level, `Quot.sound` works on `Type`-sorted
+quotients at every level and has no statement on `Prop`- or `SProp`-sorted
+quotients, and `Quot.ind` eliminates into `Prop`. The review export's reserved
+`quot` and `quotMk` tags carry the quotient's sort. The `rational-v1` and
+`stdlib` exports, trust manifests (`coreSha256` only), and the statement lock
+were regenerated: 42 of 59 statement hashes changed and 17 stayed. Item 7,
+quotient export in the first fragment and independent-checker support,
+remains open. Tests: `doxa/test/quotient_test.dart`,
+`doxa_tooling/test/quotient_surface_test.dart`,
+`doxa_tooling/test/prelude_sync_test.dart`,
+`doxa_checker/test/checker_test.dart`.
+
 ### 7. Quotient export and independent-checker support
 
 Decision: implement in its own increment, preferably coordinated with item 6.
@@ -150,8 +167,7 @@ negative fixtures and checker tests. The first fragment's content allowlist
 remains a separate policy question. Keep the quotient typing boundaries settled
 in item 6. Review the `sprop` capability gating alongside this work.
 
-Anchors: [`CORE.md`](CORE.md) sections 2.4 and 5; `doxa_tooling/lib/src/export.dart`;
-`doxa_checker/lib/src/artifact.dart`; `doxa_tooling/lib/src/trust.dart`.
+Anchors: [`CORE.md`](CORE.md) sections 2.4 and 5; `doxa_tooling/lib/src/export.dart` (`allowReservedTerms` reserved `quot`/`quotMk` sort fields); `doxa_tooling/lib/src/core_term.dart`; `doxa_tooling/test/review_test.dart`; `doxa_checker/lib/src/artifact.dart`; `doxa_tooling/lib/src/trust.dart`.
 
 ### 8. Comparator guard and the four Vec superclass-projection lemmas
 
@@ -199,13 +215,14 @@ added as a root while scanning `doxa_stdlib/lib/stdlib`. The package-wide
 and produces 641 declarations (28 inductives, 613 definitions) in 38 module
 records and 35 groups, including `option.doxa` (`Option`, `optionMap`,
 `getOrElse`) and 13 declaration-free facade module records; its core hash is
-`cfaf7b8a01e69d70f0d87cf2254a5fb29db3e746e46d15d2a36145b617c2c42f` and its
+`305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9` and its
 checked-in trust manifest is `docs/trust/stdlib.json` with 641 records and
 fragment `stdlib`. Package-wide audit has 15 entries and no findings; the
 independent checker accepts 641 declarations (28 inductives, 613 definitions,
-35 groups). `rational-v1` remains checked in beside the package-wide manifest
-and unchanged: 638 declarations, 24 modules, 35 groups, and
-`docs/trust/rational-v1.json`. Facades are declaration-free module records;
+35 groups). `rational-v1` remains checked in beside the package-wide manifest:
+638 declarations, 24 modules, 35 groups, and
+`docs/trust/rational-v1.json`; item 6b updated both fragments' core hashes
+and trust manifest `coreSha256` values. Facades are declaration-free module records;
 `doxa_stdlib/lib/spec/statements.doxa` is comparator input exported through
 the generic import closure, not library declarations; the examples are
 standalone checked programs and neither is part of the package-wide manifest.
@@ -314,8 +331,10 @@ readability, then human-facing product work, with dependencies noted.
    in unchanged.
 4. **Quotient export and checker support (item 7), coordinated with universe
    polymorphism and quotient sorts (item 6).** Quotients already work in the
-   kernel but cannot pass the trust pipeline. Coordinate the schema, checker,
-   sort, and universe rules. Universe polymorphism and polymorphic `Eq` are a
+   kernel but cannot pass the trust pipeline. Item 6b delivered the
+   universe-polymorphic prelude `Eq` and the sort-preserving quotient
+   boundaries; item 7 remains open. Coordinate the schema, checker, sort, and
+   universe rules. Universe polymorphism and polymorphic `Eq` are a
    design-heavy increment; schedule them before or with quotient work if the
    library is to leave `Type 0`.
 

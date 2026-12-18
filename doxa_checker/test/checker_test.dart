@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:doxa_checker/doxa_checker.dart';
 import 'package:doxa_checker/src/artifact.dart' show canonicalJson, decodeTerm;
 import 'package:doxa_checker/src/checker.dart' show Ctx, inferType;
+import 'package:doxa_checker/src/env.dart';
 import 'package:doxa_checker/src/term.dart';
 import 'package:doxa_checker/src/value.dart';
 import 'package:test/test.dart';
@@ -25,6 +26,60 @@ File _write(Map<String, Object?> artifact) {
   return file;
 }
 
+Term _ctorType(List<TelescopeEntry> args, Term result) {
+  var type = result;
+  for (var i = args.length - 1; i >= 0; i--) {
+    type = TPi(args[i].type, type, implicit: args[i].implicit);
+  }
+  return type;
+}
+
+DataDecl _dataDecl(
+  String name,
+  Term sort, {
+  List<TelescopeEntry> args = const <TelescopeEntry>[],
+}) {
+  final id = 'test/$name';
+  final ctor = CtorDecl(
+    dataName: id,
+    name: 'mk',
+    args: args,
+    resultIndices: const <Term>[],
+    resultParams: const <Term>[],
+    type: _ctorType(args, TData(id, const <Term>[])),
+  );
+  return DataDecl(
+    id: id,
+    module: 'test',
+    params: const <TelescopeEntry>[],
+    indices: const <TelescopeEntry>[],
+    sort: sort,
+    ctors: [ctor],
+    paramsCovariant: const <bool>[],
+    fieldNames: [for (final arg in args) arg.name ?? ''],
+  );
+}
+
+Artifact _artifactFor(List<DataDecl> data) {
+  final globals = Globals(
+    defs: const <String, TopDef>{},
+    data: {for (final d in data) d.id: d},
+    ctors: {
+      for (final d in data) d.id: {for (final c in d.ctors) c.name: c},
+    },
+    groups: const <String, Group>{},
+  );
+  return Artifact(
+    fragment: 'test-v1',
+    formatVersion: 3,
+    capabilities: const <String>['inductives'],
+    coreSha256: '0' * 64,
+    globals: globals,
+    declarationCount: data.length,
+    groupCount: 0,
+  );
+}
+
 void main() {
   test('the toy artifact checks', () {
     final artifact = loadArtifact('test/fixtures/toy.export.json');
@@ -34,6 +89,125 @@ void main() {
     expect(summary.inductives, 4);
     expect(summary.definitions, 5);
     expect(summary.groups, 1);
+  });
+
+  group('constructor sort and SProp field checks', () {
+    const nat = DataDecl(
+      id: 'test/Nat',
+      module: 'test',
+      params: <TelescopeEntry>[],
+      indices: <TelescopeEntry>[],
+      sort: TType(LConst(0)),
+      ctors: [
+        CtorDecl(
+          dataName: 'test/Nat',
+          name: 'zero',
+          args: <TelescopeEntry>[],
+          resultIndices: <Term>[],
+          resultParams: <Term>[],
+          type: TData('test/Nat', <Term>[]),
+        ),
+      ],
+      paramsCovariant: <bool>[],
+      fieldNames: <String>[],
+    );
+    final p = _dataDecl('P', const TProp());
+    final sp = _dataDecl('SP', const TSProp());
+
+    test('an SProp inductive with an SProp-sorted field checks', () {
+      final sbox = _dataDecl(
+        'SBox',
+        const TSProp(),
+        args: const <TelescopeEntry>[
+          TelescopeEntry('q', TData('test/SP', <Term>[])),
+        ],
+      );
+      final summary = checkArtifact(_artifactFor([nat, p, sp, sbox]));
+      expect(summary.inductives, 4);
+    });
+
+    test('an SProp inductive rejects a Type-sorted field', () {
+      final sbad = _dataDecl(
+        'SBadType',
+        const TSProp(),
+        args: const <TelescopeEntry>[
+          TelescopeEntry('n', TData('test/Nat', <Term>[])),
+        ],
+      );
+      expect(
+        () => checkArtifact(_artifactFor([nat, p, sp, sbad])),
+        throwsA(
+          isA<CheckerError>()
+              .having((e) => e.kind, 'kind', 'SPropFieldNotProofIrrelevant')
+              .having((e) => e.declaration, 'declaration', 'test/SBadType')
+              .having((e) => e.left, 'left', const TData('test/Nat', <Term>[])),
+        ),
+      );
+    });
+
+    test('an SProp inductive rejects a Prop-sorted field', () {
+      final sbad = _dataDecl(
+        'SBadProp',
+        const TSProp(),
+        args: const <TelescopeEntry>[
+          TelescopeEntry('p', TData('test/P', <Term>[])),
+        ],
+      );
+      expect(
+        () => checkArtifact(_artifactFor([nat, p, sp, sbad])),
+        throwsA(
+          isA<CheckerError>()
+              .having((e) => e.kind, 'kind', 'SPropFieldNotProofIrrelevant')
+              .having((e) => e.declaration, 'declaration', 'test/SBadProp')
+              .having((e) => e.left, 'left', const TData('test/P', <Term>[])),
+        ),
+      );
+    });
+
+    test('a Type 0 inductive rejects a Type 1 field with CtorArgSort', () {
+      final bad = _dataDecl(
+        'BadType',
+        const TType(LConst(0)),
+        args: const <TelescopeEntry>[TelescopeEntry('x', TType(LConst(1)))],
+      );
+      expect(
+        () => checkArtifact(_artifactFor([nat, p, sp, bad])),
+        throwsA(
+          isA<CheckerError>()
+              .having((e) => e.kind, 'kind', 'CtorArgSort')
+              .having((e) => e.declaration, 'declaration', 'test/BadType'),
+        ),
+      );
+    });
+
+    test('a Type 0 inductive accepts Prop- and SProp-sorted fields', () {
+      final good = _dataDecl(
+        'Good',
+        const TType(LConst(0)),
+        args: const <TelescopeEntry>[
+          TelescopeEntry('p', TData('test/P', <Term>[])),
+          TelescopeEntry('s', TData('test/SP', <Term>[])),
+          TelescopeEntry('n', TData('test/Nat', <Term>[])),
+        ],
+      );
+      final summary = checkArtifact(_artifactFor([nat, p, sp, good]));
+      expect(summary.inductives, 4);
+    });
+
+    test('a Prop inductive accepts a field of any sort', () {
+      final propBox = _dataDecl(
+        'PropBox',
+        const TProp(),
+        args: const <TelescopeEntry>[
+          TelescopeEntry('n', TData('test/Nat', <Term>[])),
+          TelescopeEntry('t', TType(LConst(1))),
+          TelescopeEntry('p', TData('test/P', <Term>[])),
+          TelescopeEntry('s', TData('test/SP', <Term>[])),
+        ],
+      );
+      final summary = checkArtifact(_artifactFor([nat, p, sp, propBox]));
+      expect(summary.inductives, 4);
+    });
   });
 
   test('the Acc.rect synthetic artifact checks', () {
@@ -279,6 +453,28 @@ void main() {
         });
       }
     }
+  });
+
+  test('a fresh v3 artifact with polymorphic prelude Eq checks', () {
+    const path = 'test/fixtures/toy_poly_eq_v3.export.json';
+    final artifact = loadArtifact(path);
+    final summary = checkArtifact(artifact);
+    expect(artifact.formatVersion, 3);
+    expect(artifact.capabilities, contains('universe-polymorphism'));
+    expect(summary.fragment, 'toy-v1');
+    expect(summary.declarations, 9);
+    expect(summary.inductives, 4);
+    expect(summary.definitions, 5);
+    expect(summary.groups, 1);
+    final eq = artifact.globals.data['doxa_stdlib/stdlib/prelude/Eq']!;
+    expect(eq.levelParamCount, 1);
+    expect(eq.params.single.type, const TType(LVar(0)));
+    final reflType = eq.ctors.single.type as TPi;
+    expect(reflType.domain, const TType(LVar(0)));
+    final argPi = reflType.codomain as TPi;
+    final result = argPi.codomain as TData;
+    expect(result.name, 'doxa_stdlib/stdlib/prelude/Eq');
+    expect(result.levels, const [LVar(0)]);
   });
 
   test('a polymorphic v3 artifact checks with level substitution', () {
@@ -535,6 +731,25 @@ void main() {
     manifest['capabilities'] = [
       ...(manifest['capabilities']! as List<Object?>),
       'quotients',
+    ];
+    expect(
+      () => loadArtifact(_write(artifact).path),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'UnsupportedCapability',
+        ),
+      ),
+    );
+  });
+
+  test('the sprop capability remains unsupported', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['capabilities'] = [
+      ...(manifest['capabilities']! as List<Object?>),
+      'sprop',
     ];
     expect(
       () => loadArtifact(_write(artifact).path),
