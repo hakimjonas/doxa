@@ -6,6 +6,20 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Grammar level-syntax lockstep**
+
+- Extended `tool/grammar/doxa.ir.json` with declaration level parameters,
+  level arguments, and level expressions, and regenerated the `tree-sitter-doxa`
+  parser, node types, and corpus. The new pin is
+  `5d9b9bbd9a18b6885b46965cb1e1a8c2d4fdf819`, and the IR SHA-256 is
+  `f13797068e512e5dc4eb02ce3d1bde51c0b0e60e7754434200ed70a9e07a9296`.
+  The corpus covers level parameters on `val`, `type`, `theorem`, `fun`,
+  `data`, `typeclass`, `impl`, and mutual `fun`/`data` members, level
+  expressions, explicit level applications, and contextual `succ`; full-parse
+  acceptance covers every standard-library file including `prelude.doxa`.
+  `VERSION` remains 0.8.4, and the 6b exports, trust manifests, and statement
+  lock are unchanged.
+
 **Universe-polymorphic prelude `Eq` and sort-preserving quotients (item 6b)**
 
 - Declared the prelude equality as `Eq.{u}[A: Type (u)] : A -> A -> Prop` in
