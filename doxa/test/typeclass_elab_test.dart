@@ -490,6 +490,48 @@ impl Eqb {
         ),
       );
     });
+
+    test('an instance method with its own type parameters is rejected', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+impl Eqb[Nat] {
+  fun equals[B]{n}(x: Nat, y: Nat): Bool := true_;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(contains('Eqb.equals'), contains('type parameters')),
+          ),
+        ),
+      );
+    });
+
+    test('a constrained instance method type parameter is rejected', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+impl Eqb[Nat] {
+  fun equals[B: Eqb](x: Nat, y: Nat): Bool := true_;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(contains('Eqb.equals'), contains('type parameters')),
+          ),
+        ),
+      );
+    });
   });
 
   group('multi-method classes', () {

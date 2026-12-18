@@ -400,7 +400,7 @@
           }
         },
         {
-          "kind": "optional",
+          "kind": "repeat",
           "content": {
             "kind": "ref",
             "name": "_type_parameters"
@@ -809,28 +809,25 @@
           "kind": "optional",
           "content": {
             "kind": "ref",
-            "name": "_type_parameters"
+            "name": "explicit_type_parameters"
           }
         },
         {
-          "kind": "optional",
-          "content": {
-            "kind": "seq",
-            "elements": [
-              {
-                "kind": "lit",
-                "value": ":"
-              },
-              {
-                "kind": "field",
-                "name": "signature",
-                "content": {
-                  "kind": "ref",
-                  "name": "_expr"
-                }
+          "kind": "seq",
+          "elements": [
+            {
+              "kind": "lit",
+              "value": ":"
+            },
+            {
+              "kind": "field",
+              "name": "signature",
+              "content": {
+                "kind": "ref",
+                "name": "_expr"
               }
-            ]
-          }
+            }
+          ]
         },
         {
           "kind": "lit",
@@ -929,7 +926,7 @@
           "kind": "optional",
           "content": {
             "kind": "ref",
-            "name": "_type_parameters"
+            "name": "explicit_type_parameters"
           }
         },
         {
@@ -1132,7 +1129,7 @@
           }
         },
         {
-          "kind": "optional",
+          "kind": "repeat",
           "content": {
             "kind": "ref",
             "name": "_type_parameters"
@@ -2555,7 +2552,7 @@
           }
         },
         {
-          "kind": "optional",
+          "kind": "repeat",
           "content": {
             "kind": "ref",
             "name": "_type_parameters"
