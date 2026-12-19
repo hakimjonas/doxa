@@ -1131,9 +1131,11 @@ with `UnsupportedInstanceTarget` and a reason. The instance elaborates to a
 binding with explicit binders,
 `(A: Type) -> (inst: Eqb A) -> Eqb (List A)`, whose body builds the
 dictionary. Method bodies elaborate with the parameters and their
-dictionaries in scope. An instance method body does not see the instance
-being defined; recursion is expressed through a top-level `fun`, which is
-subject to the structural-recursion rule. An instance that omits a method with
+dictionaries in scope. An instance method may not declare its own type
+parameters and is rejected with `TypeclassUnsupported`. An instance method
+body does not see the instance being defined; recursion is expressed through a
+top-level `fun`, which is subject to the structural-recursion rule. An
+instance that omits a method with
 a default takes the class default, applied to the target arguments and the
 earlier method values (see Default method bodies).
 

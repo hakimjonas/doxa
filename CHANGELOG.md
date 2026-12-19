@@ -6,20 +6,31 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Instance method type parameters**
+
+- Reject any instance method that declares its own type parameters with
+  `TypeclassUnsupported` and a reason naming the class and method. This
+  replaces the crash in `_buildFunBodyFromFieldType` for mixed parameter
+  groups and covers constrained and unconstrained instance-method type
+  parameters.
+
 **Grammar level-syntax lockstep**
 
 - Extended `tool/grammar/doxa.ir.json` with declaration level parameters,
-  level arguments, and level expressions, regenerated the `tree-sitter-doxa`
-  parser, node types, and corpus, and added method-level level parameters to
-  `class_method` and `impl_method` while removing the `class_method` type
-  parameters the Dart parser does not accept. The new pin is
-  `2712deb7589ea1179654ac9bdac1f7c944216f2e`, and the IR SHA-256 is
-  `9ba6aab7665932e2e395c07baaee461e018b0e7994d124f7c6f957daa001143c`.
+  level arguments, and level expressions, added method-level level parameters
+  to `class_method` and `impl_method` while removing the `class_method` type
+  parameters the Dart parser does not accept, and aligned type-parameter
+  groups: `fun` declarations and members, impl methods, and impl declarations
+  repeat `_type_parameters`, while `data` and `typeclass` keep one explicit
+  group, and data declarations require the `:` signature in the grammar. The
+  new pin is `4ce01ca55969e00abc4c79b1c3b0a8ef3d68b22b`, and the IR SHA-256 is
+  `51978374ddc860974f02b40960c64f4368e0b395219a7e5a14f905101fae0a5c`.
   The corpus covers level parameters on `val`, `type`, `theorem`, `fun`,
   `data`, `typeclass`, `impl`, mutual `fun`/`data` members, typeclass
-  methods, and impl methods, level expressions, explicit level applications,
-  and contextual `succ`; full-parse acceptance covers every standard-library
-  file including `prelude.doxa`.
+  methods, and impl methods, type-parameter groups on `fun` and impl methods,
+  level expressions, explicit level applications, and contextual `succ`;
+  full-parse acceptance covers every standard-library file including
+  `prelude.doxa`.
   `VERSION` remains 0.8.4, and the 6b exports, trust manifests, and statement
   lock are unchanged.
 

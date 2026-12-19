@@ -103,9 +103,9 @@ target builds from `doxa_tooling/web/doxa_check.dart`
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
-`rev = "2712deb7589ea1179654ac9bdac1f7c944216f2e"`, and exercised in CI
+`rev = "4ce01ca55969e00abc4c79b1c3b0a8ef3d68b22b"`, and exercised in CI
 against `editors/zed/grammars/doxa/corpus/doxa.txt`. The corpus has
-`decreasing_by`, `returning`, equality-type, append, impl
+`decreasing_by`, `returning`, equality-type, append, fun and impl
 type-parameter-group, declaration level-parameter, level-expression,
 level-application, contextual `succ`, and typeclass and impl method
 level-parameter cases; the full-parse acceptance covers the standard library
@@ -282,13 +282,18 @@ forms elaborate and an underdetermined equation is rejected. Anchors:
 
 The first slice is in place. The IR has `decreasing_by`, the missing tactic
 keywords, `calc`, the dotted quotient forms, the infix operators including
-`++`, expression `decreases` measures, and `impl` type parameters. The `impl`
-declaration repeats `_type_parameters`, so it accepts no group, one group, or
-a sequence of explicit and implicit groups in either order
-(`impl [A: Monoid]{n: Nat} Monoid[Vec A n]`); `fun` and `typeclass` keep the
-single group. The corpus has a `decreasing_by` and `returning` case, an
-equality-type case, an append case, two impl group-sequence cases, cases for
-declaration level parameters on all declaration forms, on mutual
+`++`, expression `decreases` measures, and `impl` type parameters. `fun`
+declarations, `fun` members, `impl` methods, and `impl` declarations repeat
+`_type_parameters`, so each accepts no group, one group, or a sequence of
+explicit and implicit groups in either order
+(`fun f[A: Type]{B: Type}(x: A): A := x`,
+`impl [A: Monoid]{n: Nat} Monoid[Vec A n]`); `data` and `typeclass`
+declarations keep one explicit `[...]` group, and data declarations require
+the `:` signature in the grammar, matching `_dataBody`. The corpus has a
+`decreasing_by` and `returning` case, an equality-type case, an append case,
+two impl
+group-sequence cases, fun and impl method type-parameter-group cases, cases
+for declaration level parameters on all declaration forms, on mutual
 fun/data members, and on typeclass and impl methods, level expressions
 (`Type u`, `Type 5`, `Type (succ (max u v))`, `Type (imax u v)`), explicit
 level applications (`id.{0}`, `f.{succ u}`, dotted `.{...}`, and
@@ -298,7 +303,7 @@ level applications (`id.{0}`, `f.{succ u}`, dotted `.{...}`, and
 acceptance over the standard library, both example directories, and the
 positive parser fixtures. The CI has a regenerate-and-diff job and an IR-hash
 check; the Zed job runs the corpus. The Zed pin is
-`2712deb7589ea1179654ac9bdac1f7c944216f2e`, pushed to `tree-sitter-doxa`
+`4ce01ca55969e00abc4c79b1c3b0a8ef3d68b22b`, pushed to `tree-sitter-doxa`
 main. The TextMate keyword and operator lists are updated, and the Zed
 queries capture the pinned grammar's arithmetic and comparison operators and
 its `mk`, `lift`, and `Quot` tokens. The `grammar_lockstep_test.dart` test

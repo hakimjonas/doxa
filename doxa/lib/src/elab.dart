@@ -9236,15 +9236,12 @@ DeclResult _elabImpl(
     if (provided.containsKey(member.name)) {
       throw DuplicateDeclaration(member.name, span, span);
     }
-    for (final tp in member.typeParams) {
-      if (tp.constraints.isNotEmpty) {
-        throw TypeclassUnsupported(
-          span,
-          reason:
-              'constrained instance methods are not implemented '
-              '("$className.${member.name}")',
-        );
-      }
+    if (member.typeParams.isNotEmpty) {
+      throw TypeclassUnsupported(
+        span,
+        reason:
+            'instance method "$className.${member.name}" cannot declare its own type parameters',
+      );
     }
     provided[member.name] = member;
   }
