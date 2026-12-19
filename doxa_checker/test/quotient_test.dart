@@ -857,8 +857,12 @@ void main() {
       );
     });
 
-    test('the quotient_pair fixture checks', () {
+    test('the quotient_pair fixture checks with core fieldNames', () {
       final artifact = loadArtifact('test/fixtures/quotient_pair.export.json');
+      expect(artifact.globals.data['quotient_pair/Pair']!.fieldNames, [
+        'a',
+        'b',
+      ]);
       final summary = checkArtifact(artifact);
       expect(summary.declarations, 213);
       expect(

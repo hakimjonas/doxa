@@ -540,6 +540,31 @@ final class _ExportLoader {
       namespaceBindings = _namespaceBindings;
     }
 
+    _projectedFields.clear();
+    for (final m in [preludeModule, ...order]) {
+      if (!included(m)) continue;
+      for (final d in m.addedData) {
+        _collectProjectedFields(d.sort);
+        for (final p in d.params) {
+          _collectProjectedFields(p.type);
+        }
+        for (final i in d.indices) {
+          _collectProjectedFields(i.type);
+        }
+        for (final c in d.ctors) {
+          _collectProjectedFields(c.type);
+          for (final r in c.resultParams) {
+            _collectProjectedFields(r);
+          }
+        }
+      }
+      for (final b in m.addedBindings) {
+        if (_isDerivedRecursor(b.name)) continue;
+        _collectProjectedFields(b.type);
+        _collectProjectedFields(b.term);
+      }
+    }
+
     // Collect declarations from included modules.
     final semantics = <Map<String, Object?>>[];
     for (final m in [preludeModule, ...order]) {
@@ -705,6 +730,7 @@ final class _ExportLoader {
   bool _usesQuotients = false;
   bool _usesQuotientElim = false;
   bool _usesSProp = false;
+  final Set<String> _projectedFields = {};
   final Map<String, List<Term>> _declarationTerms = {};
 
   void _attributePrelude() {
@@ -1054,6 +1080,73 @@ final class _ExportLoader {
 
   String _hashJson(Object? json) =>
       sha256.convert(utf8.encode(canonicalJson(json))).toString();
+
+  void _collectProjectedFields(Term root) {
+    final stack = <Term>[root];
+    while (stack.isNotEmpty) {
+      final current = stack.removeLast();
+      switch (current) {
+        case TType() ||
+            TProp() ||
+            TSProp() ||
+            TBound() ||
+            TTop() ||
+            TMeta() ||
+            TUnknown() ||
+            TFree():
+          break;
+        case TApp(:final fn, :final arg):
+          stack.add(fn);
+          stack.add(arg);
+        case TLam(:final domain, :final body):
+          stack.add(domain);
+          stack.add(body);
+        case TPi(:final domain, :final codomain):
+          stack.add(domain);
+          stack.add(codomain);
+        case TLet(:final domain, :final bound, :final body):
+          stack.add(domain);
+          stack.add(bound);
+          stack.add(body);
+        case TData(:final args):
+          stack.addAll(args);
+        case TConstr(:final args):
+          stack.addAll(args);
+        case TRec(:final motiveSort):
+          if (motiveSort != null) stack.add(motiveSort);
+        case TMutualRec(:final motiveSorts):
+          for (final sort in motiveSorts) {
+            if (sort != null) stack.add(sort);
+          }
+        case TMatch(:final scrutinee, :final motive, :final cases):
+          stack.add(scrutinee);
+          if (motive != null) stack.add(motive);
+          for (final c in cases) {
+            stack.add(c.body);
+          }
+        case TProj(:final expr, :final fieldName):
+          _projectedFields.add(fieldName);
+          stack.add(expr);
+        case TQuot(:final carrier, :final relation, :final sort):
+          stack.add(carrier);
+          stack.add(relation);
+          stack.add(sort);
+        case TQuotMk(:final arg, :final sort):
+          stack.add(arg);
+          stack.add(sort);
+        case TQuotLift(:final fn, :final proof):
+          stack.add(fn);
+          stack.add(proof);
+        case TQuotSound(:final lhs, :final rhs, :final proof):
+          stack.add(lhs);
+          stack.add(rhs);
+          stack.add(proof);
+        case TQuotInd(:final motive, :final proof):
+          stack.add(motive);
+          stack.add(proof);
+      }
+    }
+  }
 
   void _walkTermIds(Term term, Set<String> out) {
     final stack = <Term>[term];
@@ -1616,10 +1709,24 @@ final class _ExportLoader {
       for (final c in d.ctors) ...[c.type, ...c.resultParams],
     ];
     if (d.levelParams.isNotEmpty) _usesUniversePolymorphism = true;
+    List<String?>? fieldNames;
+    if (d.ctors.length == 1 &&
+        d.indices.isEmpty &&
+        dataSemanticKind[d.name] != 'typeclass') {
+      final ctor = d.ctors.first;
+      final hasNamed = ctor.args.any((a) => a.name != null);
+      final projected = ctor.args.any(
+        (a) => a.name != null && _projectedFields.contains(a.name),
+      );
+      if (hasNamed && projected) {
+        fieldNames = [for (final a in ctor.args) a.name];
+      }
+    }
     return {
       'id': '${m.id}/${d.name}',
       'kind': 'inductive',
       if (d.levelParams.isNotEmpty) 'levelParamCount': d.levelParams.length,
+      if (fieldNames != null) 'fieldNames': fieldNames,
       'params': [
         for (final p in d.params)
           {'name': p.name, 'type': _termRef(p.type, d.name)},

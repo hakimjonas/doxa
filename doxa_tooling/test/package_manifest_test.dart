@@ -227,6 +227,12 @@ val made : First := first
         expect(manifest['modules'], hasLength(38));
         expect(manifest['groups'], hasLength(35));
         expect(
+          _coreDeclarations(
+            artifact,
+          ).any((declaration) => declaration.containsKey('fieldNames')),
+          isFalse,
+        );
+        expect(
           (manifest['skipped']! as List<Object?>)
               .cast<Map<String, Object?>>()
               .where((record) => record['reason'] == 'derived-recursor'),

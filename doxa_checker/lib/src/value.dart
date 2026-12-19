@@ -1920,7 +1920,8 @@ Value _forceProj(Value expr, String field, List<Value> args) {
         'no inductive "${forced.dataName}" for a projection',
       );
     }
-    final index = data.fieldNames.indexOf(field);
+    // Field names are nullable in the core metadata; null names no field.
+    final index = data.fieldNames.indexWhere((name) => name == field);
     if (index < 0) {
       throw CheckerError(
         'UnknownField',

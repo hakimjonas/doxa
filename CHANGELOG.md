@@ -40,11 +40,17 @@ project is ready.
   quotient sort, rejected with `TypeMismatch`), plus
   `doxa_checker/test/quotient_test.dart` and extended tooling tests in
   `export_test.dart`, `core_term_test.dart`, `trust_manifest_test.dart`,
-  `audit_test.dart`, and `review_test.dart`. The `quotient_pair.doxa`
-  fixture's `sum` uses a match instead of product-record projections so the
-  independent checker can check the exported artifact; the checker does not
-  carry product-record field names in the core schema.
-- Documentation: `docs/CORE.md` sections 2.4, 4, 5, 7.3, 8.6, 9, and 11;
+  `audit_test.dart`, and `review_test.dart`. Added optional core `fieldNames`
+  metadata to inductive records for projected single-constructor, index-free
+  non-class records; the independent checker validates it with
+  `MalformedInductive` and uses it for generic record projections while
+  generated class dictionaries still take method names from their semantic
+  class record. Restored `doxa_tooling/test/fixtures/quotient_pair.doxa` to its
+  original `p.a` and `p.b` projections and `totalEq`, regenerated the positive
+  and negative quotient fixtures, and kept the `rational-v1` and `stdlib`
+  hashes unchanged.
+- Documentation: `docs/CORE.md` sections 2.4, 4, 4.2, 5, 6, 7.2, 7.3, 8.6, 9,
+  and 11;
   `docs/LIMIT_DECISIONS.md` item 7; `docs/PROOF_ASSISTANT_ROADMAP.md`;
   `docs/SPEC_COVERAGE.md`; `docs/RELEASE_NOTES.md`; and `docs/tutorial.md`
   sections 12 and 16.

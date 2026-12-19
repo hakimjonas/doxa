@@ -8,9 +8,7 @@ data Pair: Type {
   pair: (a: Nat) -> (b: Nat) -> Pair;
 }
 
-fun sum(p: Pair): Nat := match p {
-  case pair x y => x + y
-}
+fun sum(p: Pair): Nat := p.a + p.b
 
 fun sameSum(x: Pair, y: Pair): Prop := Eq Nat (sum x) (sum y)
 

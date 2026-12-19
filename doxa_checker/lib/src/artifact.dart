@@ -372,6 +372,56 @@ DataDecl _parseInductive(
       ),
     );
   }
+  List<String?>? coreFieldNames;
+  if (record.containsKey('fieldNames')) {
+    if (ctors.length != 1) {
+      throw CheckerError(
+        'MalformedInductive',
+        'CORE 7.2',
+        'inductive "$id" carries fieldNames but has ${ctors.length} '
+            'constructors, expected 1',
+      );
+    }
+    if (indices.isNotEmpty) {
+      throw CheckerError(
+        'MalformedInductive',
+        'CORE 7.2',
+        'inductive "$id" carries fieldNames but has ${indices.length} '
+            'indices, expected 0',
+      );
+    }
+    final rawFieldNames = record['fieldNames'];
+    if (rawFieldNames is! List) {
+      throw CheckerError(
+        'MalformedInductive',
+        'CORE 7.2',
+        'inductive "$id" fieldNames is not an array',
+      );
+    }
+    final entries = rawFieldNames.cast<Object?>();
+    final argCount = ctors.first.args.length;
+    if (entries.length != argCount) {
+      throw CheckerError(
+        'MalformedInductive',
+        'CORE 7.2',
+        'inductive "$id" has $argCount constructor arguments but '
+            '${entries.length} fieldNames entries',
+      );
+    }
+    coreFieldNames = <String?>[];
+    for (final entry in entries) {
+      if (entry != null && entry is! String) {
+        throw CheckerError(
+          'MalformedInductive',
+          'CORE 7.2',
+          'inductive "$id" has a fieldNames entry that is neither a string '
+              'nor null',
+        );
+      }
+      coreFieldNames.add(entry as String?);
+    }
+  }
+  final semanticFieldNames = fieldNames[id];
   return DataDecl(
     id: id,
     module: module,
@@ -380,7 +430,11 @@ DataDecl _parseInductive(
     sort: sort,
     ctors: ctors,
     paramsCovariant: [for (final value in covariance) value == true],
-    fieldNames: fieldNames[id] ?? const <String>[],
+    fieldNames:
+        coreFieldNames ??
+        (semanticFieldNames == null
+            ? const <String?>[]
+            : semanticFieldNames.cast<String?>()),
     levelParamCount: levelParamCount,
   );
 }

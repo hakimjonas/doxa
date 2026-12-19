@@ -41,6 +41,15 @@ bool _containsTag(Object? node, String tag) {
   return false;
 }
 
+bool _hasProjField(Object? node, String field) {
+  if (node is Map) {
+    if (node['tag'] == 'proj' && node['field'] == field) return true;
+    return node.values.any((value) => _hasProjField(value, field));
+  }
+  if (node is List) return node.any((value) => _hasProjField(value, field));
+  return false;
+}
+
 Map<String, Object?> _resolvedCore(Map<String, Object?> artifact) {
   final core = artifact['core'] as Map<String, Object?>;
   final subterms = core['subterms'];
@@ -615,6 +624,16 @@ void main() {
       '0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b',
     );
     final json = _json(first);
+    final rationalCore = json['core'] as Map<String, Object?>;
+    final inductiveRecords = (rationalCore['declarations'] as List<dynamic>)
+        .cast<Map<String, Object?>>()
+        .where((declaration) => declaration['kind'] == 'inductive');
+    expect(
+      inductiveRecords.any(
+        (declaration) => declaration.containsKey('fieldNames'),
+      ),
+      isFalse,
+    );
     final manifest = json['manifest'] as Map<String, Object?>;
     expect(manifest['modules'] as List<dynamic>, hasLength(24));
     expect(
@@ -1315,6 +1334,8 @@ val q : Quot(Nat, rel) := mk zero
     expect(tags, containsAll(<int>[12, 13, 14, 15, 18]));
     final indNode = nodes.firstWhere((node) => node.first == 18);
     expect(indNode, hasLength(3));
+    final projNodes = nodes.where((node) => node.first == 11).toList();
+    expect(projNodes.map((node) => node[2]), containsAll(<String>['a', 'b']));
     final resolved = _resolvedCore(json);
     for (final tag in const [
       'quot',
@@ -1325,8 +1346,58 @@ val q : Quot(Nat, rel) := mk zero
     ]) {
       expect(_containsTag(resolved, tag), isTrue, reason: tag);
     }
+    final pair = _decl(json, 'quotient_pair/Pair');
+    expect(pair['fieldNames'], ['a', 'b']);
+    final sum = _decl(json, 'quotient_pair/sum');
+    expect(_hasProjField(sum['body'], 'a'), isTrue);
+    expect(_hasProjField(sum['body'], 'b'), isTrue);
     expect(result.declarationCount, 213);
   });
+
+  test(
+    'fieldNames is emitted only for projected single-constructor records',
+    () {
+      final dir = Directory.systemTemp.createTempSync(
+        'doxa-export-fieldnames-',
+      );
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/records.doxa';
+      File(path).writeAsStringSync('''
+data Nat : Type {
+  zero : Nat;
+  succ : Nat -> Nat;
+}
+
+data Unprojected : Type {
+  pairU : (u: Nat) -> (v: Nat) -> Unprojected;
+}
+
+data Projected : Type {
+  pairP : (x: Nat) -> (y: Nat) -> Projected;
+}
+
+fun first(p: Projected): Nat := p.x
+''');
+      final root = moduleIdForPath(path);
+      ExportResult run(Directory out) => exportFragment(
+        root: _source(path),
+        allowedModules: {root, preludeModuleId},
+        fragmentName: 'fields-v1',
+        outDir: out,
+        write: false,
+      );
+      final first = run(Directory('${dir.path}/out1'));
+      final second = run(Directory('${dir.path}/out2'));
+      expect(first.text, second.text);
+      final json = _json(first);
+      final unprojected = _decl(json, '$root/Unprojected');
+      final projected = _decl(json, '$root/Projected');
+      expect(unprojected.containsKey('fieldNames'), isFalse);
+      expect(projected['fieldNames'], ['x', 'y']);
+      final firstBody = _decl(json, '$root/first')['body'];
+      expect(_hasProjField(firstBody, 'x'), isTrue);
+    },
+  );
 
   test('quotient capabilities follow the forms actually used', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-quot-caps-');

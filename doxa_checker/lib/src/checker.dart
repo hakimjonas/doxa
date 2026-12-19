@@ -1841,8 +1841,11 @@ Value _inferProj(Ctx ctx, Term expr, String field) {
   final ctor = data.ctors.first;
   var env = Env(exprType.args, ctx.globals);
   for (var k = 0; k < index; k++) {
-    final field = data.fieldNames[k];
-    final value = eval(TProj(expr, field), ctx.env);
+    final previousName = data.fieldNames[k];
+    final value =
+        previousName == null
+            ? VNeutral(NVar(1000 + k), const <Value>[])
+            : eval(TProj(expr, previousName), ctx.env);
     env = env.extend(value);
   }
   return eval(ctor.args[index].type, env);

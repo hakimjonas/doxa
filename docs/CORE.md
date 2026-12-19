@@ -453,19 +453,24 @@ fragment contain `TProj`, so the `projections` capability is used in v1.
 
 A projection `e.f_i` is well typed when `e` has a record type `D p` with a
 single constructor `C` and no indices. Let the constructor arguments be
-`a_1 : A_1, ..., a_r : A_r`, and let `f_i` be the name of `a_i`. The expansion
-is a one-branch eliminator:
+`a_1 : A_1, ..., a_r : A_r`, and let `f_i` be the name of `a_i`. For a
+projected single-constructor, index-free non-class record, the inductive
+record's optional core `fieldNames` array supplies the field names (section
+7.2). Generated class dictionaries omit core `fieldNames`; the checker takes
+their field names from the semantic class record's method names and the
+superclass `_super` field. The expansion is a one-branch eliminator:
 
 ```text
 D.case({C}) p (λ (t : D p). T_i) (λ a_1 ... a_r. a_i) e
 ```
 
-`T_i` is the declared type `A_i`. In v1 the field type must not depend on the
-preceding constructor arguments; a dependent field type is
-`ExportDependentProjection`. The first fragment's class dictionaries are
+`T_i` is the declared type `A_i`. The checker evaluates `T_i` in an environment
+binding the data parameters and the preceding constructor arguments; a named
+preceding argument is bound to its projection `TProj(e, f_j)`, and an unnamed
+preceding argument is bound to a fresh neutral placeholder. This matches the
+kernel's dependent-field behavior. The first fragment's class dictionaries are
 single-constructor, index-free records whose fields depend only on the class
-parameters, so the restriction does not exclude a fragment declaration. A later
-increment can replace the constant motive with a projection telescope.
+parameters.
 
 If the record type has more than one constructor or has indices, the kernel does
 not create a `TProj` for it. That is not the class projection path.
@@ -511,10 +516,12 @@ section 9.
 The artifact has two layers.
 
 The core layer is proof-critical. It contains the inductive declarations, the
-definition types and bodies, the constructors, and the term encoding. The
-checker reads only this layer. The core is location-independent: no core term
-contains a source path, a span, a timestamp, or a display string. Declaration
-ids are logical names assigned by the manifest, not filesystem paths.
+definition types and bodies, the constructors, optional `fieldNames` metadata
+for projected single-constructor records, and the term encoding. The checker
+reads this layer for terms, hashes, and generic record projections. The core is
+location-independent: no core term contains a source path, a span, a timestamp,
+or a display string. Declaration ids are logical names assigned by the
+manifest, not filesystem paths.
 
 The semantic layer is for review tools. It carries the source declaration kind
 (`val`, `fun`, `theorem`, `type`, `data`, `typeclass`, `impl`), class
@@ -524,6 +531,10 @@ references, display strings such as the pretty-printed type and normal form,
 and the optional source-level trust fields `tacticBlocks` and `recursion`
 (section 7.4). Class and instance records live here, with references to their
 core definitions. The semantic layer may change without changing the core.
+Generated class dictionary records omit core `fieldNames`; the artifact reader
+uses their semantic class record's method names (with the superclass `_super`
+field) for class projections, while core `fieldNames` takes precedence for any
+inductive that carries it.
 
 ## 7. Schema v3
 
@@ -672,16 +683,26 @@ An inductive record is:
 ```
 
 A level-polymorphic inductive record also carries
-`"levelParamCount": <n>`. The constructor `type` is the full Pi telescope,
-including the inductive's parameters, ending in `D p... i...`. Constructors appear in declaration order,
-because that order fixes the method order of the derived eliminator. The
-`params` and `indices` entries carry a `<term-ref>` in `type`. The `params`
-and `indices` arrays are in declaration order. `paramsCovariant`
-matches `params`; a true entry marks a parameter that the positivity check
-treats as covariant. Each constructor record carries `resultParams`, the
-elaborated result parameters, and the checker verifies that they are the
-declaration's parameters verbatim. The checker derives the eliminator from this
-record; no recursor declaration appears.
+`"levelParamCount": <n>`. A projected single-constructor, index-free
+non-class record may also carry
+`"fieldNames": [<string or null>, ...]`, parallel to the constructor argument
+list, with null for an unnamed argument. The exporter emits it only when the
+constructor has named arguments and at least one named field is referenced by a
+`proj` node in the included declarations, and omits it for other inductives and
+generated typeclass dictionary records; the `rational-v1` and `stdlib` exports
+carry no such field. The checker validates that a present `fieldNames` record
+has exactly one constructor, no indices, one entry per constructor argument,
+and each entry a string or null, rejecting malformed records with
+`MalformedInductive`. The constructor `type` is the full Pi telescope,
+including the inductive's parameters, ending in `D p... i...`. Constructors
+appear in declaration order, because that order fixes the method order of the
+derived eliminator. The `params` and `indices` entries carry a `<term-ref>` in
+`type`. The `params` and `indices` arrays are in declaration order.
+`paramsCovariant` matches `params`; a true entry marks a parameter that the
+positivity check treats as covariant. Each constructor record carries
+`resultParams`, the elaborated result parameters, and the checker verifies that
+they are the declaration's parameters verbatim. The checker derives the
+eliminator from this record; no recursor declaration appears.
 
 ### 7.3 Term encoding
 
