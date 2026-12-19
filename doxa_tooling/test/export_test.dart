@@ -606,6 +606,14 @@ void main() {
     expect(first.declarationCount, 638);
     expect(first.text, again.text);
     expect(first.coreSha256, again.coreSha256);
+    expect(
+      sha256.convert(utf8.encode(first.text)).toString(),
+      '0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295',
+    );
+    expect(
+      first.coreSha256,
+      '0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b',
+    );
     final json = _json(first);
     final manifest = json['manifest'] as Map<String, Object?>;
     expect(manifest['modules'] as List<dynamic>, hasLength(24));
@@ -1163,7 +1171,7 @@ data Box.{u}[A: Type (u)] : Type (u) {
     expect(result.text, isNot(contains('"tag":"meta"')));
   });
 
-  test('reserved quotient terms carry the quotient sort', () {
+  test('quotient terms carry their quotient sort and export by default', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-quot-sort-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/quot_sort.doxa';
@@ -1185,9 +1193,12 @@ val inject : (p: Nat) -> Quot(Nat, rel) := (p: Nat) => mk p
       fragmentName: 'review-v1',
       outDir: Directory('${dir.path}/out'),
       write: false,
-      allowReservedTerms: true,
     );
     final json = _json(result);
+    final manifest = json['manifest']! as Map<String, Object?>;
+    expect(manifest['capabilities'], contains('quotients'));
+    expect(manifest['capabilities'], isNot(contains('quotient-elim')));
+    expect(manifest['capabilities'], isNot(contains('sprop')));
     final core = json['core']! as Map<String, Object?>;
     final nodes = (core['subterms']! as List<Object?>).cast<List<Object?>>();
     final quotNode = nodes.firstWhere((node) => node.first == 12);
@@ -1215,87 +1226,154 @@ val inject : (p: Nat) -> Quot(Nat, rel) := (p: Nat) => mk p
     expect((mkBody as TQuotMk).sort, const TType(LLevel(0)));
   });
 
-  test('SProp and quotient forms are export errors', () {
-    final dir = Directory.systemTemp.createTempSync('doxa-export-err-');
-    addTearDown(() => dir.deleteSync(recursive: true));
+  test(
+    'SProp is a default export error and declares sprop only when present',
+    () {
+      final dir = Directory.systemTemp.createTempSync('doxa-export-sprop-');
+      addTearDown(() => dir.deleteSync(recursive: true));
 
-    final spropPath = '${dir.path}/sprop.doxa';
-    File(spropPath).writeAsStringSync('''
+      final spropPath = '${dir.path}/sprop.doxa';
+      File(spropPath).writeAsStringSync('''
 data S : SProp {
   s : S;
 }
 ''');
-    expect(
-      () => exportFragment(
+      final spropRoot = moduleIdForPath(spropPath);
+      expect(
+        () => exportFragment(
+          root: _source(spropPath),
+          allowedModules: {spropRoot, preludeModuleId},
+          fragmentName: 'toy-v1',
+          outDir: Directory('${dir.path}/out'),
+          write: false,
+        ),
+        throwsA(
+          isA<ExportError>().having(
+            (e) => e.kind,
+            'kind',
+            'ExportSPropOutOfFragment',
+          ),
+        ),
+      );
+      final spropReview = exportFragment(
         root: _source(spropPath),
-        allowedModules: {'sprop', preludeModuleId},
-        fragmentName: 'toy-v1',
-        outDir: Directory('${dir.path}/out'),
+        allowedModules: {spropRoot, preludeModuleId},
+        fragmentName: 'review-v1',
+        outDir: Directory('${dir.path}/out-review'),
         write: false,
-      ),
-      throwsA(
-        isA<ExportError>().having(
-          (e) => e.kind,
-          'kind',
-          'ExportSPropOutOfFragment',
-        ),
-      ),
-    );
+        allowReservedTerms: true,
+      );
+      final spropManifest =
+          _json(spropReview)['manifest']! as Map<String, Object?>;
+      expect(spropManifest['capabilities'], contains('sprop'));
+      expect(spropManifest['capabilities'], isNot(contains('quotients')));
+      expect(spropManifest['capabilities'], isNot(contains('quotient-elim')));
 
-    final quotPath = '${dir.path}/quot.doxa';
-    File(quotPath).writeAsStringSync('''
+      final quotPath = '${dir.path}/quot_only.doxa';
+      File(quotPath).writeAsStringSync('''
 data Nat : Type {
   zero : Nat;
-  succ : Nat -> Nat;
 }
 
-val q : Quot(Nat, (x: Nat) => (y: Nat) => Eq Nat x y) := mk zero
+fun rel(x: Nat, y: Nat): Prop := Eq Nat zero zero
+
+val q : Quot(Nat, rel) := mk zero
 ''');
-    expect(
-      () => exportFragment(
+      final quotRoot = moduleIdForPath(quotPath);
+      final quotReview = exportFragment(
         root: _source(quotPath),
-        allowedModules: {'quot', preludeModuleId},
-        fragmentName: 'toy-v1',
-        outDir: Directory('${dir.path}/out'),
+        allowedModules: {quotRoot, preludeModuleId},
+        fragmentName: 'review-v1',
+        outDir: Directory('${dir.path}/out-quot-review'),
         write: false,
-      ),
-      throwsA(
-        isA<ExportError>().having(
-          (e) => e.kind,
-          'kind',
-          'ExportQuotientOutOfFragment',
-        ),
-      ),
-    );
+        allowReservedTerms: true,
+      );
+      final quotManifest =
+          _json(quotReview)['manifest']! as Map<String, Object?>;
+      expect(quotManifest['capabilities'], contains('quotients'));
+      expect(quotManifest['capabilities'], isNot(contains('sprop')));
+    },
+  );
 
-    final quotIndPath = '${dir.path}/quotind.doxa';
-    File(quotIndPath).writeAsStringSync('''
+  test('quotient_pair exports all five quotient forms by default', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-quot-pair-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final result = exportRootPaths(
+      paths: ['test/fixtures/quotient_pair.doxa'],
+      fragmentName: 'quotient-v1',
+      outDir: Directory('${dir.path}/out'),
+      write: false,
+    );
+    final json = _json(result);
+    final manifest = json['manifest']! as Map<String, Object?>;
+    expect(manifest['capabilities'], contains('quotients'));
+    expect(manifest['capabilities'], contains('quotient-elim'));
+    expect(manifest['capabilities'], isNot(contains('sprop')));
+    final core = json['core']! as Map<String, Object?>;
+    final nodes = (core['subterms']! as List<Object?>).cast<List<Object?>>();
+    final tags = {for (final node in nodes) node.first};
+    expect(tags, containsAll(<int>[12, 13, 14, 15, 18]));
+    final indNode = nodes.firstWhere((node) => node.first == 18);
+    expect(indNode, hasLength(3));
+    final resolved = _resolvedCore(json);
+    for (final tag in const [
+      'quot',
+      'quotMk',
+      'quotLift',
+      'quotSound',
+      'quotInd',
+    ]) {
+      expect(_containsTag(resolved, tag), isTrue, reason: tag);
+    }
+    expect(result.declarationCount, 213);
+  });
+
+  test('quotient capabilities follow the forms actually used', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-quot-caps-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const header = '''
 data Nat : Type {
   zero : Nat;
   succ : Nat -> Nat;
 }
 
-fun sameNat(x: Nat, y: Nat): Prop := Eq Nat zero zero
-
-val allSame : (q: Quot(Nat, sameNat)) -> Eq Nat zero zero :=
+fun rel(x: Nat, y: Nat): Prop := Eq Nat zero zero
+''';
+    const bodies = <String, String>{
+      'lift': '''
+val liftNat : Quot(Nat, rel) -> Nat :=
+  lift((p: Nat) => zero, (x: Nat) => (y: Nat) => (h: rel x y) => refl zero)
+''',
+      'sound': '''
+val soundNat : (x: Nat) -> (y: Nat) -> rel x y ->
+    Eq (Quot(Nat, rel)) (mk x) (mk y) :=
+  (x: Nat) => (y: Nat) => (h: rel x y) => Quot.sound h
+''',
+      'ind': '''
+val indNat : (q: Quot(Nat, rel)) -> Eq Nat zero zero :=
   Quot.ind ((p: Nat) => refl zero)
-''');
-    expect(
-      () => exportFragment(
-        root: _source(quotIndPath),
-        allowedModules: {'quotind', preludeModuleId},
-        fragmentName: 'toy-v1',
-        outDir: Directory('${dir.path}/out2'),
+''',
+    };
+    for (final entry in bodies.entries) {
+      final path = '${dir.path}/${entry.key}.doxa';
+      File(path).writeAsStringSync('$header\n${entry.value}');
+      final root = moduleIdForPath(path);
+      final result = exportFragment(
+        root: _source(path),
+        allowedModules: {root, preludeModuleId},
+        fragmentName: 'caps-v1',
+        outDir: Directory('${dir.path}/out-${entry.key}'),
         write: false,
-      ),
-      throwsA(
-        isA<ExportError>().having(
-          (e) => e.kind,
-          'kind',
-          'ExportQuotientOutOfFragment',
-        ),
-      ),
-    );
+      );
+      final manifest = _json(result)['manifest']! as Map<String, Object?>;
+      expect(
+        manifest['capabilities'],
+        contains('quotient-elim'),
+        reason: entry.key,
+      );
+      expect(manifest['capabilities'], contains('quotients'));
+      expect(manifest['capabilities'], isNot(contains('sprop')));
+    }
   });
 
   test('monomorphic declarations keep their v2 exported forms', () {

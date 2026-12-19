@@ -210,6 +210,36 @@ void main() {
     });
   });
 
+  test('the quotient_pair fixture checks', () {
+    final artifact = loadArtifact('test/fixtures/quotient_pair.export.json');
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'quotient-v1');
+    expect(summary.declarations, 213);
+    expect(summary.inductives, 9);
+    expect(summary.definitions, 204);
+    expect(
+      summary.capabilities,
+      containsAll(<String>['quotients', 'quotient-elim']),
+    );
+    expect(summary.capabilities, isNot(contains('sprop')));
+  });
+
+  test('a wrong stored quotient sort is rejected', () {
+    final artifact = loadArtifact(
+      'test/fixtures/quotient_bad_sort.export.json',
+    );
+    expect(
+      () => checkArtifact(artifact),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'TypeMismatch',
+        ),
+      ),
+    );
+  });
+
   test('the Acc.rect synthetic artifact checks', () {
     final artifact = loadArtifact('test/fixtures/acc_rect.export.json');
     final summary = checkArtifact(artifact);
@@ -582,7 +612,7 @@ void main() {
     final manifest = artifact['manifest']! as Map<String, Object?>;
     manifest['capabilities'] = [
       ...(manifest['capabilities']! as List<Object?>),
-      'quotients',
+      'cubical',
     ];
     manifest['formatVersion'] = 3;
     expect(
@@ -730,7 +760,7 @@ void main() {
     final manifest = artifact['manifest']! as Map<String, Object?>;
     manifest['capabilities'] = [
       ...(manifest['capabilities']! as List<Object?>),
-      'quotients',
+      'cubical',
     ];
     expect(
       () => loadArtifact(_write(artifact).path),
@@ -742,6 +772,19 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('the quotients and quotient-elim capabilities are accepted', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['capabilities'] = [
+      ...(manifest['capabilities']! as List<Object?>),
+      'quotient-elim',
+      'quotients',
+    ];
+    final loaded = loadArtifact(_write(artifact).path);
+    expect(loaded.capabilities, contains('quotients'));
+    expect(loaded.capabilities, contains('quotient-elim'));
   });
 
   test('the sprop capability remains unsupported', () {

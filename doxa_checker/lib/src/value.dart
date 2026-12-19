@@ -33,6 +33,89 @@ final class VSProp extends Value {
   const VSProp();
 }
 
+/// The internal unknown sort marker.
+final class VUnknown extends Value {
+  /// Creates the unknown marker.
+  const VUnknown();
+}
+
+/// The internal type of a proof whose proposition is not reconstructed by
+/// the irrelevance classifier.
+///
+/// The value-level counterpart of the kernel's `VProofType`: classifier
+/// sentinel for a `VQuotSound` proof of a `Prop`-sorted equality.
+final class VProofType extends Value {
+  /// Creates the proof-type sentinel.
+  const VProofType();
+}
+
+/// Quotient formation `Quot A R` with its stored sort value.
+final class VQuot extends Value {
+  /// The carrier type.
+  final Value carrier;
+
+  /// The relation `A -> A -> Prop`.
+  final Value relation;
+
+  /// The stored sort: `VType(level)`, `VProp`, or `VSProp`.
+  final Value sort;
+
+  /// Creates a quotient type value.
+  const VQuot(this.carrier, this.relation, this.sort);
+}
+
+/// A quotient injection `Quot.mk a` with its stored sort value.
+final class VQuotMk extends Value {
+  /// The injected element.
+  final Value arg;
+
+  /// The stored quotient sort.
+  final Value sort;
+
+  /// Creates a quotient injection value.
+  const VQuotMk(this.arg, this.sort);
+}
+
+/// The induced map `Quot.lift f h`, waiting for a quotient argument.
+final class VQuotLift extends Value {
+  /// The function on the carrier.
+  final Value fn;
+
+  /// The compatibility proof.
+  final Value proof;
+
+  /// Creates a quotient lift value.
+  const VQuotLift(this.fn, this.proof);
+}
+
+/// A quotient soundness proof `Quot.sound h`.
+final class VQuotSound extends Value {
+  /// The left carrier element.
+  final Value lhs;
+
+  /// The right carrier element.
+  final Value rhs;
+
+  /// The relation witness.
+  final Value proof;
+
+  /// Creates a quotient soundness proof value.
+  const VQuotSound(this.lhs, this.rhs, this.proof);
+}
+
+/// The propositional quotient eliminator `Quot.ind P h`, waiting for a
+/// quotient argument.
+final class VQuotInd extends Value {
+  /// The motive `(q : Quot A R) -> Prop`.
+  final Value motive;
+
+  /// The injection proof `(a : A) -> P (mk a)`.
+  final Value proof;
+
+  /// Creates a quotient eliminator value.
+  const VQuotInd(this.motive, this.proof);
+}
+
 /// A neutral head.
 sealed class Neutral {
   /// Base constructor.
@@ -120,6 +203,30 @@ final class NMutualRec extends Neutral {
     this.branches, {
     this.levels = const <Level>[],
   });
+}
+
+/// A stuck quotient lift head.
+final class NQuotLift extends Neutral {
+  /// The function on the carrier.
+  final Value fn;
+
+  /// The compatibility proof.
+  final Value proof;
+
+  /// Creates a stuck lift head.
+  const NQuotLift(this.fn, this.proof);
+}
+
+/// A stuck propositional quotient eliminator head.
+final class NQuotInd extends Neutral {
+  /// The motive.
+  final Value motive;
+
+  /// The injection proof.
+  final Value proof;
+
+  /// Creates a stuck eliminator head.
+  const NQuotInd(this.motive, this.proof);
 }
 
 /// A neutral value applied to a spine.
@@ -247,8 +354,14 @@ enum ProofSort {
 ProofSort proofSortOf(Globals globals, int level, Value type) {
   final head = whnf(type);
   return switch (head) {
-    VProp() || VType() => ProofSort.none,
+    VProp() || VType() || VUnknown() => ProofSort.none,
+    VProofType() => ProofSort.prop,
     VSProp() => ProofSort.sprop,
+    VQuot(:final sort) => switch (whnf(sort)) {
+      VProp() => ProofSort.prop,
+      VSProp() => ProofSort.sprop,
+      _ => ProofSort.none,
+    },
     VData(:final name) => switch (globals.data[name]?.sort) {
       TProp() => ProofSort.prop,
       TSProp() => ProofSort.sprop,
@@ -332,7 +445,7 @@ final class VMatch extends Value {
 Value shiftLevels(Value value, int delta) {
   if (delta == 0) return value;
   return switch (value) {
-    VType() || VProp() || VSProp() => value,
+    VType() || VProp() || VSProp() || VUnknown() || VProofType() => value,
     VNeutral(:final head, :final args) => VNeutral(_shiftHead(head, delta), [
       for (final arg in args) shiftLevels(arg, delta),
     ]),
@@ -376,6 +489,28 @@ Value shiftLevels(Value value, int delta) {
       codomain,
       implicit: implicit,
     ),
+    VQuot(:final carrier, :final relation, :final sort) => VQuot(
+      shiftLevels(carrier, delta),
+      shiftLevels(relation, delta),
+      shiftLevels(sort, delta),
+    ),
+    VQuotMk(:final arg, :final sort) => VQuotMk(
+      shiftLevels(arg, delta),
+      shiftLevels(sort, delta),
+    ),
+    VQuotLift(:final fn, :final proof) => VQuotLift(
+      shiftLevels(fn, delta),
+      shiftLevels(proof, delta),
+    ),
+    VQuotSound(:final lhs, :final rhs, :final proof) => VQuotSound(
+      shiftLevels(lhs, delta),
+      shiftLevels(rhs, delta),
+      shiftLevels(proof, delta),
+    ),
+    VQuotInd(:final motive, :final proof) => VQuotInd(
+      shiftLevels(motive, delta),
+      shiftLevels(proof, delta),
+    ),
   };
 }
 
@@ -383,6 +518,14 @@ Neutral _shiftHead(Neutral head, int delta) => switch (head) {
   NVar(:final level) => NVar(level + delta),
   NTop() || NRec() || NMutualRec() => head,
   NProj(:final expr, :final field) => NProj(shiftLevels(expr, delta), field),
+  NQuotLift(:final fn, :final proof) => NQuotLift(
+    shiftLevels(fn, delta),
+    shiftLevels(proof, delta),
+  ),
+  NQuotInd(:final motive, :final proof) => NQuotInd(
+    shiftLevels(motive, delta),
+    shiftLevels(proof, delta),
+  ),
 };
 
 /// Shifts every local level in [env] by [delta].
@@ -411,7 +554,7 @@ Env padEnvToLevel(Env env, int level) {
 /// prepended with placeholders until it sits at [level]. Every match is
 /// recorded at [level], the construction context size of the re-based value.
 Value reliftValue(Value value, int level) => switch (value) {
-  VType() || VProp() || VSProp() => value,
+  VType() || VProp() || VSProp() || VUnknown() || VProofType() => value,
   VNeutral(:final head, :final args) => VNeutral(_reliftHead(head, level), [
     for (final arg in args) reliftValue(arg, level),
   ]),
@@ -454,11 +597,41 @@ Value reliftValue(Value value, int level) => switch (value) {
     level: level,
     spine: [for (final arg in spine) reliftValue(arg, level)],
   ),
+  VQuot(:final carrier, :final relation, :final sort) => VQuot(
+    reliftValue(carrier, level),
+    reliftValue(relation, level),
+    reliftValue(sort, level),
+  ),
+  VQuotMk(:final arg, :final sort) => VQuotMk(
+    reliftValue(arg, level),
+    reliftValue(sort, level),
+  ),
+  VQuotLift(:final fn, :final proof) => VQuotLift(
+    reliftValue(fn, level),
+    reliftValue(proof, level),
+  ),
+  VQuotSound(:final lhs, :final rhs, :final proof) => VQuotSound(
+    reliftValue(lhs, level),
+    reliftValue(rhs, level),
+    reliftValue(proof, level),
+  ),
+  VQuotInd(:final motive, :final proof) => VQuotInd(
+    reliftValue(motive, level),
+    reliftValue(proof, level),
+  ),
 };
 
 Neutral _reliftHead(Neutral head, int level) => switch (head) {
   NVar() || NTop() || NRec() || NMutualRec() => head,
   NProj(:final expr, :final field) => NProj(reliftValue(expr, level), field),
+  NQuotLift(:final fn, :final proof) => NQuotLift(
+    reliftValue(fn, level),
+    reliftValue(proof, level),
+  ),
+  NQuotInd(:final motive, :final proof) => NQuotInd(
+    reliftValue(motive, level),
+    reliftValue(proof, level),
+  ),
 };
 
 Closure _reliftClosure(Closure closure, int level) => switch (closure) {
@@ -670,6 +843,25 @@ Value eval(Term term, Env env) => switch (term) {
     NProj(eval(expr, env), field),
     const <Value>[],
   ),
+  TQuot(:final carrier, :final relation, :final sort) => VQuot(
+    eval(carrier, env),
+    eval(relation, env),
+    eval(sort, env),
+  ),
+  TQuotMk(:final arg, :final sort) => VQuotMk(eval(arg, env), eval(sort, env)),
+  TQuotLift(:final fn, :final proof) => VQuotLift(
+    eval(fn, env),
+    eval(proof, env),
+  ),
+  TQuotSound(:final lhs, :final rhs, :final proof) => VQuotSound(
+    eval(lhs, env),
+    eval(rhs, env),
+    eval(proof, env),
+  ),
+  TQuotInd(:final motive, :final proof) => VQuotInd(
+    eval(motive, env),
+    eval(proof, env),
+  ),
 };
 
 VConstr _evalConstr(
@@ -787,6 +979,8 @@ String describeValue(Value value) => switch (value) {
   VType(:final level) => 'VType($level)',
   VProp() => 'VProp',
   VSProp() => 'VSProp',
+  VUnknown() => 'VUnknown',
+  VProofType() => 'VProofType',
   VNeutral(:final head, :final args) =>
     'VNeutral(${_describeHead(head)}, ${args.length} args)',
   VLam() => 'VLam',
@@ -798,6 +992,11 @@ String describeValue(Value value) => switch (value) {
   VFun(:final def, :final spine) => 'VFun(${def.id}, ${spine.length} args)',
   VMatch(:final level, :final spine) =>
     'VMatch(level $level, ${spine.length} args)',
+  VQuot() => 'VQuot',
+  VQuotMk() => 'VQuotMk',
+  VQuotLift() => 'VQuotLift',
+  VQuotSound() => 'VQuotSound',
+  VQuotInd() => 'VQuotInd',
 };
 
 String _describeHead(Neutral head) => switch (head) {
@@ -808,6 +1007,8 @@ String _describeHead(Neutral head) => switch (head) {
     'NRec($dataName, [${branches.join(',')}])',
   NMutualRec(:final member, :final branches) =>
     'NMutualRec($member, [${branches.join(',')}])',
+  NQuotLift() => 'NQuotLift',
+  NQuotInd() => 'NQuotInd',
 };
 
 /// Applies a value to an argument.
@@ -845,6 +1046,14 @@ Value apply(Value fn, Value arg) {
         ),
       _ => VNeutral(head, [...args, arg]),
     },
+    VQuotLift(:final fn, :final proof) =>
+      arg is VQuotMk
+          ? apply(fn, arg.arg)
+          : VNeutral(NQuotLift(fn, proof), <Value>[arg]),
+    VQuotInd(:final motive, :final proof) =>
+      arg is VQuotMk
+          ? apply(proof, arg.arg)
+          : VNeutral(NQuotInd(motive, proof), <Value>[arg]),
     VProof(:final term, :final env) => apply(eval(term, env), arg),
     _ =>
       throw CheckerError(
@@ -1764,6 +1973,18 @@ final class _QuoteMemo {
     VType(:final level) => TType(level),
     VProp() => const TProp(),
     VSProp() => const TSProp(),
+    VUnknown() =>
+      throw const CheckerError(
+        'QuoteUnknown',
+        'CORE 8.1',
+        'cannot quote the unknown sort marker',
+      ),
+    VProofType() =>
+      throw const CheckerError(
+        'QuoteProofType',
+        'CORE 8.1',
+        'cannot quote the proof-type sentinel',
+      ),
     VNeutral(:final head, :final args) => _quoteNeutral(head, args, level),
     VLam(:final domain, :final body, :final implicit) => TLam(
       quote(domain, level),
@@ -1801,6 +2022,28 @@ final class _QuoteMemo {
       ]),
       [for (final arg in spine) quote(arg, level)],
     ),
+    VQuot(:final carrier, :final relation, :final sort) => TQuot(
+      quote(carrier, level),
+      quote(relation, level),
+      quote(sort, level),
+    ),
+    VQuotMk(:final arg, :final sort) => TQuotMk(
+      quote(arg, level),
+      quote(sort, level),
+    ),
+    VQuotLift(:final fn, :final proof) => TQuotLift(
+      quote(fn, level),
+      quote(proof, level),
+    ),
+    VQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+      quote(lhs, level),
+      quote(rhs, level),
+      quote(proof, level),
+    ),
+    VQuotInd(:final motive, :final proof) => TQuotInd(
+      quote(motive, level),
+      quote(proof, level),
+    ),
   };
 
   Term _quoteNeutral(Neutral head, List<Value> args, int outerLevel) {
@@ -1828,6 +2071,14 @@ final class _QuoteMemo {
         :final levels,
       ) =>
         TMutualRec(members, member, motiveSorts, branches, levels: levels),
+      NQuotLift(:final fn, :final proof) => TQuotLift(
+        quote(fn, outerLevel),
+        quote(proof, outerLevel),
+      ),
+      NQuotInd(:final motive, :final proof) => TQuotInd(
+        quote(motive, outerLevel),
+        quote(proof, outerLevel),
+      ),
     };
     return _applyTerm(base, [for (final arg in args) quote(arg, outerLevel)]);
   }

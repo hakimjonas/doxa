@@ -41,10 +41,11 @@ Fragment handling is structural. The manifest `fragment` must be a non-empty
 string; any non-empty name is accepted, including `rational-v1`, `toy-v1`,
 `stdlib`, and arbitrary fragment names. A missing, non-string, or empty
 fragment is rejected with `MalformedFragment`. Capabilities are checked
-against `supportedCapabilities`; `universe-polymorphism` is supported, while
-an artifact that declares `quotients`, `quotient-elim`, or `sprop` is rejected
-with `UnsupportedCapability`. The artifact reader accepts `formatVersion` 1,
-2, and 3; a newer version is rejected with `UnsupportedFormatVersion`.
+against `supportedCapabilities`; `universe-polymorphism`, `quotients`, and
+`quotient-elim` are supported, while an artifact that declares `sprop` is
+rejected with `UnsupportedCapability` because the checker does not enforce the
+full `SProp` elimination boundary. The artifact reader accepts `formatVersion`
+1, 2, and 3; a newer version is rejected with `UnsupportedFormatVersion`.
 
 ## Status
 
@@ -58,6 +59,11 @@ canonical max-plus forms, compound `imax`-containing levels kept structurally,
 and guard enumeration over the variables in `imax` right operands without an
 atom-count bound; levels in values and references are compared and declaration
 level arguments are substituted.
+
+The quotient forms `quot`, `quotMk`, `quotLift`, `quotSound`, and `quotInd`
+are decoded and checked with the kernel's typing, conversion, and reduction
+rules; `doxa_checker/test/fixtures/quotient_pair.export.json` is the positive
+artifact and `quotient_bad_sort.export.json` is the negative fixture.
 
 The rational-v1 fragment passes all 638 declarations with all 35 recursion
 groups verified. The package-wide `stdlib` fragment passes all 641

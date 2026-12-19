@@ -67,6 +67,16 @@ void main() {
       isTrue,
     );
     expect((_declaration(json, 'inject')['trust']! as Map)['quotient'], isTrue);
+    expect(
+      (_declaration(json, 'totalEq')['trust']! as Map)['quotient'],
+      isTrue,
+    );
+    expect(_declaration(json, 'useTotalEq')['restsOn'], [
+      {
+        'id': 'review_fixture/totalEq',
+        'kinds': ['quotient'],
+      },
+    ]);
     expect((_declaration(json, 'UnitS')['trust']! as Map)['sprop'], isTrue);
     final byRefl = _declaration(json, 'byRefl');
     expect((byRefl['trust']! as Map)['tacticBlockHeadline'], isTrue);
@@ -131,7 +141,7 @@ void main() {
     final audit = json['audit']! as Map<String, Object?>;
     final surface = audit['surface']! as Map<String, Object?>;
     expect(surface['opaque'], 1);
-    expect(surface['quotient'], 1);
+    expect(surface['quotient'], 3);
     expect(surface['sprop'], 1);
   });
 

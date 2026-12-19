@@ -16,8 +16,14 @@ import 'export.dart' show canonicalJson;
 /// The trust-manifest format version.
 const int trustManifestFormatVersion = 1;
 
-/// Quotient term tags reserved by the core schema.
-const Set<String> quotientTags = {'quot', 'quotMk', 'quotLift', 'quotSound'};
+/// Quotient term tags carried by the core schema.
+const Set<String> quotientTags = {
+  'quot',
+  'quotMk',
+  'quotLift',
+  'quotSound',
+  'quotInd',
+};
 
 /// The SProp term tag.
 const Set<String> spropTags = {'sprop'};

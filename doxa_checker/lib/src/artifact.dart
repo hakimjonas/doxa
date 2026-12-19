@@ -24,6 +24,8 @@ const Set<String> supportedCapabilities = {
   'prelude',
   'projections',
   'proof-irrelevance',
+  'quotient-elim',
+  'quotients',
   'universes',
   'universe-polymorphism',
 };
@@ -572,11 +574,32 @@ Term decodeTerm(Object? value, {List<Term>? table, int? limit}) {
         decodeTerm(map['expr'], table: table),
         _asString(map['field'], 'projection field'),
       );
-    case 'quot' || 'quotMk' || 'quotLift' || 'quotSound':
-      throw CheckerError(
-        'UnsupportedTerm',
-        'CORE 5',
-        'the checker does not implement the quotient tag "$tag"',
+    case 'quot':
+      return TQuot(
+        decodeTerm(map['carrier'], table: table),
+        decodeTerm(map['relation'], table: table),
+        decodeTerm(map['sort'], table: table),
+      );
+    case 'quotMk':
+      return TQuotMk(
+        decodeTerm(map['arg'], table: table),
+        decodeTerm(map['sort'], table: table),
+      );
+    case 'quotLift':
+      return TQuotLift(
+        decodeTerm(map['fn'], table: table),
+        decodeTerm(map['proof'], table: table),
+      );
+    case 'quotSound':
+      return TQuotSound(
+        decodeTerm(map['lhs'], table: table),
+        decodeTerm(map['rhs'], table: table),
+        decodeTerm(map['proof'], table: table),
+      );
+    case 'quotInd':
+      return TQuotInd(
+        decodeTerm(map['motive'], table: table),
+        decodeTerm(map['proof'], table: table),
       );
     default:
       throw CheckerError(
@@ -699,12 +722,21 @@ Term _decodeSubtermNode(Object? value, List<Term> table, int index) {
     case 11:
       final entry = fixed(3);
       return TProj(child(entry[1]), _asString(entry[2], 'projection field'));
-    case 12 || 13 || 14 || 15:
-      throw CheckerError(
-        'UnsupportedTerm',
-        'CORE 5',
-        'the checker does not implement quotient subterm tag $tag',
-      );
+    case 12:
+      final entry = fixed(4);
+      return TQuot(child(entry[1]), child(entry[2]), child(entry[3]));
+    case 13:
+      final entry = fixed(3);
+      return TQuotMk(child(entry[1]), child(entry[2]));
+    case 14:
+      final entry = fixed(3);
+      return TQuotLift(child(entry[1]), child(entry[2]));
+    case 15:
+      final entry = fixed(4);
+      return TQuotSound(child(entry[1]), child(entry[2]), child(entry[3]));
+    case 18:
+      final entry = fixed(3);
+      return TQuotInd(child(entry[1]), child(entry[2]));
     case 16:
       final entry = _fixedOrOptional(node, 2, 3, 'core.subterms[$index]');
       return TTop(
@@ -995,6 +1027,23 @@ void _validateLevels(Map<String, DataDecl> data, Map<String, TopDef> defs) {
         }
       case TProj(:final expr):
         walk(expr, scope, where);
+      case TQuot(:final carrier, :final relation, :final sort):
+        walk(carrier, scope, where);
+        walk(relation, scope, where);
+        walk(sort, scope, where);
+      case TQuotMk(:final arg, :final sort):
+        walk(arg, scope, where);
+        walk(sort, scope, where);
+      case TQuotLift(:final fn, :final proof):
+        walk(fn, scope, where);
+        walk(proof, scope, where);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        walk(lhs, scope, where);
+        walk(rhs, scope, where);
+        walk(proof, scope, where);
+      case TQuotInd(:final motive, :final proof):
+        walk(motive, scope, where);
+        walk(proof, scope, where);
       case TTop(:final name, :final levels):
         final target = defs[name];
         if (target != null) {

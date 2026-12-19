@@ -8,6 +8,9 @@ import 'recursion.dart';
 import 'term.dart';
 import 'value.dart';
 
+/// The prelude equality declaration id.
+const String _eqId = 'doxa_stdlib/stdlib/prelude/Eq';
+
 /// An immutable typing context.
 final class Ctx {
   /// Local binder types, innermost last.
@@ -397,6 +400,28 @@ final class _Checker {
     if (type is TConstr) {
       return type.args.every((arg) => _noOccurrence(arg, data, depth));
     }
+    if (type is TQuot) {
+      return _noOccurrence(type.carrier, data, depth) &&
+          _noOccurrence(type.relation, data, depth) &&
+          _noOccurrence(type.sort, data, depth);
+    }
+    if (type is TQuotMk) {
+      return _noOccurrence(type.arg, data, depth) &&
+          _noOccurrence(type.sort, data, depth);
+    }
+    if (type is TQuotLift) {
+      return _noOccurrence(type.fn, data, depth) &&
+          _noOccurrence(type.proof, data, depth);
+    }
+    if (type is TQuotSound) {
+      return _noOccurrence(type.lhs, data, depth) &&
+          _noOccurrence(type.rhs, data, depth) &&
+          _noOccurrence(type.proof, data, depth);
+    }
+    if (type is TQuotInd) {
+      return _noOccurrence(type.motive, data, depth) &&
+          _noOccurrence(type.proof, data, depth);
+    }
     return true;
   }
 
@@ -723,7 +748,12 @@ bool conv(Ctx ctx, Value a, Value b) {
         other is VData ||
         other is VType ||
         other is VProp ||
-        other is VSProp) {
+        other is VSProp ||
+        other is VQuot ||
+        other is VQuotMk ||
+        other is VQuotSound ||
+        other is VUnknown ||
+        other is VProofType) {
       return false;
     }
     final fresh = VNeutral(NVar(ctx.level), const <Value>[]);
@@ -790,6 +820,32 @@ bool conv(Ctx ctx, Value a, Value b) {
     }
     return true;
   }
+  if (left is VQuot && right is VQuot) {
+    return conv(ctx, left.carrier, right.carrier) &&
+        conv(ctx, left.relation, right.relation) &&
+        conv(ctx, left.sort, right.sort);
+  }
+  if (left is VQuotMk && right is VQuotMk) {
+    final sort1 = left.sort;
+    final sort2 = right.sort;
+    if (sort1 is VProp && sort2 is VProp) return true;
+    if (sort1 is VSProp && sort2 is VSProp) return true;
+    if (sort1 is VType && sort2 is VType) {
+      if (!levelEq(sort1.level, sort2.level)) return false;
+      return conv(ctx, left.arg, right.arg);
+    }
+    return false;
+  }
+  if (left is VQuotLift && right is VQuotLift) {
+    // The compatibility proof is proof-irrelevant.
+    return conv(ctx, left.fn, right.fn);
+  }
+  if (left is VQuotInd && right is VQuotInd) {
+    // The injection proof is proof-irrelevant.
+    return conv(ctx, left.motive, right.motive);
+  }
+  if (left is VUnknown && right is VUnknown) return true;
+  if (left is VProofType && right is VProofType) return true;
   if (left is VNeutral && right is VNeutral) {
     final leftHead = left.head;
     final rightHead = right.head;
@@ -801,6 +857,18 @@ bool conv(Ctx ctx, Value a, Value b) {
           !conv(ctx, leftHead.expr, rightHead.expr)) {
         return false;
       }
+    } else if (leftHead is NQuotLift || rightHead is NQuotLift) {
+      if (leftHead is! NQuotLift || rightHead is! NQuotLift) {
+        return _mismatch(ctx, left, right);
+      }
+      // The compatibility proof is proof-irrelevant.
+      if (!conv(ctx, leftHead.fn, rightHead.fn)) return false;
+    } else if (leftHead is NQuotInd || rightHead is NQuotInd) {
+      if (leftHead is! NQuotInd || rightHead is! NQuotInd) {
+        return _mismatch(ctx, left, right);
+      }
+      // The injection proof is proof-irrelevant.
+      if (!conv(ctx, leftHead.motive, rightHead.motive)) return false;
     } else if (!_sameHead(leftHead, rightHead)) {
       return _mismatch(ctx, left, right);
     }
@@ -922,6 +990,27 @@ bool _valueEquals(Value a, Value b) {
         a.cases.length == b.cases.length &&
         _valueListsEqual(a.spine, b.spine);
   }
+  if (a is VQuot && b is VQuot) {
+    return _valueEquals(a.carrier, b.carrier) &&
+        _valueEquals(a.relation, b.relation) &&
+        _valueEquals(a.sort, b.sort);
+  }
+  if (a is VQuotMk && b is VQuotMk) {
+    return _valueEquals(a.arg, b.arg) && _valueEquals(a.sort, b.sort);
+  }
+  if (a is VQuotLift && b is VQuotLift) {
+    return _valueEquals(a.fn, b.fn) && _valueEquals(a.proof, b.proof);
+  }
+  if (a is VQuotSound && b is VQuotSound) {
+    return _valueEquals(a.lhs, b.lhs) &&
+        _valueEquals(a.rhs, b.rhs) &&
+        _valueEquals(a.proof, b.proof);
+  }
+  if (a is VQuotInd && b is VQuotInd) {
+    return _valueEquals(a.motive, b.motive) && _valueEquals(a.proof, b.proof);
+  }
+  if (a is VUnknown && b is VUnknown) return true;
+  if (a is VProofType && b is VProofType) return true;
   return false;
 }
 
@@ -937,6 +1026,12 @@ bool _neutralEquals(Neutral a, Neutral b) {
     return a.dataName == b.dataName &&
         a.motiveSort == b.motiveSort &&
         _listEquals(a.branches, b.branches);
+  }
+  if (a is NQuotLift && b is NQuotLift) {
+    return _valueEquals(a.fn, b.fn) && _valueEquals(a.proof, b.proof);
+  }
+  if (a is NQuotInd && b is NQuotInd) {
+    return _valueEquals(a.motive, b.motive) && _valueEquals(a.proof, b.proof);
   }
   return false;
 }
@@ -958,6 +1053,12 @@ bool _sameHead(Neutral a, Neutral b) {
     return a.dataName == b.dataName &&
         a.motiveSort == b.motiveSort &&
         _listEquals(a.branches, b.branches);
+  }
+  if (a is NQuotLift && b is NQuotLift) {
+    return _valueEquals(a.fn, b.fn) && _valueEquals(a.proof, b.proof);
+  }
+  if (a is NQuotInd && b is NQuotInd) {
+    return _valueEquals(a.motive, b.motive) && _valueEquals(a.proof, b.proof);
   }
   return false;
 }
@@ -992,6 +1093,8 @@ Value? inferValueType(Ctx ctx, Value value) => switch (value) {
   VType(:final level) => VType(levelSucc(level)),
   VProp() => const VType(LConst(1)),
   VSProp() => const VType(LConst(1)),
+  VUnknown() => null,
+  VProofType() => null,
   VData(:final name, :final levels) => _sortOfData(ctx, name, levels),
   VConstr(:final dataName, :final levels, :final args) => _dataType(
     ctx,
@@ -1001,6 +1104,11 @@ Value? inferValueType(Ctx ctx, Value value) => switch (value) {
   ),
   VProof(:final type) => type,
   VPi(:final codomain) => _inferPiType(ctx, codomain),
+  VQuot(:final sort) => sort,
+  VQuotMk() => null,
+  VQuotLift() => null,
+  VQuotSound() => const VProofType(),
+  VQuotInd() => null,
   _ => null,
 };
 
@@ -1102,6 +1210,36 @@ Value inferType(Ctx ctx, Term term) => switch (term) {
     cases,
   ),
   TProj(:final expr, :final field) => _inferProj(ctx, expr, field),
+  TQuot(:final carrier, :final relation, :final sort) => _inferQuot(
+    ctx,
+    carrier,
+    relation,
+    sort,
+  ),
+  TQuotMk() =>
+    throw const CheckerError(
+      'QuotMkInInferMode',
+      'CORE 2.4',
+      'a quotient injection needs an expected quotient type',
+    ),
+  TQuotLift() =>
+    throw const CheckerError(
+      'QuotLiftInInferMode',
+      'CORE 2.4',
+      'a quotient lift needs an expected function type',
+    ),
+  TQuotSound() =>
+    throw const CheckerError(
+      'QuotSoundInInferMode',
+      'CORE 2.4',
+      'a quotient soundness proof needs an expected equality',
+    ),
+  TQuotInd() =>
+    throw const CheckerError(
+      'QuotIndInInferMode',
+      'CORE 2.4',
+      'a quotient eliminator needs an expected propositional function type',
+    ),
 };
 
 Value _inferTop(Ctx ctx, String name, List<Level> levels) {
@@ -1599,7 +1737,7 @@ bool _containsLevelWhere(
   Value value,
   bool Function(int) test,
 ) => switch (value) {
-  VType() || VProp() || VSProp() => false,
+  VType() || VProp() || VSProp() || VUnknown() || VProofType() => false,
   VNeutral(:final head, :final args) =>
     _headContainsLevelWhere(head, test) ||
         args.any((arg) => _containsLevelWhere(arg, test)),
@@ -1628,6 +1766,20 @@ bool _containsLevelWhere(
           codomain.apply(const VNeutral(NVar(100000), <Value>[])),
           test,
         ),
+  VQuot(:final carrier, :final relation, :final sort) =>
+    _containsLevelWhere(carrier, test) ||
+        _containsLevelWhere(relation, test) ||
+        _containsLevelWhere(sort, test),
+  VQuotMk(:final arg, :final sort) =>
+    _containsLevelWhere(arg, test) || _containsLevelWhere(sort, test),
+  VQuotLift(:final fn, :final proof) =>
+    _containsLevelWhere(fn, test) || _containsLevelWhere(proof, test),
+  VQuotSound(:final lhs, :final rhs, :final proof) =>
+    _containsLevelWhere(lhs, test) ||
+        _containsLevelWhere(rhs, test) ||
+        _containsLevelWhere(proof, test),
+  VQuotInd(:final motive, :final proof) =>
+    _containsLevelWhere(motive, test) || _containsLevelWhere(proof, test),
 };
 
 bool _headContainsLevelWhere(Neutral head, bool Function(int) test) =>
@@ -1636,6 +1788,10 @@ bool _headContainsLevelWhere(Neutral head, bool Function(int) test) =>
       NTop() => false,
       NProj(:final expr) => _containsLevelWhere(expr, test),
       NRec() || NMutualRec() => false,
+      NQuotLift(:final fn, :final proof) =>
+        _containsLevelWhere(fn, test) || _containsLevelWhere(proof, test),
+      NQuotInd(:final motive, :final proof) =>
+        _containsLevelWhere(motive, test) || _containsLevelWhere(proof, test),
     };
 
 Value _matchResultType(
@@ -1693,6 +1849,140 @@ Value _inferProj(Ctx ctx, Term expr, String field) {
 }
 
 // ---------------------------------------------------------------------------
+// Quotient typing helpers.
+// ---------------------------------------------------------------------------
+
+Value _quotSortValue(Term sort, Env env) {
+  final value = eval(sort, env);
+  if (value is VType || value is VProp || value is VSProp) return value;
+  throw CheckerError(
+    'TypeMismatch',
+    'CORE 2.4',
+    'the stored quotient sort is not a sort',
+    left: sort,
+    right: quote(value, env.locals.length),
+  );
+}
+
+bool _sortValuesEqual(Value a, Value b) => switch ((a, b)) {
+  (VType(level: final l1), VType(level: final l2)) => levelEq(l1, l2),
+  (VProp(), VProp()) => true,
+  (VSProp(), VSProp()) => true,
+  _ => false,
+};
+
+Value _quotRelationType(Value carrier) => VPi(
+  carrier,
+  FnClosure((_) => VPi(carrier, FnClosure((_) => const VProp()))),
+);
+
+Value _quotResultSort(Ctx ctx, Value binderType, Closure codomain) {
+  if (codomain is TermClosure) {
+    final env = codomain.env;
+    final depth = env.locals.length;
+    var matches = depth <= ctx.level;
+    if (matches) {
+      for (var i = 0; i < depth; i++) {
+        if (!identical(env.locals[i], ctx.locals[i])) {
+          matches = false;
+          break;
+        }
+      }
+    }
+    if (matches) {
+      final prefix = Ctx(
+        ctx.types.sublist(0, depth),
+        ctx.locals.sublist(0, depth),
+        ctx.globals,
+      );
+      return inferType(prefix.fresh(binderType), codomain.body);
+    }
+  }
+  final q = VNeutral(NVar(ctx.level), const <Value>[]);
+  final pq = codomain.apply(q);
+  return inferValueType(ctx, pq) ?? const VUnknown();
+}
+
+Value _quotLiftCompatibilityType(
+  Ctx ctx, {
+  required Value carrier,
+  required Value relation,
+  required Value fn,
+  required Value body,
+  required Level resultLevel,
+}) => VPi(
+  carrier,
+  FnClosure(
+    (x) => VPi(
+      carrier,
+      FnClosure((y) {
+        final relationXY = apply(apply(relation, x), y);
+        return VPi(
+          relationXY,
+          FnClosure(
+            (_) => VData(
+              _eqId,
+              [body, apply(fn, x), apply(fn, y)],
+              levels: [resultLevel],
+            ),
+          ),
+        );
+      }),
+    ),
+  ),
+);
+
+Value _quotIndProofType(VQuot quot, Closure codomain) =>
+    VPi(quot.carrier, FnClosure((a) => codomain.apply(VQuotMk(a, quot.sort))));
+
+({VQuot quot, Value lhs, Value rhs})? _quotSoundShape(Value expected) {
+  if (expected is! VData ||
+      expected.name != _eqId ||
+      expected.args.length != 3 ||
+      expected.levels.length != 1) {
+    return null;
+  }
+  final quot = expected.args[0];
+  final lhs = expected.args[1];
+  final rhs = expected.args[2];
+  if (quot is! VQuot) return null;
+  if (lhs is! VQuotMk || rhs is! VQuotMk) return null;
+  final quotSort = quot.sort;
+  if (quotSort is! VType) return null;
+  if (!_sortValuesEqual(lhs.sort, quotSort) ||
+      !_sortValuesEqual(rhs.sort, quotSort)) {
+    return null;
+  }
+  if (!levelEq(expected.levels.single, quotSort.level)) return null;
+  return (quot: quot, lhs: lhs.arg, rhs: rhs.arg);
+}
+
+Value _inferQuot(Ctx ctx, Term carrier, Term relation, Term sort) {
+  final carrierType = inferType(ctx, carrier);
+  if (!isSort(carrierType)) {
+    throw CheckerError(
+      'NotAType',
+      'CORE 2.4',
+      'the quotient carrier is not a type',
+      left: carrier,
+    );
+  }
+  final storedSort = _quotSortValue(sort, ctx.env);
+  if (!_sortValuesEqual(storedSort, carrierType)) {
+    throw CheckerError(
+      'TypeMismatch',
+      'CORE 2.4',
+      'the stored quotient sort does not match the carrier sort',
+      left: quote(storedSort, ctx.level),
+      right: quote(carrierType, ctx.level),
+    );
+  }
+  final carrierValue = eval(carrier, ctx.env);
+  checkType(ctx, relation, _quotRelationType(carrierValue));
+  return carrierType;
+}
+
+// ---------------------------------------------------------------------------
 // Checking.
 // ---------------------------------------------------------------------------
 
@@ -1745,15 +2035,216 @@ void checkType(Ctx ctx, Term term, Value expected, {String? declaration}) {
     _checkMatch(ctx, term, expected, declaration: declaration);
     return;
   }
-  if (term is TApp && term.fn is TLam) {
-    final fn = term.fn as TLam;
-    final domain = eval(fn.domain, ctx.env);
-    checkType(ctx, term.arg, domain, declaration: declaration);
-    final argValue = eval(term.arg, ctx.env);
-    final inner = ctx.extend(domain, argValue);
-    final innerExpected = _substLevel(expected, ctx.level, argValue, ctx.level);
-    checkType(inner, fn.body, innerExpected, declaration: declaration);
+  if (term is TQuotMk) {
+    final expectedV = whnf(expected);
+    if (expectedV is! VQuot) {
+      throw CheckerError(
+        'NotAQuotient',
+        'CORE 2.4',
+        'a quotient injection must check against a quotient type',
+        declaration: declaration,
+        left: term.arg,
+      );
+    }
+    final storedSort = _quotSortValue(term.sort, ctx.env);
+    if (!_sortValuesEqual(storedSort, expectedV.sort)) {
+      throw CheckerError(
+        'TypeMismatch',
+        'CORE 2.4',
+        'the stored quotient injection sort does not match the quotient sort',
+        declaration: declaration,
+        left: quote(storedSort, ctx.level),
+        right: quote(expectedV.sort, ctx.level),
+      );
+    }
+    checkType(ctx, term.arg, expectedV.carrier, declaration: declaration);
     return;
+  }
+  if (term is TQuotLift) {
+    final expectedV = whnf(expected);
+    if (expectedV is! VPi) {
+      throw CheckerError(
+        'NotAFunction',
+        'CORE 2.4',
+        'a quotient lift must check against a function type',
+        declaration: declaration,
+        left: term.fn,
+      );
+    }
+    final quotV = expectedV.domain;
+    if (quotV is! VQuot) {
+      throw CheckerError(
+        'NotAQuotient',
+        'CORE 2.4',
+        'the domain of a quotient lift must be a quotient type',
+        declaration: declaration,
+        left: term.fn,
+      );
+    }
+    final codomain = expectedV.codomain;
+    if (codomain is TermClosure && mentionsEnclosingBinder(codomain.body)) {
+      throw CheckerError(
+        'QuotLiftNeedsConstantResult',
+        'CORE 2.4',
+        'quotient elimination needs a constant result type',
+        declaration: declaration,
+        left: term.fn,
+      );
+    }
+    final resultSort = _quotResultSort(ctx, quotV, expectedV.codomain);
+    if (resultSort is! VType) {
+      throw CheckerError(
+        'QuotLiftNeedsTypeResult',
+        'CORE 2.4',
+        'quotient elimination needs a Type-sorted result',
+        declaration: declaration,
+        left: term.fn,
+      );
+    }
+    final bodyV = expectedV.codomain.apply(
+      VNeutral(NVar(ctx.level), const <Value>[]),
+    );
+    checkType(
+      ctx,
+      term.fn,
+      VPi(quotV.carrier, FnClosure((_) => bodyV)),
+      declaration: declaration,
+    );
+    final fnValue = eval(term.fn, ctx.env);
+    final compat = _quotLiftCompatibilityType(
+      ctx,
+      carrier: quotV.carrier,
+      relation: quotV.relation,
+      fn: fnValue,
+      body: bodyV,
+      resultLevel: resultSort.level,
+    );
+    try {
+      checkType(ctx, term.proof, compat, declaration: declaration);
+    } on CheckerError catch (error) {
+      if (error.kind == 'TypeMismatch') {
+        throw CheckerError(
+          'QuotFnNotRespectingRelation',
+          'CORE 2.4',
+          'the quotient lift function does not respect the relation',
+          declaration: declaration,
+          left: error.left,
+          right: error.right,
+        );
+      }
+      rethrow;
+    }
+    return;
+  }
+  if (term is TQuotSound) {
+    final expectedV = whnf(expected);
+    final shape = _quotSoundShape(expectedV);
+    if (shape == null) {
+      throw CheckerError(
+        'QuotSoundNeedsInjection',
+        'CORE 2.4',
+        'quotient soundness needs an equality of injections',
+        declaration: declaration,
+        left: term.proof,
+      );
+    }
+    final lhsV = eval(term.lhs, ctx.env);
+    if (!conv(ctx, lhsV, shape.lhs)) {
+      throw CheckerError(
+        'TypeMismatch',
+        'CORE 2.4',
+        'the stored left quotient element does not match the equation',
+        declaration: declaration,
+        left: quote(lhsV, ctx.level),
+        right: quote(shape.lhs, ctx.level),
+      );
+    }
+    final rhsV = eval(term.rhs, ctx.env);
+    if (!conv(ctx, rhsV, shape.rhs)) {
+      throw CheckerError(
+        'TypeMismatch',
+        'CORE 2.4',
+        'the stored right quotient element does not match the equation',
+        declaration: declaration,
+        left: quote(rhsV, ctx.level),
+        right: quote(shape.rhs, ctx.level),
+      );
+    }
+    final witnessType = apply(apply(shape.quot.relation, shape.lhs), shape.rhs);
+    checkType(ctx, term.proof, witnessType, declaration: declaration);
+    return;
+  }
+  if (term is TQuotInd) {
+    final expectedV = whnf(expected);
+    if (expectedV is! VPi) {
+      throw CheckerError(
+        'NotAFunction',
+        'CORE 2.4',
+        'a quotient eliminator must check against a function type',
+        declaration: declaration,
+        left: term.proof,
+      );
+    }
+    final quotV = expectedV.domain;
+    if (quotV is! VQuot) {
+      throw CheckerError(
+        'NotAQuotient',
+        'CORE 2.4',
+        'the domain of a quotient eliminator must be a quotient type',
+        declaration: declaration,
+        left: term.proof,
+      );
+    }
+    final resultSort = _quotResultSort(ctx, quotV, expectedV.codomain);
+    if (resultSort is! VProp) {
+      throw CheckerError(
+        'QuotIndNeedsPropResult',
+        'CORE 2.4',
+        'quotient eliminator needs a propositional result',
+        declaration: declaration,
+        left: term.proof,
+      );
+    }
+    final motiveV = eval(term.motive, ctx.env);
+    final expectedMotiveV = VLam(quotV, expectedV.codomain);
+    if (!conv(ctx, motiveV, expectedMotiveV)) {
+      throw CheckerError(
+        'TypeMismatch',
+        'CORE 2.4',
+        'the stored quotient motive does not match the expected family',
+        declaration: declaration,
+        left: quote(motiveV, ctx.level),
+        right: quote(expectedMotiveV, ctx.level),
+      );
+    }
+    final proofType = _quotIndProofType(quotV, expectedV.codomain);
+    checkType(ctx, term.proof, proofType, declaration: declaration);
+    return;
+  }
+  if (term is TApp) {
+    final (head, args) = _unapply(term);
+    if (head is TLam && _leadingLambdas(head) >= args.length) {
+      var curCtx = ctx;
+      var curExpected = expected;
+      Term fnTerm = head;
+      for (final arg in args) {
+        final fn = fnTerm as TLam;
+        final domainValue = eval(fn.domain, curCtx.env);
+        checkType(ctx, arg, domainValue, declaration: declaration);
+        final argValue = eval(arg, ctx.env);
+        final binderLevel = curCtx.level;
+        curExpected = _substLevel(
+          curExpected,
+          binderLevel,
+          argValue,
+          binderLevel,
+        );
+        curCtx = curCtx.extend(domainValue, argValue);
+        fnTerm = fn.body;
+      }
+      checkType(curCtx, fnTerm, curExpected, declaration: declaration);
+      return;
+    }
   }
   final actual = inferType(ctx, term);
   if (!subtype(ctx, actual, expected)) {
@@ -1994,7 +2485,7 @@ Value _substVar(Value value, Value target, Value replacement, int level) {
 bool _mayReadLevel(Value value, int target, Set<Object> seen) {
   if (!seen.add(value)) return false;
   switch (value) {
-    case VType() || VProp() || VSProp():
+    case VType() || VProp() || VSProp() || VUnknown() || VProofType():
       return false;
     case VProof():
       return true;
@@ -2007,6 +2498,11 @@ bool _mayReadLevel(Value value, int target, Set<Object> seen) {
         NProj(:final expr) => _mayReadLevel(expr, target, seen),
         NRec() || NMutualRec() => true,
         NTop() => false,
+        NQuotLift(:final fn, :final proof) =>
+          _mayReadLevel(fn, target, seen) || _mayReadLevel(proof, target, seen),
+        NQuotInd(:final motive, :final proof) =>
+          _mayReadLevel(motive, target, seen) ||
+              _mayReadLevel(proof, target, seen),
       };
     case VData(:final args):
       for (final arg in args) {
@@ -2050,6 +2546,23 @@ bool _mayReadLevel(Value value, int target, Set<Object> seen) {
     case VPi(:final domain, :final codomain):
       return _mayReadLevel(domain, target, seen) ||
           _closureMayReadLevel(codomain, target, seen);
+    case VQuot(:final carrier, :final relation, :final sort):
+      return _mayReadLevel(carrier, target, seen) ||
+          _mayReadLevel(relation, target, seen) ||
+          _mayReadLevel(sort, target, seen);
+    case VQuotMk(:final arg, :final sort):
+      return _mayReadLevel(arg, target, seen) ||
+          _mayReadLevel(sort, target, seen);
+    case VQuotLift(:final fn, :final proof):
+      return _mayReadLevel(fn, target, seen) ||
+          _mayReadLevel(proof, target, seen);
+    case VQuotSound(:final lhs, :final rhs, :final proof):
+      return _mayReadLevel(lhs, target, seen) ||
+          _mayReadLevel(rhs, target, seen) ||
+          _mayReadLevel(proof, target, seen);
+    case VQuotInd(:final motive, :final proof):
+      return _mayReadLevel(motive, target, seen) ||
+          _mayReadLevel(proof, target, seen);
   }
 }
 
@@ -2134,6 +2647,23 @@ bool _termMayReadLevel(
       return false;
     case TProj(:final expr):
       return _termMayReadLevel(expr, depth, env, extra, target, seen);
+    case TQuot(:final carrier, :final relation, :final sort):
+      return _termMayReadLevel(carrier, depth, env, extra, target, seen) ||
+          _termMayReadLevel(relation, depth, env, extra, target, seen) ||
+          _termMayReadLevel(sort, depth, env, extra, target, seen);
+    case TQuotMk(:final arg, :final sort):
+      return _termMayReadLevel(arg, depth, env, extra, target, seen) ||
+          _termMayReadLevel(sort, depth, env, extra, target, seen);
+    case TQuotLift(:final fn, :final proof):
+      return _termMayReadLevel(fn, depth, env, extra, target, seen) ||
+          _termMayReadLevel(proof, depth, env, extra, target, seen);
+    case TQuotSound(:final lhs, :final rhs, :final proof):
+      return _termMayReadLevel(lhs, depth, env, extra, target, seen) ||
+          _termMayReadLevel(rhs, depth, env, extra, target, seen) ||
+          _termMayReadLevel(proof, depth, env, extra, target, seen);
+    case TQuotInd(:final motive, :final proof):
+      return _termMayReadLevel(motive, depth, env, extra, target, seen) ||
+          _termMayReadLevel(proof, depth, env, extra, target, seen);
   }
 }
 
@@ -2177,7 +2707,7 @@ Value debugSubstituteAt(
 Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
   debugSubstitutionVisits++;
   switch (value) {
-    case VType() || VProp() || VSProp():
+    case VType() || VProp() || VSProp() || VUnknown() || VProofType():
       return value;
     case VNeutral(:final head, :final args):
       final newArgs = [
@@ -2196,6 +2726,24 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
           NProj(
             _substLevel(head.expr, targetLevel, replacement, level),
             head.field,
+          ),
+          newArgs,
+        );
+      }
+      if (head is NQuotLift) {
+        return VNeutral(
+          NQuotLift(
+            _substLevel(head.fn, targetLevel, replacement, level),
+            _substLevel(head.proof, targetLevel, replacement, level),
+          ),
+          newArgs,
+        );
+      }
+      if (head is NQuotInd) {
+        return VNeutral(
+          NQuotInd(
+            _substLevel(head.motive, targetLevel, replacement, level),
+            _substLevel(head.proof, targetLevel, replacement, level),
           ),
           newArgs,
         );
@@ -2288,6 +2836,33 @@ Value _substLevel(Value value, int targetLevel, Value replacement, int level) {
         newDomain,
         FnClosure((arg) => _substLevel(opened, level, arg, level)),
         implicit: implicit,
+      );
+    case VQuot(:final carrier, :final relation, :final sort):
+      return VQuot(
+        _substLevel(carrier, targetLevel, replacement, level),
+        _substLevel(relation, targetLevel, replacement, level),
+        _substLevel(sort, targetLevel, replacement, level),
+      );
+    case VQuotMk(:final arg, :final sort):
+      return VQuotMk(
+        _substLevel(arg, targetLevel, replacement, level),
+        _substLevel(sort, targetLevel, replacement, level),
+      );
+    case VQuotLift(:final fn, :final proof):
+      return VQuotLift(
+        _substLevel(fn, targetLevel, replacement, level),
+        _substLevel(proof, targetLevel, replacement, level),
+      );
+    case VQuotSound(:final lhs, :final rhs, :final proof):
+      return VQuotSound(
+        _substLevel(lhs, targetLevel, replacement, level),
+        _substLevel(rhs, targetLevel, replacement, level),
+        _substLevel(proof, targetLevel, replacement, level),
+      );
+    case VQuotInd(:final motive, :final proof):
+      return VQuotInd(
+        _substLevel(motive, targetLevel, replacement, level),
+        _substLevel(proof, targetLevel, replacement, level),
       );
   }
 }
@@ -3029,6 +3604,8 @@ int _lambdaCount(Term term) {
   }
   return count;
 }
+
+int _leadingLambdas(Term term) => _lambdaCount(term);
 
 (Term, List<Term>) _unapply(Term term) {
   final args = <Term>[];

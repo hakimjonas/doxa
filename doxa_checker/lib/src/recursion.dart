@@ -83,6 +83,23 @@ void _rejectNonRecursiveSelfReference(TopDef def) {
         }
       case TProj(:final expr):
         walk(expr);
+      case TQuot(:final carrier, :final relation, :final sort):
+        walk(carrier);
+        walk(relation);
+        walk(sort);
+      case TQuotMk(:final arg, :final sort):
+        walk(arg);
+        walk(sort);
+      case TQuotLift(:final fn, :final proof):
+        walk(fn);
+        walk(proof);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        walk(lhs);
+        walk(rhs);
+        walk(proof);
+      case TQuotInd(:final motive, :final proof):
+        walk(motive);
+        walk(proof);
       case TType() || TProp() || TSProp() || TBound():
         return;
     }
@@ -284,6 +301,28 @@ final class _GuardVerifier {
         return;
       case TProj(:final expr):
         _walk(expr, depth, strict);
+        return;
+      case TQuot(:final carrier, :final relation, :final sort):
+        _walk(carrier, depth, strict);
+        _walk(relation, depth, strict);
+        _walk(sort, depth, strict);
+        return;
+      case TQuotMk(:final arg, :final sort):
+        _walk(arg, depth, strict);
+        _walk(sort, depth, strict);
+        return;
+      case TQuotLift(:final fn, :final proof):
+        _walk(fn, depth, strict);
+        _walk(proof, depth, strict);
+        return;
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        _walk(lhs, depth, strict);
+        _walk(rhs, depth, strict);
+        _walk(proof, depth, strict);
+        return;
+      case TQuotInd(:final motive, :final proof):
+        _walk(motive, depth, strict);
+        _walk(proof, depth, strict);
         return;
     }
   }

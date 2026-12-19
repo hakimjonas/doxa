@@ -18,6 +18,7 @@ Map<String, Object?> _artifact({
   Set<String> inductive = const {},
   Set<String> opaque = const {},
   Set<String> quotient = const {},
+  Set<String> quotInd = const {},
   Set<String> sprop = const {},
   Map<String, String> kinds = const {},
   Map<String, Map<String, Object?>> classes = const {},
@@ -58,6 +59,12 @@ Map<String, Object?> _artifact({
               'body': {
                 'tag': 'quotMk',
                 'arg': {'tag': 'prop'},
+              },
+            if (quotInd.contains(id))
+              'body': {
+                'tag': 'quotInd',
+                'motive': {'tag': 'prop'},
+                'proof': {'tag': 'prop'},
               },
             if (sprop.contains(id)) 'type': {'tag': 'sprop'},
           },
@@ -311,6 +318,23 @@ void main() {
       expect(result.surface['quotient'], 1);
       expect(result.surface['sprop'], 1);
       expect(result.findings.map((f) => f['id']).toList(), ['mod/q', 'mod/s']);
+    });
+
+    test('Quot.ind is a quotient surface count and trust-surface finding', () {
+      final artifact = _artifact(
+        ids: ['mod/a', 'mod/qind'],
+        quotInd: {'mod/qind'},
+        edges: {
+          'mod/a': ['mod/qind'],
+        },
+      );
+      final result = _audit(artifact, _registry('`a`'));
+
+      expect(result.findings, hasLength(1));
+      expect(result.findings.single['kind'], 'trust-surface');
+      expect(result.findings.single['id'], 'mod/qind');
+      expect(result.findings.single['message'], 'quotient form');
+      expect(result.surface['quotient'], 1);
     });
   });
 

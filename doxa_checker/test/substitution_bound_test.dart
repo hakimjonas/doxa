@@ -218,7 +218,7 @@ Value _eagerSubstitute(
   int level,
 ) {
   switch (value) {
-    case VType() || VProp() || VSProp():
+    case VType() || VProp() || VSProp() || VUnknown() || VProofType():
       return value;
     case VNeutral(:final head, :final args):
       final newArgs = [
@@ -237,6 +237,24 @@ Value _eagerSubstitute(
           NProj(
             _eagerSubstitute(head.expr, targetLevel, replacement, level),
             head.field,
+          ),
+          newArgs,
+        );
+      }
+      if (head is NQuotLift) {
+        return VNeutral(
+          NQuotLift(
+            _eagerSubstitute(head.fn, targetLevel, replacement, level),
+            _eagerSubstitute(head.proof, targetLevel, replacement, level),
+          ),
+          newArgs,
+        );
+      }
+      if (head is NQuotInd) {
+        return VNeutral(
+          NQuotInd(
+            _eagerSubstitute(head.motive, targetLevel, replacement, level),
+            _eagerSubstitute(head.proof, targetLevel, replacement, level),
           ),
           newArgs,
         );
@@ -317,6 +335,33 @@ Value _eagerSubstitute(
         _eagerSubstitute(domain, targetLevel, replacement, level),
         FnClosure((arg) => _eagerSubstitute(opened, level, arg, level)),
         implicit: implicit,
+      );
+    case VQuot(:final carrier, :final relation, :final sort):
+      return VQuot(
+        _eagerSubstitute(carrier, targetLevel, replacement, level),
+        _eagerSubstitute(relation, targetLevel, replacement, level),
+        _eagerSubstitute(sort, targetLevel, replacement, level),
+      );
+    case VQuotMk(:final arg, :final sort):
+      return VQuotMk(
+        _eagerSubstitute(arg, targetLevel, replacement, level),
+        _eagerSubstitute(sort, targetLevel, replacement, level),
+      );
+    case VQuotLift(:final fn, :final proof):
+      return VQuotLift(
+        _eagerSubstitute(fn, targetLevel, replacement, level),
+        _eagerSubstitute(proof, targetLevel, replacement, level),
+      );
+    case VQuotSound(:final lhs, :final rhs, :final proof):
+      return VQuotSound(
+        _eagerSubstitute(lhs, targetLevel, replacement, level),
+        _eagerSubstitute(rhs, targetLevel, replacement, level),
+        _eagerSubstitute(proof, targetLevel, replacement, level),
+      );
+    case VQuotInd(:final motive, :final proof):
+      return VQuotInd(
+        _eagerSubstitute(motive, targetLevel, replacement, level),
+        _eagerSubstitute(proof, targetLevel, replacement, level),
       );
   }
 }
