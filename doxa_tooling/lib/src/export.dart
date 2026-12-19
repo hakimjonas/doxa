@@ -118,10 +118,10 @@ final class ExportResult {
 /// that are not in the set are skipped and recorded in the manifest.
 /// [fragmentName] is the manifest's `fragment` field.
 ///
-/// When [allowReservedTerms] is true the exporter emits the core schema's
-/// reserved `sprop` and `quot*` tags. The review command uses this for its
-/// temporary artifact. The default false keeps the first fragment's
-/// `ExportSPropOutOfFragment` and `ExportQuotientOutOfFragment` diagnostics.
+/// Quotient forms are always exported. When [allowReservedTerms] is true the
+/// exporter emits the reserved `sprop` tag; the review command uses this for
+/// its temporary artifact. The default false keeps the first fragment's
+/// `ExportSPropOutOfFragment` diagnostic for `SProp`.
 ExportResult exportFragment({
   required SourceFile root,
   required Set<String> allowedModules,
@@ -404,11 +404,12 @@ final class _ExportLoader {
   late final List<TopBinding> preludeBindings;
   late final List<DataDecl> preludeDataDecls;
 
-  /// Whether the reserved `sprop` and `quot*` tags may be emitted.
+  /// Whether the reserved `sprop` tag may be emitted.
   ///
-  /// The first fragment rejects these forms. The review command sets this
-  /// to export a temporary review artifact; the normal export leaves it
-  /// false and keeps its existing diagnostics.
+  /// Quotient forms are always emitted. The first fragment rejects `SProp`.
+  /// The review command sets this to export a temporary review artifact; the
+  /// normal export leaves it false and keeps its `ExportSPropOutOfFragment`
+  /// diagnostic.
   final bool allowReservedTerms;
 
   _ExportLoader(
@@ -520,6 +521,9 @@ final class _ExportLoader {
     _subtermIds.clear();
     _declarationTerms.clear();
     _usesUniversePolymorphism = false;
+    _usesQuotients = false;
+    _usesQuotientElim = false;
+    _usesSProp = false;
     // Attribute the prelude first.
     _attributePrelude();
     var bindings = [...preludeBindings];
@@ -534,6 +538,31 @@ final class _ExportLoader {
       dataDecls = _dataDecls;
       classRegistry = _classRegistry;
       namespaceBindings = _namespaceBindings;
+    }
+
+    _projectedFields.clear();
+    for (final m in [preludeModule, ...order]) {
+      if (!included(m)) continue;
+      for (final d in m.addedData) {
+        _collectProjectedFields(d.sort);
+        for (final p in d.params) {
+          _collectProjectedFields(p.type);
+        }
+        for (final i in d.indices) {
+          _collectProjectedFields(i.type);
+        }
+        for (final c in d.ctors) {
+          _collectProjectedFields(c.type);
+          for (final r in c.resultParams) {
+            _collectProjectedFields(r);
+          }
+        }
+      }
+      for (final b in m.addedBindings) {
+        if (_isDerivedRecursor(b.name)) continue;
+        _collectProjectedFields(b.type);
+        _collectProjectedFields(b.term);
+      }
     }
 
     // Collect declarations from included modules.
@@ -658,7 +687,9 @@ final class _ExportLoader {
         'proof-irrelevance',
         'universes',
         if (_usesUniversePolymorphism) 'universe-polymorphism',
-        if (allowReservedTerms) ...['quotients', 'quotient-elim', 'sprop'],
+        if (_usesQuotients) 'quotients',
+        if (_usesQuotientElim) 'quotient-elim',
+        if (_usesSProp) 'sprop',
       ]..sort()),
       'coreSha256': coreHash,
       'modules': moduleRecords,
@@ -696,6 +727,10 @@ final class _ExportLoader {
   final List<List<Object?>> _subterms = [];
   final Map<String, int> _subtermIds = {};
   bool _usesUniversePolymorphism = false;
+  bool _usesQuotients = false;
+  bool _usesQuotientElim = false;
+  bool _usesSProp = false;
+  final Set<String> _projectedFields = {};
   final Map<String, List<Term>> _declarationTerms = {};
 
   void _attributePrelude() {
@@ -1046,6 +1081,73 @@ final class _ExportLoader {
   String _hashJson(Object? json) =>
       sha256.convert(utf8.encode(canonicalJson(json))).toString();
 
+  void _collectProjectedFields(Term root) {
+    final stack = <Term>[root];
+    while (stack.isNotEmpty) {
+      final current = stack.removeLast();
+      switch (current) {
+        case TType() ||
+            TProp() ||
+            TSProp() ||
+            TBound() ||
+            TTop() ||
+            TMeta() ||
+            TUnknown() ||
+            TFree():
+          break;
+        case TApp(:final fn, :final arg):
+          stack.add(fn);
+          stack.add(arg);
+        case TLam(:final domain, :final body):
+          stack.add(domain);
+          stack.add(body);
+        case TPi(:final domain, :final codomain):
+          stack.add(domain);
+          stack.add(codomain);
+        case TLet(:final domain, :final bound, :final body):
+          stack.add(domain);
+          stack.add(bound);
+          stack.add(body);
+        case TData(:final args):
+          stack.addAll(args);
+        case TConstr(:final args):
+          stack.addAll(args);
+        case TRec(:final motiveSort):
+          if (motiveSort != null) stack.add(motiveSort);
+        case TMutualRec(:final motiveSorts):
+          for (final sort in motiveSorts) {
+            if (sort != null) stack.add(sort);
+          }
+        case TMatch(:final scrutinee, :final motive, :final cases):
+          stack.add(scrutinee);
+          if (motive != null) stack.add(motive);
+          for (final c in cases) {
+            stack.add(c.body);
+          }
+        case TProj(:final expr, :final fieldName):
+          _projectedFields.add(fieldName);
+          stack.add(expr);
+        case TQuot(:final carrier, :final relation, :final sort):
+          stack.add(carrier);
+          stack.add(relation);
+          stack.add(sort);
+        case TQuotMk(:final arg, :final sort):
+          stack.add(arg);
+          stack.add(sort);
+        case TQuotLift(:final fn, :final proof):
+          stack.add(fn);
+          stack.add(proof);
+        case TQuotSound(:final lhs, :final rhs, :final proof):
+          stack.add(lhs);
+          stack.add(rhs);
+          stack.add(proof);
+        case TQuotInd(:final motive, :final proof):
+          stack.add(motive);
+          stack.add(proof);
+      }
+    }
+  }
+
   void _walkTermIds(Term term, Set<String> out) {
     final stack = <Term>[term];
     while (stack.isNotEmpty) {
@@ -1104,11 +1206,9 @@ final class _ExportLoader {
           stack.add(lhs);
           stack.add(rhs);
           stack.add(proof);
-        case TQuotInd():
-          throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'the quotient eliminator has no reserved export tag',
-          );
+        case TQuotInd(:final motive, :final proof):
+          stack.add(motive);
+          stack.add(proof);
         case TMeta(:final id):
           throw ExportError('ExportErasedTerm', 'unexpected meta $id');
         case TUnknown():
@@ -1609,10 +1709,24 @@ final class _ExportLoader {
       for (final c in d.ctors) ...[c.type, ...c.resultParams],
     ];
     if (d.levelParams.isNotEmpty) _usesUniversePolymorphism = true;
+    List<String?>? fieldNames;
+    if (d.ctors.length == 1 &&
+        d.indices.isEmpty &&
+        dataSemanticKind[d.name] != 'typeclass') {
+      final ctor = d.ctors.first;
+      final hasNamed = ctor.args.any((a) => a.name != null);
+      final projected = ctor.args.any(
+        (a) => a.name != null && _projectedFields.contains(a.name),
+      );
+      if (hasNamed && projected) {
+        fieldNames = [for (final a in ctor.args) a.name];
+      }
+    }
     return {
       'id': '${m.id}/${d.name}',
       'kind': 'inductive',
       if (d.levelParams.isNotEmpty) 'levelParamCount': d.levelParams.length,
+      if (fieldNames != null) 'fieldNames': fieldNames,
       'params': [
         for (final p in d.params)
           {'name': p.name, 'type': _termRef(p.type, d.name)},
@@ -1718,6 +1832,7 @@ final class _ExportLoader {
             'SProp is outside the first fragment',
           );
         }
+        _usesSProp = true;
         return _internSubterm(const ['sprop'], const [2]);
       case TBound(:final index):
         return _internSubterm(['bound', index], [3, index]);
@@ -1829,12 +1944,7 @@ final class _ExportLoader {
           'unexpected free variable "$name" in $where',
         );
       case TQuot(:final carrier, :final relation, :final sort):
-        if (!allowReservedTerms) {
-          throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient formation is outside the first fragment',
-          );
-        }
+        _usesQuotients = true;
         final carrierId = _subtermRef(carrier, where);
         final relationId = _subtermRef(relation, where);
         final sortId = _sortRef(sort, where);
@@ -1843,32 +1953,17 @@ final class _ExportLoader {
           [12, carrierId, relationId, sortId],
         );
       case TQuotMk(:final arg, :final sort):
-        if (!allowReservedTerms) {
-          throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient injection is outside the first fragment',
-          );
-        }
+        _usesQuotients = true;
         final argId = _subtermRef(arg, where);
         final sortId = _sortRef(sort, where);
         return _internSubterm(['quotMk', argId, sortId], [13, argId, sortId]);
       case TQuotLift(:final fn, :final proof):
-        if (!allowReservedTerms) {
-          throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient lift is outside the first fragment',
-          );
-        }
+        _usesQuotientElim = true;
         final fnId = _subtermRef(fn, where);
         final proofId = _subtermRef(proof, where);
         return _internSubterm(['quotLift', fnId, proofId], [14, fnId, proofId]);
       case TQuotSound(:final lhs, :final rhs, :final proof):
-        if (!allowReservedTerms) {
-          throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient soundness is outside the first fragment',
-          );
-        }
+        _usesQuotientElim = true;
         final lhsId = _subtermRef(lhs, where);
         final rhsId = _subtermRef(rhs, where);
         final proofId = _subtermRef(proof, where);
@@ -1876,10 +1971,13 @@ final class _ExportLoader {
           ['quotSound', lhsId, rhsId, proofId],
           [15, lhsId, rhsId, proofId],
         );
-      case TQuotInd():
-        throw const ExportError(
-          'ExportQuotientOutOfFragment',
-          'the quotient eliminator has no reserved export tag',
+      case TQuotInd(:final motive, :final proof):
+        _usesQuotientElim = true;
+        final motiveId = _subtermRef(motive, where);
+        final proofId = _subtermRef(proof, where);
+        return _internSubterm(
+          ['quotInd', motiveId, proofId],
+          [18, motiveId, proofId],
         );
     }
   }
@@ -1898,6 +1996,7 @@ final class _ExportLoader {
             'SProp is outside the first fragment',
           );
         }
+        _usesSProp = true;
         return _internSubterm(const ['sprop'], const [2]);
       default:
         throw ExportError(
@@ -1982,7 +2081,10 @@ final class _ExportLoader {
     TProp() => {'tag': 'prop'},
     TSProp() =>
       allowReservedTerms
-          ? {'tag': 'sprop'}
+          ? (() {
+            _usesSProp = true;
+            return {'tag': 'sprop'};
+          })()
           : throw const ExportError(
             'ExportSPropOutOfFragment',
             'SProp is outside the first fragment',
@@ -2078,57 +2180,48 @@ final class _ExportLoader {
         'ExportErasedTerm',
         'unexpected free variable "$name" in $where',
       ),
-    TQuot(:final carrier, :final relation, :final sort) =>
-      allowReservedTerms
-          ? {
-            'tag': 'quot',
-            'carrier': _term(carrier, where),
-            'relation': _term(relation, where),
-            'sort': _sortTerm(sort, where),
-          }
-          : throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient formation is outside the first fragment',
-          ),
-    TQuotMk(:final arg, :final sort) =>
-      allowReservedTerms
-          ? {
-            'tag': 'quotMk',
-            'arg': _term(arg, where),
-            'sort': _sortTerm(sort, where),
-          }
-          : throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient injection is outside the first fragment',
-          ),
-    TQuotLift(:final fn, :final proof) =>
-      allowReservedTerms
-          ? {
-            'tag': 'quotLift',
-            'fn': _term(fn, where),
-            'proof': _term(proof, where),
-          }
-          : throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient lift is outside the first fragment',
-          ),
-    TQuotSound(:final lhs, :final rhs, :final proof) =>
-      allowReservedTerms
-          ? {
-            'tag': 'quotSound',
-            'lhs': _term(lhs, where),
-            'rhs': _term(rhs, where),
-            'proof': _term(proof, where),
-          }
-          : throw const ExportError(
-            'ExportQuotientOutOfFragment',
-            'quotient soundness is outside the first fragment',
-          ),
-    TQuotInd() =>
-      throw const ExportError(
-        'ExportQuotientOutOfFragment',
-        'the quotient eliminator has no reserved export tag',
-      ),
+    TQuot(:final carrier, :final relation, :final sort) => () {
+      _usesQuotients = true;
+      return {
+        'tag': 'quot',
+        'carrier': _term(carrier, where),
+        'relation': _term(relation, where),
+        'sort': _sortTerm(sort, where),
+      };
+    }(),
+    TQuotMk(:final arg, :final sort) => () {
+      _usesQuotients = true;
+      return {
+        'tag': 'quotMk',
+        'arg': _term(arg, where),
+        'sort': _sortTerm(sort, where),
+      };
+    }(),
+    TQuotLift(:final fn, :final proof) => () {
+      _usesQuotientElim = true;
+      return {
+        'tag': 'quotLift',
+        'fn': _term(fn, where),
+        'proof': _term(proof, where),
+      };
+    }(),
+    TQuotSound(:final lhs, :final rhs, :final proof) => () {
+      _usesQuotientElim = true;
+      return {
+        'tag': 'quotSound',
+        'lhs': _term(lhs, where),
+        'rhs': _term(rhs, where),
+        'proof': _term(proof, where),
+      };
+    }(),
+    TQuotInd(:final motive, :final proof) => () {
+      _usesQuotientElim = true;
+      return {
+        'tag': 'quotInd',
+        'motive': _term(motive, where),
+        'proof': _term(proof, where),
+      };
+    }(),
   };
 
   Map<String, Object?> _top(String name, List<Level> levels, String where) {
@@ -2250,7 +2343,10 @@ final class _ExportLoader {
     if (t is TType) return {'tag': 'type', 'level': _level(t.level, where)};
     if (t is TProp) return {'tag': 'prop'};
     if (t is TSProp) {
-      if (allowReservedTerms) return {'tag': 'sprop'};
+      if (allowReservedTerms) {
+        _usesSProp = true;
+        return {'tag': 'sprop'};
+      }
       throw const ExportError(
         'ExportSPropOutOfFragment',
         'SProp is outside the first fragment',

@@ -41,9 +41,10 @@ final class DataDecl {
   /// Parameter variance, parallel to [params].
   final List<bool> paramsCovariant;
 
-  /// The class method names in constructor-argument order, when the
-  /// declaration is a class/record projection source.
-  final List<String> fieldNames;
+  /// Field names in constructor-argument order, with null for an unnamed
+  /// argument. Core `fieldNames` supplies generic record projections; the
+  /// semantic class record supplies class dictionary method names.
+  final List<String?> fieldNames;
 
   /// The number of level parameters the declaration binds.
   final int levelParamCount;

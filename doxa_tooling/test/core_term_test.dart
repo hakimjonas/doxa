@@ -127,6 +127,33 @@ void main() {
     );
   });
 
+  test('decodes quotInd inline and compact forms and rejects wrong arity', () {
+    final ind = decodeCoreTerm({
+      'tag': 'quotInd',
+      'motive': {'tag': 'bound', 'index': 0},
+      'proof': {'tag': 'prop'},
+    });
+    expect(ind, const TQuotInd(TBound(0), TProp()));
+
+    final table = CoreSubterms(<Object?>[
+      [3, 0],
+      [1],
+      [18, 0, 1],
+    ]);
+    expect(table.resolveTerm(2), {
+      'tag': 'quotInd',
+      'motive': {'tag': 'bound', 'index': 0},
+      'proof': {'tag': 'prop'},
+    });
+    expect(
+      () => CoreSubterms(<Object?>[
+        [3, 0],
+        [18, 0],
+      ]).resolveTerm(1),
+      throwsA(isA<CoreTermError>()),
+    );
+  });
+
   test('a malformed term is a CoreTermError', () {
     expect(
       () => decodeCoreTerm({'tag': 'data', 'args': <Object?>[]}),

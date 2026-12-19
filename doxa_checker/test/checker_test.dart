@@ -8,7 +8,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:doxa_checker/doxa_checker.dart';
 import 'package:doxa_checker/src/artifact.dart' show canonicalJson, decodeTerm;
-import 'package:doxa_checker/src/checker.dart' show Ctx, inferType;
+import 'package:doxa_checker/src/checker.dart' show Ctx, checkType, inferType;
 import 'package:doxa_checker/src/env.dart';
 import 'package:doxa_checker/src/term.dart';
 import 'package:doxa_checker/src/value.dart';
@@ -24,6 +24,66 @@ File _write(Map<String, Object?> artifact) {
   );
   file.writeAsStringSync(jsonEncode(artifact));
   return file;
+}
+
+Map<String, Object?> _inductiveRecord({
+  Object? fieldNames,
+  bool indexed = false,
+  int ctorCount = 1,
+  int argCount = 1,
+}) {
+  const result = {'tag': 'data', 'id': 'test/R', 'args': <Object?>[]};
+  var ctorType = result;
+  for (var i = 0; i < argCount; i++) {
+    ctorType = {
+      'tag': 'pi',
+      'icit': 'explicit',
+      'domain': result,
+      'codomain': ctorType,
+    };
+  }
+  return {
+    'id': 'test/R',
+    'kind': 'inductive',
+    'params': <Object?>[],
+    'paramsCovariant': <Object?>[],
+    'indices':
+        indexed
+            ? [
+              {'name': 'i', 'type': result},
+            ]
+            : <Object?>[],
+    'sort': {
+      'tag': 'type',
+      'level': {'tag': 'const', 'value': 0},
+    },
+    'constructors': [
+      for (var i = 0; i < ctorCount; i++)
+        {'name': 'mk$i', 'type': ctorType, 'resultParams': <Object?>[]},
+    ],
+    if (fieldNames != null) 'fieldNames': fieldNames,
+  };
+}
+
+Map<String, Object?> _artifactWithInductive(Map<String, Object?> record) {
+  final core = {
+    'declarations': [record],
+  };
+  final hash = sha256.convert(utf8.encode(canonicalJson(core))).toString();
+  return {
+    'manifest': {
+      'formatVersion': 1,
+      'fragment': 'test-v1',
+      'capabilities': <Object?>['inductives'],
+      'coreSha256': hash,
+      'modules': <Object?>[],
+      'skipped': <Object?>[],
+      'groups': <Object?>[],
+      'graph': {'modules': <String, Object?>{}, 'edges': <String, Object?>{}},
+    },
+    'core': core,
+    'semantic': {'declarations': <Object?>[]},
+  };
 }
 
 Term _ctorType(List<TelescopeEntry> args, Term result) {
@@ -208,6 +268,153 @@ void main() {
       final summary = checkArtifact(_artifactFor([nat, p, sp, propBox]));
       expect(summary.inductives, 4);
     });
+  });
+
+  test('the quotient_pair fixture checks', () {
+    final artifact = loadArtifact('test/fixtures/quotient_pair.export.json');
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'quotient-v1');
+    expect(summary.declarations, 213);
+    expect(summary.inductives, 9);
+    expect(summary.definitions, 204);
+    expect(
+      summary.capabilities,
+      containsAll(<String>['quotients', 'quotient-elim']),
+    );
+    expect(summary.capabilities, isNot(contains('sprop')));
+  });
+
+  test('a wrong stored quotient sort is rejected', () {
+    final artifact = loadArtifact(
+      'test/fixtures/quotient_bad_sort.export.json',
+    );
+    expect(
+      () => checkArtifact(artifact),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'TypeMismatch',
+        ),
+      ),
+    );
+  });
+
+  group('inductive fieldNames metadata', () {
+    test('a valid fieldNames array is parsed with null for unnamed fields', () {
+      final loaded = loadArtifact(
+        _write(
+          _artifactWithInductive(
+            _inductiveRecord(fieldNames: ['f', null], argCount: 2),
+          ),
+        ).path,
+      );
+      expect(loaded.globals.data['test/R']!.fieldNames, ['f', null]);
+    });
+
+    test('core fieldNames takes precedence over the semantic class record', () {
+      final withCore = _artifactWithInductive(
+        _inductiveRecord(fieldNames: ['f']),
+      );
+      (withCore['semantic']! as Map<String, Object?>)['declarations'] = [
+        {
+          'id': 'test/R',
+          'kind': 'typeclass',
+          'class': {
+            'id': 'test/R',
+            'methods': ['other'],
+            'params': <Object?>[],
+            'superclass': null,
+          },
+        },
+      ];
+      expect(
+        loadArtifact(_write(withCore).path).globals.data['test/R']!.fieldNames,
+        ['f'],
+      );
+      final semanticOnly = _artifactWithInductive(_inductiveRecord());
+      (semanticOnly['semantic']! as Map<String, Object?>)['declarations'] = [
+        {
+          'id': 'test/R',
+          'kind': 'typeclass',
+          'class': {
+            'id': 'test/R',
+            'methods': ['f'],
+            'params': <Object?>[],
+            'superclass': null,
+          },
+        },
+      ];
+      expect(
+        loadArtifact(
+          _write(semanticOnly).path,
+        ).globals.data['test/R']!.fieldNames,
+        ['f'],
+      );
+    });
+
+    test('fieldNames rejects wrong length and wrong entry shapes', () {
+      final bad = <Map<String, Object?>>[
+        _inductiveRecord(fieldNames: ['a', 'b']),
+        _inductiveRecord(fieldNames: 'a'),
+        _inductiveRecord(fieldNames: [1]),
+        _inductiveRecord(fieldNames: ['f', 2], argCount: 2),
+      ];
+      for (final record in bad) {
+        expect(
+          () => loadArtifact(_write(_artifactWithInductive(record)).path),
+          throwsA(
+            isA<CheckerError>().having(
+              (error) => error.kind,
+              'kind',
+              'MalformedInductive',
+            ),
+          ),
+          reason: '$record',
+        );
+      }
+    });
+
+    test('fieldNames rejects indexed and multi-constructor inductives', () {
+      final bad = <Map<String, Object?>>[
+        _inductiveRecord(fieldNames: ['a'], indexed: true),
+        _inductiveRecord(fieldNames: ['a'], ctorCount: 2),
+      ];
+      for (final record in bad) {
+        expect(
+          () => loadArtifact(_write(_artifactWithInductive(record)).path),
+          throwsA(
+            isA<CheckerError>().having(
+              (error) => error.kind,
+              'kind',
+              'MalformedInductive',
+            ),
+          ),
+          reason: '$record',
+        );
+      }
+    });
+  });
+
+  test('a multi-argument lambda-headed application checks each argument', () {
+    final artifact = loadArtifact('test/fixtures/toy.export.json');
+    final ctx = Ctx(const <Value>[], const <Value>[], artifact.globals);
+    const toy = TData('toy/Toy', <Term>[]);
+    const zero = TConstr('toy/Toy', 'zero', <Term>[]);
+    const head = TLam(toy, TLam(toy, TBound(1)));
+    const good = TApp(TApp(head, zero), zero);
+    checkType(ctx, good, const VData('toy/Toy', <Value>[]));
+    const bad = TApp(TApp(head, zero), TType(LConst(0)));
+    expect(
+      () => checkType(ctx, bad, const VData('toy/Toy', <Value>[])),
+      throwsA(
+        isA<CheckerError>().having(
+          (error) => error.kind,
+          'kind',
+          'TypeMismatch',
+        ),
+      ),
+    );
   });
 
   test('the Acc.rect synthetic artifact checks', () {
@@ -582,7 +789,7 @@ void main() {
     final manifest = artifact['manifest']! as Map<String, Object?>;
     manifest['capabilities'] = [
       ...(manifest['capabilities']! as List<Object?>),
-      'quotients',
+      'cubical',
     ];
     manifest['formatVersion'] = 3;
     expect(
@@ -730,7 +937,7 @@ void main() {
     final manifest = artifact['manifest']! as Map<String, Object?>;
     manifest['capabilities'] = [
       ...(manifest['capabilities']! as List<Object?>),
-      'quotients',
+      'cubical',
     ];
     expect(
       () => loadArtifact(_write(artifact).path),
@@ -742,6 +949,19 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('the quotients and quotient-elim capabilities are accepted', () {
+    final artifact = _toy();
+    final manifest = artifact['manifest']! as Map<String, Object?>;
+    manifest['capabilities'] = [
+      ...(manifest['capabilities']! as List<Object?>),
+      'quotient-elim',
+      'quotients',
+    ];
+    final loaded = loadArtifact(_write(artifact).path);
+    expect(loaded.capabilities, contains('quotients'));
+    expect(loaded.capabilities, contains('quotient-elim'));
   });
 
   test('the sprop capability remains unsupported', () {

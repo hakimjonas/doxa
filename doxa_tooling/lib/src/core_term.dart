@@ -201,6 +201,13 @@ final class CoreSubterms {
           'rhs': _child(field[2], id),
           'proof': _child(field[3], id),
         };
+      case 18:
+        final field = _field(node, 3, id);
+        result = {
+          'tag': 'quotInd',
+          'motive': _child(field[1], id),
+          'proof': _child(field[2], id),
+        };
       case 16:
         if (node.length != 2 && node.length != 3) {
           throw CoreTermError(
@@ -527,6 +534,11 @@ Term decodeCoreTerm(Object? value) {
       return TQuotSound(
         decodeCoreTerm(map['lhs']),
         decodeCoreTerm(map['rhs']),
+        decodeCoreTerm(map['proof']),
+      );
+    case 'quotInd':
+      return TQuotInd(
+        decodeCoreTerm(map['motive']),
         decodeCoreTerm(map['proof']),
       );
     default:

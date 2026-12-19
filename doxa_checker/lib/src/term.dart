@@ -429,6 +429,128 @@ final class TProj extends Term {
   String toString() => '$expr.$field';
 }
 
+/// Quotient formation `Quot A R` with its stored sort term.
+final class TQuot extends Term {
+  /// The carrier type.
+  final Term carrier;
+
+  /// The relation `A -> A -> Prop`.
+  final Term relation;
+
+  /// The stored sort term: `type`, `prop`, or `sprop`.
+  final Term sort;
+
+  /// Creates a quotient type.
+  const TQuot(this.carrier, this.relation, this.sort);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TQuot &&
+      other.carrier == carrier &&
+      other.relation == relation &&
+      other.sort == sort;
+
+  @override
+  int get hashCode => Object.hash('TQuot', carrier, relation, sort);
+
+  @override
+  String toString() => 'Quot($carrier, $relation : $sort)';
+}
+
+/// A quotient injection `Quot.mk a` with its stored sort term.
+final class TQuotMk extends Term {
+  /// The injected carrier element.
+  final Term arg;
+
+  /// The stored quotient sort term.
+  final Term sort;
+
+  /// Creates a quotient injection.
+  const TQuotMk(this.arg, this.sort);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TQuotMk && other.arg == arg && other.sort == sort;
+
+  @override
+  int get hashCode => Object.hash('TQuotMk', arg, sort);
+
+  @override
+  String toString() => 'mk($arg : $sort)';
+}
+
+/// The induced map `Quot.lift f h`.
+final class TQuotLift extends Term {
+  /// The function on the carrier.
+  final Term fn;
+
+  /// The compatibility proof.
+  final Term proof;
+
+  /// Creates a quotient lift.
+  const TQuotLift(this.fn, this.proof);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TQuotLift && other.fn == fn && other.proof == proof;
+
+  @override
+  int get hashCode => Object.hash('TQuotLift', fn, proof);
+
+  @override
+  String toString() => 'Quot.lift($fn, $proof)';
+}
+
+/// A quotient soundness proof `Quot.sound h`.
+final class TQuotSound extends Term {
+  /// The left carrier element.
+  final Term lhs;
+
+  /// The right carrier element.
+  final Term rhs;
+
+  /// The relation witness.
+  final Term proof;
+
+  /// Creates a quotient soundness proof.
+  const TQuotSound(this.lhs, this.rhs, this.proof);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TQuotSound &&
+      other.lhs == lhs &&
+      other.rhs == rhs &&
+      other.proof == proof;
+
+  @override
+  int get hashCode => Object.hash('TQuotSound', lhs, rhs, proof);
+
+  @override
+  String toString() => 'Quot.sound($lhs, $rhs, $proof)';
+}
+
+/// The propositional quotient eliminator `Quot.ind P h`.
+final class TQuotInd extends Term {
+  /// The motive `(q : Quot A R) -> Prop`.
+  final Term motive;
+
+  /// The injection proof `(a : A) -> P (mk a)`.
+  final Term proof;
+
+  /// Creates a quotient eliminator.
+  const TQuotInd(this.motive, this.proof);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TQuotInd && other.motive == motive && other.proof == proof;
+
+  @override
+  int get hashCode => Object.hash('TQuotInd', motive, proof);
+
+  @override
+  String toString() => 'Quot.ind($motive, $proof)';
+}
+
 /// Shifts free de Bruijn indices in [term] by [by] at or above [cutoff].
 Term shiftTerm(Term term, int by, [int cutoff = 0]) {
   if (by == 0) return term;
@@ -497,7 +619,90 @@ Term shiftTerm(Term term, int by, [int cutoff = 0]) {
       shiftTerm(expr, by, cutoff),
       field,
     ),
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
+      shiftTerm(carrier, by, cutoff),
+      shiftTerm(relation, by, cutoff),
+      shiftTerm(sort, by, cutoff),
+    ),
+    TQuotMk(:final arg, :final sort) => TQuotMk(
+      shiftTerm(arg, by, cutoff),
+      shiftTerm(sort, by, cutoff),
+    ),
+    TQuotLift(:final fn, :final proof) => TQuotLift(
+      shiftTerm(fn, by, cutoff),
+      shiftTerm(proof, by, cutoff),
+    ),
+    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+      shiftTerm(lhs, by, cutoff),
+      shiftTerm(rhs, by, cutoff),
+      shiftTerm(proof, by, cutoff),
+    ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      shiftTerm(motive, by, cutoff),
+      shiftTerm(proof, by, cutoff),
+    ),
   };
+}
+
+/// Whether [term] mentions its innermost enclosing binder, after accounting
+/// for the binders [term] itself introduces.
+///
+/// `(x: A) -> x` mentions it; `(x: A) -> A` does not. The quotient lift uses
+/// this to require a non-dependent result type, matching the kernel rule.
+bool mentionsEnclosingBinder(Term term) {
+  final stack = <(Term, int)>[(term, 0)];
+  while (stack.isNotEmpty) {
+    final (current, depth) = stack.removeLast();
+    switch (current) {
+      case TBound(:final index):
+        if (index == depth) return true;
+      case TType() || TProp() || TSProp() || TTop():
+        break;
+      case TApp(:final fn, :final arg):
+        stack.add((fn, depth));
+        stack.add((arg, depth));
+      case TLam(:final domain, :final body):
+        stack.add((domain, depth));
+        stack.add((body, depth + 1));
+      case TPi(:final domain, :final codomain):
+        stack.add((domain, depth));
+        stack.add((codomain, depth + 1));
+      case TData(:final args) || TConstr(:final args):
+        for (final arg in args) {
+          stack.add((arg, depth));
+        }
+      case TRec(:final motiveSort):
+        if (motiveSort != null) stack.add((motiveSort, depth));
+      case TMutualRec(:final motiveSorts):
+        for (final sort in motiveSorts) {
+          if (sort != null) stack.add((sort, depth));
+        }
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        stack.add((scrutinee, depth));
+        if (motive != null) stack.add((motive, depth));
+        for (final c in cases) {
+          stack.add((c.body, depth + c.nBinders));
+        }
+      case TProj(:final expr):
+        stack.add((expr, depth));
+      case TQuot(:final carrier, :final relation):
+        stack.add((carrier, depth));
+        stack.add((relation, depth));
+      case TQuotMk(:final arg):
+        stack.add((arg, depth));
+      case TQuotLift(:final fn, :final proof):
+        stack.add((fn, depth));
+        stack.add((proof, depth));
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        stack.add((lhs, depth));
+        stack.add((rhs, depth));
+        stack.add((proof, depth));
+      case TQuotInd(:final motive, :final proof):
+        stack.add((motive, depth));
+        stack.add((proof, depth));
+    }
+  }
+  return false;
 }
 
 bool _sameList<T>(List<T> a, List<T> b) {
@@ -539,6 +744,17 @@ String prettyTerm(Term term) => switch (term) {
               '${binders.isEmpty ? '' : ' $binders'} => ${prettyTerm(c.body)}';
         }).join(' ')} }',
   TProj(:final expr, :final field) => '${prettyTerm(expr)}.$field',
+  TQuot(:final carrier, :final relation, :final sort) =>
+    'Quot(${prettyTerm(carrier)}, ${prettyTerm(relation)} : '
+        '${prettyTerm(sort)})',
+  TQuotMk(:final arg, :final sort) =>
+    'mk(${prettyTerm(arg)} : ${prettyTerm(sort)})',
+  TQuotLift(:final fn, :final proof) =>
+    'Quot.lift(${prettyTerm(fn)}, ${prettyTerm(proof)})',
+  TQuotSound(:final lhs, :final rhs, :final proof) =>
+    'Quot.sound(${prettyTerm(lhs)}, ${prettyTerm(rhs)}, ${prettyTerm(proof)})',
+  TQuotInd(:final motive, :final proof) =>
+    'Quot.ind(${prettyTerm(motive)}, ${prettyTerm(proof)})',
 };
 
 bool _sameLevels(List<Level> a, List<Level> b) {
@@ -613,6 +829,22 @@ Term substituteLevelParams(Term term, List<Level> levels) {
       [for (final c in cases) MatchCase(c.ctorName, c.nBinders, walk(c.body))],
     ),
     TProj(:final expr, :final field) => TProj(walk(expr), field),
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
+      walk(carrier),
+      walk(relation),
+      walk(sort),
+    ),
+    TQuotMk(:final arg, :final sort) => TQuotMk(walk(arg), walk(sort)),
+    TQuotLift(:final fn, :final proof) => TQuotLift(walk(fn), walk(proof)),
+    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+      walk(lhs),
+      walk(rhs),
+      walk(proof),
+    ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      walk(motive),
+      walk(proof),
+    ),
   };
   return walk(term);
 }

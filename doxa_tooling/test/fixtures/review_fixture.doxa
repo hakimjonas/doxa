@@ -47,3 +47,7 @@ val outlinedVal: Eq Nat zero zero := {
   }
 
 val useByRefl: Eq Nat zero zero := byRefl
+
+val totalEq: (q: Quot(Pair, sameSum)) -> Eq Nat zero zero := Quot.ind (p: Pair) => refl zero
+
+val useTotalEq: (q: Quot(Pair, sameSum)) -> Eq Nat zero zero := totalEq

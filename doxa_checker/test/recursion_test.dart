@@ -99,6 +99,33 @@ Map<String, Object?> _term(Term term) => switch (term) {
     'expr': _term(expr),
     'field': field,
   },
+  TQuot(:final carrier, :final relation, :final sort) => {
+    'tag': 'quot',
+    'carrier': _term(carrier),
+    'relation': _term(relation),
+    'sort': _term(sort),
+  },
+  TQuotMk(:final arg, :final sort) => {
+    'tag': 'quotMk',
+    'arg': _term(arg),
+    'sort': _term(sort),
+  },
+  TQuotLift(:final fn, :final proof) => {
+    'tag': 'quotLift',
+    'fn': _term(fn),
+    'proof': _term(proof),
+  },
+  TQuotSound(:final lhs, :final rhs, :final proof) => {
+    'tag': 'quotSound',
+    'lhs': _term(lhs),
+    'rhs': _term(rhs),
+    'proof': _term(proof),
+  },
+  TQuotInd(:final motive, :final proof) => {
+    'tag': 'quotInd',
+    'motive': _term(motive),
+    'proof': _term(proof),
+  },
 };
 
 Map<String, Object?> _natDecl() => {
@@ -389,6 +416,45 @@ void main() {
       declaration: 'test/loop',
       messageContains: 'not guarded',
     );
+  });
+
+  test('an unguarded call inside every quotient term field is rejected', () {
+    final call = _app(_top('loop'), const TBound(0));
+    final terms = <Term>[
+      TQuot(call, _nat(), _nat()),
+      TQuot(_nat(), call, _nat()),
+      TQuot(_nat(), _nat(), call),
+      TQuotMk(call, _nat()),
+      TQuotMk(_nat(), call),
+      TQuotLift(call, _nat()),
+      TQuotLift(_nat(), call),
+      TQuotSound(call, _nat(), _nat()),
+      TQuotSound(_nat(), call, _nat()),
+      TQuotSound(_nat(), _nat(), call),
+      TQuotInd(call, _nat()),
+      TQuotInd(_nat(), call),
+    ];
+    for (final term in terms) {
+      final artifact = _artifact(
+        [
+          _natDecl(),
+          _defDecl(
+            'loop',
+            type: _natFun(),
+            body: _lamNat(term),
+            group: 'test/group/loop',
+            decreasingArg: 0,
+            arity: 1,
+          ),
+        ],
+        [_singleGroup('loop')],
+      );
+      _expectUnverified(
+        artifact,
+        declaration: 'test/loop',
+        messageContains: 'not guarded',
+      );
+    }
   });
 
   test('a self-call passing a constructor subterm succeeds', () {

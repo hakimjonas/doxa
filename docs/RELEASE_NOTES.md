@@ -122,8 +122,12 @@ checked programs outside the exported fragments and their trust manifests.
   the new fields and keeps the v2 core bytes and `coreSha256`. The prelude
   `Eq` is level-polymorphic, so the checked-in `rational-v1` and `stdlib`
   exports declare `universe-polymorphism`; the independent checker accepts
-  formats 1, 2, and 3. The review export's reserved `quot` and `quotMk` tags
-  carry the quotient's sort. The export semantic layer carries tactic blocks and source recursion
+  formats 1, 2, and 3. The exporter carries all five quotient forms in compact
+  tags 12, 13, 14, 15, and 18 and their inline forms, and sets the
+  `quotients`, `quotient-elim`, and `sprop` capabilities from the tags actually
+  emitted. The independent checker decodes and checks all five quotient forms
+  and accepts `quotients` and `quotient-elim`; `sprop` remains unsupported. The
+  export semantic layer carries tactic blocks and source recursion
   records. The recursion `encoding` is `acc-rect` for the single-measure
   measured encoder and `lexicographic-tuple` for the two-parameter
   lexicographic encoder, and null on the guarded recursive path; a nested
@@ -325,9 +329,16 @@ agreed dispositions and the proposed priority map are in
   `Quot.sound` works on `Type`-sorted quotients at every level and has no
   statement on `Prop`- or `SProp`-sorted quotients, where `Eq` has no
   `Type`-sorted carrier. The quotient-surface tests are in
-  `doxa_tooling/test/quotient_surface_test.dart`. Quotient export in the first
-  fragment and independent-checker support are not implemented; the agreed
-  direction is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 7.
+  `doxa_tooling/test/quotient_surface_test.dart`. The exporter carries all five
+  quotient forms and the trust, audit, review, and `restsOn` paths recognize
+  `quotInd`; the independent checker checks the quotient typing, conversion,
+  and reduction rules, with `doxa_checker/test/fixtures/quotient_pair.export.json`
+  and `quotient_bad_sort.export.json` as the positive and negative artifacts.
+  The first fragment's allowlist and checked-in artifacts remain unchanged.
+  The independent checker keeps the `sprop` capability unsupported because it
+  does not enforce the full `SProp` elimination boundary; the exporter declares
+  `sprop` only when `SProp` is present, so such an artifact is rejected
+  explicitly with `UnsupportedCapability`.
 - **Pattern unification**: the solver implements complete Miller pattern
   unification for arbitrary distinct-variable spines over a metavariable's
   real Pi telescope, flex-flex intersection with projection pruning,

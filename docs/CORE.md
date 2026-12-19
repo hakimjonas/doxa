@@ -264,18 +264,32 @@ injections for a `Type`-sorted quotient at every level; a `Prop`- or
 `Type`-sorted carrier. `lift` admits a `Type`-sorted result at any level and
 rejects a `Prop`- or `SProp`-sorted result with `QuotLiftNeedsTypeResult`;
 `Quot.ind` admits only a `Prop`-sorted result and rejects `Type` and `SProp`
-motive sorts with `QuotIndNeedsPropResult`. The schema reserves term tags for
-formation, injection, `lift`, and `Quot.sound` (section 4), adding the
-quotient's sort to the `quot` and `quotMk` tags; `Quot.ind` has no reserved
-tag. The first fragment does not use quotients. A quotient form in the
-fragment is an `ExportQuotientOutOfFragment` error, not a skipped
-declaration. The normal export refuses every quotient form; the review export
-enables the four reserved tags, but `Quot.ind` still fails with
-`ExportQuotientOutOfFragment`, so a file whose closure uses `Quot.ind` cannot
-be reviewed. The independent checker rejects the reserved quotient terms and
-the `quotients` and `quotient-elim` capabilities (`UnsupportedTerm` and
-`UnsupportedCapability`), so no artifact containing quotient forms can be
-independently checked.
+motive sorts with `QuotIndNeedsPropResult`.
+
+All five quotient forms are core schema forms: formation (`quot`), injection
+(`quotMk`), `lift` (`quotLift`), `Quot.sound` (`quotSound`), and `Quot.ind`
+(`quotInd`), with compact tags 12, 13, 14, 15, and 18 and the inline forms in
+sections 4 and 7.3. The exporter emits every quotient form without a
+reserved-term gate; `allowReservedTerms` controls only the reserved `sprop`
+tag. The default export still rejects `SProp` with
+`ExportSPropOutOfFragment`, and the review export passes
+`allowReservedTerms: true` for non-rational roots. The manifest declares
+`quotients` when a `quot` or `quotMk` tag is emitted, `quotient-elim` when a
+`quotLift`, `quotSound`, or `quotInd` tag is emitted, and `sprop` only when the
+`sprop` tag is emitted; an artifact does not declare all three merely because
+the reserved gate is enabled.
+
+The first fragment's allowlist and the checked-in `rational-v1` and `stdlib`
+artifacts contain no quotient declarations; their content allowlist remains a
+separate policy question. The independent checker decodes all five forms and
+implements the kernel's typing, conversion, and reduction rules for them
+(section 8.6), and accepts the `quotients` and `quotient-elim` capabilities.
+`SProp` remains unsupported by the independent checker: the checker has the
+sort syntax and conversion logic, but does not enforce the full `SProp`
+elimination boundary, so declaring the `sprop` capability would claim more
+than it verifies. An artifact that declares `sprop` is rejected with
+`UnsupportedCapability`; a review export emits `sprop` only when `SProp` is
+actually present, so the checker rejects it explicitly.
 
 ## 3. Universes
 
@@ -353,10 +367,11 @@ two implementations.
 | `TMeta id` | erased | `ExportErasedTerm` naming the meta id |
 | `TUnknown` | erased | `ExportErasedTerm` |
 | `TFree name` | erased | `ExportErasedTerm`; top-level terms are closed |
-| `TQuot carrier relation sort` | core, reserved | `{"tag":"quot","carrier":carrier,"relation":relation,"sort":sort}`; `ExportQuotientOutOfFragment` in v1 |
-| `TQuotMk arg sort` | core, reserved | `{"tag":"quotMk","arg":arg,"sort":sort}`; same as above |
-| `TQuotLift fn proof` | core, reserved | `{"tag":"quotLift","fn":fn,"proof":proof}`; same as above |
-| `TQuotSound lhs rhs proof` | core, reserved | `{"tag":"quotSound","lhs":lhs,"rhs":rhs,"proof":proof}`; same as above |
+| `TQuot carrier relation sort` | core | `{"tag":"quot","carrier":carrier,"relation":relation,"sort":sort}` |
+| `TQuotMk arg sort` | core | `{"tag":"quotMk","arg":arg,"sort":sort}` |
+| `TQuotLift fn proof` | core | `{"tag":"quotLift","fn":fn,"proof":proof}` |
+| `TQuotSound lhs rhs proof` | core | `{"tag":"quotSound","lhs":lhs,"rhs":rhs,"proof":proof}` |
+| `TQuotInd motive proof` | core | `{"tag":"quotInd","motive":motive,"proof":proof}` |
 
 In v3, `TData`, `TConstr`, `TRec`, `TTop`, and `TMutualRec` also carry the
 level arguments of the referenced declaration; section 7.3 defines their
@@ -438,19 +453,24 @@ fragment contain `TProj`, so the `projections` capability is used in v1.
 
 A projection `e.f_i` is well typed when `e` has a record type `D p` with a
 single constructor `C` and no indices. Let the constructor arguments be
-`a_1 : A_1, ..., a_r : A_r`, and let `f_i` be the name of `a_i`. The expansion
-is a one-branch eliminator:
+`a_1 : A_1, ..., a_r : A_r`, and let `f_i` be the name of `a_i`. For a
+projected single-constructor, index-free non-class record, the inductive
+record's optional core `fieldNames` array supplies the field names (section
+7.2). Generated class dictionaries omit core `fieldNames`; the checker takes
+their field names from the semantic class record's method names and the
+superclass `_super` field. The expansion is a one-branch eliminator:
 
 ```text
 D.case({C}) p (λ (t : D p). T_i) (λ a_1 ... a_r. a_i) e
 ```
 
-`T_i` is the declared type `A_i`. In v1 the field type must not depend on the
-preceding constructor arguments; a dependent field type is
-`ExportDependentProjection`. The first fragment's class dictionaries are
+`T_i` is the declared type `A_i`. The checker evaluates `T_i` in an environment
+binding the data parameters and the preceding constructor arguments; a named
+preceding argument is bound to its projection `TProj(e, f_j)`, and an unnamed
+preceding argument is bound to a fresh neutral placeholder. This matches the
+kernel's dependent-field behavior. The first fragment's class dictionaries are
 single-constructor, index-free records whose fields depend only on the class
-parameters, so the restriction does not exclude a fragment declaration. A later
-increment can replace the constant motive with a projection telescope.
+parameters.
 
 If the record type has more than one constructor or has indices, the kernel does
 not create a `TProj` for it. That is not the class projection path.
@@ -465,8 +485,8 @@ the missing capability. The capabilities are:
 |---|---|
 | `inductives` | inductive declarations, constructors, and derived eliminators |
 | `quotients` | quotient formation and injection |
-| `quotient-elim` | quotient `lift` and `Quot.sound` |
-| `sprop` | the `SProp` sort and strict irrelevance |
+| `quotient-elim` | quotient `lift`, `Quot.sound`, and `Quot.ind` |
+| `sprop` | the `SProp` sort and strict irrelevance; the independent checker does not support this capability |
 | `universes` | `Type` and the level encoding |
 | `universe-polymorphism` | declaration level parameters, level variables, and level arguments on references |
 | `proof-irrelevance` | definitional proof irrelevance for `Prop`-sorted arguments |
@@ -482,19 +502,26 @@ declarations have no level parameters. They do not declare `quotients`,
 `quotient-elim`, or `sprop`. A fragment with a declaration level parameter
 declares `universe-polymorphism`. The `projections` capability is used
 because class projections elaborate to `TProj`, as section 4.2 describes. The
-capability list is sorted lexicographically. The checker validates
-capabilities against its supported set and accepts any non-empty fragment
-name; see section 9.
+exporter sets `quotients` when a `quot` or `quotMk` tag is emitted,
+`quotient-elim` when a `quotLift`, `quotSound`, or `quotInd` tag is emitted,
+and `sprop` when the `sprop` tag is emitted; these follow the tags actually
+present, not the reserved-term gate. The capability list is sorted
+lexicographically. The checker validates capabilities against its supported
+set: it accepts `quotients` and `quotient-elim`, and rejects `sprop` with
+`UnsupportedCapability`. It accepts any non-empty fragment name; see
+section 9.
 
 ## 6. Two layers
 
 The artifact has two layers.
 
 The core layer is proof-critical. It contains the inductive declarations, the
-definition types and bodies, the constructors, and the term encoding. The
-checker reads only this layer. The core is location-independent: no core term
-contains a source path, a span, a timestamp, or a display string. Declaration
-ids are logical names assigned by the manifest, not filesystem paths.
+definition types and bodies, the constructors, optional `fieldNames` metadata
+for projected single-constructor records, and the term encoding. The checker
+reads this layer for terms, hashes, and generic record projections. The core is
+location-independent: no core term contains a source path, a span, a timestamp,
+or a display string. Declaration ids are logical names assigned by the
+manifest, not filesystem paths.
 
 The semantic layer is for review tools. It carries the source declaration kind
 (`val`, `fun`, `theorem`, `type`, `data`, `typeclass`, `impl`), class
@@ -504,6 +531,10 @@ references, display strings such as the pretty-printed type and normal form,
 and the optional source-level trust fields `tacticBlocks` and `recursion`
 (section 7.4). Class and instance records live here, with references to their
 core definitions. The semantic layer may change without changing the core.
+Generated class dictionary records omit core `fieldNames`; the artifact reader
+uses their semantic class record's method names (with the superclass `_super`
+field) for class projections, while core `fieldNames` takes precedence for any
+inductive that carries it.
 
 ## 7. Schema v3
 
@@ -652,16 +683,26 @@ An inductive record is:
 ```
 
 A level-polymorphic inductive record also carries
-`"levelParamCount": <n>`. The constructor `type` is the full Pi telescope,
-including the inductive's parameters, ending in `D p... i...`. Constructors appear in declaration order,
-because that order fixes the method order of the derived eliminator. The
-`params` and `indices` entries carry a `<term-ref>` in `type`. The `params`
-and `indices` arrays are in declaration order. `paramsCovariant`
-matches `params`; a true entry marks a parameter that the positivity check
-treats as covariant. Each constructor record carries `resultParams`, the
-elaborated result parameters, and the checker verifies that they are the
-declaration's parameters verbatim. The checker derives the eliminator from this
-record; no recursor declaration appears.
+`"levelParamCount": <n>`. A projected single-constructor, index-free
+non-class record may also carry
+`"fieldNames": [<string or null>, ...]`, parallel to the constructor argument
+list, with null for an unnamed argument. The exporter emits it only when the
+constructor has named arguments and at least one named field is referenced by a
+`proj` node in the included declarations, and omits it for other inductives and
+generated typeclass dictionary records; the `rational-v1` and `stdlib` exports
+carry no such field. The checker validates that a present `fieldNames` record
+has exactly one constructor, no indices, one entry per constructor argument,
+and each entry a string or null, rejecting malformed records with
+`MalformedInductive`. The constructor `type` is the full Pi telescope,
+including the inductive's parameters, ending in `D p... i...`. Constructors
+appear in declaration order, because that order fixes the method order of the
+derived eliminator. The `params` and `indices` entries carry a `<term-ref>` in
+`type`. The `params` and `indices` arrays are in declaration order.
+`paramsCovariant` matches `params`; a true entry marks a parameter that the
+positivity check treats as covariant. Each constructor record carries
+`resultParams`, the elaborated result parameters, and the checker verifies that
+they are the declaration's parameters verbatim. The checker derives the
+eliminator from this record; no recursor declaration appears.
 
 ### 7.3 Term encoding
 
@@ -685,6 +726,7 @@ A v2 core term position is a `<term-ref>`, a non-negative integer index into
 [13,<arg>,<sort>]                        quotMk
 [14,<fn>,<proof>]                        quotLift
 [15,<lhs>,<rhs>,<proof>]                 quotSound
+[18,<motive>,<proof>]                    quotInd
 [16,"<declaration id>"[,[<level>...]]]   name
 [17,["<inductive id>"...],"<inductive id>",[<sort or null>...],["<ctor>"...][,[<level>...]]]
                                           mutualRecursor
@@ -738,6 +780,7 @@ The inline forms are:
 {"tag":"quotMk","arg":<term>,"sort":<sort term>}
 {"tag":"quotLift","fn":<term>,"proof":<term>}
 {"tag":"quotSound","lhs":<term>,"rhs":<term>,"proof":<term>}
+{"tag":"quotInd","motive":<term>,"proof":<term>}
 ```
 
 The inline level object form is:
@@ -1133,6 +1176,40 @@ The kernel tests that pin this rule are in `doxa/test/conv_test.dart`:
   variables, closed proof arguments, and the strict comparison of `Type`-sorted
   arguments.
 
+### 8.6 Quotient typing, conversion, and reduction
+
+The independent checker implements the kernel's quotient rules. `Quot(A, R)`
+infers `A`'s sort, requires the stored sort term to be that sort, and checks
+`R` against `(x: A) -> (y: A) -> Prop`. `mk` checks against a quotient type and
+requires its stored sort to match; `lift` checks against a function from a
+quotient with a constant `Type`-sorted result; `Quot.sound` checks against
+`Eq (Quot A R) (mk a) (mk b)` at the quotient's `Type` level; `Quot.ind`
+checks against `(q: Quot A R) -> P q` with a `Prop`-sorted family and converts
+its stored motive to `(q: Quot A R) => P q`. The check-mode forms reject
+inference mode with `QuotMkInInferMode`, `QuotLiftInInferMode`,
+`QuotSoundInInferMode`, and `QuotIndInInferMode`; the typing failures use
+`NotAQuotient`, `QuotFnNotRespectingRelation`, `QuotLiftNeedsConstantResult`,
+`QuotLiftNeedsTypeResult`, `QuotIndNeedsPropResult`,
+`QuotSoundNeedsInjection`, `NotAFunction`, `NotAType`, and `TypeMismatch`.
+
+Conversion and reduction match the kernel:
+
+- `VQuot` compares carrier, relation, and sort.
+- `VQuotMk` compares by its stored sort: two `Prop` injections are equal by
+  proof irrelevance, two `SProp` injections by strict irrelevance, and two
+  `Type` injections compare levels with `levelEq` and then their arguments.
+  Any other sort pairing is a mismatch.
+- `VQuotLift` compares functions; the compatibility proof is propositional and
+  proof-irrelevant.
+- `VQuotInd` compares motives; the injection proof is proof-irrelevant.
+- `VQuotSound` is a proof of a `Prop` equality and converts by proof
+  irrelevance.
+- Applying `Quot.lift f h` to `mk a` computes `f a`, and applying `Quot.ind P h`
+  to `mk a` computes `h a`. Any other argument leaves a stuck neutral with the
+  lift or eliminator head and its spine, which quotes back to
+  `Quot.lift f h q` or `Quot.ind P h q`. `VQuot`, `VQuotMk`, and
+  `VQuotSound` are not functions.
+
 ## 9. Fragments and the package-wide manifest
 
 The stable `rational-v1` slice is the import closure of
@@ -1219,10 +1296,12 @@ structurally: it accepts any non-empty string, including `rational-v1`,
 `toy-v1`, `stdlib`, and arbitrary names, and rejects an empty or malformed
 value with `MalformedFragment`.
 
-If a fragment contains a quotient form, the export fails with
-`ExportQuotientOutOfFragment`. If it contains `SProp`, the export fails with
-`ExportSPropOutOfFragment`. If it contains an erased form, the export fails
-with `ExportErasedTerm`.
+Quotient forms export without restriction and are not rejected by the
+fragment filter; the `rational-v1` and `stdlib` fragments still contain no
+quotient declarations. `SProp` remains default-export gated: a default export
+that contains `SProp` fails with `ExportSPropOutOfFragment`, while the review
+export enables the reserved `sprop` tag. If a fragment contains an erased
+form, the export fails with `ExportErasedTerm`.
 
 ## 10. Prelude decision
 
@@ -1248,7 +1327,8 @@ This increment does not provide:
 
 - a Lean, Coq, Agda, or Dedukti translation;
 - quotient or `SProp` declarations in the `rational-v1` or `stdlib` fragments;
-- a reserved export tag for `Quot.ind`.
+- `SProp` checking in the independent checker; the `sprop` capability remains
+  unsupported.
 
 These are limits of the first-increment design, not permanent project non-goals.
 The agreed dispositions for documented limits and the prioritized capability

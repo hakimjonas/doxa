@@ -1617,8 +1617,11 @@ result sort's level. `Quot.sound` works on a `Type`-sorted quotient at every
 level; it has no statement on a `Prop`- or `SProp`-sorted quotient because
 `Eq` takes a `Type`-sorted carrier. The prelude `Eq` is universe-polymorphic,
 so these boundaries follow from the quotient and `Eq` sorts rather than a
-fixed `Type 0` carrier. Quotient export and independent-checker support remain
-the direction in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 7.
+fixed `Type 0` carrier. The generic export and the review export carry all
+five quotient forms, including `Quot.ind` (`quotInd`, compact tag 18), and the
+independent checker checks their typing, conversion, and reduction rules. The
+`rational-v1` and `stdlib` fragments still contain no quotient declarations,
+and the checker keeps the `sprop` capability unsupported.
 
 ---
 
@@ -1938,13 +1941,16 @@ additive, so `reviewFormatVersion` remains 1.
 them. `--export` takes an `export.json`; `--audit` takes the trust manifest
 written by `doxa audit`. The default export is an in-process artifact. For
 `rational.doxa` it is the `rational-v1` export; for another file it is a
-`review-v1` export. The `review-v1` export enables the core schema's reserved
-quotient and SProp tags (the `quot` and `quotMk` tags carry the quotient's
-sort) so a review can see those trust flags. The normal
-generic `doxa export --fragment` keeps its existing fragment diagnostics and
-refuses every quotient form. `Quot.ind` has no reserved export tag, so a file
-whose closure uses it cannot be exported or reviewed. The agreed direction for
-quotient export and independent-checker support is in
+`review-v1` export. Quotient forms (`quot`, `quotMk`, `quotLift`, `quotSound`,
+and `quotInd`) are always exported, in both the generic export and the review
+export, so a file whose closure uses `Quot.ind` can be exported, reviewed, and
+independently checked. The `review-v1` export also enables the reserved
+`sprop` tag so a review can see that trust flag; the normal generic export
+rejects `SProp` with `ExportSPropOutOfFragment`. The manifest declares
+`quotients`, `quotient-elim`, and `sprop` only when those tags are actually
+present. The independent checker checks all five quotient forms and accepts
+the `quotients` and `quotient-elim` capabilities; it still rejects `sprop` with
+`UnsupportedCapability`. The decisions are recorded in
 [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 7 and 9.
 
 ### Review in the editor

@@ -6,6 +6,63 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Quotient export and independent-checker support (item 7)**
+
+- Added the `quotInd` export schema form: compact subterm tag
+  `[18,<motive>,<proof>]` and inline
+  `{"tag":"quotInd","motive":<term>,"proof":<term>}`. The exporter,
+  `core_term.dart`, and the independent checker decode and emit all five
+  quotient forms (`quot`, `quotMk`, `quotLift`, `quotSound`, `quotInd`).
+- Removed the `ExportQuotientOutOfFragment` gate: quotient forms are always
+  exported, and `allowReservedTerms` now controls only the reserved `sprop`
+  tag. The manifest declares `quotients` when a `quot` or `quotMk` tag is
+  emitted, `quotient-elim` when a `quotLift`, `quotSound`, or `quotInd` tag is
+  emitted, and `sprop` only when the `sprop` tag is emitted.
+- Added `quotInd` to the trust/audit/review quotient tags so a declaration
+  containing `Quot.ind` is quotient-bearing, audit counts it, review reports
+  the quotient trust flag, and `restsOn` records kind `quotient`.
+- Implemented the five quotient forms in the independent checker: term and
+  value representations, stuck lift and eliminator neutral heads, evaluation,
+  application, quotation, conversion, proof-irrelevance classification,
+  shift/relift/substitution/level walkers, and the kernel typing rules with
+  the named errors `QuotMkInInferMode`, `QuotLiftInInferMode`,
+  `QuotSoundInInferMode`, `QuotIndInInferMode`, `NotAQuotient`,
+  `QuotFnNotRespectingRelation`, `QuotLiftNeedsConstantResult`,
+  `QuotLiftNeedsTypeResult`, `QuotIndNeedsPropResult`, and
+  `QuotSoundNeedsInjection`. Added `quotients` and `quotient-elim` to
+  `supportedCapabilities`; `sprop` remains unsupported because the checker
+  does not enforce the full `SProp` elimination boundary, and the exporter now
+  declares `sprop` only when `SProp` is actually present so the rejection is
+  explicit (`UnsupportedCapability`).
+- Added `doxa_checker/test/fixtures/quotient_pair.export.json` (213
+  declarations; compact tags 12, 13, 14, 15, and 18; `quotients` and
+  `quotient-elim`) and `quotient_bad_sort.export.json` (mutated stored
+  quotient sort, rejected with `TypeMismatch`), plus
+  `doxa_checker/test/quotient_test.dart` and extended tooling tests in
+  `export_test.dart`, `core_term_test.dart`, `trust_manifest_test.dart`,
+  `audit_test.dart`, and `review_test.dart`. Added optional core `fieldNames`
+  metadata to inductive records for projected single-constructor, index-free
+  non-class records; the independent checker validates it with
+  `MalformedInductive` and uses it for generic record projections while
+  generated class dictionaries still take method names from their semantic
+  class record. Restored `doxa_tooling/test/fixtures/quotient_pair.doxa` to its
+  original `p.a` and `p.b` projections and `totalEq`, regenerated the positive
+  and negative quotient fixtures, and kept the `rational-v1` and `stdlib`
+  hashes unchanged.
+- Documentation: `docs/CORE.md` sections 2.4, 4, 4.2, 5, 6, 7.2, 7.3, 8.6, 9,
+  and 11;
+  `docs/LIMIT_DECISIONS.md` item 7; `docs/PROOF_ASSISTANT_ROADMAP.md`;
+  `docs/SPEC_COVERAGE.md`; `docs/RELEASE_NOTES.md`; and `docs/tutorial.md`
+  sections 12 and 16.
+- The `rational-v1` and `stdlib` fragments and their checked-in artifacts are
+  unchanged: rational file
+  `0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295`, core
+  `0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`;
+  stdlib file
+  `0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523`, core
+  `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`; trust
+  manifests `06c54bb1...` and `4dbeb194...`; statement lock `18a279a8...`.
+
 **Instance method type parameters**
 
 - Reject any instance method that declares its own type parameters with

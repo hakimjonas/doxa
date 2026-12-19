@@ -420,6 +420,63 @@ void main() {
     });
   });
 
+  test('quotInd counts as quotient trust and reaches restsOn', () {
+    final artifact = <String, Object?>{
+      'manifest': <String, Object?>{
+        'fragment': 'test-v1',
+        'coreSha256': '0' * 64,
+        'graph': <String, Object?>{
+          'edges': <String, Object?>{
+            'mod/Use': ['mod/Qind'],
+            'mod/Qind': <String>[],
+          },
+        },
+      },
+      'core': <String, Object?>{
+        'declarations': <Object?>[
+          {
+            'id': 'mod/Use',
+            'kind': 'definition',
+            'opaque': false,
+            'recursion': null,
+            'type': {'tag': 'prop'},
+            'body': {'tag': 'prop'},
+          },
+          {
+            'id': 'mod/Qind',
+            'kind': 'definition',
+            'opaque': false,
+            'recursion': null,
+            'type': {'tag': 'prop'},
+            'body': {
+              'tag': 'quotInd',
+              'motive': {'tag': 'prop'},
+              'proof': {'tag': 'prop'},
+            },
+          },
+        ],
+      },
+      'semantic': <String, Object?>{
+        'declarations': <Object?>[
+          {'id': 'mod/Use', 'kind': 'fun', 'module': 'mod'},
+          {'id': 'mod/Qind', 'kind': 'fun', 'module': 'mod'},
+        ],
+      },
+    };
+    final result = buildTrustManifest(artifact);
+    expect(_declaration(result.manifest, 'mod/Qind')['trust'], {
+      'opaque': false,
+      'quotient': true,
+      'sprop': false,
+    });
+    expect(_declaration(result.manifest, 'mod/Use')['restsOn'], [
+      {
+        'id': 'mod/Qind',
+        'kinds': ['quotient'],
+      },
+    ]);
+  });
+
   test('the CLI writes and verifies the manifest and fails on drift', () async {
     final outPath = '${tempDir.path}/written.json';
     final writeResult = await Process.run(Platform.resolvedExecutable, [

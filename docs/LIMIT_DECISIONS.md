@@ -146,12 +146,11 @@ inferred levels, and the derived `Eq.rec`/`Eq.rect` carry the level parameter.
 `mk` works at each sort, `lift` requires a `Type`-sorted result at any level
 and uses `Eq` at the result sort's level, `Quot.sound` works on `Type`-sorted
 quotients at every level and has no statement on `Prop`- or `SProp`-sorted
-quotients, and `Quot.ind` eliminates into `Prop`. The review export's reserved
-`quot` and `quotMk` tags carry the quotient's sort. The `rational-v1` and
-`stdlib` exports, trust manifests (`coreSha256` only), and the statement lock
-were regenerated: 42 of 59 statement hashes changed and 17 stayed. Item 7,
-quotient export in the first fragment and independent-checker support,
-remains open. Tests: `doxa/test/quotient_test.dart`,
+quotients, and `Quot.ind` eliminates into `Prop`. The `quot` and `quotMk`
+tags carry the quotient's sort. The `rational-v1` and `stdlib` exports, trust
+manifests (`coreSha256` only), and the statement lock were regenerated: 42 of
+59 statement hashes changed and 17 stayed. Item 7 delivered quotient export and
+independent-checker support. Tests: `doxa/test/quotient_test.dart`,
 `doxa_tooling/test/quotient_surface_test.dart`,
 `doxa_tooling/test/prelude_sync_test.dart`,
 `doxa_checker/test/checker_test.dart`.
@@ -167,7 +166,25 @@ negative fixtures and checker tests. The first fragment's content allowlist
 remains a separate policy question. Keep the quotient typing boundaries settled
 in item 6. Review the `sprop` capability gating alongside this work.
 
-Anchors: [`CORE.md`](CORE.md) sections 2.4 and 5; `doxa_tooling/lib/src/export.dart` (`allowReservedTerms` reserved `quot`/`quotMk` sort fields); `doxa_tooling/lib/src/core_term.dart`; `doxa_tooling/test/review_test.dart`; `doxa_checker/lib/src/artifact.dart`; `doxa_tooling/lib/src/trust.dart`.
+Anchors: [`CORE.md`](CORE.md) sections 2.4 and 5; `doxa_tooling/lib/src/export.dart` (quotient tags, `allowReservedTerms` scoped to `sprop`, projected-record `fieldNames`); `doxa_tooling/lib/src/core_term.dart`; `doxa_tooling/test/review_test.dart`; `doxa_checker/lib/src/artifact.dart`; `doxa_tooling/lib/src/trust.dart`.
+
+Status: implemented. The exporter carries all five quotient forms in compact
+tags 12, 13, 14, 15, and 18 and inline forms, with `quotInd` added to
+`core_term.dart` and trust/audit/review. Quotient forms are no longer gated by
+`allowReservedTerms`, which controls only `sprop`; the manifest declares
+`quotients`, `quotient-elim`, and `sprop` from the tags actually emitted. Core
+`fieldNames` metadata for projected single-constructor records lets the
+independent checker check generic record projections from the core layer. The
+independent checker decodes all
+five forms, implements their kernel typing, conversion, and reduction rules,
+accepts the `quotients` and `quotient-elim` capabilities, and has positive and
+negative quotient fixtures. The SProp capability decision: the checker keeps
+`sprop` unsupported because it does not enforce the full SProp elimination
+boundary, while the exporter now declares `sprop` only when SProp is actually
+present, so the checker rejects such an artifact explicitly with
+`UnsupportedCapability`. The `rational-v1` and `stdlib` fragments and their
+checked-in artifacts are unchanged; the first fragment's content allowlist
+remains a separate policy question.
 
 ### 8. Comparator guard and the four Vec superclass-projection lemmas
 
@@ -330,13 +347,12 @@ readability, then human-facing product work, with dependencies noted.
    records, fragment `stdlib`); `docs/trust/rational-v1.json` remains checked
    in unchanged.
 4. **Quotient export and checker support (item 7), coordinated with universe
-   polymorphism and quotient sorts (item 6).** Quotients already work in the
-   kernel but cannot pass the trust pipeline. Item 6b delivered the
-   universe-polymorphic prelude `Eq` and the sort-preserving quotient
-   boundaries; item 7 remains open. Coordinate the schema, checker, sort, and
-   universe rules. Universe polymorphism and polymorphic `Eq` are a
-   design-heavy increment; schedule them before or with quotient work if the
-   library is to leave `Type 0`.
+   polymorphism and quotient sorts (item 6).** Delivered. Item 6b delivered
+   the universe-polymorphic prelude `Eq` and the sort-preserving quotient
+   boundaries; item 7 carries all five quotient forms through the exporter
+   (compact tag 18 and inline `quotInd`), the trust/audit/review pipeline, and
+   the independent checker, with usage-based capabilities and the `sprop`
+   capability kept unsupported by the checker.
 
 ### Second: core language and readability
 
