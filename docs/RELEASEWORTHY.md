@@ -125,7 +125,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-20)
 
-Verified on 2026-12-20: kernel 1131 tests, tooling 1110 tests, checker 153
+Verified on 2026-12-20: kernel 1133 tests, tooling 1110 tests, checker 153
 tests, and stdlib 6 tests; the doc-block run checks 77 blocks, 24 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`
@@ -234,10 +234,11 @@ levels omits the new fields and keeps the v2 core bytes and `coreSha256`; only
 so the `rational-v1` and `stdlib` exports declare `universe-polymorphism` and
 carry level arguments on `Eq` references; their non-prelude declarations omit
 `levelParamCount`. The
-638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
-551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
-the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
-reads the 638-declaration fragment in 1.3 s and 273 MB and the 638-declaration
+638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x) in
+the compaction pass. The 551-declaration fragment fell from 5.53 MB to 1.05 MB
+before the onboarding; the current 638-declaration fragment is 1.26 MB. On the
+v2 form the independent checker reads the 638-declaration fragment in 1.3 s
+and 273 MB and the 638-declaration
 `algebraVec` artifact in 1.3–1.5 s and 275 MB. Before the proof-field fix the
 fragment took 3.5 s and the `algebraVec` artifact 3.7 s; the two `Rat`
 evaluations accounted for about 2.0 s, which the fix recovers. Readers still
