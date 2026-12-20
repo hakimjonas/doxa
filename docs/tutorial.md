@@ -1287,11 +1287,14 @@ A failed inner discharge names the inner class and type. With no `Eqb Bool`,
 
 ### Superclasses
 
-A class can embed a parent dictionary. `typeclass Ord[A]: Eqb[A]` adds the
-`Eqb[A]` dictionary as the first field of every `Ord` dictionary. An instance
-of `Ord` resolves the parent at registration. A constraint `[A: Ord]` supplies
-an `Ord` dictionary, and a call that needs `Eqb A` projects the parent from
-it.
+A class can embed one or more parent dictionaries. `typeclass Ord[A]: Eqb[A]`
+adds the `Eqb[A]` dictionary as the first field of every `Ord` dictionary. A
+class with two or more direct superclasses separates them with `&`, as in
+`typeclass Both[A: Type]: Tagged[A] & Labelled[A]`; the dictionary has one
+field per direct superclass in declaration order, named `_super`, `_super2`,
+`_super3`, ..., followed by the method fields. An instance of a subclass
+resolves every parent at registration. A constraint `[A: Ord]` supplies an
+`Ord` dictionary, and a call that needs `Eqb A` projects the parent from it.
 
 ```doxa
 data Nat : Type {
@@ -1364,6 +1367,36 @@ fun relViaClosed[A: Closed](x: A): Bool := rel x zero
 
 val repeatedNat : Bool := relViaRepeated Nat zero zero
 val closedNat : Bool := relViaClosed Nat zero
+
+typeclass Tagged[A: Type] {
+  fun tag(x: A): Bool;
+}
+
+typeclass Labelled[A: Type] {
+  fun label(x: A): Bool;
+}
+
+typeclass Both[A: Type]: Tagged[A] & Labelled[A] {
+  fun both(x: A): Bool;
+}
+
+impl Tagged[Nat] {
+  fun tag(x: Nat): Bool := true_;
+}
+
+impl Labelled[Nat] {
+  fun label(x: Nat): Bool := true_;
+}
+
+impl Both[Nat] {
+  fun both(x: Nat): Bool := true_;
+}
+
+fun tagViaBoth[A: Both](x: A): Bool := tag x
+fun labelViaBoth[A: Both](x: A): Bool := label x
+
+val tagged : Bool := tagViaBoth Nat zero
+val labelled : Bool := labelViaBoth Nat zero
 ```
 
 The parent's methods stay the parent's projections. `Ord` adds only `compare`.
@@ -1372,24 +1405,44 @@ from data type constructors, constructor applications, applications, and class
 parameters, with closed subterms allowed. A parent may pass a class parameter
 more than once (`Repeated[A]: Rel[A, A]`), pass a closed argument
 (`Closed[A]: Rel[A, Nat]`), or nest a parent argument (`Rel[List A, A]`).
-Every class type parameter must occur at least once across the parent
-arguments; a missing parameter and an open parent argument outside the pattern
+Every class type parameter must occur in each parent's arguments, not merely
+across the union, so any one parent goal determines the complete subclass
+target; a missing parameter and an open parent argument outside the pattern
 forms, such as a function type that mentions a class parameter, are rejected
-with `TypeclassUnsupported` and a reason naming the parameter or argument. A
-class still names one superclass, and the superclass must be declared earlier.
+with `TypeclassUnsupported` and a reason naming the parent and the parameter
+or argument. A superclass must be declared earlier; an unknown parent is
+`UnknownTypeclass`, a wrong argument count is `TypeclassArityMismatch`, and a
+duplicate parent class in one declaration is rejected with
+`TypeclassUnsupported` naming the class.
 
-A parent method type in a class default or class law substitutes the parent
+A parent method type in a class default or class law substitutes that parent's
 arguments for the parent's type parameter names. A bound value binder in the
 method type shadows a same-named parent type parameter, and a binder that would
-capture a child class parameter is renamed. A subclass instance evaluates the
-parent argument terms under its target class argument values and resolves the
-parent dictionary at registration. Search prefers a direct instance; when none
-matches, it matches each direct subclass's parent argument patterns against the
-requested parent goal's class arguments over one substitution map, builds the
-subclass goal from the solved values, searches for the subclass dictionary, and
-projects the embedded parent dictionary. A subclass whose patterns do not match
-is skipped. Two subclasses providing the same parent report
-`OverlappingInstances`.
+capture a child class parameter is renamed. A subclass instance evaluates each
+parent's argument terms under its target class argument values and resolves
+every parent dictionary in declaration order at registration, with a fresh
+search context per parent. The first missing parent in declaration order is
+reported as `NoInstanceFound` naming the parent class and its target. Search
+prefers a direct instance; when none matches, it iterates each direct
+subclass's parent entries for the requested class, matches that entry's parent
+argument patterns against the requested parent goal's class arguments over one
+substitution map, builds the subclass goal from the solved values, searches
+for the subclass dictionary, and projects the entry's field (`_super` or
+`_superN`). A subclass whose patterns do not match is skipped. A local
+dictionary for a multi-parent subclass supplies any ancestor through the
+superclass graph and projects the correct parent field. Two subclasses
+providing the same parent report `OverlappingInstances`.
+
+Different parents may declare the same method name when the class has no
+default method body. `P.method` and `Q.method` resolve through their declaring
+classes; an inherited `Child.method` or a bare name whose declaring class is
+ambiguous across parent branches reports `AmbiguousClassMethod` naming the
+candidate `Class.method` forms. A shared ancestor reached through two branches
+is one declaring class. A class that declares a default method body requires
+every inherited method name across its superclass branches to resolve to one
+declaring class; two distinct declaring classes supplying the same inherited
+name reject the class declaration with `TypeclassUnsupported` naming the
+method and both classes.
 
 ### Two type parameters
 
@@ -1433,13 +1486,16 @@ pattern forms is rejected with `UnsupportedInstanceTarget`.
 
 This slice has these limits:
 
-- A class names one superclass; multiple superclasses are not supported. The
+- A class may name one or more direct superclasses separated by `&`. Each
   parent reference applies the parent class to one first-order pattern per
   parent parameter over the class type parameters, with repeated, closed, and
-  nested arguments allowed. Every class type parameter must occur in the
-  parent arguments; a missing parameter or an open parent argument outside
+  nested arguments allowed. Every class type parameter must occur in each
+  parent's arguments; a missing parameter or an open parent argument outside
   those pattern forms is rejected with `TypeclassUnsupported` and a reason
-  naming it.
+  naming the parent and the parameter or argument. A duplicate parent class in
+  one declaration is rejected with `TypeclassUnsupported` naming the class.
+  The dictionary stores one parent field per direct superclass in declaration
+  order, named `_super`, `_super2`, `_super3`, ..., before the method fields.
 - Local dictionaries are ordinary `val` bindings of the dictionary type, not
   a separate instance declaration, so they are visible only to calls inside
   the block that binds them.
@@ -1544,8 +1600,9 @@ val monoidProduct_eq : Eq Nat monoidProduct (succ zero) := refl monoidProduct
 The `square` law `squareOne` is proved in the module.
 
 `AddCommGroup` extends `AddGroup` with `addComm`, and `CommRing` extends
-`Ring` with `addComm` and `multiplyComm`. A class has one superclass, so
-`CommRing` is a `Ring` and not an `AddCommGroup`. A `CommRing` dictionary
+`Ring` with `addComm` and `multiplyComm`. The standard library classes here
+each declare one superclass, so `CommRing` is a `Ring` and not an
+`AddCommGroup`. A `CommRing` dictionary
 supplies `add` through `Ring`'s `AddGroup` parent, but it is not an
 `AddCommGroup` dictionary. `AddCommMonoid` is separate from `AddCommGroup`
 for the same reason, and `sumViaComm` takes the monoid form.
@@ -1579,8 +1636,8 @@ The Boolean carrier is a second small instance set in the rational
 fragment. `algebraBool.doxa` declares `CommMonoid[Bool]` under `and`,
 `AddCommGroup[Bool]` under `xor`, and `CommRing[Bool]` with `add = xor`,
 `multiply = and`, `zero = false`, and `one = true`. The Boolean ring is a
-`Ring` and not a `CommMonoid`, because a class has one superclass, so the
-multiplicative and additive dictionaries are separate:
+`Ring` and not a `CommMonoid`, because these library classes declare one
+superclass, so the multiplicative and additive dictionaries are separate:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/algebraBool.doxa"

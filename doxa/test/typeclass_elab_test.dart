@@ -444,6 +444,35 @@ typeclass Ord[A: Type]: Eqb[A] {
       expect(data.ctors.single.args.last.name, 'cmp');
     });
 
+    test('two superclasses are recorded in order and embed two fields', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass Q[A: Type] {
+  fun q(x: A): Bool;
+}
+typeclass R[A: Type]: P[A] & Q[A] {
+  fun r(x: A): Bool;
+}
+'''),
+      );
+      final r = env.classRegistry['R']!;
+      expect(r.superclasses.map((s) => s.className), ['P', 'Q']);
+      expect(r.superclasses.map((s) => s.fieldName), ['_super', '_super2']);
+      expect(r.superclassParameters, ['A']);
+      expect(r.superclassName, 'P');
+      expect(r.superclassArgumentExprs, isNotEmpty);
+      expect(r.superclasses[1].argumentExprs, isNotEmpty);
+      final data = env.lookupData('R')!;
+      final ctor = data.ctors.single;
+      expect(ctor.args.map((a) => a.name), ['_super', '_super2', 'r']);
+      expect(ctor.args[0].type.toString(), contains('P'));
+      expect(ctor.args[1].type.toString(), contains('Q'));
+    });
+
     test('a partial instance is rejected naming the missing method', () {
       expect(
         () => checkProgram(pp(_program('impl Eqb[Nat] { }'))),

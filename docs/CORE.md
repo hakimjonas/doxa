@@ -457,8 +457,13 @@ single constructor `C` and no indices. Let the constructor arguments be
 projected single-constructor, index-free non-class record, the inductive
 record's optional core `fieldNames` array supplies the field names (section
 7.2). Generated class dictionaries omit core `fieldNames`; the checker takes
-their field names from the semantic class record's method names and the
-superclass `_super` field. The expansion is a one-branch eliminator:
+their field names from the semantic class record's direct superclass list
+followed by its method names. The first direct superclass field is `_super`,
+later direct superclass fields are `_super2`, `_super3`, ..., in declaration
+order. A class record with two or more parents carries the ordered
+`superclasses` list (section 7.4); a zero-parent or single-parent class record
+uses the legacy `superclass` field (`null` or the sole id). The expansion is a
+one-branch eliminator:
 
 ```text
 D.case({C}) p (λ (t : D p). T_i) (λ a_1 ... a_r. a_i) e
@@ -532,8 +537,9 @@ and the optional source-level trust fields `tacticBlocks` and `recursion`
 (section 7.4). Class and instance records live here, with references to their
 core definitions. The semantic layer may change without changing the core.
 Generated class dictionary records omit core `fieldNames`; the artifact reader
-uses their semantic class record's method names (with the superclass `_super`
-field) for class projections, while core `fieldNames` takes precedence for any
+uses their semantic class record's direct superclass list (with `_super` and
+`_super2`, `_super3`, ... fields in declaration order) followed by its method
+names for class projections, while core `fieldNames` takes precedence for any
 inductive that carries it.
 
 ## 7. Schema v3
@@ -815,7 +821,10 @@ Audit resolves a bracketed instance token such as `Eqb[List[Nat]]` with a
 narrower structural matcher: it matches `data` and `name` terms recursively,
 binds `bound` nodes by index, and requires repeated bindings to agree; other
 target pattern shapes, including closed terms whose shape is not `data` or
-`name`, are unmatched.
+`name`, are unmatched. A semantic class record is described in section 7.4;
+when the class has two or more direct superclasses it carries an ordered
+`superclasses` id list, and zero-parent and single-parent class records keep
+the legacy `superclass` field.
 
 The `mutualRecursor` head is the combined mutual-block eliminator. Its
 application supplies the motives in `members` order, the methods in `branches`
@@ -855,8 +864,13 @@ where the target list is defined in section 7.3 and a `bound` node is a
 pattern variable; the semantic layer uses the inline term form, not the core
 subterm table. For a class declaration
 it is `{"id":classId,"params":[...],"superclass":idOrNull,"methods":[...]}`.
-A class projection records `{"id":classId}`. `statementId` is null until a
-statement registry supplies one.
+When a class has two or more direct superclasses, the record instead carries
+`"superclass":null` and an ordered `"superclasses":[id,...]` list in
+declaration order; the `superclasses` key is omitted for zero-parent and
+single-parent classes so their records are unchanged. The checker reads
+`superclasses` when present and otherwise falls back to the legacy
+`superclass` field. A class projection records `{"id":classId}`.
+`statementId` is null until a statement registry supplies one.
 `statementHash` is null until the registry fills it; when present it is a
 canonical SHA-256 of the declaration's type. Spans are byte offsets in the
 module source. `display` strings are for readers and are never read by the

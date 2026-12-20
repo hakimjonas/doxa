@@ -20,6 +20,14 @@ SExpr pe(String input) {
   fail('parse failed: $r');
 }
 
+String _parentName(SExpr parent) {
+  var cursor = parent;
+  while (cursor.kind is SAppKind) {
+    cursor = (cursor.kind as SAppKind).fn;
+  }
+  return (cursor.kind as SIdentKind).name;
+}
+
 void main() {
   group('Typeclass parsing', () {
     test('typeclass Eq[A] parses to STypeclassKind', () {
@@ -42,6 +50,34 @@ void main() {
       expect(prog.decls.length, 1);
       final kind = prog.decls.first.kind as STypeclassKind;
       expect(kind.superclass, isNotNull);
+      expect(kind.superclasses, hasLength(1));
+    });
+
+    test('typeclass with two superclasses parses in declaration order', () {
+      const source =
+          'typeclass Both[A]: Eq[A] & Ord[A] { fun compare(x: A, y: A): Int }';
+      final prog = pp(source);
+      final kind = prog.decls.first.kind as STypeclassKind;
+      expect(kind.superclasses, hasLength(2));
+      expect(kind.superclass, kind.superclasses.first);
+      expect(
+        [for (final parent in kind.superclasses) _parentName(parent)],
+        ['Eq', 'Ord'],
+      );
+      for (final parent in kind.superclasses) {
+        expect(parent.span.isSynthetic, isFalse);
+        expect(
+          source.substring(parent.span.start, parent.span.end),
+          isNotEmpty,
+        );
+      }
+    });
+
+    test('typeclass with no superclass has an empty parent list', () {
+      final prog = pp('typeclass Eq[A] { fun equals(x: A, y: A): Bool }');
+      final kind = prog.decls.first.kind as STypeclassKind;
+      expect(kind.superclass, isNull);
+      expect(kind.superclasses, isEmpty);
     });
 
     test('impl Eq[Int] parses to SImplKind', () {
@@ -87,6 +123,21 @@ void main() {
       const tc = STypeclassKind('Ord', [('A', null)], [], superclass: superRef);
       // superclass is tested via the parser test above.
       expect(tc.name, 'Ord');
+      expect(tc.superclass, superRef);
+      expect(tc.superclasses, [superRef]);
+    });
+
+    test('STypeclassKind compares and hashes the ordered parent list', () {
+      const p = SExpr(SIdentKind('P'), DoxaSpan.synthetic);
+      const q = SExpr(SIdentKind('Q'), DoxaSpan.synthetic);
+      const pq = STypeclassKind('C', [], [], superclasses: [p, q]);
+      const qp = STypeclassKind('C', [], [], superclasses: [q, p]);
+      const same = STypeclassKind('C', [], [], superclasses: [p, q]);
+      expect(pq, same);
+      expect(pq.hashCode, same.hashCode);
+      expect(pq, isNot(qp));
+      expect(pq.superclass, p);
+      expect(pq.toString(), contains('superclasses:'));
     });
   });
 

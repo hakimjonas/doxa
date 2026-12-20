@@ -666,6 +666,46 @@ val result: Type :=
       expect(formatted, contains('fun f(): {x: Nat} -> Nat;'));
       _expectParses(formatted);
     });
+
+    test(
+      'formats multi-superclass declarations and keeps single unchanged',
+      () {
+        const multi = '''
+typeclass Both[A: Type]: P A & Q A {
+  fun m(x: A): Bool;
+}
+''';
+        final formatted = formatSource(
+          'typeclass Both[A: Type]: P[A] & Q[A] { fun m(x: A): Bool; }',
+        );
+        expect(formatted, equals(multi));
+        expect(isFormatted(formatted), isTrue);
+        expect(formatSource(formatted), equals(formatted));
+        _expectParses(formatted);
+
+        const single = '''
+typeclass Ord[A: Type]: Eqb A {
+  fun compare(x: A, y: A): Bool;
+}
+''';
+        expect(
+          formatSource(
+            'typeclass Ord[A: Type]: Eqb[A] { fun compare(x: A, y: A): Bool; }',
+          ),
+          equals(single),
+        );
+
+        const plain = '''
+typeclass Plain[A: Type] {
+  fun plain(x: A): A;
+}
+''';
+        expect(
+          formatSource('typeclass Plain[A: Type] { fun plain(x: A): A; }'),
+          equals(plain),
+        );
+      },
+    );
   });
 
   group('--check exit codes', () {

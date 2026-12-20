@@ -349,12 +349,50 @@ builds the subclass goal from the solved values, and skips a subclass whose
 patterns do not match. Multiple superclasses remain out of scope. The
 `rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
 statement lock, audit results, and independent-checker results are unchanged.
-Remaining item 10 features: multiple superclasses, postponed obligations,
+Increment 5, multiple superclasses, is implemented. A class names zero, one,
+or more direct superclasses; two or more are separated by `&` after the colon,
+as in `typeclass Both[A: Type]: P[A] & Q[A]`, while single-parent and
+no-parent syntax is unchanged. The dictionary constructor carries one field
+per direct superclass in declaration order, named `_super` for the first and
+`_super2`, `_super3`, ... for later ones, followed by the method fields; zero-
+and single-parent dictionaries are unchanged. `ClassInfo` carries an ordered
+list of `SuperclassInfo` entries, one per direct parent with its class name,
+field name, legacy permutation parameters, argument terms, patterns, and
+surface expressions, and the singular accessors remain compatibility views
+over the first parent. Each parent is validated independently: unknown class,
+arity, first-order pattern construction, open argument rejection, and
+parameter coverage all report their existing named diagnostics, and every
+class type parameter must occur in each parent's arguments. A duplicate parent
+class name in one declaration is rejected with `TypeclassUnsupported` naming
+the class. Default elaboration binds the methods of all direct parents in
+parent order with per-parent argument substitution; a class with a default
+method body requires every inherited method name across its superclass
+branches to resolve to one declaring class, rejecting two distinct declaring
+classes with `TypeclassUnsupported` naming the method and both classes while
+allowing a shared ancestor. Method lookup walks the superclass graph with
+cycle protection, deduplicates a shared ancestor, and reports
+`AmbiguousClassMethod` for an inherited or bare name with more than one
+declaring class; explicit parent qualifiers resolve through their declaring
+classes. A subclass instance resolves every parent dictionary in declaration
+order with a fresh search context, and the first missing parent is reported
+at registration. Derived search iterates each direct subclass's parent
+entries, matches the entry whose parent class is requested, and projects that
+entry's field; provider ambiguity, cycles, and the search backstop are
+unchanged. The exporter emits `"superclass": null` plus an ordered
+`"superclasses"` list for two or more parents and keeps the existing
+single-parent and zero-parent class records unchanged; the independent
+checker reads `superclasses` when present, falls back to the legacy
+`superclass` field, and builds `_super`, `_super2`, ... field names before
+the method names. The `rational-v1` and `stdlib` export hashes, core hashes,
+trust manifests, statement lock, audit results, and independent-checker
+results are unchanged. Remaining item 10 features: postponed obligations,
 dependency-order resolution, and recursive instance methods.
 Tests: `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
-`doxa_tooling/test/export_test.dart`, and
+`doxa/test/typeclass_namespace_test.dart`,
+`doxa_tooling/test/export_test.dart`,
+`doxa_checker/test/checker_test.dart`, and
 `doxa_tooling/test/audit_test.dart`.
 
 ### 11. Human-facing tooling, editor polish, the book, and the quick start

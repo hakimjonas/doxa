@@ -203,6 +203,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Parameterised instances and recursive dictionary discharge | **Done** |
 | Multi-method classes | **Done** |
 | Superclasses | **Done** (general parent argument patterns) |
+| Multiple superclasses | **Done** (`&`-separated parents, ordered parent fields, multi-parent lookup, defaults, derived search, export and checker lockstep) |
 | Local instances | **Done** |
 | Class-qualified projections and bare-name resolution | **Done** |
 | `Ring` and the `Ring[Int]` instance | **Done** |

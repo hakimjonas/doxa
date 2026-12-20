@@ -105,6 +105,23 @@ typeclass WithDefault[A: Type]: Default[A] {
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
+    test('two superclasses are accepted', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+typeclass Left[A: Type] {
+  fun left(x: A): A;
+}
+typeclass Right[A: Type] {
+  fun right(x: A): A;
+}
+typeclass Both[A: Type]: Left[A] & Right[A] {
+  fun both(x: A): A;
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
     test('a class law that uses an operation projection checks', () {
       // The fixture consumes the stdlib algebra module, so checking it
       // elaborates the module's law fields through the import.

@@ -654,9 +654,13 @@ class _Formatter {
     _write('typeclass ${k.name}');
     _writeLevelParams(k.levelParams);
     _visitTypeParamList(k.typeParams);
-    if (k.superclass != null) {
+    final superclasses = k.superclasses;
+    if (superclasses.isNotEmpty) {
       _write(': ');
-      _writeDoc(_visit(k.superclass!));
+      for (var i = 0; i < superclasses.length; i++) {
+        if (i > 0) _write(' & ');
+        _writeDoc(_visit(superclasses[i]));
+      }
     }
     _space();
     _write('{');

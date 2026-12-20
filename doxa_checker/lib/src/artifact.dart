@@ -210,9 +210,16 @@ Artifact loadArtifact(String path, {String? root}) {
       final methods = map['methods'];
       if (methods is List) {
         final names = _asStringList(methods, 'class.methods');
-        final superclass = map['superclass'];
+        final parents =
+            map.containsKey('superclasses')
+                ? _asStringList(map['superclasses'], 'class.superclasses')
+                : (map['superclass'] is String &&
+                        (map['superclass'] as String).isNotEmpty
+                    ? <String>[map['superclass'] as String]
+                    : const <String>[]);
         fieldNames[id] = [
-          if (superclass is String && superclass.isNotEmpty) '_super',
+          for (var i = 0; i < parents.length; i++)
+            i == 0 ? '_super' : '_super${i + 1}',
           ...names,
         ];
       }

@@ -272,12 +272,16 @@ expands to one name; `*` reaches a `Monoid` or `Ring` projection when a
 constraint supplies the dictionary, while `+` never reaches the classes'
 `add`. `++` elaborates to `append A lhs rhs`, and `=` to `Eq A lhs rhs`.
 Typeclasses cover single-parameter classes, class-qualified projections,
-instance search, explicit type arguments, parameterised instances,
-superclasses with general first-order parent argument patterns and the derived
-parent dictionary, local dictionaries, multi-parameter classes, and default
-method bodies. A default fills an omitted instance method and may reference a
-superclass method and methods declared earlier in the class. The
-forward-reference check scans `by` blocks.
+instance search, explicit type arguments, parameterised instances, one or more
+superclasses separated by `&` with general first-order parent argument
+patterns, `_super`, `_super2`, ... parent fields in declaration order, and the
+derived parent dictionary, local dictionaries, multi-parameter classes, and
+default method bodies. A default fills an omitted instance method and may
+reference methods of its direct superclasses in parent order and methods
+declared earlier in the class. The
+forward-reference check scans `by` blocks. Different parents may declare the
+same method name; ambiguous inherited or bare names report
+`AmbiguousClassMethod`, while a shared ancestor stays one declaring class.
 Quotients have `mk`, `lift`, `Quot.sound`, and `Quot.ind` over a checked
 relation and preserve the carrier's sort over `Type`, `Prop`, and `SProp`;
 the prelude `Eq` is universe-polymorphic at its carrier sort, so `lift`'s
@@ -344,8 +348,9 @@ and `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`
 `andDistribXorRight`. `Ring`
 declares its own `multiply` and `one`; the class-qualified projections keep
 them distinct from `Monoid`'s. `CommRing` is a `Ring` and not an
-`AddCommGroup` because a class has one superclass, and `AddCommMonoid` is
-separate from `AddCommGroup`, so `sumViaComm` takes the monoid form.
+`AddCommGroup` because these library classes each declare one superclass, and
+`AddCommMonoid` is separate from `AddCommGroup`, so `sumViaComm` takes the
+monoid form.
 `doxa_stdlib/lib/stdlib/algebraVec.doxa` declares the pointwise instances for
 the length-indexed vector: `AddMonoid`, `AddGroup`, and `AddCommGroup` when the
 element type has the corresponding additive structure, and `Monoid`,
@@ -384,8 +389,9 @@ declares `Monoid[Rat]` and `CommMonoid[Rat]` from `ratMultiply` and `ratOne`,
 using the multiplicative laws each ring already proves. The entries are
 separate from the ring dictionaries because `Monoid` and `Ring` are separate
 classes: a `Ring` embeds an `AddGroup` and declares its own `multiply` and
-`one`, so a class has one superclass and no `Monoid` dictionary projects out of
-a `Ring` dictionary. `product` lives in `algebraInt.doxa`, and the concrete
+`one`, so these library classes each declare one superclass and no `Monoid`
+dictionary projects out of a `Ring` dictionary. `product` lives in
+`algebraInt.doxa`, and the concrete
 evaluations in the two modules exercise the unit through `product`,
 `Monoid.multiply`, `CommMonoid.multiply`, `product`, `sum`, `square`, and
 `Ring.multiply` at `Int` and `Rat`.

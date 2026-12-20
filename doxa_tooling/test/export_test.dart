@@ -441,6 +441,60 @@ void main() {
     }
   });
 
+  test(
+    'semantic class records emit ordered superclasses for multiple parents',
+    () {
+      final temp = Directory.systemTemp.createTempSync('doxa-export-multi-');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final file = File('${temp.path}/multi.doxa')..writeAsStringSync('''
+data Nat : Type { zero : Nat; }
+typeclass P[A: Type] { fun p(x: A): Nat; }
+typeclass Q[A: Type] { fun q(x: A): Nat; }
+typeclass One[A: Type]: P[A] { fun one(x: A): Nat; }
+typeclass Both[A: Type]: P[A] & Q[A] { fun both(x: A): Nat; }
+''');
+      final result = exportFragment(
+        root: SourceFile(filename: file.path, text: file.readAsStringSync()),
+        allowedModules: {'multi', preludeModuleId},
+        fragmentName: 'multi-v1',
+        outDir: Directory('${temp.path}/out')..createSync(),
+        write: false,
+      );
+      final artifact = _json(result);
+      expect(_semantic(artifact, 'multi/P')['class'], {
+        'id': 'multi/P',
+        'params': ['A'],
+        'superclass': null,
+        'methods': ['p'],
+      });
+      expect(
+        (_semantic(artifact, 'multi/P')['class'] as Map).containsKey(
+          'superclasses',
+        ),
+        isFalse,
+      );
+      expect(_semantic(artifact, 'multi/One')['class'], {
+        'id': 'multi/One',
+        'params': ['A'],
+        'superclass': 'multi/P',
+        'methods': ['one'],
+      });
+      expect(
+        (_semantic(artifact, 'multi/One')['class'] as Map).containsKey(
+          'superclasses',
+        ),
+        isFalse,
+      );
+      expect(_semantic(artifact, 'multi/Both')['class'], {
+        'id': 'multi/Both',
+        'params': ['A'],
+        'superclass': null,
+        'methods': ['both'],
+        'superclasses': ['multi/P', 'multi/Q'],
+      });
+    },
+  );
+
   test('the artifact decoder sees objects, never term strings', () {
     expect(_decodeTerms(_resolvedCore(artifact)), greaterThan(0));
   });

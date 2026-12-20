@@ -1929,10 +1929,10 @@ final Parser<ParseError, SDecl> _typeclassDecl = position<ParseError>().flatMap(
         (name) => _levelParamList.flatMap(
           (levelParams) => _typeParams.optional.flatMap(
             (tps) => _sym(':')
-                .skipThen(_expr)
+                .skipThen(_expr.sepBy1(_sym('&')))
                 .optional
                 .flatMap(
-                  (superclass) => _sym('{')
+                  (superclasses) => _sym('{')
                       .skipThen(_classMethod.thenSkip(_sym(';').optional).many)
                       .thenSkip(_sym('}'))
                       .zip(position<ParseError>())
@@ -1942,7 +1942,7 @@ final Parser<ParseError, SDecl> _typeclassDecl = position<ParseError>().flatMap(
                             name,
                             tps ?? const [],
                             pair.$1,
-                            superclass: superclass,
+                            superclasses: superclasses,
                             levelParams: levelParams,
                           ),
                           DoxaSpan(start, pair.$2),

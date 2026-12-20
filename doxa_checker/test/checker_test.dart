@@ -353,6 +353,70 @@ void main() {
       );
     });
 
+    test('semantic class superclasses build ordered parent field names', () {
+      final multi = _artifactWithInductive(_inductiveRecord(argCount: 4));
+      (multi['semantic']! as Map<String, Object?>)['declarations'] = [
+        {
+          'id': 'test/R',
+          'kind': 'typeclass',
+          'class': {
+            'id': 'test/R',
+            'methods': ['m1', 'm2'],
+            'params': <Object?>[],
+            'superclass': null,
+            'superclasses': ['test/P', 'test/Q'],
+          },
+        },
+      ];
+      expect(
+        loadArtifact(_write(multi).path).globals.data['test/R']!.fieldNames,
+        ['_super', '_super2', 'm1', 'm2'],
+      );
+
+      final single = _artifactWithInductive(_inductiveRecord(argCount: 2));
+      (single['semantic']! as Map<String, Object?>)['declarations'] = [
+        {
+          'id': 'test/R',
+          'kind': 'typeclass',
+          'class': {
+            'id': 'test/R',
+            'methods': ['m'],
+            'params': <Object?>[],
+            'superclass': 'test/P',
+          },
+        },
+      ];
+      expect(
+        loadArtifact(_write(single).path).globals.data['test/R']!.fieldNames,
+        ['_super', 'm'],
+      );
+
+      final malformed = _artifactWithInductive(_inductiveRecord(argCount: 2));
+      (malformed['semantic']! as Map<String, Object?>)['declarations'] = [
+        {
+          'id': 'test/R',
+          'kind': 'typeclass',
+          'class': {
+            'id': 'test/R',
+            'methods': ['m'],
+            'params': <Object?>[],
+            'superclass': null,
+            'superclasses': ['test/P', 2],
+          },
+        },
+      ];
+      expect(
+        () => loadArtifact(_write(malformed).path),
+        throwsA(
+          isA<CheckerError>().having(
+            (error) => error.kind,
+            'kind',
+            'MalformedArtifact',
+          ),
+        ),
+      );
+    });
+
     test('fieldNames rejects wrong length and wrong entry shapes', () {
       final bad = <Map<String, Object?>>[
         _inductiveRecord(fieldNames: ['a', 'b']),

@@ -6,6 +6,71 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Multiple superclasses (item 10, increment 5)**
+
+- `doxa/lib/src/surface.dart` and `doxa/lib/src/parse.dart` accept zero, one,
+  or more direct superclasses after the colon; two or more are separated by
+  `&`, and each parent reference keeps its own source span. `STypeclassKind`
+  carries the ordered parent list `superclasses`, while the existing
+  `superclass` accessor and constructor argument remain a single-parent alias.
+  Zero-parent and single-parent syntax is unchanged. `doxa_tooling/lib/src/format.dart`
+  prints parents joined with `&` and keeps zero- and single-parent output
+  byte-for-byte unchanged.
+- `doxa/lib/src/elab.dart` adds `SuperclassInfo`, one entry per direct
+  superclass carrying the parent class name, dictionary field name, legacy
+  permutation metadata, argument terms, patterns, and surface expressions.
+  `ClassInfo` carries the ordered `superclasses` list and keeps the singular
+  accessors as compatibility views over the first parent. Each parent is
+  validated independently for unknown class, arity, first-order argument
+  patterns, open argument rejection, and parameter coverage; every child class
+  type parameter must occur in each parent's arguments, not merely the union.
+  A duplicate parent class name is rejected with `TypeclassUnsupported` naming
+  the class. Parent references with explicit level applications resolve their
+  class name through `SLevelAppKind`.
+- Dictionary constructors have one field per direct superclass in declaration
+  order, named `_super` for the first and `_super2`, `_super3`, ... for later
+  parents, followed by the method fields. Zero- and single-parent dictionary
+  terms are unchanged. Defaults bind methods from all direct parents in parent
+  order with per-parent argument substitution, and a class with a default
+  method body rejects two distinct declaring classes supplying the same
+  inherited method name while allowing a shared ancestor.
+- Method lookup walks the full superclass graph with cycle protection,
+  deduplicates a shared ancestor, and reports `AmbiguousClassMethod` when
+  distinct parent branches supply different declaring classes for an inherited
+  or bare method name. Explicit parent qualifiers resolve through their
+  declaring classes, and class-law and projection elaboration use the same
+  graph lookup.
+- A subclass instance resolves every direct parent dictionary in declaration
+  order with its own argument terms and a fresh search context, reporting the
+  first missing parent at registration. Derived search iterates each direct
+  subclass's parent entries, matches the entry for the requested class, and
+  projects that entry's `_super` or `_superN` field; specificity, cycle,
+  backstop, and provider-ambiguity behavior is unchanged. Local multi-parent
+  dictionaries derive any ancestor through the graph and the correct parent
+  field.
+- `doxa_tooling/lib/src/export.dart` emits `"superclass": null` and an ordered
+  `"superclasses"` list for two or more parents, and emits the existing zero-
+  and single-parent class records unchanged without a `superclasses` key.
+  `doxa_checker/lib/src/artifact.dart` reads `superclasses` when present,
+  falls back to the legacy `superclass` field, and builds `_super`, `_super2`,
+  ... field names before the method names. `docs/CORE.md` documents the
+  optional semantic field.
+- Tests: `doxa/test/typeclass_test.dart`,
+  `doxa/test/typeclass_elab_test.dart`,
+  `doxa/test/typeclass_completion_test.dart`,
+  `doxa/test/typeclass_namespace_test.dart`,
+  `doxa_tooling/test/format_test.dart`,
+  `doxa_tooling/test/export_test.dart`,
+  `doxa_tooling/test/typeclass_surface_test.dart`, and
+  `doxa_checker/test/checker_test.dart`. Documentation: `SPEC.md`,
+  `docs/tutorial.md`, `docs/LIMIT_DECISIONS.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/RELEASE_NOTES.md`, `docs/RELEASEWORTHY.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/CORE.md`, and `CHANGELOG.md`.
+- No grammar, editor, standard-library source, core term, or schema version
+  changes. The `rational-v1` and `stdlib` export file hashes, core hashes,
+  trust manifests, statement lock, audit results, and independent-checker
+  acceptance are unchanged from the baseline.
+
 **General parent instantiation (item 10, increment 4)**
 
 - Replaced the permutation-only superclass rule in `doxa/lib/src/elab.dart`
