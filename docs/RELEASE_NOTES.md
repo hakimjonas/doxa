@@ -167,8 +167,10 @@ checked programs outside the exported fragments and their trust manifests.
   (`Class.method`), superclasses with the derived parent dictionary,
   multi-parameter classes, local dictionaries, parameterised instances with
   first-order target patterns (closed arguments, repeated parameters, and bare
-  parameter targets), constrained parameters with trailing dictionary
-  arguments, and depth-bounded instance search. A class projection with no explicit
+  parameter targets), specificity-based overlap resolution that selects the
+  unique strictly most-specific match and reports `OverlappingInstances` only
+  for incomparable maximal matches, constrained parameters with trailing
+  dictionary arguments, and depth-bounded instance search. A class projection with no explicit
   method binders after the class parameters solves the class parameters from a
   known expected type before the dictionary is resolved, so `Monoid.one`,
   `AddMonoid.addZero`, and `Ring.one` work as standalone values where the
@@ -218,7 +220,7 @@ checked programs outside the exported fragments and their trust manifests.
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 77 blocks,
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 78 blocks,
   skips 24 marked fragments, and skips 2 marked reproducers
 
 ## Recursion measures
@@ -286,7 +288,8 @@ guard under the hybrid contract: guarded recursive definitions are checked
 against the strict-subterm rule, and definitions with null core recursion,
 including encoded well-founded recursion, stay on the ordinary typing and
 conversion path. The agreed typeclass-system direction is item 10; pattern
-target matching is implemented, and the remaining item 10 work is listed in
+target matching and specificity-based overlap resolution are implemented, and
+the remaining item 10 work is listed in
 [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## What Doxa does not include
@@ -363,15 +366,20 @@ agreed dispositions and the proposed priority map are in
   is compared by conversion. Every instance parameter must occur in a target;
   an undetermined parameter is rejected with `UnsupportedInstanceTarget` and a
   reason naming it. Distinct target patterns may coexist; alpha-equivalent
-  duplicates are rejected at registration with `OverlappingInstances`, and a
-  goal that matches more than one instance reports `OverlappingInstances` at
-  search time. Matching does not allocate metavariables or solve goal
-  metavariables. Export records target patterns with bound nodes, and audit
-  matches `data`, `name`, and `bound` nodes against bracket arguments and
-  leaves other pattern shapes unmatched. The remaining typeclass limits are
-  multiple superclasses and general parent instantiation, explicit overlap
-  priority, cycle-aware search, postponed obligations, dependency-order
-  resolution, and recursive instance methods.
+  duplicates are rejected at registration with `OverlappingInstances`. When
+  several direct instances match a goal, search compares target patterns by
+  specificity, selects the unique strictly most-specific match, and reports
+  `OverlappingInstances` with the maximal bindings only when no unique
+  most-specific match exists. Specificity is computed from target patterns
+  alone and does not backtrack when the selected instance's constraint fails;
+  derived superclass provider ambiguity is unchanged. Matching does not
+  allocate metavariables or solve goal metavariables. Export records target
+  patterns with bound nodes, and audit matches `data`, `name`, and `bound`
+  nodes against bracket arguments with the same specificity policy and leaves
+  other pattern shapes unmatched. The remaining typeclass limits are multiple
+  superclasses and general parent instantiation, explicit priority syntax or
+  ordered fallback, cycle-aware search, postponed obligations,
+  dependency-order resolution, and recursive instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
@@ -383,10 +391,11 @@ agreed dispositions and the proposed priority map are in
   `by` blocks (`doxa/test/typeclass_elab_test.dart:615`). An instance method
   body does not see the instance being defined; recursion is expressed through
   a top-level `fun`, which is subject to the structural-recursion rule. The
-  agreed typeclass-system direction (multiple superclasses, explicit overlap
-  policy, cycle-aware search, dependency-order resolution, and postponed
-  constraints) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 10;
-  target pattern matching is implemented as described above.
+  agreed typeclass-system direction (multiple superclasses, explicit priority
+  syntax or ordered fallback, cycle-aware search, dependency-order resolution,
+  and postponed constraints) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+  item 10; target pattern matching and specificity-based overlap resolution
+  are implemented as described above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement

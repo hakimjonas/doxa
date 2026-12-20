@@ -959,7 +959,8 @@ direct subclasses whose superclass is the requested class, builds the
 subclass goal from the parent goal, searches for the subclass dictionary, and
 projects the embedded parent dictionary. The recursion covers longer chains.
 Two subclass dictionaries providing the same parent report
-`OverlappingInstances`.
+`OverlappingInstances`; direct-instance specificity does not change this
+derived provider ambiguity.
 
 ### Multiple type parameters
 
@@ -1023,11 +1024,31 @@ match.
 Two instances of the same class whose normalized target patterns are
 alpha-equivalent are rejected at registration with `OverlappingInstances`;
 the diagnostic points at the duplicate impl declaration. Distinct target
-patterns may coexist. A goal that matches more than one registered instance
-(for example, a wildcard instance and a closed instance at the same argument
-types) is reported at search time as `OverlappingInstances`, naming each
-binding; the search-time diagnostic points at the use site. Search does not
-prefer the more specific instance.
+patterns may coexist.
+
+A target pattern P is at least as specific as a target pattern Q when P is a
+substitution instance of Q: a mapping from Q's pattern variables to
+subpatterns of P makes every class argument of Q structurally equal to the
+corresponding argument of P, with a repeated Q variable requiring identical P
+subpatterns. Pattern variables in P stay rigid when repeated occurrences are
+compared; two P subpatterns agree only when they have the same pattern
+structure, parameter indices, data and constructor names and levels, and
+normalized closed terms. Closed subterms compare by their normalized
+closed-term keys. A Q variable maps to any P subpattern, a closed Q subterm
+requires a closed P subterm with the same key, and a rigid Q data,
+constructor, or application node requires the same node kind, name, arity,
+and levels in P, recursively.
+
+When a goal matches more than one registered instance, search keeps the
+maximal matches, where a match is maximal when no other match is strictly
+more specific than it. If exactly one maximal match remains, search selects
+it and discharges its constraints. If more than one maximal match remains,
+the maximal matches are incomparable or otherwise have no unique
+most-specific member, and search reports `OverlappingInstances` naming the
+maximal bindings in declaration order at the use site. Specificity is
+computed from target patterns alone and does not backtrack: when the selected
+instance's constraint fails, the inner `NoInstanceFound` propagates instead
+of selecting a less specific instance.
 
 ### Default method bodies
 
@@ -1168,12 +1189,16 @@ target patterns. Matching binds parameters to goal values, compares repeated
 parameter occurrences and closed subterms by definitional equality, matches
 an application pattern against a neutral or stuck-function application value,
 and treats a shape or arity mismatch as no match. Each constraint is discharged
-at the matched type. If more than one direct instance matches, the search reports
-`OverlappingInstances`. When no direct instance matches, the derived search
-described under Superclasses runs. The result applies the instance binding to
-the matched arguments and the resolved dictionaries in binder order. A failed
-inner discharge reports `NoInstanceFound` for the inner class and type. A
-chain longer than the depth bound reports `InstanceSearchDepthExceeded`.
+at the matched type. If more than one direct instance matches, the maximal
+matches under pattern specificity are kept: a unique maximal match is
+selected, and several maximal matches report `OverlappingInstances` naming
+them. Specificity is computed from target patterns alone and does not
+backtrack on constraint failure. When no direct instance matches, the derived
+search described under Superclasses runs. The result applies the instance
+binding to the matched arguments and the resolved dictionaries in binder
+order. A failed inner discharge reports `NoInstanceFound` for the inner class
+and type. A chain longer than the depth bound reports
+`InstanceSearchDepthExceeded`.
 
 Class method projections share the top-level namespace under their
 `Class.method` names, so two classes may declare the same field name. The

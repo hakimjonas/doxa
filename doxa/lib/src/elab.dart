@@ -1569,7 +1569,8 @@ final class NoInstanceFound extends ElabError {
   String toString() => 'NoInstanceFound($className for $targetType @ $span)';
 }
 
-/// Multiple overlapping instances were found for the same type.
+/// Multiple instances match a goal and none is strictly more specific than
+/// the others.
 final class OverlappingInstances extends ElabError {
   /// The typeclass name.
   final String className;
@@ -1577,7 +1578,7 @@ final class OverlappingInstances extends ElabError {
   /// The type that had multiple matching instances.
   final String targetType;
 
-  /// The instance names that overlap.
+  /// The maximal instance names that overlap.
   final List<String> instanceNames;
 
   /// The source location.
@@ -7053,6 +7054,183 @@ final class _InstanceMatch {
   const _InstanceMatch(this.instance, this.substitution);
 }
 
+/// Whether [moreSpecific] is a substitution instance of [lessSpecific].
+///
+/// Each variable of [lessSpecific] maps to one subpattern of [moreSpecific];
+/// repeated variables require structurally equal subpatterns. Closed
+/// subterms compare by their normalized closed-term keys, and rigid data,
+/// constructor, and application nodes require the same node kind, name,
+/// arity, and levels.
+bool _instancePatternMatches(
+  _ElabState state,
+  InstanceTargetPattern moreSpecific,
+  InstanceTargetPattern lessSpecific,
+  Map<int, InstanceTargetPattern> bindings,
+) {
+  if (!lessSpecific.hasParameter) {
+    if (moreSpecific.hasParameter) return false;
+    final moreKey = _instanceTermKey(
+      _normalizeInstanceClosedTerm(moreSpecific.term, state),
+    );
+    final lessKey = _instanceTermKey(
+      _normalizeInstanceClosedTerm(lessSpecific.term, state),
+    );
+    return moreKey == lessKey;
+  }
+  switch (lessSpecific) {
+    case InstancePatternVariable(:final index):
+      final existing = bindings[index];
+      if (existing != null) {
+        return _instancePatternsStructurallyEqual(
+          state,
+          moreSpecific,
+          existing,
+        );
+      }
+      bindings[index] = moreSpecific;
+      return true;
+    case InstancePatternData(:final name, :final args, :final levels):
+      if (moreSpecific is! InstancePatternData) return false;
+      if (moreSpecific.name != name ||
+          moreSpecific.args.length != args.length ||
+          _instanceLevelsKey(moreSpecific.levels) !=
+              _instanceLevelsKey(levels)) {
+        return false;
+      }
+      for (var i = 0; i < args.length; i++) {
+        if (!_instancePatternMatches(
+          state,
+          moreSpecific.args[i],
+          args[i],
+          bindings,
+        )) {
+          return false;
+        }
+      }
+      return true;
+    case InstancePatternConstructor(
+      :final dataName,
+      :final ctorName,
+      :final args,
+      :final levels,
+    ):
+      if (moreSpecific is! InstancePatternConstructor) return false;
+      if (moreSpecific.dataName != dataName ||
+          moreSpecific.ctorName != ctorName ||
+          moreSpecific.args.length != args.length ||
+          _instanceLevelsKey(moreSpecific.levels) !=
+              _instanceLevelsKey(levels)) {
+        return false;
+      }
+      for (var i = 0; i < args.length; i++) {
+        if (!_instancePatternMatches(
+          state,
+          moreSpecific.args[i],
+          args[i],
+          bindings,
+        )) {
+          return false;
+        }
+      }
+      return true;
+    case InstancePatternApplication(:final fn, :final arg):
+      if (moreSpecific is! InstancePatternApplication) return false;
+      return _instancePatternMatches(state, moreSpecific.fn, fn, bindings) &&
+          _instancePatternMatches(state, moreSpecific.arg, arg, bindings);
+    case InstancePatternTerm():
+      return false;
+  }
+}
+
+/// Whether two more-specific subpatterns are structurally equal.
+///
+/// Raw parameter indices are preserved, so two occurrences of a pattern
+/// variable agree only at the same index.
+bool _instancePatternsStructurallyEqual(
+  _ElabState state,
+  InstanceTargetPattern a,
+  InstanceTargetPattern b,
+) {
+  if (!a.hasParameter || !b.hasParameter) {
+    if (a.hasParameter != b.hasParameter) return false;
+    return _instanceTermKey(_normalizeInstanceClosedTerm(a.term, state)) ==
+        _instanceTermKey(_normalizeInstanceClosedTerm(b.term, state));
+  }
+  switch (a) {
+    case InstancePatternVariable(:final index):
+      return b is InstancePatternVariable && b.index == index;
+    case InstancePatternData(:final name, :final args, :final levels):
+      if (b is! InstancePatternData ||
+          b.name != name ||
+          b.args.length != args.length ||
+          _instanceLevelsKey(b.levels) != _instanceLevelsKey(levels)) {
+        return false;
+      }
+      for (var i = 0; i < args.length; i++) {
+        if (!_instancePatternsStructurallyEqual(state, args[i], b.args[i])) {
+          return false;
+        }
+      }
+      return true;
+    case InstancePatternConstructor(
+      :final dataName,
+      :final ctorName,
+      :final args,
+      :final levels,
+    ):
+      if (b is! InstancePatternConstructor ||
+          b.dataName != dataName ||
+          b.ctorName != ctorName ||
+          b.args.length != args.length ||
+          _instanceLevelsKey(b.levels) != _instanceLevelsKey(levels)) {
+        return false;
+      }
+      for (var i = 0; i < args.length; i++) {
+        if (!_instancePatternsStructurallyEqual(state, args[i], b.args[i])) {
+          return false;
+        }
+      }
+      return true;
+    case InstancePatternApplication(:final fn, :final arg):
+      return b is InstancePatternApplication &&
+          _instancePatternsStructurallyEqual(state, fn, b.fn) &&
+          _instancePatternsStructurallyEqual(state, arg, b.arg);
+    case InstancePatternTerm():
+      return false;
+  }
+}
+
+/// Whether target pattern list [moreSpecific] is a substitution instance of
+/// [lessSpecific].
+bool _instancePatternListMatches(
+  _ElabState state,
+  List<InstanceTargetPattern> moreSpecific,
+  List<InstanceTargetPattern> lessSpecific,
+) {
+  if (moreSpecific.length != lessSpecific.length) return false;
+  final bindings = <int, InstanceTargetPattern>{};
+  for (var i = 0; i < moreSpecific.length; i++) {
+    if (!_instancePatternMatches(
+      state,
+      moreSpecific[i],
+      lessSpecific[i],
+      bindings,
+    )) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Whether [moreSpecific] is strictly more specific than [lessSpecific].
+bool _instancePatternListMoreSpecific(
+  _ElabState state,
+  List<InstanceTargetPattern> moreSpecific,
+  List<InstanceTargetPattern> lessSpecific,
+) =>
+    _instancePatternListMatches(state, moreSpecific, lessSpecific) &&
+    !_instancePatternListMatches(state, lessSpecific, moreSpecific);
+
 /// All registered instances of [info] whose target patterns match [goal].
 ///
 /// Each class argument of the goal is matched against the corresponding
@@ -7145,7 +7323,10 @@ Term? _selectInstance(
 
 /// Find a dictionary for [target] in [info]'s instance table.
 ///
-/// A direct instance wins. When none matches, the search considers
+/// When more than one direct instance matches, the maximal matches under
+/// pattern specificity are kept; a unique maximal match is selected, and
+/// several maximal matches raise [OverlappingInstances]. A direct instance
+/// wins. When none matches, the search considers
 /// direct subclasses whose superclass is [info] and projects the embedded
 /// parent dictionary from the subclass dictionary. The subclass goal is
 /// built from the parent goal through the subclass's
@@ -7168,10 +7349,31 @@ Term? _searchInstance(
   if (target is! VData || target.name != info.className) return null;
   final direct = _matchingInstances(state, info, target, span);
   if (direct.length > 1) {
+    final maximal = <_InstanceMatch>[];
+    for (var i = 0; i < direct.length; i++) {
+      final candidate = direct[i];
+      var dominated = false;
+      for (var j = 0; j < direct.length; j++) {
+        if (i == j) continue;
+        final other = direct[j];
+        if (_instancePatternListMoreSpecific(
+          state,
+          other.instance.targetPatterns,
+          candidate.instance.targetPatterns,
+        )) {
+          dominated = true;
+          break;
+        }
+      }
+      if (!dominated) maximal.add(candidate);
+    }
+    if (maximal.length == 1) {
+      return _selectInstance(state, info, maximal.single, target, depth, span);
+    }
     throw OverlappingInstances(
       info.className,
       _renderInstanceGoal(state, target),
-      [for (final match in direct) match.instance.bindingName],
+      [for (final match in maximal) match.instance.bindingName],
       span,
     );
   }

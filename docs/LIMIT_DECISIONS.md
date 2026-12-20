@@ -297,12 +297,22 @@ Legacy-shaped instances keep their binding names and target metadata; new
 shapes receive deterministic suffixes from the normalized pattern. Export
 records target patterns with bound pattern variables; audit matches `data`,
 `name`, and `bound` nodes against bracket arguments, requires repeated
-bindings to agree, and leaves other pattern shapes unmatched. The
-`rational-v1` and `stdlib` core hashes, trust manifests, and statement lock
-are unchanged. Remaining item 10 features: multiple superclasses and parent
-instantiation, overlap policy, cycle-aware search, postponed obligations,
-dependency-order resolution, and recursive instance methods. Tests:
-`doxa/test/parameterised_instance_test.dart`,
+bindings to agree, and leaves other pattern shapes unmatched. Increment 2,
+specificity-based overlap resolution, is implemented. Search compares
+matching direct instances' target patterns by pattern subsumption, keeps the
+maximal matches, selects the unique strictly most-specific match, and reports
+`OverlappingInstances` naming the maximal bindings in declaration order when
+no unique most-specific match exists. Specificity is computed from target
+patterns only and does not backtrack when the selected instance's constraint
+fails; derived superclass provider ambiguity is unchanged. Audit applies the
+same specificity policy over the `data`, `name`, and `bound` target shapes its
+matcher supports. The `rational-v1` and `stdlib` core hashes, trust manifests,
+statement lock, audit results, and independent-checker results are unchanged.
+Specificity was chosen as the overlap policy; explicit priority syntax and
+ordered fallback remain out of scope. Remaining item 10 features: multiple
+superclasses and parent instantiation, cycle-aware search, postponed
+obligations, dependency-order resolution, and recursive instance methods.
+Tests: `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
 `doxa_tooling/test/export_test.dart`, and
@@ -388,9 +398,10 @@ readability, then human-facing product work, with dependencies noted.
    elaboration foundation for typeclass matching, postponed obligations, and
    removing match and constructor workarounds.
 2. **Typeclass system renewal (item 10).** Multiple superclasses, non-linear
-   and closed instance targets, explicit overlap policy, cycle-aware search,
-   and dependency-order resolution; it depends on item 2 for constraints and
-   unification and improves library readability and extension.
+   and closed instance targets, specificity-based overlap resolution (with
+   explicit priority syntax and ordered fallback out of scope), cycle-aware
+   search, and dependency-order resolution; it depends on item 2 for
+   constraints and unification and improves library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,
    per-call obligations, general match and recursor lowering, recursion-aware

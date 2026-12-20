@@ -806,7 +806,7 @@ _Resolution _resolveToken(_ExportData data, String token) {
     );
   }
 
-  final implMatches = <String>[];
+  final implMatches = <({String id, List<Object?> target})>[];
   for (final record in data.semanticById.values) {
     final classInfo = record['class'];
     if (classInfo is! Map<String, Object?>) continue;
@@ -815,9 +815,8 @@ _Resolution _resolveToken(_ExportData data, String token) {
     if (target is! List<Object?>) continue;
     if (!_targetMatches(target, args, data)) continue;
     final id = record['id'];
-    if (id is String) implMatches.add(id);
+    if (id is String) implMatches.add((id: id, target: target));
   }
-  implMatches.sort();
 
   if (implMatches.isEmpty) {
     return _Resolution(
@@ -827,18 +826,35 @@ _Resolution _resolveToken(_ExportData data, String token) {
       kind: _ResolutionKind.noImpl,
     );
   }
-  if (implMatches.length > 1) {
+  final maximal = <({String id, List<Object?> target})>[];
+  for (var i = 0; i < implMatches.length; i++) {
+    final candidate = implMatches[i];
+    var dominated = false;
+    for (var j = 0; j < implMatches.length; j++) {
+      if (i == j) continue;
+      if (_targetStrictlyMoreSpecific(
+        implMatches[j].target,
+        candidate.target,
+      )) {
+        dominated = true;
+        break;
+      }
+    }
+    if (!dominated) maximal.add(candidate);
+  }
+  final maximalIds = [for (final match in maximal) match.id]..sort();
+  if (maximalIds.length == 1) {
     return _Resolution(
       token: token,
-      id: null,
-      matches: implMatches,
-      kind: _ResolutionKind.ambiguous,
+      id: maximalIds.single,
+      matches: maximalIds,
     );
   }
   return _Resolution(
     token: token,
-    id: implMatches.single,
-    matches: implMatches,
+    id: null,
+    matches: maximalIds,
+    kind: _ResolutionKind.ambiguous,
   );
 }
 
@@ -930,6 +946,104 @@ bool _targetMatches(List<Object?> target, List<String> args, _ExportData data) {
     if (!_termMatchesToken(target[i], args[i], data, bindings)) return false;
   }
   return true;
+}
+
+/// Whether [moreSpecific] is a substitution instance of [lessSpecific].
+///
+/// A bound node in [lessSpecific] binds to one subterm of [moreSpecific];
+/// repeated bindings must agree structurally. Closed data and name nodes
+/// compare by id and recursive arguments. Unsupported target term shapes do
+/// not match.
+bool _targetAtLeastAsSpecific(
+  List<Object?> moreSpecific,
+  List<Object?> lessSpecific,
+) {
+  if (moreSpecific.length != lessSpecific.length) return false;
+  final bindings = <int, Map<String, Object?>>{};
+  for (var i = 0; i < moreSpecific.length; i++) {
+    if (!_termAtLeastAsSpecific(moreSpecific[i], lessSpecific[i], bindings)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _targetStrictlyMoreSpecific(
+  List<Object?> moreSpecific,
+  List<Object?> lessSpecific,
+) =>
+    _targetAtLeastAsSpecific(moreSpecific, lessSpecific) &&
+    !_targetAtLeastAsSpecific(lessSpecific, moreSpecific);
+
+bool _termAtLeastAsSpecific(
+  Object? moreSpecific,
+  Object? lessSpecific,
+  Map<int, Map<String, Object?>> bindings,
+) {
+  if (moreSpecific is! Map<String, Object?> ||
+      lessSpecific is! Map<String, Object?>) {
+    return false;
+  }
+  final tag = lessSpecific['tag'];
+  if (tag == 'bound') {
+    final index = lessSpecific['index'];
+    if (index is! int || index < 0) return false;
+    final existing = bindings[index];
+    if (existing != null) {
+      return _targetTermsAgree(existing, moreSpecific);
+    }
+    bindings[index] = moreSpecific;
+    return true;
+  }
+  if (tag == 'name') {
+    final id = lessSpecific['id'];
+    if (id is! String) return false;
+    return moreSpecific['tag'] == 'name' && moreSpecific['id'] == id;
+  }
+  if (tag == 'data') {
+    final id = lessSpecific['id'];
+    if (id is! String) return false;
+    if (moreSpecific['tag'] != 'data' || moreSpecific['id'] != id) {
+      return false;
+    }
+    final lessArgs = lessSpecific['args'];
+    final moreArgs = moreSpecific['args'];
+    if (lessArgs is! List<Object?> || moreArgs is! List<Object?>) {
+      return false;
+    }
+    if (lessArgs.length != moreArgs.length) return false;
+    for (var i = 0; i < lessArgs.length; i++) {
+      if (!_termAtLeastAsSpecific(moreArgs[i], lessArgs[i], bindings)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+bool _targetTermsAgree(Map<String, Object?> a, Map<String, Object?> b) {
+  final tag = a['tag'];
+  if (tag != b['tag']) return false;
+  if (tag == 'bound') return a['index'] == b['index'];
+  if (tag == 'name') return a['id'] == b['id'];
+  if (tag == 'data') {
+    if (a['id'] != b['id']) return false;
+    final aArgs = a['args'];
+    final bArgs = b['args'];
+    if (aArgs is! List<Object?> || bArgs is! List<Object?>) return false;
+    if (aArgs.length != bArgs.length) return false;
+    for (var i = 0; i < aArgs.length; i++) {
+      final aArg = aArgs[i];
+      final bArg = bArgs[i];
+      if (aArg is! Map<String, Object?> || bArg is! Map<String, Object?>) {
+        return false;
+      }
+      if (!_targetTermsAgree(aArg, bArg)) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 bool _termMatchesToken(
@@ -1031,7 +1145,7 @@ String _resolutionMessage(String kind, _Resolution resolution) {
     return 'no impl matches the class and target';
   }
   if (kind == 'ambiguous-instance') {
-    return 'more than one impl matches the class and target';
+    return 'more than one maximal impl matches the class and target';
   }
   return resolution.matches.isEmpty
       ? 'token does not match any export declaration'
