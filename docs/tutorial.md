@@ -1414,9 +1414,15 @@ This slice has these limits:
   subclass. Direct instances that both match are resolved by target-pattern
   specificity: a unique most-specific match is selected, incomparable maximal
   matches report `OverlappingInstances`, and specificity does not backtrack on
-  constraint failure. Search is depth-bounded at 8. A miss is reported with
-  `NoInstanceFound`, naming the class and type. A chain past the bound is
-  reported with `InstanceSearchDepthExceeded`.
+  constraint failure. Search detects cycles along the current path: re-entering
+  an active goal reports `InstanceSearchCycle`, naming the class and target,
+  while a repeated goal in an independent sibling branch is not a cycle. A
+  non-cyclic chain that exhausts the configured search backstop reports
+  `InstanceSearchDepthExceeded` with the backstop value; the backstop defaults
+  to 64 and is configured through `ImportState.instanceSearchBackstop` or the
+  optional `instanceSearchBackstop` parameter of `checkProgram` and
+  `elabProgram`. A miss is reported with `NoInstanceFound`, naming the class
+  and type.
 
 These limits describe current behavior. The agreed typeclass-system direction
 is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 10.

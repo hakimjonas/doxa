@@ -1016,6 +1016,17 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  None is strictly more specific than the others; make the targets '
         'comparable or remove an overlap.',
       );
+    case InstanceSearchCycle(:final className, :final targetType, :final span):
+      sb.writeln("${c.error('error')}: instance search cycle");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  Searching for "$className" at "$targetType" revisits an active '
+        'goal.',
+      );
+      sb.writeln(
+        '  The instance chain is cyclic; the search is stopped rather than '
+        'repeated.',
+      );
     case InstanceSearchDepthExceeded(
       :final className,
       :final targetType,
@@ -1025,12 +1036,12 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.writeln("${c.error('error')}: instance search depth exceeded");
       sb.write(source.formatContext(span, color: c));
       sb.writeln(
-        '  Searching for "$className" at "$targetType" exceeded the depth '
-        'bound of $depth.',
+        '  Searching for "$className" at "$targetType" exhausted the instance '
+        'search backstop of $depth.',
       );
       sb.writeln(
-        '  The instance chain is too deep; the search is stopped rather '
-        'than continued.',
+        '  The non-cyclic instance chain is longer than the configured '
+        'search budget; the search is stopped rather than continued.',
       );
     case UnknownLevelVariable(:final name, :final span):
       sb.writeln("${c.error('error')}: unknown level variable");

@@ -960,7 +960,10 @@ subclass goal from the parent goal, searches for the subclass dictionary, and
 projects the embedded parent dictionary. The recursion covers longer chains.
 Two subclass dictionaries providing the same parent report
 `OverlappingInstances`; direct-instance specificity does not change this
-derived provider ambiguity.
+derived provider ambiguity. A cycle from one direct subclass provider is
+treated as a failed provider so another direct subclass can still be tried.
+When no provider succeeds and at least one cycle occurred, the first cycle is
+reported; otherwise the first missing-instance error is reported.
 
 ### Multiple type parameters
 
@@ -1139,14 +1142,22 @@ and the dictionary is filled by instance search: `same Nat zero zero` supplies
 A call-site dictionary is filled by matching the goal's class arguments
 against the registered instances' target patterns over the instance's type
 parameters. Each constraint the instance declares is discharged recursively at
-the matched type, with the depth bound decremented.
+the matched type, consuming one unit of the search backstop.
 A direct instance is preferred; when none matches, the derived superclass
 search runs.
-Search is depth-bounded at 8. A parameter that is itself class-constrained in
-the local context supplies its dictionary without a search. A failed search
-is an error that names the class and the target type; a failed inner
-constraint names the inner class and inner type. The elaborator does not
-defer the dictionary through an unsolved metavariable.
+Instance search detects cycles along the current path: a goal is identified by
+its class name and its canonical quoted target, and re-entering a goal that is
+already active on the path reports `InstanceSearchCycle` with the class and
+target before matching it again. The active stack is local to one top-level
+search and path-local, so a repeated goal in an independent sibling branch is
+not a cycle. A parameter that is itself class-constrained in the local context
+supplies its dictionary without a search. A failed search is an error that
+names the class and the target type; a failed inner constraint names the inner
+class and inner type. A non-cyclic chain that exhausts the configured
+`ImportState.instanceSearchBackstop`, which defaults to
+`defaultInstanceSearchBackstop = 64`, reports `InstanceSearchDepthExceeded`
+with the configured backstop value. The elaborator does not defer the
+dictionary through an unsolved metavariable.
 
 An `impl` may declare its own type parameters between `impl` and the class
 reference, using the same group syntax as `fun`. A parameter group is
@@ -1197,8 +1208,9 @@ backtrack on constraint failure. When no direct instance matches, the derived
 search described under Superclasses runs. The result applies the instance
 binding to the matched arguments and the resolved dictionaries in binder
 order. A failed inner discharge reports `NoInstanceFound` for the inner class
-and type. A chain longer than the depth bound reports
-`InstanceSearchDepthExceeded`.
+and type. Re-entering an active goal reports `InstanceSearchCycle` for that
+class and target. A non-cyclic chain that exhausts the configured search
+backstop reports `InstanceSearchDepthExceeded` with the backstop value.
 
 Class method projections share the top-level namespace under their
 `Class.method` names, so two classes may declare the same field name. The

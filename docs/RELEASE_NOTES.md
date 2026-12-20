@@ -170,7 +170,8 @@ checked programs outside the exported fragments and their trust manifests.
   parameter targets), specificity-based overlap resolution that selects the
   unique strictly most-specific match and reports `OverlappingInstances` only
   for incomparable maximal matches, constrained parameters with trailing
-  dictionary arguments, and depth-bounded instance search. A class projection with no explicit
+  dictionary arguments, and cycle-aware instance search with a configurable
+  backstop (default 64). A class projection with no explicit
   method binders after the class parameters solves the class parameters from a
   known expected type before the dictionary is resolved, so `Monoid.one`,
   `AddMonoid.addZero`, and `Ring.one` work as standalone values where the
@@ -376,9 +377,19 @@ agreed dispositions and the proposed priority map are in
   allocate metavariables or solve goal metavariables. Export records target
   patterns with bound nodes, and audit matches `data`, `name`, and `bound`
   nodes against bracket arguments with the same specificity policy and leaves
-  other pattern shapes unmatched. The remaining typeclass limits are multiple
-  superclasses and general parent instantiation, explicit priority syntax or
-  ordered fallback, cycle-aware search, postponed obligations,
+  other pattern shapes unmatched. Search detects cycles along the current
+  path and reports `InstanceSearchCycle` naming the class and target when a
+  goal is re-entered, while a repeated goal in an independent sibling branch
+  is not a cycle. A non-cyclic chain that exhausts the configured backstop
+  reports `InstanceSearchDepthExceeded` with the backstop value; the default
+  backstop is 64 and is configured through
+  `ImportState.instanceSearchBackstop` or the optional
+  `instanceSearchBackstop` parameter of `checkProgram` and `elabProgram`. A
+  cycle from one direct subclass provider is treated as a failed provider so
+  another direct subclass can still be tried; when no provider succeeds and
+  at least one cycle occurred, the first cycle is reported. The remaining
+  typeclass limits are multiple superclasses and general parent instantiation,
+  explicit priority syntax or ordered fallback, postponed obligations,
   dependency-order resolution, and recursive instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
@@ -392,10 +403,11 @@ agreed dispositions and the proposed priority map are in
   body does not see the instance being defined; recursion is expressed through
   a top-level `fun`, which is subject to the structural-recursion rule. The
   agreed typeclass-system direction (multiple superclasses, explicit priority
-  syntax or ordered fallback, cycle-aware search, dependency-order resolution,
-  and postponed constraints) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-  item 10; target pattern matching and specificity-based overlap resolution
-  are implemented as described above.
+  syntax or ordered fallback, dependency-order resolution, and postponed
+  constraints) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+  item 10; target pattern matching, specificity-based overlap resolution, and
+  cycle-aware search with a configurable backstop are implemented as described
+  above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement

@@ -700,32 +700,56 @@ val localResult: Bool := localList (cons zero nil)
       },
     );
 
-    test('a chain deeper than the bound reports the depth diagnostic', () {
+    test('a deep non-cyclic nested List chain reduces successfully', () {
       var deep = 'Nat';
-      for (var i = 0; i < 9; i++) {
+      for (var i = 0; i < 10; i++) {
         deep = 'List ($deep)';
       }
-      final source = _program('''
+      final env = checkProgram(
+        pp(
+          _program('''
+$_natInstance
+$_listInstance
+val deep: $deep := nil
+val ok: Bool := equals deep deep
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'ok')), 'true_');
+    }, timeout: const Timeout(Duration(seconds: 5)));
+
+    test(
+      'a chain past the configured backstop reports the depth diagnostic',
+      () {
+        var deep = 'Nat';
+        for (var i = 0; i < 5; i++) {
+          deep = 'List ($deep)';
+        }
+        final source = _program('''
 $_natInstance
 $_listInstance
 val deep: $deep := nil
 val bad: Bool := equals deep deep
 ''');
-      final use = source.indexOf('equals deep deep');
-      expect(
-        () => checkProgram(pp(source)),
-        throwsA(
-          isA<InstanceSearchDepthExceeded>()
-              .having((e) => e.className, 'className', 'Eqb')
-              .having((e) => e.depth, 'depth', 8)
-              .having(
-                (e) => e.span,
-                'span',
-                DoxaSpan(use, use + 'equals deep deep'.length),
-              ),
-        ),
-      );
-    }, timeout: const Timeout(Duration(seconds: 5)));
+        final use = source.indexOf('equals deep deep');
+        expect(
+          () => checkProgram(pp(source), instanceSearchBackstop: 4),
+          throwsA(
+            isA<InstanceSearchDepthExceeded>()
+                .having((e) => e.className, 'className', 'Eqb')
+                .having((e) => e.targetType, 'targetType', 'List Nat')
+                .having((e) => e.depth, 'depth', 4)
+                .having(
+                  (e) => e.span,
+                  'span',
+                  DoxaSpan(use, use + 'equals deep deep'.length),
+                ),
+          ),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 5)),
+    );
 
     test('the instance body uses the element dictionary, including through '
         'a constrained call', () {
@@ -741,6 +765,154 @@ val r: Bool := sameList Nat (cons zero nil) (cons zero nil)
       );
 
       expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+    });
+  });
+
+  group('instance search termination', () {
+    test('a self-cycle reports InstanceSearchCycle', () {
+      final source = _program('''
+typeclass Loop[A: Type] {
+  fun loop(x: A): Bool;
+}
+impl[A: Loop] Loop[A] {
+  fun loop(x: A): Bool := true_;
+}
+val bad: Bool := loop zero
+''');
+      final use = source.indexOf('loop zero');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<InstanceSearchCycle>()
+              .having((e) => e.className, 'className', 'Loop')
+              .having((e) => e.targetType, 'targetType', 'Nat')
+              .having(
+                (e) => e.span,
+                'span',
+                DoxaSpan(use, use + 'loop zero'.length),
+              ),
+        ),
+      );
+    }, timeout: const Timeout(Duration(seconds: 5)));
+
+    test('a mutual cycle between two classes reports InstanceSearchCycle', () {
+      final source = _program('''
+typeclass Ping[A: Type] {
+  fun ping(x: A): Bool;
+}
+typeclass Pong[A: Type] {
+  fun pong(x: A): Bool;
+}
+impl[A: Pong] Ping[A] {
+  fun ping(x: A): Bool := true_;
+}
+impl[A: Ping] Pong[A] {
+  fun pong(x: A): Bool := true_;
+}
+val bad: Bool := ping zero
+''');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<InstanceSearchCycle>()
+              .having((e) => e.className, 'className', 'Ping')
+              .having((e) => e.targetType, 'targetType', 'Nat'),
+        ),
+      );
+    }, timeout: const Timeout(Duration(seconds: 5)));
+
+    test('a cycle in the only derived subclass provider is reported', () {
+      final source = _program('''
+typeclass Base[A: Type] {
+  fun base(x: A): Bool;
+}
+typeclass Sub[A: Type]: Base[A] {
+  fun sub(x: A): Bool;
+}
+impl[A: Base] Sub[A] {
+  fun sub(x: A): Bool := true_;
+}
+val bad: Bool := base zero
+''');
+      final use = source.indexOf('base zero');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<InstanceSearchCycle>()
+              .having((e) => e.className, 'className', 'Base')
+              .having((e) => e.targetType, 'targetType', 'Nat')
+              .having(
+                (e) => e.span,
+                'span',
+                DoxaSpan(use, use + 'base zero'.length),
+              ),
+        ),
+      );
+    }, timeout: const Timeout(Duration(seconds: 5)));
+
+    test('another direct subclass provider still succeeds after a cycle', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Base[A: Type] {
+  fun base(x: A): Bool;
+}
+typeclass Bad[A: Type]: Base[A] {
+  fun bad(x: A): Bool;
+}
+typeclass Good[A: Type]: Base[A] {
+  fun good(x: A): Bool;
+}
+impl[A: Base] Bad[A] {
+  fun bad(x: A): Bool := true_;
+}
+fun viaGood[A: Type](d: Good A, x: A): Bool := base x
+'''),
+        ),
+      );
+
+      expect(env.bindings.any((b) => b.name == 'viaGood'), isTrue);
+    }, timeout: const Timeout(Duration(seconds: 5)));
+
+    test('ImportState validates and defaults the search backstop', () {
+      expect(
+        ImportState().instanceSearchBackstop,
+        defaultInstanceSearchBackstop,
+      );
+      expect(ImportState(instanceSearchBackstop: 3).instanceSearchBackstop, 3);
+      expect(() => ImportState(instanceSearchBackstop: 0), throwsArgumentError);
+      expect(
+        () => ImportState(instanceSearchBackstop: -2),
+        throwsArgumentError,
+      );
+    });
+
+    test('elabProgram honors and preserves the configured backstop', () {
+      var deep = 'Nat';
+      for (var i = 0; i < 5; i++) {
+        deep = 'List ($deep)';
+      }
+      final source = _program('''
+$_natInstance
+$_listInstance
+val deep: $deep := nil
+val bad: Bool := equals deep deep
+''');
+      expect(
+        () => elabProgram(pp(source), instanceSearchBackstop: 4),
+        throwsA(
+          isA<InstanceSearchDepthExceeded>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', 'List Nat')
+              .having((e) => e.depth, 'depth', 4),
+        ),
+      );
+
+      final env = elabProgram(
+        pp(_program('val x: Bool := true_')),
+        instanceSearchBackstop: 7,
+      );
+      expect(env.importState.instanceSearchBackstop, 7);
     });
   });
 
