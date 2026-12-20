@@ -32,7 +32,7 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1144 | `cd doxa && dart test` |
+| Kernel tests | 1150 | `cd doxa && dart test` |
 | Tooling tests | 1114 | `cd doxa_tooling && dart test` |
 | Checker tests | 153 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
@@ -202,7 +202,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Declarations, instances, and instance search | **Done** |
 | Parameterised instances and recursive dictionary discharge | **Done** |
 | Multi-method classes | **Done** |
-| Superclasses | **Done** |
+| Superclasses | **Done** (general parent argument patterns) |
 | Local instances | **Done** |
 | Class-qualified projections and bare-name resolution | **Done** |
 | `Ring` and the `Ring[Int]` instance | **Done** |

@@ -1702,9 +1702,25 @@ final class ClassInfo {
   final String? superclassName;
 
   /// The class's type parameter names in the order the superclass
-  /// reference applies them. A permutation of [typeParams] when
-  /// [superclassName] is non-null; empty otherwise.
+  /// reference applies them when the parent arguments are a permutation
+  /// of [typeParams]. Empty when [superclassName] is null or the parent
+  /// arguments are not a permutation. Retained for compatibility with
+  /// permutation-shaped consumers; general parent handling uses
+  /// [superclassArgumentTerms], [superclassArgumentPatterns], and
+  /// [superclassArgumentExprs].
   final List<String> superclassParameters;
+
+  /// Elaborated parent argument terms in parent parameter order, over the
+  /// class type parameters. Empty when [superclassName] is null.
+  final List<Term> superclassArgumentTerms;
+
+  /// Matchable patterns for the parent arguments over the class type
+  /// parameters. Empty when [superclassName] is null.
+  final List<InstanceTargetPattern> superclassArgumentPatterns;
+
+  /// Surface parent argument expressions in parent parameter order.
+  /// Empty when [superclassName] is null.
+  final List<SExpr> superclassArgumentExprs;
 
   /// Registered instances for this class.
   final List<InstanceInfo> instances;
@@ -1717,6 +1733,9 @@ final class ClassInfo {
     this.defaults = const {},
     this.superclassName,
     this.superclassParameters = const [],
+    this.superclassArgumentTerms = const [],
+    this.superclassArgumentPatterns = const [],
+    this.superclassArgumentExprs = const [],
     this.instances = const [],
   });
 
@@ -1728,6 +1747,9 @@ final class ClassInfo {
     defaults: defaults,
     superclassName: superclassName,
     superclassParameters: superclassParameters,
+    superclassArgumentTerms: superclassArgumentTerms,
+    superclassArgumentPatterns: superclassArgumentPatterns,
+    superclassArgumentExprs: superclassArgumentExprs,
     instances: [...instances, info],
   );
 }
@@ -7447,9 +7469,9 @@ Term? _selectInstance(
 /// several maximal matches raise [OverlappingInstances]. A direct instance
 /// wins. When none matches, the search considers
 /// direct subclasses whose superclass is [info] and projects the embedded
-/// parent dictionary from the subclass dictionary. The subclass goal is
-/// built from the parent goal through the subclass's
-/// [ClassInfo.superclassParameters]; the recursion covers longer chains.
+/// parent dictionary from the subclass dictionary. Each direct subclass's
+/// parent argument patterns are matched against the goal's class arguments
+/// to build the subclass goal; the recursion covers longer chains.
 ///
 /// Each constraint is discharged recursively at the type bound to its
 /// parameter, consuming one backstop unit. A failed inner discharge raises
@@ -7530,6 +7552,11 @@ String _instanceGoalKey(_ElabState state, ClassInfo info, VData target) =>
 /// Search direct subclasses of [info] for a dictionary that embeds the
 /// requested parent dictionary.
 ///
+/// Each direct subclass's parent argument patterns are matched against the
+/// goal's class arguments over one substitution map. Every subclass type
+/// parameter must be bound; the subclass goal is built from the solved
+/// values in the subclass's type-parameter order.
+///
 /// A cycle from one subclass provider is treated as a failed provider so
 /// another direct subclass can still be tried. When no provider succeeds,
 /// the first cycle is thrown if one occurred; otherwise the first
@@ -7557,17 +7584,28 @@ Term? _derivedSearch(
   for (final subclass in state.topEnv.classRegistry.values) {
     if (subclass.className == info.className) continue;
     if (subclass.superclassName != info.className) continue;
-    final subArgs = <Value>[];
-    var derivable = true;
-    for (final parameter in subclass.typeParams) {
-      final index = subclass.superclassParameters.indexOf(parameter);
-      if (index < 0 || index >= goal.args.length) {
-        derivable = false;
-        break;
-      }
-      subArgs.add(goal.args[index]);
+    if (subclass.superclassArgumentPatterns.length != goal.args.length) {
+      continue;
     }
-    if (!derivable) continue;
+    final substitution = <int, Value>{};
+    final levelArgs = _parentPatternLevelArgs(state, subclass);
+    var matched = true;
+    for (var i = 0; i < goal.args.length && matched; i++) {
+      final arg = _forceInstanceArg(state, goal.args[i]);
+      matched = _matchInstancePattern(
+        state,
+        subclass.superclassArgumentPatterns[i],
+        arg,
+        substitution,
+        levelArgs,
+        span,
+      );
+    }
+    if (!matched) continue;
+    if (substitution.length != subclass.typeParams.length) continue;
+    final subArgs = <Value>[
+      for (var i = 0; i < subclass.typeParams.length; i++) substitution[i]!,
+    ];
     final subGoal = VData(subclass.className, subArgs);
     final local = _localDictionaryIndex(state, subclass.className, subGoal);
     if (local != null) {
@@ -7609,6 +7647,21 @@ Term? _derivedSearch(
   if (firstCycle != null) throw firstCycle;
   if (firstError != null) throw firstError;
   return null;
+}
+
+/// Level arguments for matching a subclass's parent argument patterns.
+///
+/// Parent patterns are elaborated in the subclass declaration's level scope.
+/// Derived search has no level assignment for that declaration, and the
+/// previous permutation rule did not constrain levels, so each class level
+/// parameter maps to an undetermined sentinel that makes an explicit
+/// class-level pattern level skip the level comparison rather than
+/// introduce new level inference.
+List<Level> _parentPatternLevelArgs(_ElabState state, ClassInfo subclass) {
+  final count =
+      state.topEnv.lookupData(subclass.className)?.levelParams.length ?? 0;
+  if (count == 0) return const <Level>[];
+  return [for (var i = 0; i < count; i++) LMeta(-1 - i)];
 }
 
 /// Resolve a solved meta at the head of an instance argument.
@@ -9152,6 +9205,9 @@ DeclResult _elabTypeclass(
   final parameterSet = paramNames.toSet();
   String? superclassName;
   var superclassParameters = const <String>[];
+  var superclassArgumentExprs = const <SExpr>[];
+  var superclassArgumentTerms = const <Term>[];
+  var superclassArgumentPatterns = const <InstanceTargetPattern>[];
   if (superclass != null) {
     final (parentName, parentArgs) = _typeclassRefSpine(superclass);
     final parentInfo = topEnv.classRegistry[parentName];
@@ -9166,42 +9222,80 @@ DeclResult _elabTypeclass(
         superclass.span,
       );
     }
-    final parentParameters = <String>[];
-    final seen = <String>{};
+    final parentBinders = <_FunBinder>[
+      for (final tp in typeParams)
+        _FunBinder(
+          tp.$1,
+          tp.$2 ?? const SExpr(STypeKind(null), DoxaSpan.synthetic),
+          Icit.implicit,
+        ),
+    ];
+    final (parentState, _) = _pushBinders(
+      _shimState(topEnv, const _LocalNil(), metas: metas),
+      parentBinders,
+    );
+    final terms = <Term>[];
     for (final arg in parentArgs) {
-      final argName =
-          arg.kind is SIdentKind ? (arg.kind as SIdentKind).name : null;
-      if (argName == null || !parameterSet.contains(argName)) {
-        throw TypeclassUnsupported(
-          span,
-          reason:
-              'the superclass "$parentName" must be applied to the class '
-              'type parameters; the argument is not one of '
-              '${paramNames.join(", ")}',
-        );
+      final (term, sort) = _inferExpr(parentState, arg);
+      if (sort is! VType && sort is! VProp && sort is! VSProp) {
+        throw NotAType(sort);
       }
-      if (!seen.add(argName)) {
-        throw TypeclassUnsupported(
-          span,
-          reason:
-              'the superclass "$parentName" repeats the class parameter '
-              '"$argName"',
-        );
-      }
-      parentParameters.add(argName);
+      terms.add(
+        metas != null
+            ? inlineSolvedMetas(term, metas, outerDepth: parentState.ctx.level)
+            : term,
+      );
     }
-    for (final param in paramNames) {
-      if (!seen.contains(param)) {
+    final patterns = <InstanceTargetPattern>[];
+    for (var i = 0; i < terms.length; i++) {
+      patterns.add(
+        _buildInstanceTargetPattern(
+          terms[i],
+          totalBinders: parentState.ctx.level,
+          parameterCount: paramNames.length,
+          reject:
+              (reason) => TypeclassUnsupported(superclass.span, reason: reason),
+          targetLabel: 'the superclass "$parentName" argument ${i + 1}',
+          parameterLabel: 'a class type parameter',
+          parametersLabel: 'the class type parameters',
+        ),
+      );
+    }
+    final usedParameters = <int>{};
+    for (final pattern in patterns) {
+      _collectInstancePatternParameters(pattern, usedParameters);
+    }
+    for (var i = 0; i < paramNames.length; i++) {
+      if (!usedParameters.contains(i)) {
         throw TypeclassUnsupported(
-          span,
+          superclass.span,
           reason:
-              'the class parameter "$param" does not appear in the '
+              'the class parameter "${paramNames[i]}" does not appear in the '
               'superclass "$parentName"; search could not derive it',
         );
       }
     }
+    final legacyParameters = <String>[];
+    final seenLegacy = <String>{};
+    var legacyPermutation = true;
+    for (final arg in parentArgs) {
+      final argName =
+          arg.kind is SIdentKind ? (arg.kind as SIdentKind).name : null;
+      if (argName == null ||
+          !parameterSet.contains(argName) ||
+          !seenLegacy.add(argName)) {
+        legacyPermutation = false;
+        break;
+      }
+      legacyParameters.add(argName);
+    }
+    if (legacyPermutation && legacyParameters.length == paramNames.length) {
+      superclassParameters = legacyParameters;
+    }
     superclassName = parentName;
-    superclassParameters = parentParameters;
+    superclassArgumentExprs = parentArgs;
+    superclassArgumentTerms = terms;
+    superclassArgumentPatterns = patterns;
   }
   final seenMethods = <String, DoxaSpan>{};
   for (final method in methods) {
@@ -9267,7 +9361,7 @@ DeclResult _elabTypeclass(
       methods.sublist(0, i),
       method,
       superclassInfo: superclassInfo,
-      superclassParameters: superclassParameters,
+      superclassArgumentExprs: superclassArgumentExprs,
       metas: metas,
     );
     // A default body may contain a `by` block, whose tactics allocate
@@ -9353,6 +9447,9 @@ DeclResult _elabTypeclass(
     defaults: defaults,
     superclassName: superclassName,
     superclassParameters: superclassParameters,
+    superclassArgumentTerms: superclassArgumentTerms,
+    superclassArgumentPatterns: superclassArgumentPatterns,
+    superclassArgumentExprs: superclassArgumentExprs,
   );
 
   final projections = <TopBinding>[];
@@ -9483,7 +9580,7 @@ Term _elaborateClassDefault(
   List<SClassMethod> earlierMethods,
   SClassMethod method, {
   ClassInfo? superclassInfo,
-  List<String> superclassParameters = const [],
+  List<SExpr> superclassArgumentExprs = const [],
   MetaContext? metas,
 }) {
   var state = _shimState(topEnv, const _LocalNil(), metas: metas);
@@ -9507,22 +9604,22 @@ Term _elaborateClassDefault(
   // field as an explicit parameter, so a bare parent method name in the
   // default resolves to that parameter instead of a projection that
   // would need a parent dictionary in scope. The parent method types are
-  // written in the parent's type parameter names; [_parentTypeScope]
-  // names the class binders the same way for this elaboration.
+  // written in the parent's type parameter names; substitute the child's
+  // parent argument expressions for those names before elaboration.
   if (superclassInfo != null) {
+    final replacements = <String, SExpr>{
+      for (var i = 0; i < superclassInfo.typeParams.length; i++)
+        superclassInfo.typeParams[i]: superclassArgumentExprs[i],
+    };
     final parentBinders = <_FunBinder>[
       for (final parentMethod in superclassInfo.methods)
-        _FunBinder(parentMethod.$1, parentMethod.$2, Icit.explicit),
+        _FunBinder(
+          parentMethod.$1,
+          _substituteParentTypeParams(parentMethod.$2, replacements),
+          Icit.explicit,
+        ),
     ];
-    final (afterParent, parentDomains) = _pushBindersWithNames(
-      state,
-      _parentTypeScope(
-        typeParams: [for (final tp in typeParams) tp.$1],
-        superclassInfo: superclassInfo,
-        superclassParameters: superclassParameters,
-      ),
-      parentBinders,
-    );
+    final (afterParent, parentDomains) = _pushBinders(state, parentBinders);
     state = afterParent;
     binders.addAll(parentBinders);
     domains.addAll(parentDomains);
@@ -9549,66 +9646,403 @@ Term _elaborateClassDefault(
   return _wrapLambdas(domains, binders, body);
 }
 
-/// Name the already-pushed class binders as the superclass names them.
+/// Substitute the superclass type parameters in a parent method type.
 ///
-/// A parent method's declared type uses the parent's type parameter
-/// names. The class binders are in scope under the class's names, so this
-/// scope pairs each class binder position with the parent name applied at
-/// that position. The parent parameters are a permutation of the class
-/// parameters; [_elabTypeclass] has already rejected a parent reference
-/// that is not one of them.
-_LocalScope _parentTypeScope({
-  required List<String> typeParams,
-  required ClassInfo superclassInfo,
-  required List<String> superclassParameters,
-}) {
-  _LocalScope scope = const _LocalNil();
-  for (final parameter in typeParams) {
-    final index = superclassParameters.indexOf(parameter);
-    if (index < 0 || index >= superclassInfo.typeParams.length) {
-      throw StateError(
-        'superclass "${superclassInfo.className}" has no parameter for '
-        '"$parameter"',
-      );
-    }
-    scope = scope.push(superclassInfo.typeParams[index]);
+/// [replacements] maps each parent type parameter name to the child class's
+/// parent argument expression. Free occurrences of a parameter name are
+/// replaced. A binder introduced by a Pi, lambda, let, match arm, or tactic
+/// step shadows a same-named parameter from its scope on. A binder whose
+/// name occurs free in an active replacement is renamed to a fresh name so
+/// substitution does not capture it.
+SExpr _substituteParentTypeParams(SExpr expr, Map<String, SExpr> replacements) {
+  if (replacements.isEmpty) return expr;
+  final replacementFree = <String, Set<String>>{
+    for (final entry in replacements.entries)
+      entry.key: _surfaceFreeNames(entry.value),
+  };
+  final used = <String>{};
+  _collectAllSurfaceNames(expr, used);
+  for (final replacement in replacements.values) {
+    _collectAllSurfaceNames(replacement, used);
   }
-  return scope;
+  final state = _ParentSubstState(
+    replacements: replacements,
+    active: replacements.keys.toSet(),
+    replacementFree: replacementFree,
+    renames: const <String, String>{},
+    used: used,
+  );
+  return state.walk(expr);
 }
 
-/// Push [binders] onto [state] while elaborating each binder type under
-/// [names].
-///
-/// [names] starts as the same binders as [state] but with different
-/// source names: it resolves a parent method's declared type, which is
-/// written in the superclass's parameter names. Each pushed binder keeps
-/// the two states in lockstep, so a later parent method type also sees the
-/// earlier parent methods by name.
-(_ElabState, List<Term>) _pushBindersWithNames(
-  _ElabState state,
-  _LocalScope names,
-  List<_FunBinder> binders,
-) {
-  final domains = <Term>[];
-  var nameState = _ElabState(
-    state.topEnv,
-    state.ctx,
-    names,
-    currentClass: state.currentClass,
-  );
-  for (final b in binders) {
-    final (domT, _) = _inferExpr(nameState, b.type);
-    final domV = eval(domT, state.ctx.env);
-    domains.add(domT);
-    state = state.push(b.name, domV, b.span);
-    nameState = _ElabState(
-      state.topEnv,
-      state.ctx,
-      nameState.names.push(b.name, b.span),
-      currentClass: state.currentClass,
+/// Free identifier names of a surface expression.
+Set<String> _surfaceFreeNames(SExpr expr) {
+  final names = <String>{};
+  _forEachSurfaceIdent(expr, (name, _) => names.add(name));
+  return names;
+}
+
+/// Every identifier or binder name appearing in a surface expression.
+void _collectAllSurfaceNames(SExpr expr, Set<String> out) {
+  switch (expr.kind) {
+    case SIdentKind(:final name):
+      out.add(name);
+    case STypeKind() || SPropKind() || SSPropKind() || SCalcHoleKind():
+      break;
+    case SLevelAppKind(:final target):
+      _collectAllSurfaceNames(target, out);
+    case SDotKind(:final qualifier):
+      _collectAllSurfaceNames(qualifier, out);
+    case SAppKind(:final fn, :final arg):
+      _collectAllSurfaceNames(fn, out);
+      _collectAllSurfaceNames(arg, out);
+    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
+      _collectAllSurfaceNames(lhs, out);
+      _collectAllSurfaceNames(rhs, out);
+    case SLamKind(:final param, :final domain, :final body):
+      out.add(param);
+      if (domain != null) _collectAllSurfaceNames(domain, out);
+      _collectAllSurfaceNames(body, out);
+    case SPiKind(:final param, :final domain, :final codomain):
+      if (param != null) out.add(param);
+      _collectAllSurfaceNames(domain, out);
+      _collectAllSurfaceNames(codomain, out);
+    case SLetKind(:final param, :final domain, :final bound, :final body):
+      out.add(param);
+      if (domain != null) _collectAllSurfaceNames(domain, out);
+      _collectAllSurfaceNames(bound, out);
+      _collectAllSurfaceNames(body, out);
+    case SMatchKind(:final scrutinee, :final motive, :final cases):
+      _collectAllSurfaceNames(scrutinee, out);
+      if (motive != null) _collectAllSurfaceNames(motive, out);
+      for (final arm in cases) {
+        if (arm is SMatchCase) out.addAll(arm.binders);
+        _collectAllSurfaceNames(arm.body, out);
+      }
+    case SQuotKind(:final carrier, :final relation):
+      _collectAllSurfaceNames(carrier, out);
+      _collectAllSurfaceNames(relation, out);
+    case SQuotMkKind(:final arg):
+      _collectAllSurfaceNames(arg, out);
+    case SQuotLiftKind(:final fn, :final proof):
+      _collectAllSurfaceNames(fn, out);
+      _collectAllSurfaceNames(proof, out);
+    case SQuotSoundKind(:final proof):
+      _collectAllSurfaceNames(proof, out);
+    case SQuotIndKind(:final proof):
+      _collectAllSurfaceNames(proof, out);
+    case SCalcKind(:final steps):
+      for (final step in steps) {
+        _collectAllSurfaceNames(step.lhs, out);
+        _collectAllSurfaceNames(step.rhs, out);
+        _collectAllSurfaceNames(step.proof, out);
+      }
+    case SIntersectionKind(:final constraints):
+      for (final constraint in constraints) {
+        _collectAllSurfaceNames(constraint, out);
+      }
+    case SByKind(:final steps):
+      for (final alternative in steps) {
+        for (final step in alternative) {
+          switch (step) {
+            case STacticExact(:final expr) ||
+                STacticApply(:final expr) ||
+                STacticRewrite(:final expr):
+              _collectAllSurfaceNames(expr, out);
+            case STacticSimp(:final lemmas):
+              for (final lemma in lemmas) {
+                _collectAllSurfaceNames(lemma, out);
+              }
+            case STacticHave(:final name, :final type, :final proof):
+              out.add(name);
+              _collectAllSurfaceNames(type, out);
+              if (proof != null) _collectAllSurfaceNames(proof, out);
+            case STacticIntro(:final name):
+              if (name != null) out.add(name);
+            case STacticCases(:final name) ||
+                STacticInduction(:final name) ||
+                STacticRevert(:final name):
+              out.add(name);
+            case STacticRefl() ||
+                STacticTrivial() ||
+                STacticConstructor() ||
+                STacticAuto() ||
+                STacticOmega():
+              break;
+          }
+        }
+      }
+  }
+}
+
+/// Substitution state for [_substituteParentTypeParams].
+final class _ParentSubstState {
+  final Map<String, SExpr> replacements;
+  final Set<String> active;
+  final Map<String, Set<String>> replacementFree;
+  final Map<String, String> renames;
+  final Set<String> used;
+
+  const _ParentSubstState({
+    required this.replacements,
+    required this.active,
+    required this.replacementFree,
+    required this.renames,
+    required this.used,
+  });
+
+  String _freshName(String base) {
+    var index = 1;
+    var candidate = '${base}_$index';
+    while (used.contains(candidate)) {
+      index++;
+      candidate = '${base}_$index';
+    }
+    used.add(candidate);
+    return candidate;
+  }
+
+  (String, _ParentSubstState) _enterBinder(String name) {
+    final nextActive = Set<String>.of(active)..remove(name);
+    final nextRenames = Map<String, String>.of(renames)..remove(name);
+    var binderName = name;
+    if (name != '_' &&
+        nextActive.any(
+          (String key) => replacementFree[key]?.contains(name) ?? false,
+        )) {
+      binderName = _freshName(name);
+      nextRenames[name] = binderName;
+    }
+    return (
+      binderName,
+      _ParentSubstState(
+        replacements: replacements,
+        active: nextActive,
+        replacementFree: replacementFree,
+        renames: nextRenames,
+        used: used,
+      ),
     );
   }
-  return (state, domains);
+
+  _ParentSubstState _shadowName(String name) {
+    final nextActive = Set<String>.of(active)..remove(name);
+    final nextRenames = Map<String, String>.of(renames)..remove(name);
+    return _ParentSubstState(
+      replacements: replacements,
+      active: nextActive,
+      replacementFree: replacementFree,
+      renames: nextRenames,
+      used: used,
+    );
+  }
+
+  String _referencedName(String name) => renames[name] ?? name;
+
+  SExpr walk(SExpr expr) {
+    switch (expr.kind) {
+      case SIdentKind(:final name):
+        final renamed = renames[name];
+        if (renamed != null) return SExpr(SIdentKind(renamed), expr.span);
+        if (active.contains(name)) return replacements[name]!;
+        return expr;
+      case STypeKind() || SPropKind() || SSPropKind() || SCalcHoleKind():
+        return expr;
+      case SLevelAppKind(:final target, :final levels):
+        return SExpr(SLevelAppKind(walk(target), levels), expr.span);
+      case SDotKind(:final qualifier, :final name):
+        return SExpr(SDotKind(walk(qualifier), name), expr.span);
+      case SAppKind(:final fn, :final arg):
+        return SExpr(SAppKind(walk(fn), walk(arg)), expr.span);
+      case SEqKind(:final lhs, :final rhs):
+        return SExpr(SEqKind(walk(lhs), walk(rhs)), expr.span);
+      case SAppendKind(:final lhs, :final rhs):
+        return SExpr(SAppendKind(walk(lhs), walk(rhs)), expr.span);
+      case SLamKind(
+        :final param,
+        :final domain,
+        :final body,
+        :final icit,
+        :final paramSpan,
+      ):
+        final newDomain = domain == null ? null : walk(domain);
+        final (binder, bodyState) = _enterBinder(param);
+        return SExpr(
+          SLamKind(
+            binder,
+            newDomain,
+            bodyState.walk(body),
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SPiKind(
+        :final param,
+        :final domain,
+        :final codomain,
+        :final icit,
+        :final paramSpan,
+      ):
+        final newDomain = walk(domain);
+        if (param == null) {
+          return SExpr(
+            SPiKind(
+              null,
+              newDomain,
+              walk(codomain),
+              icit: icit,
+              paramSpan: paramSpan,
+            ),
+            expr.span,
+          );
+        }
+        final (binder, bodyState) = _enterBinder(param);
+        return SExpr(
+          SPiKind(
+            binder,
+            newDomain,
+            bodyState.walk(codomain),
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SLetKind(
+        :final param,
+        :final domain,
+        :final bound,
+        :final body,
+        :final isRec,
+        :final paramSpan,
+      ):
+        final newDomain = domain == null ? null : walk(domain);
+        final (binder, bodyState) = _enterBinder(param);
+        final newBound = isRec ? bodyState.walk(bound) : walk(bound);
+        return SExpr(
+          SLetKind(
+            binder,
+            newDomain,
+            newBound,
+            bodyState.walk(body),
+            isRec: isRec,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        final newScrutinee = walk(scrutinee);
+        final newMotive = motive == null ? null : walk(motive);
+        final newCases = <SMatchCaseArm>[];
+        for (final arm in cases) {
+          switch (arm) {
+            case SMatchCase(
+              :final ctor,
+              :final binders,
+              :final body,
+              :final span,
+            ):
+              var armState = this;
+              final newBinders = <String>[];
+              for (final binder in binders) {
+                final (newBinder, next) = armState._enterBinder(binder);
+                newBinders.add(newBinder);
+                armState = next;
+              }
+              newCases.add(
+                SMatchCase(ctor, newBinders, armState.walk(body), span),
+              );
+            case SWildcardCase(:final body, :final span):
+              newCases.add(SWildcardCase(walk(body), span));
+          }
+        }
+        return SExpr(SMatchKind(newScrutinee, newMotive, newCases), expr.span);
+      case SQuotKind(:final carrier, :final relation):
+        return SExpr(SQuotKind(walk(carrier), walk(relation)), expr.span);
+      case SQuotMkKind(:final arg):
+        return SExpr(SQuotMkKind(walk(arg)), expr.span);
+      case SQuotLiftKind(:final fn, :final proof):
+        return SExpr(SQuotLiftKind(walk(fn), walk(proof)), expr.span);
+      case SQuotSoundKind(:final proof):
+        return SExpr(SQuotSoundKind(walk(proof)), expr.span);
+      case SQuotIndKind(:final proof):
+        return SExpr(SQuotIndKind(walk(proof)), expr.span);
+      case SCalcKind(:final steps):
+        return SExpr(
+          SCalcKind([
+            for (final step in steps)
+              SCalcStep(
+                walk(step.lhs),
+                walk(step.rhs),
+                walk(step.proof),
+                step.span,
+              ),
+          ]),
+          expr.span,
+        );
+      case SIntersectionKind(:final constraints):
+        return SExpr(
+          SIntersectionKind([
+            for (final constraint in constraints) walk(constraint),
+          ]),
+          expr.span,
+        );
+      case SByKind(:final steps):
+        return SExpr(SByKind(_walkTactics(steps)), expr.span);
+    }
+  }
+
+  List<List<STacticStep>> _walkTactics(List<List<STacticStep>> alternatives) {
+    final result = <List<STacticStep>>[];
+    for (final steps in alternatives) {
+      var stepState = this;
+      final newSteps = <STacticStep>[];
+      for (final step in steps) {
+        switch (step) {
+          case STacticExact(:final expr):
+            newSteps.add(STacticExact(stepState.walk(expr)));
+          case STacticApply(:final expr):
+            newSteps.add(STacticApply(stepState.walk(expr)));
+          case STacticRewrite(:final expr):
+            newSteps.add(STacticRewrite(stepState.walk(expr)));
+          case STacticSimp(:final lemmas):
+            newSteps.add(
+              STacticSimp([for (final lemma in lemmas) stepState.walk(lemma)]),
+            );
+          case STacticHave(:final name, :final type, :final proof):
+            final newType = stepState.walk(type);
+            final newProof = proof == null ? null : stepState.walk(proof);
+            final (binder, next) = stepState._enterBinder(name);
+            newSteps.add(STacticHave(binder, newType, newProof));
+            stepState = next;
+          case STacticIntro(:final name):
+            if (name == null) {
+              newSteps.add(step);
+            } else {
+              final (binder, next) = stepState._enterBinder(name);
+              newSteps.add(STacticIntro(binder));
+              stepState = next;
+            }
+          case STacticCases(:final name):
+            newSteps.add(STacticCases(stepState._referencedName(name)));
+            stepState = stepState._shadowName(name);
+          case STacticInduction(:final name):
+            newSteps.add(STacticInduction(stepState._referencedName(name)));
+            stepState = stepState._shadowName(name);
+          case STacticRevert(:final name):
+            newSteps.add(STacticRevert(stepState._referencedName(name)));
+          case STacticRefl() ||
+              STacticTrivial() ||
+              STacticConstructor() ||
+              STacticAuto() ||
+              STacticOmega():
+            newSteps.add(step);
+        }
+      }
+      result.add(newSteps);
+    }
+    return result;
+  }
 }
 
 /// Reject a default body that references the method itself or a later
@@ -9975,11 +10409,17 @@ int _closedTargetArity(Term term) => switch (term) {
 }
 
 /// Build a matchable target pattern from an elaborated class argument.
+///
+/// [targetLabel], [parameterLabel], and [parametersLabel] shape the
+/// rejection reasons for instance targets and parent argument patterns.
 InstanceTargetPattern _buildInstanceTargetPattern(
   Term term, {
   required int totalBinders,
   required int parameterCount,
-  required UnsupportedInstanceTarget Function(String reason) reject,
+  required ElabError Function(String reason) reject,
+  String targetLabel = 'the instance target',
+  String parameterLabel = 'an instance parameter',
+  String parametersLabel = 'the instance parameters',
 }) {
   final scan = _scanInstanceTargetTerm(
     term,
@@ -9987,16 +10427,16 @@ InstanceTargetPattern _buildInstanceTargetPattern(
     parameterCount: parameterCount,
   );
   if (scan.otherBinder) {
-    throw reject(
-      'the instance target refers to a binder that is not an instance '
-      'parameter',
-    );
+    throw reject('$targetLabel refers to a binder that is not $parameterLabel');
   }
   InstanceTargetPattern buildChild(Term child) => _buildInstanceTargetPattern(
     child,
     totalBinders: totalBinders,
     parameterCount: parameterCount,
     reject: reject,
+    targetLabel: targetLabel,
+    parameterLabel: parameterLabel,
+    parametersLabel: parametersLabel,
   );
   switch (term) {
     case TData(:final name, :final args, :final levels):
@@ -10015,14 +10455,13 @@ InstanceTargetPattern _buildInstanceTargetPattern(
         return InstancePatternVariable(position, term);
       }
       throw reject(
-        'the instance target refers to a binder that is not an instance '
-        'parameter',
+        '$targetLabel refers to a binder that is not $parameterLabel',
       );
     default:
       if (scan.parameters.isNotEmpty) {
         throw reject(
-          'the instance target is not a supported target pattern over the '
-          'instance parameters',
+          '$targetLabel is not a supported target pattern over '
+          '$parametersLabel',
         );
       }
       return InstancePatternTerm(term);
@@ -10503,9 +10942,17 @@ DeclResult _elabImpl(
           ? null
           : implState.topEnv.classRegistry[superclassName];
   if (superclassName != null) {
+    Env parentEnv = ENil.withRegistries(
+      dataDecls: implState.topEnv.dataDecls,
+      topBindings: implState.ctx.env.topBindings,
+      metas: implState.ctx.metas,
+    );
+    for (final value in argValues) {
+      parentEnv = parentEnv.extend(value);
+    }
     final parentArgs = <Value>[
-      for (final param in classInfo.superclassParameters)
-        argValues[classInfo.typeParams.indexOf(param)],
+      for (final term in classInfo.superclassArgumentTerms)
+        eval(term, parentEnv),
     ];
     superclassDictionary = _findInstanceDictionary(
       implState,

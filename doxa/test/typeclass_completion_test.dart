@@ -262,6 +262,243 @@ val r : Bool := relViaC2 Nat Bool _impl_C2_Nat_Bool zero true_
       );
       expect(_ctorName(_evalBinding(env, 'r')), 'true_');
     });
+
+    test(
+      'a repeated superclass parameter derives the matching parent goal',
+      () {
+        final env = checkProgram(
+          pp(
+            _program('''
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass Ord[A: Type]: Rel[A, A] {
+  fun cmp(x: A, y: A): Bool;
+}
+
+fun relTrue(x: Nat, y: Nat): Bool := true_
+fun cmpTrue(x: Nat, y: Nat): Bool := true_
+fun relViaOrd[A: Ord](x: A, y: A): Bool := rel x y
+
+fun deriveNat(x: Nat, y: Nat): Bool := {
+  val d : Ord Nat := mkOrd (mkRel relTrue) cmpTrue;
+  val r : Bool := relViaOrd Nat x y;
+  r
+}
+
+val r : Bool := deriveNat zero zero
+'''),
+          ),
+        );
+        expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+        expect(
+          () => checkProgram(
+            pp(
+              _program('''
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass Ord[A: Type]: Rel[A, A] {
+  fun cmp(x: A, y: A): Bool;
+}
+
+val bad : Bool := rel zero true_
+'''),
+            ),
+          ),
+          throwsA(
+            isA<NoInstanceFound>()
+                .having((e) => e.className, 'className', 'Rel')
+                .having(
+                  (e) => e.targetType,
+                  'targetType',
+                  allOf(contains('Nat'), contains('Bool')),
+                ),
+          ),
+        );
+      },
+    );
+
+    test('a superclass applied to a closed argument is accepted', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass C[A: Type]: Rel[A, Nat] {
+  fun c(x: A): Bool;
+}
+
+impl Rel[Nat, Nat] {
+  fun rel(x: Nat, y: Nat): Bool := equalsNat x y;
+}
+
+impl C[Nat] {
+  fun c(x: Nat): Bool := true_;
+}
+
+fun relViaC[A: C](x: A): Bool := rel x zero
+
+val r : Bool := relViaC Nat zero
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      expect(env.classRegistry['C']!.superclassParameters, isEmpty);
+    });
+
+    test('a nested parent argument derives and registers through a generic '
+        'parent instance', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass C[A: Type]: Rel[List A, A] {
+  fun c(x: A): Bool;
+}
+
+impl[A: Type] Rel[List A, A] {
+  fun rel(x: List A, y: A): Bool := true_;
+}
+
+impl C[Nat] {
+  fun c(x: Nat): Bool := true_;
+}
+
+fun relViaC[A: C](x: A): Bool := rel (cons x nil) x
+
+val r : Bool := relViaC Nat zero
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      expect(env.classRegistry['C']!.superclassParameters, isEmpty);
+    });
+
+    test(
+      'a default method type instantiates with a general parent argument',
+      () {
+        final env = checkProgram(
+          pp(
+            _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass C[A: Type]: Rel[List A, A] {
+  fun check(x: List A, y: A): Bool := rel x y;
+  fun other(x: List A, y: A): Bool;
+}
+
+impl Rel[List Nat, Nat] {
+  fun rel(x: List Nat, y: Nat): Bool := true_;
+}
+
+impl C[Nat] {
+  fun other(x: List Nat, y: Nat): Bool := false_;
+}
+
+val r : Bool := check (cons zero nil) zero
+'''),
+          ),
+        );
+        expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      },
+    );
+
+    test('a class law references an inherited parent method under a general '
+        'parent instantiation', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+
+data Eq[A: Type]: A -> A -> Prop {
+  refl: (x: A) -> Eq A x x;
+}
+
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass C[A: Type]: Rel[List A, A] {
+  fun c(x: A): Bool;
+  fun law(x: List A, y: A): Eq Bool (rel x y) (rel x y);
+}
+
+impl Rel[List Nat, Nat] {
+  fun rel(x: List Nat, y: Nat): Bool := true_;
+}
+
+impl C[Nat] {
+  fun c(x: Nat): Bool := true_;
+  fun law(x: List Nat, y: Nat): Eq Bool (rel x y) (rel x y) := refl true_;
+}
+
+val l : Eq Bool (rel (cons zero nil) zero) (rel (cons zero nil) zero) :=
+  law (cons zero nil) zero
+'''),
+        ),
+      );
+      expect(env.bindings.where((b) => b.name == 'C.law'), hasLength(1));
+      expect(_ctorName(_evalBinding(env, 'l')), 'refl');
+    });
+
+    test(
+      'a parent method substitution avoids capturing a child class parameter',
+      () {
+        final env = checkProgram(
+          pp(
+            _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+
+typeclass P[A: Type] {
+  fun f(B: Nat): A;
+}
+
+typeclass C[B: Type]: P[List B] {
+  fun g(n: Nat, xs: List B): List B := f n;
+  fun h(n: Nat, xs: List B): List B;
+}
+
+impl P[List Nat] {
+  fun f(B: Nat): List Nat := nil;
+}
+
+impl C[Nat] {
+  fun h(n: Nat, xs: List Nat): List Nat := nil;
+}
+
+val r : List Nat := g zero (cons zero nil)
+'''),
+          ),
+        );
+        expect(_ctorName(_evalBinding(env, 'r')), 'nil');
+      },
+    );
   });
 
   group('multi-parameter classes', () {
@@ -520,7 +757,7 @@ val result : Bool := show zero
       expect(_ctorName(_evalBinding(env, 'result')), 'true_');
     });
 
-    test('a repeated superclass parameter is rejected', () {
+    test('a class parameter absent from the parent arguments is rejected', () {
       expect(
         () => checkProgram(
           pp(
@@ -529,8 +766,8 @@ typeclass Rel[A: Type, B: Type] {
   fun rel(x: A, y: B): Bool;
 }
 
-typeclass Ord[A: Type]: Rel[A, A] {
-  fun cmp(x: A, y: A): Bool;
+typeclass C[A: Type, B: Type]: Rel[A, Nat] {
+  fun c(x: A): Bool;
 }
 '''),
           ),
@@ -539,7 +776,10 @@ typeclass Ord[A: Type]: Rel[A, A] {
           isA<TypeclassUnsupported>().having(
             (e) => e.reason,
             'reason',
-            contains('repeats the class parameter'),
+            allOf(
+              contains('"B"'),
+              contains('does not appear in the superclass "Rel"'),
+            ),
           ),
         ),
       );
@@ -577,26 +817,37 @@ impl[A: Type, B: Type] Pair[A, Nat] {
       },
     );
 
-    test('a superclass applied to a non-parameter is rejected', () {
-      expect(
-        () => checkProgram(
-          pp(
-            _program('''
-typeclass Ord[A: Type]: Eqb[Nat] {
-  fun cmp(x: A, y: A): Bool;
+    test(
+      'an open non-pattern parent argument is rejected with a named reason',
+      () {
+        expect(
+          () => checkProgram(
+            pp(
+              _program('''
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass C[A: Type]: Rel[A -> Nat, A] {
+  fun c(x: A): Bool;
 }
 '''),
+            ),
           ),
-        ),
-        throwsA(
-          isA<TypeclassUnsupported>().having(
-            (e) => e.reason,
-            'reason',
-            contains('class type parameters'),
+          throwsA(
+            isA<TypeclassUnsupported>().having(
+              (e) => e.reason,
+              'reason',
+              allOf(
+                contains('superclass "Rel"'),
+                contains('argument 1'),
+                contains('not a supported target pattern'),
+              ),
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   });
 
   group('local dictionaries', () {

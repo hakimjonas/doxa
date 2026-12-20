@@ -164,19 +164,20 @@ checked programs outside the exported fragments and their trust manifests.
 - Implicit arguments (`{A: Type}`) and explicit type parameters (`[A: Type]`)
 - Level parameters (`.{u, v}`), explicit level applications (`name.{e1, ...}`), and `Type` level expressions (`Type u`, `Type (succ (max u v))`)
 - Typeclasses: single-parameter classes, class-qualified projections
-  (`Class.method`), superclasses with the derived parent dictionary,
-  multi-parameter classes, local dictionaries, parameterised instances with
-  first-order target patterns (closed arguments, repeated parameters, and bare
-  parameter targets), specificity-based overlap resolution that selects the
-  unique strictly most-specific match and reports `OverlappingInstances` only
-  for incomparable maximal matches, constrained parameters with trailing
-  dictionary arguments, and cycle-aware instance search with a configurable
-  backstop (default 64). A class projection with no explicit
-  method binders after the class parameters solves the class parameters from a
-  known expected type before the dictionary is resolved, so `Monoid.one`,
-  `AddMonoid.addZero`, and `Ring.one` work as standalone values where the
-  result type is known, qualified or through a unique bare name. A local
-  dictionary or constrained parameter can determine an undetermined class
+  (`Class.method`), superclasses with general first-order parent argument
+  patterns (repeated, closed, and nested arguments) and the derived parent
+  dictionary, multi-parameter classes, local dictionaries, parameterised
+  instances with first-order target patterns (closed arguments, repeated
+  parameters, and bare parameter targets), specificity-based overlap resolution
+  that selects the unique strictly most-specific match and reports
+  `OverlappingInstances` only for incomparable maximal matches, constrained
+  parameters with trailing dictionary arguments, and cycle-aware instance
+  search with a configurable backstop (default 64). A class projection with no
+  explicit method binders after the class parameters solves the class
+  parameters from a known expected type before the dictionary is resolved, so
+  `Monoid.one`, `AddMonoid.addZero`, and `Ring.one` work as standalone values
+  where the result type is known, qualified or through a unique bare name. A
+  local dictionary or constrained parameter can determine an undetermined class
   parameter before the search fails; where implicit insertion runs and a class
   parameter is not determined by the expected type or a local dictionary, the
   search reports `NoInstanceFound` naming the class and target. An unannotated
@@ -289,9 +290,9 @@ guard under the hybrid contract: guarded recursive definitions are checked
 against the strict-subterm rule, and definitions with null core recursion,
 including encoded well-founded recursion, stay on the ordinary typing and
 conversion path. The agreed typeclass-system direction is item 10; pattern
-target matching and specificity-based overlap resolution are implemented, and
-the remaining item 10 work is listed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
+target matching, specificity-based overlap resolution, cycle-aware search, and
+general parent instantiation are implemented, and the remaining item 10 work
+is listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## What Doxa does not include
 
@@ -387,10 +388,28 @@ agreed dispositions and the proposed priority map are in
   `instanceSearchBackstop` parameter of `checkProgram` and `elabProgram`. A
   cycle from one direct subclass provider is treated as a failed provider so
   another direct subclass can still be tried; when no provider succeeds and
-  at least one cycle occurred, the first cycle is reported. The remaining
-  typeclass limits are multiple superclasses and general parent instantiation,
-  explicit priority syntax or ordered fallback, postponed obligations,
-  dependency-order resolution, and recursive instance methods.
+  at least one cycle occurred, the first cycle is reported. A superclass
+  reference applies the parent class to one first-order pattern per parent
+  parameter over the class's type parameters built from data type constructors,
+  constructor applications, applications, and class parameters, with closed
+  subterms allowed. Repeated, closed, and nested parent arguments are accepted;
+  every class type parameter must occur at least once across the parent
+  arguments, and a missing parameter or an open parent argument outside those
+  pattern forms is rejected with `TypeclassUnsupported` and a reason naming it.
+  A class still names one superclass. Parent method types in class defaults and
+  class law and projection elaboration substitute the child's parent argument
+  expressions for the parent's type parameter names, with bound value binders
+  shadowing same-named parent type parameters and capturing binders renamed.
+  An `impl` of a subclass evaluates the parent argument terms under its target
+  class argument values and resolves the parent dictionary at registration.
+  Derived search matches each direct subclass's parent argument patterns
+  against the requested parent goal's class arguments over one substitution
+  map: parameters bind goal values, repeated parameters and closed subterms
+  compare by definitional equality, rigid nodes match recursively, and a
+  subclass whose patterns do not match is skipped. The remaining typeclass
+  limits are multiple superclasses, explicit priority syntax or ordered
+  fallback, postponed obligations, dependency-order resolution, and recursive
+  instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
@@ -405,9 +424,9 @@ agreed dispositions and the proposed priority map are in
   agreed typeclass-system direction (multiple superclasses, explicit priority
   syntax or ordered fallback, dependency-order resolution, and postponed
   constraints) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-  item 10; target pattern matching, specificity-based overlap resolution, and
-  cycle-aware search with a configurable backstop are implemented as described
-  above.
+  item 10; target pattern matching, specificity-based overlap resolution,
+  cycle-aware search with a configurable backstop, and general parent
+  instantiation are implemented as described above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement

@@ -924,7 +924,8 @@ fun starMultiply[A: Ring](x: A): A := x * x
 ### Superclasses
 
 A class may name one superclass after its parameters. The superclass
-reference is a class application over the class's own type parameters.
+reference is a class application over the class's own type parameters, with
+one argument per parent parameter.
 
 <!-- doxa: fragment -->
 ```doxa
@@ -943,27 +944,50 @@ data Ord[A: Type] : Type {
 ```
 
 The parent's methods remain the parent's projections, named `Eqb.equals`; `Ord`
-adds only `Ord.compare`. The superclass reference must apply the parent class to
-distinct class type parameters, with every class parameter appearing once. A
-parent class with more than one parameter follows the same rule.
+adds only `Ord.compare`. Each parent argument is a first-order pattern over the
+class's type parameters built from data type constructors, constructor
+applications, applications, and class parameters; a subterm that contains no
+class parameter is closed. A class may pass a class parameter more than once,
+pass a closed argument, or nest a parent argument, as in
+`typeclass Ord[A: Type]: Rel[A, A]`, `typeclass C[A: Type]: Rel[A, Nat]`, and
+`typeclass D[A: Type]: Rel[List A, A]`. Every class type parameter must occur
+at least once across the parent arguments; a parameter that does not occur is
+rejected with `TypeclassUnsupported` and a reason naming it. An open parent
+argument outside the first-order pattern forms, such as a function type that
+mentions a class parameter, is rejected with `TypeclassUnsupported` and a
+reason naming the parent argument. A class names exactly one superclass, and
+the superclass must be declared earlier.
 
-An `impl` of a subclass resolves the parent dictionary by instance search at
-registration, with the instance's own parameters and their dictionaries in
-scope. A missing parent is `NoInstanceFound` naming the parent class and its
-target type. The parent instance must be in scope when the subclass instance
-is elaborated. A parent instance declared later is not visible at
-registration.
+Parent method types in a class default and in class law and projection
+elaboration substitute the child's parent argument expressions for the parent's
+type parameter names. A bound value binder inside a method type shadows a
+same-named parent type parameter from its scope on, and a binder that would
+capture a child class parameter is renamed.
+
+An `impl` of a subclass evaluates the class's parent argument terms under the
+instance's target class argument values and resolves the parent dictionary by
+instance search at registration, with the instance's own parameters and their
+dictionaries in scope. A missing parent is `NoInstanceFound` naming the parent
+class and its target type. The parent instance must be in scope when the
+subclass instance is elaborated. A parent instance declared later is not
+visible at registration.
 
 Search for a class prefers a direct instance. When none matches, it considers
-direct subclasses whose superclass is the requested class, builds the
-subclass goal from the parent goal, searches for the subclass dictionary, and
-projects the embedded parent dictionary. The recursion covers longer chains.
-Two subclass dictionaries providing the same parent report
-`OverlappingInstances`; direct-instance specificity does not change this
-derived provider ambiguity. A cycle from one direct subclass provider is
-treated as a failed provider so another direct subclass can still be tried.
-When no provider succeeds and at least one cycle occurred, the first cycle is
-reported; otherwise the first missing-instance error is reported.
+direct subclasses whose superclass is the requested class. Each direct
+subclass's parent argument patterns are matched against the requested parent
+goal's class arguments over one substitution map: parameters bind goal values,
+a repeated parameter requires definitional equality, a closed subterm compares
+by conversion, and rigid nodes match recursively. Every subclass class type
+parameter must be bound; the subclass goal is built from the solved values in
+the subclass's type-parameter order, searched, and its embedded parent
+dictionary projected. A subclass whose parent argument patterns do not match
+the goal is skipped. The recursion covers longer chains. Two subclass
+dictionaries providing the same parent report `OverlappingInstances`;
+direct-instance specificity does not change this derived provider ambiguity. A
+cycle from one direct subclass provider is treated as a failed provider so
+another direct subclass can still be tried. When no provider succeeds and at
+least one cycle occurred, the first cycle is reported; otherwise the first
+missing-instance error is reported.
 
 ### Multiple type parameters
 
@@ -999,6 +1023,12 @@ closed target subterm matches only a definitionally equal goal argument,
 compared by conversion. Every instance parameter must occur in a target. A
 parameter that does not occur in any target is undetermined, and the impl is
 rejected with `UnsupportedInstanceTarget` and a reason naming that parameter.
+A superclass reference with several parameters uses the same first-order
+pattern grammar over the class's type parameters: repeated, closed, and nested
+parent arguments are accepted, every class type parameter must occur in the
+parent arguments, and an open parent argument outside the pattern forms is
+rejected with `TypeclassUnsupported` and a reason naming it. A class still
+names one superclass.
 
 <!-- doxa: fragment -->
 ```doxa
@@ -1076,8 +1106,11 @@ the projections do not change.
 A default may reference a superclass method. The dictionary embeds the parent
 dictionary as its first field, so the default binds one parameter per parent
 method and the instance supplies the corresponding field from its embedded
-parent dictionary. A parent method is in scope even when a later method of the
-class shares its name.
+parent dictionary. The parent method types are written in the parent's type
+parameter names and are instantiated with the class's parent arguments; a
+bound value binder in a method type shadows a same-named parent type parameter.
+A parent method is in scope even when a later method of the class shares its
+name.
 
 A default may reference only methods declared earlier in its own class. A
 reference to the method itself or to a later method is rejected at the class
