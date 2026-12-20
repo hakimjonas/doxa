@@ -1599,12 +1599,39 @@ final class OverlappingInstances extends ElabError {
       '${instanceNames.join(", ")} @ $span)';
 }
 
-/// Instance search reached its depth bound before a constraint could be
-/// discharged.
+/// Instance search revisited an active goal before the configured backstop
+/// was exhausted.
+///
+/// Raised when a recursive constraint discharge or derived-subclass search
+/// reaches a goal that is already on the active stack for the current
+/// top-level search. The active stack is path-local: a repeated goal in an
+/// independent sibling branch is not a cycle.
+final class InstanceSearchCycle extends ElabError {
+  /// The typeclass of the repeated constraint.
+  final String className;
+
+  /// The repeated constraint's target type, rendered for diagnostics.
+  final String targetType;
+
+  /// The source location of the search that revisited the goal.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an instance-search cycle error.
+  const InstanceSearchCycle(this.className, this.targetType, this.span);
+
+  @override
+  String toString() =>
+      'InstanceSearchCycle($className for $targetType @ $span)';
+}
+
+/// Instance search exhausted its configured backstop before a constraint
+/// could be discharged.
 ///
 /// Raised instead of [NoInstanceFound] when the goal's instance exists but
-/// its constraint chain is longer than [_instanceSearchDepth], so the
-/// failure is not reported as a missing instance.
+/// its non-cyclic constraint chain is longer than the configured
+/// [ImportState.instanceSearchBackstop], so the failure is not reported as a
+/// missing instance. [depth] carries the configured backstop value.
 final class InstanceSearchDepthExceeded extends ElabError {
   /// The typeclass of the constraint that could not be pursued.
   final String className;
@@ -1612,7 +1639,7 @@ final class InstanceSearchDepthExceeded extends ElabError {
   /// The constraint's target type, rendered for diagnostics.
   final String targetType;
 
-  /// The search bound that was exhausted.
+  /// The configured backstop value that was exhausted.
   final int depth;
 
   /// The source location.
@@ -1630,7 +1657,7 @@ final class InstanceSearchDepthExceeded extends ElabError {
   @override
   String toString() =>
       'InstanceSearchDepthExceeded($className for $targetType, '
-      'depth $depth @ $span)';
+      'backstop $depth @ $span)';
 }
 
 // ---------------------------------------------------------------------------
@@ -1941,11 +1968,23 @@ final class _TopEntriesCache {
   const _TopEntriesCache(this.bindings, this.dataDecls, this.entries);
 }
 
+/// Default budget for instance search.
+///
+/// Each recursive constraint discharge or derived-subclass search consumes
+/// one unit. A search that revisits an active goal reports
+/// [InstanceSearchCycle] before the budget is consulted; a non-cyclic chain
+/// that exhausts the budget reports [InstanceSearchDepthExceeded].
+const int defaultInstanceSearchBackstop = 64;
+
 /// Encapsulates all mutable state for import resolution within a
 /// single pipeline run.  Replaces the three module-level globals
 /// (`currentImportPath`, `importedPaths`, `_importStack`) so that
 /// import resolution is self-contained and re-entrant.
 final class ImportState {
+  /// The maximum number of recursive instance-search steps for one
+  /// top-level search. Must be greater than zero.
+  final int instanceSearchBackstop;
+
   /// The absolute path of the file currently being elaborated, used to
   /// resolve relative import paths.  Set by the pipeline before
   /// elaboration.
@@ -2031,7 +2070,18 @@ final class ImportState {
   _TopEntriesCache? _topEntriesCache;
 
   /// Creates a new, empty import state.
-  ImportState();
+  ///
+  /// [instanceSearchBackstop] is the recursive instance-search budget; it
+  /// must be greater than zero.
+  ImportState({this.instanceSearchBackstop = defaultInstanceSearchBackstop}) {
+    if (instanceSearchBackstop < 1) {
+      throw ArgumentError.value(
+        instanceSearchBackstop,
+        'instanceSearchBackstop',
+        'must be greater than zero',
+      );
+    }
+  }
 }
 
 /// Derive module prefix from file path: "nat.doxa" → "Nat",
@@ -3457,16 +3507,32 @@ Ctx _ctxWithMetas(Ctx base, MetaContext? metas) {
 /// solved metavariables. Call [checkProgram] to elaborate and check; this
 /// one is for callers that run [checkDeclResult] themselves, such as the
 /// tooling pipelines.
-TopEnv elabProgram(SProgram program) =>
-    program.decls.fold(TopEnv.empty, (env, decl) {
-      final produced = elabDecl(env, decl);
-      return TopEnv(
-        [...env.bindings, ...produced.bindings],
-        [...env.dataDecls, ...produced.dataDecls],
-        {...env.classRegistry, ...produced.classRegistry},
-        mergeNamespace(env.namespaceBindings, produced.namespaceBindings),
-      );
-    });
+///
+/// [instanceSearchBackstop] overrides the recursive instance-search budget
+/// carried by the initial [ImportState]; the configured state is preserved
+/// through every derived [TopEnv]. When omitted, the default applies.
+TopEnv elabProgram(SProgram program, {int? instanceSearchBackstop}) {
+  final initial =
+      instanceSearchBackstop == null
+          ? TopEnv.empty
+          : TopEnv(
+            <TopBinding>[],
+            const <DataDecl>[],
+            const {},
+            const {},
+            ImportState(instanceSearchBackstop: instanceSearchBackstop),
+          );
+  return program.decls.fold(initial, (env, decl) {
+    final produced = elabDecl(env, decl);
+    return TopEnv(
+      [...env.bindings, ...produced.bindings],
+      [...env.dataDecls, ...produced.dataDecls],
+      {...env.classRegistry, ...produced.classRegistry},
+      mergeNamespace(env.namespaceBindings, produced.namespaceBindings),
+      env.importState,
+    );
+  });
+}
 
 /// Elaborate and kernel-check a list of surface declarations into a
 /// [TopEnv].
@@ -3481,33 +3547,48 @@ TopEnv elabProgram(SProgram program) =>
 /// [elabProgram] elaborates without these checks. Neither function
 /// resolves `import` declarations; the tooling's pipelines handle imports
 /// before calling them.
-TopEnv checkProgram(SProgram program) =>
-    program.decls.fold(TopEnv.empty, (env, decl) {
-      final produced = elabDecl(env, decl);
-      final dataDecls = [...env.dataDecls, ...produced.dataDecls];
-      final classRegistry = {...env.classRegistry, ...produced.classRegistry};
-      final namespaceBindings = mergeNamespace(
-        env.namespaceBindings,
-        produced.namespaceBindings,
-      );
-      final checked = checkDeclResult(
-        TopEnv(
-          env.bindings,
-          dataDecls,
-          classRegistry,
-          namespaceBindings,
-          env.importState,
-        ),
-        produced,
-      );
-      return TopEnv(
-        [...env.bindings, ...checked],
+///
+/// [instanceSearchBackstop] overrides the recursive instance-search budget
+/// carried by the initial [ImportState]; the configured state is preserved
+/// through every derived [TopEnv]. When omitted, the default applies.
+TopEnv checkProgram(SProgram program, {int? instanceSearchBackstop}) {
+  final initial =
+      instanceSearchBackstop == null
+          ? TopEnv.empty
+          : TopEnv(
+            <TopBinding>[],
+            const <DataDecl>[],
+            const {},
+            const {},
+            ImportState(instanceSearchBackstop: instanceSearchBackstop),
+          );
+  return program.decls.fold(initial, (env, decl) {
+    final produced = elabDecl(env, decl);
+    final dataDecls = [...env.dataDecls, ...produced.dataDecls];
+    final classRegistry = {...env.classRegistry, ...produced.classRegistry};
+    final namespaceBindings = mergeNamespace(
+      env.namespaceBindings,
+      produced.namespaceBindings,
+    );
+    final checked = checkDeclResult(
+      TopEnv(
+        env.bindings,
         dataDecls,
         classRegistry,
         namespaceBindings,
         env.importState,
-      );
-    });
+      ),
+      produced,
+    );
+    return TopEnv(
+      [...env.bindings, ...checked],
+      dataDecls,
+      classRegistry,
+      namespaceBindings,
+      env.importState,
+    );
+  });
+}
 
 /// The member.
 Map<String, Set<String>> mergeNamespace(
@@ -5392,7 +5473,9 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
       state,
       ref.classInfo,
       target,
-      _instanceSearchDepth,
+      _InstanceSearchContext.fresh(
+        state.topEnv.importState.instanceSearchBackstop,
+      ),
       expr.span,
     );
     if (found == null) {
@@ -6561,7 +6644,9 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
           state,
           classInfo,
           target,
-          _instanceSearchDepth,
+          _InstanceSearchContext.fresh(
+            state.topEnv.importState.instanceSearchBackstop,
+          ),
           span,
         );
         // A failed search is reported, never deferred through a fresh
@@ -6683,9 +6768,42 @@ int? _localDictionaryIndex(_ElabState state, String className, VData domain) {
   return null;
 }
 
-/// Depth bound for instance search. A constraint chain deeper than this
-/// is rejected rather than explored.
-const _instanceSearchDepth = 8;
+/// The state of one top-level instance search.
+///
+/// [activeGoals] is shared by every branch of the search and holds the
+/// canonical keys of the goals on the current path. A goal key is the class
+/// name and the canonical quoted target. [remaining] is passed functionally
+/// to each recursive branch, so sibling branches receive the same budget.
+final class _InstanceSearchContext {
+  /// Canonical keys of the goals on the current search path.
+  final List<String> activeGoals;
+
+  /// The configured backstop for this search.
+  final int backstop;
+
+  /// The remaining recursive steps for this branch.
+  final int remaining;
+
+  const _InstanceSearchContext({
+    required this.activeGoals,
+    required this.backstop,
+    required this.remaining,
+  });
+
+  /// Start a search with an empty active stack and the full [backstop].
+  factory _InstanceSearchContext.fresh(int backstop) => _InstanceSearchContext(
+    activeGoals: <String>[],
+    backstop: backstop,
+    remaining: backstop,
+  );
+
+  /// A child context for a branch that has consumed one backstop unit.
+  _InstanceSearchContext consume() => _InstanceSearchContext(
+    activeGoals: activeGoals,
+    backstop: backstop,
+    remaining: remaining - 1,
+  );
+}
 
 /// The class in [className]'s superclass chain that declares [methodName],
 /// or null when neither the class nor an ancestor declares it.
@@ -7279,21 +7397,22 @@ Term? _selectInstance(
   ClassInfo info,
   _InstanceMatch match,
   VData goal,
-  int depth,
+  _InstanceSearchContext search,
   DoxaSpan span,
 ) {
   final instance = match.instance;
   final substitution = match.substitution;
   final dictionaries = <Term>[];
   if (instance.constraints.isNotEmpty) {
-    if (depth <= 0) {
+    if (search.remaining <= 0) {
       throw InstanceSearchDepthExceeded(
         info.className,
         _renderInstanceGoal(state, goal),
-        _instanceSearchDepth,
+        search.backstop,
         span,
       );
     }
+    final branchSearch = search.consume();
     for (final constraint in instance.constraints) {
       final parameterType = substitution[constraint.parameterName];
       if (parameterType == null) return null;
@@ -7302,7 +7421,7 @@ Term? _selectInstance(
           state,
           constraint.className,
           VData(constraint.className, [parameterType]),
-          depth - 1,
+          branchSearch,
           span,
         ),
       );
@@ -7333,75 +7452,108 @@ Term? _selectInstance(
 /// [ClassInfo.superclassParameters]; the recursion covers longer chains.
 ///
 /// Each constraint is discharged recursively at the type bound to its
-/// parameter, with the depth bound decremented. A failed inner discharge
-/// raises [NoInstanceFound] for the inner class and type, not the outer
-/// goal.
+/// parameter, consuming one backstop unit. A failed inner discharge raises
+/// [NoInstanceFound] for the inner class and type, not the outer goal.
 ///
-/// Returns null when no instance matches; the caller turns the top-level
-/// absence into [NoInstanceFound].
+/// A goal already on the active path raises [InstanceSearchCycle] before it
+/// is matched again. Returns null when no instance matches; the caller turns
+/// the top-level absence into [NoInstanceFound].
 Term? _searchInstance(
   _ElabState state,
   ClassInfo info,
   Value target,
-  int depth,
+  _InstanceSearchContext search,
   DoxaSpan span,
 ) {
   if (target is! VData || target.name != info.className) return null;
-  final direct = _matchingInstances(state, info, target, span);
-  if (direct.length > 1) {
-    final maximal = <_InstanceMatch>[];
-    for (var i = 0; i < direct.length; i++) {
-      final candidate = direct[i];
-      var dominated = false;
-      for (var j = 0; j < direct.length; j++) {
-        if (i == j) continue;
-        final other = direct[j];
-        if (_instancePatternListMoreSpecific(
-          state,
-          other.instance.targetPatterns,
-          candidate.instance.targetPatterns,
-        )) {
-          dominated = true;
-          break;
-        }
-      }
-      if (!dominated) maximal.add(candidate);
-    }
-    if (maximal.length == 1) {
-      return _selectInstance(state, info, maximal.single, target, depth, span);
-    }
-    throw OverlappingInstances(
+  final goalKey = _instanceGoalKey(state, info, target);
+  if (search.activeGoals.contains(goalKey)) {
+    throw InstanceSearchCycle(
       info.className,
       _renderInstanceGoal(state, target),
-      [for (final match in maximal) match.instance.bindingName],
       span,
     );
   }
-  if (direct.length == 1) {
-    return _selectInstance(state, info, direct.single, target, depth, span);
+  search.activeGoals.add(goalKey);
+  try {
+    final direct = _matchingInstances(state, info, target, span);
+    if (direct.length > 1) {
+      final maximal = <_InstanceMatch>[];
+      for (var i = 0; i < direct.length; i++) {
+        final candidate = direct[i];
+        var dominated = false;
+        for (var j = 0; j < direct.length; j++) {
+          if (i == j) continue;
+          final other = direct[j];
+          if (_instancePatternListMoreSpecific(
+            state,
+            other.instance.targetPatterns,
+            candidate.instance.targetPatterns,
+          )) {
+            dominated = true;
+            break;
+          }
+        }
+        if (!dominated) maximal.add(candidate);
+      }
+      if (maximal.length == 1) {
+        return _selectInstance(
+          state,
+          info,
+          maximal.single,
+          target,
+          search,
+          span,
+        );
+      }
+      throw OverlappingInstances(
+        info.className,
+        _renderInstanceGoal(state, target),
+        [for (final match in maximal) match.instance.bindingName],
+        span,
+      );
+    }
+    if (direct.length == 1) {
+      return _selectInstance(state, info, direct.single, target, search, span);
+    }
+    return _derivedSearch(state, info, target, search, span);
+  } finally {
+    search.activeGoals.removeLast();
   }
-  return _derivedSearch(state, info, target, depth, span);
 }
+
+/// The canonical key for one instance goal: the class name and the
+/// canonical quoted target.
+String _instanceGoalKey(_ElabState state, ClassInfo info, VData target) =>
+    '${info.className}|${_instanceTermKey(quote(state.ctx.level, target))}';
 
 /// Search direct subclasses of [info] for a dictionary that embeds the
 /// requested parent dictionary.
+///
+/// A cycle from one subclass provider is treated as a failed provider so
+/// another direct subclass can still be tried. When no provider succeeds,
+/// the first cycle is thrown if one occurred; otherwise the first
+/// [NoInstanceFound] from a provider is thrown, preserving the existing
+/// behavior when no provider matches.
 Term? _derivedSearch(
   _ElabState state,
   ClassInfo info,
   VData goal,
-  int depth,
+  _InstanceSearchContext search,
   DoxaSpan span,
 ) {
-  if (depth <= 0) {
+  if (search.remaining <= 0) {
     throw InstanceSearchDepthExceeded(
       info.className,
       _renderInstanceGoal(state, goal),
-      _instanceSearchDepth,
+      search.backstop,
       span,
     );
   }
+  final branchSearch = search.consume();
   final providers = <({String name, Term term})>[];
   Object? firstError;
+  InstanceSearchCycle? firstCycle;
   for (final subclass in state.topEnv.classRegistry.values) {
     if (subclass.className == info.className) continue;
     if (subclass.superclassName != info.className) continue;
@@ -7426,13 +7578,21 @@ Term? _derivedSearch(
       continue;
     }
     try {
-      final found = _searchInstance(state, subclass, subGoal, depth - 1, span);
+      final found = _searchInstance(
+        state,
+        subclass,
+        subGoal,
+        branchSearch,
+        span,
+      );
       if (found != null) {
         providers.add((
           name: subclass.className,
           term: TProj(found, _superclassField),
         ));
       }
+    } on InstanceSearchCycle catch (error) {
+      firstCycle ??= error;
     } on NoInstanceFound catch (error) {
       firstError ??= error;
     }
@@ -7446,6 +7606,7 @@ Term? _derivedSearch(
     );
   }
   if (providers.length == 1) return providers.single.term;
+  if (firstCycle != null) throw firstCycle;
   if (firstError != null) throw firstError;
   return null;
 }
@@ -7472,7 +7633,7 @@ Term _findInstanceDictionary(
   _ElabState state,
   String className,
   Value goal,
-  int depth,
+  _InstanceSearchContext search,
   DoxaSpan span,
 ) {
   final local =
@@ -7480,7 +7641,7 @@ Term _findInstanceDictionary(
   if (local != null) return TBound(local);
   final info = state.topEnv.classRegistry[className];
   final found =
-      info == null ? null : _searchInstance(state, info, goal, depth, span);
+      info == null ? null : _searchInstance(state, info, goal, search, span);
   if (found == null) {
     throw NoInstanceFound(className, _renderInstanceGoal(state, goal), span);
   }
@@ -10350,7 +10511,9 @@ DeclResult _elabImpl(
       implState,
       superclassName,
       VData(superclassName, parentArgs),
-      _instanceSearchDepth,
+      _InstanceSearchContext.fresh(
+        implState.topEnv.importState.instanceSearchBackstop,
+      ),
       typeclassRef.span,
     );
   }

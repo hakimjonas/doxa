@@ -309,9 +309,26 @@ same specificity policy over the `data`, `name`, and `bound` target shapes its
 matcher supports. The `rational-v1` and `stdlib` core hashes, trust manifests,
 statement lock, audit results, and independent-checker results are unchanged.
 Specificity was chosen as the overlap policy; explicit priority syntax and
-ordered fallback remain out of scope. Remaining item 10 features: multiple
-superclasses and parent instantiation, cycle-aware search, postponed
-obligations, dependency-order resolution, and recursive instance methods.
+ordered fallback remain out of scope. Increment 3, cycle-aware instance
+search with a configurable backstop, is implemented. Instance search detects
+path-local cycles over active goals identified by class name and canonical
+quoted target and reports `InstanceSearchCycle`; the active stack is pushed
+and popped with try/finally, and a repeated goal in an independent sibling
+branch is not a cycle. The default backstop is
+`defaultInstanceSearchBackstop = 64` on `ImportState.instanceSearchBackstop`,
+validated as greater than zero and preserved through derived `TopEnv`
+instances; `checkProgram` and `elabProgram` accept an optional
+`instanceSearchBackstop` parameter. A non-cyclic chain that exhausts the
+backstop reports `InstanceSearchDepthExceeded` with the configured value.
+Derived-subclass search treats a provider cycle as a failed provider, tries
+other direct subclasses, and reports the first cycle when no provider
+succeeds. Specificity resolution, local dictionary precedence, direct-instance
+preference, registration checks, and derived-provider ambiguity are unchanged.
+The `rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
+statement lock, audit results, and independent-checker results are unchanged.
+Remaining item 10 features: multiple superclasses and parent instantiation,
+postponed obligations, dependency-order resolution, and recursive instance
+methods.
 Tests: `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
@@ -400,8 +417,9 @@ readability, then human-facing product work, with dependencies noted.
 2. **Typeclass system renewal (item 10).** Multiple superclasses, non-linear
    and closed instance targets, specificity-based overlap resolution (with
    explicit priority syntax and ordered fallback out of scope), cycle-aware
-   search, and dependency-order resolution; it depends on item 2 for
-   constraints and unification and improves library readability and extension.
+   search with a configurable backstop (delivered in increments 1-3), and
+   dependency-order resolution; it depends on item 2 for constraints and
+   unification and improves library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,
    per-call obligations, general match and recursor lowering, recursion-aware

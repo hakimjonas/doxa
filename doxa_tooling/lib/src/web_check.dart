@@ -781,7 +781,9 @@ Map<String, Set<String>> _copyNamespaces(Map<String, Set<String>> source) => {
 };
 
 ImportState _copyImportState(ImportState source) {
-  final copy = ImportState()..currentImportPath = source.currentImportPath;
+  final copy = ImportState(
+    instanceSearchBackstop: source.instanceSearchBackstop,
+  )..currentImportPath = source.currentImportPath;
   copy.importedPaths.addAll(source.importedPaths);
   copy.sourceFiles.addAll(source.sourceFiles);
   copy.definitionFiles.addAll(source.definitionFiles);
@@ -926,6 +928,7 @@ String _elabErrorKind(ElabError error) => switch (error) {
   TacticIncomplete _ => 'tactic_incomplete',
   NoInstanceFound _ => 'no_instance_found',
   OverlappingInstances _ => 'overlapping_instances',
+  InstanceSearchCycle _ => 'instance_search_cycle',
   InstanceSearchDepthExceeded _ => 'instance_search_depth_exceeded',
 };
 

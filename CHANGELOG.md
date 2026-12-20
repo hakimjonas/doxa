@@ -6,6 +6,51 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Cycle-aware instance search with a configurable backstop (item 10, increment 3)**
+
+- Replaced the fixed depth-8 instance-search bound with path-local cycle
+  detection and a configurable backstop. One top-level search starts from
+  `_checkClassProjection`, `_insertImplicits`, or the superclass lookup in
+  `_elabImpl` with a fresh active-goal stack. A goal key is its class name and
+  the canonical quoted target produced by `_instanceTermKey`. Re-entering an
+  active goal reports `InstanceSearchCycle`, carrying `className`,
+  `targetType`, and the use-site span, before the goal is matched again. The
+  stack is pushed and popped with `try/finally`, and detection is path-local,
+  so a repeated goal in an independent sibling branch is not a cycle.
+- Added `defaultInstanceSearchBackstop = 64` and
+  `ImportState.instanceSearchBackstop`, validated to be greater than zero.
+  `checkProgram` and `elabProgram` accept an optional named
+  `instanceSearchBackstop` parameter; `elabProgram` now preserves
+  `env.importState` through its derived `TopEnv` values, and
+  `_copyImportState` in `doxa_tooling/lib/src/web_check.dart` copies the
+  backstop. Each recursive constraint discharge or derived-subclass search
+  consumes one backstop unit, passed functionally so sibling branches share
+  the same remaining budget. A non-cyclic chain that exhausts the backstop
+  reports `InstanceSearchDepthExceeded` with the configured backstop value in
+  its `depth` field.
+- In derived-subclass search, a cycle from one direct subclass provider is
+  treated as a failed provider so another direct subclass can still be tried.
+  When no provider succeeds and at least one cycle occurred, the first cycle
+  is reported; otherwise the existing first `NoInstanceFound` behavior is
+  kept. Constraint discharge on a selected direct instance does not fall back
+  on a cycle or backstop failure. Specificity resolution, local dictionary
+  precedence, direct-instance preference, registration checks, and derived
+  provider ambiguity are unchanged.
+- `InstanceSearchCycle` is exported from `doxa/lib/doxa.dart`, reported in
+  `doxa/lib/src/report.dart` under the heading `instance search cycle`, and
+  mapped to `instance_search_cycle` in `doxa_tooling/lib/src/web_check.dart`.
+  The `InstanceSearchDepthExceeded` doc comment and report text describe the
+  configured backstop rather than a fixed depth bound.
+- Tests: `doxa/test/parameterised_instance_test.dart`. Documentation:
+  `SPEC.md`, `docs/tutorial.md`, `docs/RELEASE_NOTES.md`,
+  `docs/LIMIT_DECISIONS.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/RELEASEWORTHY.md`, and
+  `CHANGELOG.md`.
+- No parser, grammar, export schema, core term, checker, or standard-library
+  source changes. The `rational-v1` and `stdlib` export file hashes, core
+  hashes, trust manifests, statement lock, audit results, and
+  independent-checker acceptance are unchanged from the baseline.
+
 **Typeclass overlap resolution by specificity (item 10, increment 2)**
 
 - When several direct instances match a goal, `doxa/lib/src/elab.dart` keeps

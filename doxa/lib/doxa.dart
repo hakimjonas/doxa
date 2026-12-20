@@ -40,6 +40,7 @@ export 'src/elab.dart'
         ctorSignatureTerm,
         ClassInfo,
         ImportState,
+        defaultInstanceSearchBackstop,
         TopBinding,
         TopEnv,
         CorecursiveGroup,
@@ -105,6 +106,7 @@ export 'src/elab.dart'
         CalcEndpointUnresolved,
         NoInstanceFound,
         OverlappingInstances,
+        InstanceSearchCycle,
         InstanceSearchDepthExceeded,
         SPropFieldNotProofIrrelevant;
 export 'src/parse.dart';
