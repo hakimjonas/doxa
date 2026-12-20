@@ -1232,11 +1232,13 @@ val natSame : Bool := equals zero zero
 val listSame : Bool := equals (cons zero nil) (cons zero nil)
 ```
 
-Search for a goal `C T` takes the head of `T`, selects the instance
-registered at that head, and matches the arguments of `T` against the
-instance's target parameters positionally. Each constraint is discharged at
-the matched type with the depth counter decremented. At `List (List Nat)`,
-search uses the List instance twice and reaches the `Eqb Nat` instance.
+Search for a goal `C T` matches each class argument of the goal against the
+registered target patterns by unification over the instance's type
+parameters. A parameter binds the matching goal argument, a repeated parameter
+and a closed subterm require definitional equality, and a shape or arity
+mismatch is not a match. Each constraint is discharged at the matched type
+with the depth counter decremented. At `List (List Nat)`, search uses the List
+instance twice and reaches the `Eqb Nat` instance.
 
 A failed inner discharge names the inner class and type. With no `Eqb Bool`,
 `equals` at `List Bool` reports `NoInstanceFound` for `Eqb` at `Bool`, not for
@@ -1328,10 +1330,12 @@ val first : Nat := fst zero true_
 val second : Bool := snd zero true_
 ```
 
-Search matches both class arguments positionally. A mismatch at either
-position is not an instance, so a `Pair[Nat, Nat]` goal does not select the
-`Pair[Nat, Bool]` instance. A generic instance can leave each class argument
-as a bare parameter, as in `impl[G: Type, X: Type] Pair[G, X]`.
+Search matches both class arguments against the instance's target patterns.
+A mismatch at either position is not an instance, so a `Pair[Nat, Nat]` goal
+does not select the `Pair[Nat, Bool]` instance. A target position can be a
+bare parameter, as in `impl[G: Type, X: Type] Pair[G, X]`, a closed type such
+as `Nat`, or a repeated parameter, as in
+`impl[A: Eqb] Eqb[Pair A A]`.
 
 This slice has these limits:
 
@@ -1341,7 +1345,10 @@ This slice has these limits:
 - Local dictionaries are ordinary `val` bindings of the dictionary type, not
   a separate instance declaration, so they are visible only to calls inside
   the block that binds them.
-- Coherence is global: one instance per class and tuple of target heads.
+- Coherence is global: two instances of one class whose normalized target
+  patterns are alpha-equivalent are rejected at registration. Distinct target
+  patterns may coexist and are reported as `OverlappingInstances` at search
+  time if both match a goal.
 - Methods become top-level projections under their `Class.method` names, so
   two classes may declare the same field name. A bare name that two classes
   could supply and no local dictionary or top-level binding selects is rejected
@@ -1350,17 +1357,12 @@ This slice has these limits:
   method is rejected with `MissingInstanceMethod`. A default fills an omitted
   method and may reference a superclass method and methods declared earlier in
   the class.
-- For a single-parameter class, a target is a bare type constructor or a type
-  constructor applied to distinct instance parameters. For a multi-parameter
-  class, each target position is one of those two forms and the positions may
-  mix; a bare instance parameter is the wildcard form. A bare variable target
-  for a single-parameter class, such as `impl[A: Eqb] Eqb[A]`, is rejected
-  with `UnsupportedInstanceTarget` because search cannot make progress.
-- Closed applied target arguments are rejected. `impl Eqb[List Nat]` reports
-  `UnsupportedInstanceTarget`; a parameterised instance covers the same
-  ground.
-- Target arguments must be distinct. `impl[A: Eqb] Eqb[Pair A A]` is rejected
-  because matching would need consistency checking.
+- An instance target is an elaborated type or value expression over the
+  instance's type parameters, with closed subterms allowed. A bare parameter
+  matches any goal argument; a repeated parameter and a closed subterm require
+  definitional equality. Every instance parameter must occur in a target; a
+  parameter that does not occur is rejected with `UnsupportedInstanceTarget`
+  and a reason naming it.
 - Search prefers a direct instance, then derives a parent from a direct
   subclass. A goal with more than one matching instance is reported as
   `OverlappingInstances`; search is depth-bounded at 8. A miss is reported

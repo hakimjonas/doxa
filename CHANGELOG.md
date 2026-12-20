@@ -6,6 +6,47 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Typeclass target pattern matching (item 10, increment 1)**
+
+- Replaced positional head-and-arity instance matching in
+  `doxa/lib/src/elab.dart` with unification-based matching over structured
+  target patterns built from the elaborated class arguments. Closed target
+  subterms and repeated parameter occurrences compare by definitional
+  equality; bare parameters bind goal values; matching allocates no
+  metavariables and solves no goal metavariables. The depth-8 search bound,
+  direct-instance preference, derived superclass search, and local dictionary
+  precedence are unchanged.
+- Registration accepts closed arguments, repeated parameters, and bare
+  parameter targets. It rejects an undetermined parameter with
+  `UnsupportedInstanceTarget` naming it, rejects alpha-equivalent duplicate
+  target patterns for the same class with `OverlappingInstances`, keeps legacy
+  binding names and legacy target metadata for existing target shapes, and
+  gives new shapes deterministic suffixes derived from the normalized pattern.
+  `doxa/lib/src/report.dart` describes pattern matching in the
+  unsupported-target diagnostic.
+- Export records a parameterized impl's target as inline pattern terms with
+  `bound` nodes for instance parameters, and `doxa_tooling/lib/src/audit.dart`
+  matches those patterns against bracket arguments, binding bound nodes by
+  index and requiring repeated bindings to agree. `docs/CORE.md` section 7.3
+  defines the target pattern list and the bound pattern variable.
+- Regenerated the `rational-v1` and `stdlib` exports: the file hashes become
+  `8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91` and
+  `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`. The core
+  hashes (`0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`
+  and `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`),
+  trust manifests, statement lock, and independent-checker fixture acceptance
+  are unchanged.
+- Tests: `doxa/test/parameterised_instance_test.dart`,
+  `doxa/test/typeclass_elab_test.dart`,
+  `doxa/test/typeclass_completion_test.dart`,
+  `doxa_tooling/test/export_test.dart`,
+  `doxa_tooling/test/audit_test.dart`,
+  `doxa_tooling/test/package_manifest_test.dart`, and
+  `doxa_tooling/test/review_test.dart`. Documentation: `SPEC.md`,
+  `docs/CORE.md`, `docs/tutorial.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/RELEASE_NOTES.md`, `docs/LIMIT_DECISIONS.md`, and
+  `docs/PROOF_ASSISTANT_ROADMAP.md`.
+
 **Quotient export and independent-checker support (item 7)**
 
 - Added the `quotInd` export schema form: compact subterm tag
@@ -56,10 +97,10 @@ project is ready.
   sections 12 and 16.
 - The `rational-v1` and `stdlib` fragments and their checked-in artifacts are
   unchanged: rational file
-  `0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295`, core
+  `8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91`, core
   `0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`;
   stdlib file
-  `0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523`, core
+  `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`, core
   `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`; trust
   manifests `06c54bb1...` and `4dbeb194...`; statement lock `18a279a8...`.
 
@@ -119,8 +160,8 @@ project is ready.
   sorts at most `n`).
 - Regenerated the `rational-v1` and `stdlib` exports, trust manifests, and
   statement lock. The export file hashes are
-  `0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295` and
-  `0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523`;
+  `8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91` and
+  `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`;
   core hashes are
   `0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b` and
   `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`;

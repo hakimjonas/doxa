@@ -617,7 +617,7 @@ void main() {
     expect(first.coreSha256, again.coreSha256);
     expect(
       sha256.convert(utf8.encode(first.text)).toString(),
-      '0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295',
+      '8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91',
     );
     expect(
       first.coreSha256,
@@ -794,6 +794,58 @@ void main() {
     final ratAdd = _semantic(json, 'doxa_stdlib/stdlib/rational/ratAdd');
     expect(ratAdd.containsKey('tacticBlocks'), isFalse);
     expect(ratAdd.containsKey('recursion'), isFalse);
+  });
+
+  test('a parameterized impl records its target pattern with bound nodes', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-target-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/target_pattern.doxa';
+    const text = '''
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data Bool: Type {
+  true_: Bool;
+  false_: Bool;
+}
+
+data List[A: Type] : Type {
+  nil: List A;
+  cons: A -> List A -> List A;
+}
+
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+
+impl[A: Eqb] Eqb[List A] {
+  fun equals(x: List A, y: List A): Bool := true_;
+}
+''';
+    File(path).writeAsStringSync(text);
+    final rootModule = moduleIdForPath(path);
+    final result = exportFragment(
+      root: SourceFile(filename: path, text: text),
+      allowedModules: {rootModule, preludeModuleId},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+    );
+    final artifact = _json(result);
+    final impl = _semantic(artifact, '$rootModule/_impl_Eqb_List');
+    final classRecord = impl['class']! as Map<String, Object?>;
+    final target = classRecord['target']! as List<Object?>;
+    expect(target, hasLength(1));
+    final entry = target.single as Map<String, Object?>;
+    expect(entry['tag'], 'data');
+    expect(entry['id'], '$rootModule/List');
+    final args = entry['args']! as List<Object?>;
+    expect(args, hasLength(1));
+    final bound = args.single as Map<String, Object?>;
+    expect(bound['tag'], 'bound');
+    expect(bound['index'], isA<int>());
+    expect(bound['index'], greaterThanOrEqualTo(0));
   });
 
   test('source trust fields attach to the owning declaration', () {

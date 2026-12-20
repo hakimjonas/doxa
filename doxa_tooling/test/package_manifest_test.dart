@@ -14,7 +14,7 @@ import 'package:test/test.dart';
 const _stdlibCoreSha256 =
     '305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9';
 const _stdlibExportSha256 =
-    '0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523';
+    'dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476';
 const _stdlibManifestSha256 =
     '4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7';
 

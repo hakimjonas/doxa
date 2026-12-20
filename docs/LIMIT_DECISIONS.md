@@ -281,6 +281,28 @@ Anchors: [`SPEC.md`](../SPEC.md) typeclass sections;
 `doxa/test/parameterised_instance_test.dart`;
 `doxa/test/typeclass_elab_test.dart`.
 
+Status: increment 1, instance target matching, is implemented. Instances
+carry structured target patterns over their type parameters built from the
+elaborated class arguments. Matching uses unification over those patterns:
+closed subterms and repeated parameter occurrences compare by definitional
+equality, bare parameters bind goal values, matching allocates no
+metavariables and solves no goal metavariables, and postponed conversions do
+not commit a match. Registration rejects only alpha-equivalent target
+patterns for the same class and rejects an undetermined parameter with
+`UnsupportedInstanceTarget` naming it. Legacy-shaped instances keep their
+binding names and target metadata; new shapes receive deterministic suffixes
+from the normalized pattern. Export records target patterns with bound pattern
+variables, audit matches them against bracket arguments, and the
+`rational-v1` and `stdlib` core hashes, trust manifests, and statement lock
+are unchanged. Remaining item 10 features: multiple superclasses and parent
+instantiation, overlap policy, cycle-aware search, postponed obligations,
+dependency-order resolution, and recursive instance methods. Tests:
+`doxa/test/parameterised_instance_test.dart`,
+`doxa/test/typeclass_elab_test.dart`,
+`doxa/test/typeclass_completion_test.dart`,
+`doxa_tooling/test/export_test.dart`, and
+`doxa_tooling/test/audit_test.dart`.
+
 ### 11. Human-facing tooling, editor polish, the book, and the quick start
 
 Decision: implement the following as human-facing product and usability work.

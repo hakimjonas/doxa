@@ -1650,8 +1650,12 @@ final class _ExportLoader {
   }
 
   List<Object?> _implTarget(Term type) {
-    if (type is TData) {
-      return [for (final a in type.args) _term(a, 'impl')];
+    var current = type;
+    while (current is TPi) {
+      current = current.codomain;
+    }
+    if (current is TData) {
+      return [for (final a in current.args) _term(a, 'impl')];
     }
     return <Object?>[];
   }

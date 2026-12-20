@@ -583,7 +583,11 @@ impl[A: Type, B: Type] Pair[A, Nat] {
             isA<UnsupportedInstanceTarget>().having(
               (e) => e.reason,
               'reason',
-              contains('does not appear in the target'),
+              allOf(
+                contains('"B"'),
+                contains('does not occur in the target'),
+                contains('cannot be determined'),
+              ),
             ),
           ),
         );

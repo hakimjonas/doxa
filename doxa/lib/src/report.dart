@@ -941,18 +941,22 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       if (reason != null) {
         sb.writeln('  $reason.');
-        sb.writeln('  Instance search matches the target head and matches the');
         sb.writeln(
-          '  target arguments positionally against the instance parameters.',
+          '  Instance search matches target patterns against the goal',
         );
+        sb.writeln(
+          '  type; every instance parameter must occur in the target so that',
+        );
+        sb.writeln('  matching determines its value.');
       } else {
         sb.writeln(
-          '  The impl for "$className" targets "$targetType", which is not',
+          '  The impl for "$className" targets "$targetType", which is not a',
         );
+        sb.writeln('  supported target pattern.');
         sb.writeln(
-          '  headed by a named type constructor. Instance search matches the',
+          '  Instance search matches target patterns against the goal',
         );
-        sb.writeln('  head constructor, so the target must be a data type.');
+        sb.writeln('  class arguments.');
       }
     case UnsolvedPostponedConstraint(
       :final kindLabel,
