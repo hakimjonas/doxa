@@ -1244,6 +1244,43 @@ a shape or arity mismatch is not a match. Each constraint is discharged at the
 matched type with the depth counter decremented. At `List (List Nat)`, search
 uses the List instance twice and reaches the `Eqb Nat` instance.
 
+When a goal matches more than one instance, search compares target patterns by
+specificity. A pattern P is at least as specific as Q when P is a substitution
+instance of Q: a mapping from Q's pattern variables to subpatterns of P makes
+every class argument of Q structurally equal to the corresponding argument of
+P, repeated Q variables require identical P subpatterns, closed subterms
+compare by normalized closed-term keys, and rigid data, constructor, and
+application nodes require the same node kind, name, arity, and levels. Search
+keeps the maximal matches, selects the unique strictly most-specific match,
+and reports `OverlappingInstances` naming the maximal matches when no unique
+most-specific member exists. Specificity is computed from target patterns
+alone and does not backtrack: if the selected instance's constraint fails, the
+inner `NoInstanceFound` propagates. Derived superclass provider ambiguity is
+unchanged.
+
+The following program defines a closed instance and a generic instance for the
+same class. The goal `Tag[List Nat]` selects the closed instance, and the goal
+`Tag[List Bool]` selects the generic instance:
+
+```doxa
+import "package:doxa_stdlib/stdlib/list.doxa"
+
+typeclass Tag[A: Type] {
+  fun tag(x: A): Bool;
+}
+
+impl Tag[List Nat] {
+  fun tag(x: List Nat): Bool := true_;
+}
+
+impl[A: Type] Tag[List A] {
+  fun tag(x: List A): Bool := false_;
+}
+
+val closed : Bool := tag (cons zero nil)
+val generic : Bool := tag (cons true_ nil)
+```
+
 A failed inner discharge names the inner class and type. With no `Eqb Bool`,
 `equals` at `List Bool` reports `NoInstanceFound` for `Eqb` at `Bool`, not for
 `List Bool`.
@@ -1354,8 +1391,9 @@ This slice has these limits:
   the block that binds them.
 - Coherence is global: two instances of one class whose normalized target
   patterns are alpha-equivalent are rejected at registration. Distinct target
-  patterns may coexist and are reported as `OverlappingInstances` at search
-  time if both match a goal.
+  patterns may coexist; when a goal matches more than one, search selects the
+  unique strictly most-specific pattern and reports `OverlappingInstances`
+  only when more than one maximal match remains.
 - Methods become top-level projections under their `Class.method` names, so
   two classes may declare the same field name. A bare name that two classes
   could supply and no local dictionary or top-level binding selects is rejected
@@ -1373,9 +1411,11 @@ This slice has these limits:
   does not occur in a target is rejected with `UnsupportedInstanceTarget` and
   a reason naming the parameter or shape.
 - Search prefers a direct instance, then derives a parent from a direct
-  subclass. A goal with more than one matching instance is reported as
-  `OverlappingInstances`; search is depth-bounded at 8. A miss is reported
-  with `NoInstanceFound`, naming the class and type. A chain past the bound is
+  subclass. Direct instances that both match are resolved by target-pattern
+  specificity: a unique most-specific match is selected, incomparable maximal
+  matches report `OverlappingInstances`, and specificity does not backtrack on
+  constraint failure. Search is depth-bounded at 8. A miss is reported with
+  `NoInstanceFound`, naming the class and type. A chain past the bound is
   reported with `InstanceSearchDepthExceeded`.
 
 These limits describe current behavior. The agreed typeclass-system direction

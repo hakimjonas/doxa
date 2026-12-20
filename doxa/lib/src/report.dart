@@ -1012,7 +1012,10 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  Multiple instances of typeclass "$className" match type "$targetType": '
         '${instanceNames.join(", ")}.',
       );
-      sb.writeln('  Use a more specific instance or remove the overlap.');
+      sb.writeln(
+        '  None is strictly more specific than the others; make the targets '
+        'comparable or remove an overlap.',
+      );
     case InstanceSearchDepthExceeded(
       :final className,
       :final targetType,

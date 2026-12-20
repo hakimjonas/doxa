@@ -6,6 +6,38 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Typeclass overlap resolution by specificity (item 10, increment 2)**
+
+- When several direct instances match a goal, `doxa/lib/src/elab.dart` keeps
+  the maximal matches under target-pattern specificity and selects the unique
+  strictly most-specific match. A pattern P is at least as specific as Q when
+  P is a substitution instance of Q over target patterns: a mapping from Q's
+  pattern variables to P subpatterns makes each class argument of Q
+  structurally equal to the corresponding argument of P, repeated Q variables
+  require identical P subpatterns, closed subterms compare by normalized
+  closed-term keys, and rigid data, constructor, and application nodes require
+  the same node kind, name, arity, and levels. If more than one maximal match
+  remains, `OverlappingInstances` names the maximal bindings in declaration
+  order at the use site. Specificity is computed from target patterns only and
+  does not backtrack when the selected instance's constraint fails; derived
+  superclass provider ambiguity is unchanged. Registration still rejects
+  alpha-equivalent duplicate targets.
+- `doxa_tooling/lib/src/audit.dart` applies the same specificity policy to
+  exported target terms over `data`, `name`, and `bound` nodes: one maximal
+  match resolves, and several maximal candidates produce `ambiguous-instance`
+  with the maximal candidate ids sorted. Unsupported target shapes remain
+  unmatched.
+- Tests: `doxa/test/parameterised_instance_test.dart`,
+  `doxa/test/typeclass_completion_test.dart`, and
+  `doxa_tooling/test/audit_test.dart`. Documentation: `SPEC.md`,
+  `docs/tutorial.md`, `docs/RELEASE_NOTES.md`, `docs/LIMIT_DECISIONS.md`,
+  `docs/SPEC_COVERAGE.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`,
+  `docs/RELEASEWORTHY.md`, and `CHANGELOG.md`.
+- No parser, grammar, export schema, core term, checker, or standard-library
+  source changes. The `rational-v1` and `stdlib` export file hashes, core
+  hashes, trust manifests, statement lock, audit results, and
+  independent-checker acceptance are unchanged from the baseline.
+
 **Typeclass target pattern matching (item 10, increment 1)**
 
 - Replaced positional head-and-arity instance matching in

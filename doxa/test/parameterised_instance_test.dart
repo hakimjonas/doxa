@@ -380,51 +380,146 @@ $closedNat
       expect(reorderedNames, names);
     });
 
-    test('a closed target and a generic target overlap at search', () {
-      const defs = '''
+    test(
+      'a closed target is more specific than a generic target at search',
+      () {
+        const defs = '''
 impl Eqb[List Nat] {
   fun equals(x: List Nat, y: List Nat): Bool := true_;
 }
-impl[A: Eqb] Eqb[List A] {
-  fun equals(x: List A, y: List A): Bool := true_;
+impl[A: Type] Eqb[List A] {
+  fun equals(x: List A, y: List A): Bool := false_;
+}
+''';
+        final registered = checkProgram(pp(_program(defs)));
+        final instances = registered.classRegistry['Eqb']!.instances;
+        expect(instances.length, 2);
+        final names = [for (final instance in instances) instance.bindingName];
+        expect(names, contains('_impl_Eqb_List'));
+        expect(
+          names.where((name) => name.startsWith('_impl_Eqb_List_')).length,
+          1,
+        );
+
+        final env = checkProgram(
+          pp(
+            _program('''
+$defs
+val xs: List Nat := nil
+val ys: List Bool := nil
+val natResult: Bool := equals xs xs
+val boolResult: Bool := equals ys ys
+'''),
+          ),
+        );
+        expect(_ctorName(_evalBinding(env, 'natResult')), 'true_');
+        expect(_ctorName(_evalBinding(env, 'boolResult')), 'false_');
+      },
+    );
+
+    test('a repeated-parameter pattern is more specific than a distinct '
+        'parameter pattern', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+impl[A: Type, B: Type] Eqb[Pair A B] {
+  fun equals(x: Pair A B, y: Pair A B): Bool := false_;
+}
+impl[A: Type] Eqb[Pair A A] {
+  fun equals(x: Pair A A, y: Pair A A): Bool := true_;
+}
+val same: Pair Nat Nat := pair zero zero
+val mixed: Pair Nat Bool := pair zero true_
+val sameResult: Bool := equals same same
+val mixedResult: Bool := equals mixed mixed
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'sameResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'mixedResult')), 'false_');
+    });
+
+    test('a nested closed subterm is more specific than a generic subterm', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+impl[B: Type] Eqb[Pair (List Nat) B] {
+  fun equals(x: Pair (List Nat) B, y: Pair (List Nat) B): Bool := true_;
+}
+impl[A: Type, B: Type] Eqb[Pair (List A) B] {
+  fun equals(x: Pair (List A) B, y: Pair (List A) B): Bool := false_;
+}
+val natPair: Pair (List Nat) Bool := pair nil true_
+val boolPair: Pair (List Bool) Bool := pair nil true_
+val natResult: Bool := equals natPair natPair
+val boolResult: Bool := equals boolPair boolPair
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'natResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'boolResult')), 'false_');
+    });
+
+    test('incomparable patterns report both maximal binding names', () {
+      const defs = '''
+impl[A: Type] Eqb[Pair Nat A] {
+  fun equals(x: Pair Nat A, y: Pair Nat A): Bool := true_;
+}
+impl[B: Type] Eqb[Pair B Bool] {
+  fun equals(x: Pair B Bool, y: Pair B Bool): Bool := false_;
 }
 ''';
       final registered = checkProgram(pp(_program(defs)));
-      final instances = registered.classRegistry['Eqb']!.instances;
-      expect(instances.length, 2);
-      final names = [for (final instance in instances) instance.bindingName];
-      expect(names, contains('_impl_Eqb_List'));
-      expect(
-        names.where((name) => name.startsWith('_impl_Eqb_List_')).length,
-        1,
-      );
+      final names = [
+        for (final instance in registered.classRegistry['Eqb']!.instances)
+          instance.bindingName,
+      ];
+      expect(names.length, 2);
 
       final source = _program('''
 $defs
-val xs: List Nat := nil
-val bad: Bool := equals xs xs
+val p: Pair Nat Bool := pair zero true_
+val bad: Bool := equals p p
 ''');
-      final use = source.indexOf('equals xs xs');
+      final use = source.indexOf('equals p p');
       expect(
         () => checkProgram(pp(source)),
         throwsA(
           isA<OverlappingInstances>()
               .having((e) => e.className, 'className', 'Eqb')
-              .having(
-                (e) => e.targetType,
-                'targetType',
-                allOf(contains('List'), contains('Nat')),
-              )
-              .having(
-                (e) => e.instanceNames,
-                'instanceNames',
-                containsAll(names),
-              )
+              .having((e) => e.targetType, 'targetType', 'Pair Nat Bool')
+              .having((e) => e.instanceNames, 'instanceNames', names)
               .having(
                 (e) => e.span,
                 'span',
-                DoxaSpan(use, use + 'equals xs xs'.length),
+                DoxaSpan(use, use + 'equals p p'.length),
               ),
+        ),
+      );
+    });
+
+    test('a most-specific constraint failure does not fall back', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+impl[A: Type, B: Type] Eqb[Pair A B] {
+  fun equals(x: Pair A B, y: Pair A B): Bool := false_;
+}
+impl[A: Eqb] Eqb[Pair A A] {
+  fun equals(x: Pair A A, y: Pair A A): Bool := true_;
+}
+val p: Pair Nat Nat := pair zero zero
+val bad: Bool := equals p p
+'''),
+          ),
+        ),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', 'Nat'),
         ),
       );
     });

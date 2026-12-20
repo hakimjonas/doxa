@@ -445,7 +445,7 @@ impl Tag[Nat, Bool] {
       );
     });
 
-    test('a wildcard and a concrete instance are ambiguous at search', () {
+    test('a concrete instance is more specific than a wildcard instance', () {
       final registered = checkProgram(
         pp(
           _program('''
@@ -458,7 +458,7 @@ impl[A: Type, B: Type] C[A, B] {
 }
 
 impl C[Nat, Bool] {
-  fun f(x: Nat, y: Bool): Bool := y;
+  fun f(x: Nat, y: Bool): Bool := false_;
 }
 '''),
         ),
@@ -474,7 +474,9 @@ impl C[Nat, Bool] {
         1,
       );
 
-      final source = _program('''
+      final env = checkProgram(
+        pp(
+          _program('''
 typeclass C[A: Type, B: Type] {
   fun f(x: A, y: B): B;
 }
@@ -484,35 +486,16 @@ impl[A: Type, B: Type] C[A, B] {
 }
 
 impl C[Nat, Bool] {
-  fun f(x: Nat, y: Bool): Bool := y;
+  fun f(x: Nat, y: Bool): Bool := false_;
 }
 
 val r : Bool := f zero true_
-''');
-      final use = source.indexOf('f zero true_');
-      expect(
-        () => checkProgram(pp(source)),
-        throwsA(
-          isA<OverlappingInstances>()
-              .having((e) => e.className, 'className', 'C')
-              .having((e) => e.targetType, 'targetType', 'C Nat Bool')
-              .having(
-                (e) => e.instanceNames,
-                'instanceNames',
-                contains('_impl_C_any_any'),
-              )
-              .having(
-                (e) => e.instanceNames,
-                'instanceNames',
-                contains('_impl_C_Nat_Bool'),
-              )
-              .having(
-                (e) => e.span,
-                'span',
-                DoxaSpan(use, use + 'f zero true_'.length),
-              ),
+val g : Nat := f zero zero
+'''),
         ),
       );
+      expect(_ctorName(_evalBinding(env, 'r')), 'false_');
+      expect(_ctorName(_evalBinding(env, 'g')), 'zero');
     });
   });
 
