@@ -6,6 +6,54 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**General parent instantiation (item 10, increment 4)**
+
+- Replaced the permutation-only superclass rule in `doxa/lib/src/elab.dart`
+  with general first-order parent argument patterns over the class's type
+  parameters. A class names one superclass and applies the parent class to one
+  argument per parent parameter; each argument is a first-order pattern built
+  from data type constructors, constructor applications, applications, and
+  class parameters, with closed subterms allowed. Repeated class parameters,
+  closed arguments, and nested parent arguments are accepted. Every class type
+  parameter must occur at least once across the parent arguments; a missing
+  parameter is rejected with `TypeclassUnsupported` naming it. An open parent
+  argument outside the pattern forms, such as a function type mentioning a
+  class parameter, is rejected with `TypeclassUnsupported` and a reason naming
+  the parent argument. `ClassInfo` carries the parent argument terms, patterns,
+  and surface expressions, while permutation-shaped parents keep their legacy
+  `superclassParameters` metadata.
+- Parent method types in class defaults and in class law and projection
+  elaboration substitute the child's parent argument expressions for the
+  parent's type parameter names through a binder-aware surface substitution.
+  Bound value binders in a method type shadow a same-named parent type
+  parameter, and a binder that would capture a child class parameter is
+  renamed. A default keeps its encoding over the class parameters, parent
+  method values, earlier methods, and method parameters.
+- A subclass instance evaluates the class's parent argument terms under its
+  target class argument values, with the data-declaration and top-binding
+  registries and active metas in scope, and resolves the parent dictionary at
+  registration. Derived parent search matches each direct subclass's parent
+  argument patterns against the requested parent goal's class arguments over
+  one substitution map: variables bind goal values, repeated variables and
+  closed subterms compare by definitional equality, and rigid nodes match
+  recursively. Every subclass class type parameter must be bound; the subclass
+  goal is built from the solved values in subclass type-parameter order, and a
+  subclass whose patterns do not match is skipped. Local dictionary providers,
+  `_super` projection, specificity, cycle handling, backstop accounting, and
+  multiple-provider `OverlappingInstances` behavior are unchanged.
+- Replaced the old repeated-parameter and non-parameter superclass rejection
+  tests with repeated-argument, closed-argument, nested-argument, default
+  method type substitution, class law projection, capture avoidance, missing
+  class parameter, and open non-pattern parent argument coverage in
+  `doxa/test/typeclass_completion_test.dart`. Documentation: `SPEC.md`,
+  `docs/tutorial.md`, `docs/RELEASE_NOTES.md`, `docs/LIMIT_DECISIONS.md`,
+  `docs/SPEC_COVERAGE.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`,
+  `docs/RELEASEWORTHY.md`, and `CHANGELOG.md`.
+- No parser, grammar, formatter, export schema, core term, checker, or
+  standard-library source changes. The `rational-v1` and `stdlib` export file
+  hashes, core hashes, trust manifests, statement lock, audit results, and
+  independent-checker acceptance are unchanged from the baseline.
+
 **Cycle-aware instance search with a configurable backstop (item 10, increment 3)**
 
 - Replaced the fixed depth-8 instance-search bound with path-local cycle

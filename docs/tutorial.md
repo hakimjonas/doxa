@@ -1334,12 +1334,62 @@ impl Ord[Nat] {
 fun eqViaOrd[A: Ord](x: A, y: A): Bool := equals x y
 
 val throughParent : Bool := eqViaOrd Nat zero zero
+
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+
+typeclass Repeated[A: Type]: Rel[A, A] {
+  fun repeated(x: A): Bool;
+}
+
+typeclass Closed[A: Type]: Rel[A, Nat] {
+  fun closed(x: A): Bool;
+}
+
+impl Rel[Nat, Nat] {
+  fun rel(x: Nat, y: Nat): Bool := equalsNat x y;
+}
+
+impl Repeated[Nat] {
+  fun repeated(x: Nat): Bool := true_;
+}
+
+impl Closed[Nat] {
+  fun closed(x: Nat): Bool := true_;
+}
+
+fun relViaRepeated[A: Repeated](x: A, y: A): Bool := rel x y
+fun relViaClosed[A: Closed](x: A): Bool := rel x zero
+
+val repeatedNat : Bool := relViaRepeated Nat zero zero
+val closedNat : Bool := relViaClosed Nat zero
 ```
 
 The parent's methods stay the parent's projections. `Ord` adds only `compare`.
-Search prefers a direct instance; when none matches, it searches a direct
-subclass and projects the embedded parent dictionary. Two subclasses
-providing the same parent report `OverlappingInstances`.
+A parent argument is a first-order pattern over the class type parameters built
+from data type constructors, constructor applications, applications, and class
+parameters, with closed subterms allowed. A parent may pass a class parameter
+more than once (`Repeated[A]: Rel[A, A]`), pass a closed argument
+(`Closed[A]: Rel[A, Nat]`), or nest a parent argument (`Rel[List A, A]`).
+Every class type parameter must occur at least once across the parent
+arguments; a missing parameter and an open parent argument outside the pattern
+forms, such as a function type that mentions a class parameter, are rejected
+with `TypeclassUnsupported` and a reason naming the parameter or argument. A
+class still names one superclass, and the superclass must be declared earlier.
+
+A parent method type in a class default or class law substitutes the parent
+arguments for the parent's type parameter names. A bound value binder in the
+method type shadows a same-named parent type parameter, and a binder that would
+capture a child class parameter is renamed. A subclass instance evaluates the
+parent argument terms under its target class argument values and resolves the
+parent dictionary at registration. Search prefers a direct instance; when none
+matches, it matches each direct subclass's parent argument patterns against the
+requested parent goal's class arguments over one substitution map, builds the
+subclass goal from the solved values, searches for the subclass dictionary, and
+projects the embedded parent dictionary. A subclass whose patterns do not match
+is skipped. Two subclasses providing the same parent report
+`OverlappingInstances`.
 
 ### Two type parameters
 
@@ -1383,9 +1433,13 @@ pattern forms is rejected with `UnsupportedInstanceTarget`.
 
 This slice has these limits:
 
-- A superclass reference must apply the parent class to distinct class type
-  parameters, with each class parameter appearing once. A repeated or missing
-  parameter is rejected with `TypeclassUnsupported`.
+- A class names one superclass; multiple superclasses are not supported. The
+  parent reference applies the parent class to one first-order pattern per
+  parent parameter over the class type parameters, with repeated, closed, and
+  nested arguments allowed. Every class type parameter must occur in the
+  parent arguments; a missing parameter or an open parent argument outside
+  those pattern forms is rejected with `TypeclassUnsupported` and a reason
+  naming it.
 - Local dictionaries are ordinary `val` bindings of the dictionary type, not
   a separate instance declaration, so they are visible only to calls inside
   the block that binds them.

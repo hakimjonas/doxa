@@ -326,9 +326,31 @@ succeeds. Specificity resolution, local dictionary precedence, direct-instance
 preference, registration checks, and derived-provider ambiguity are unchanged.
 The `rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
 statement lock, audit results, and independent-checker results are unchanged.
-Remaining item 10 features: multiple superclasses and parent instantiation,
-postponed obligations, dependency-order resolution, and recursive instance
-methods.
+Increment 4, general parent instantiation, is implemented. A class names one
+superclass and applies the parent class to one first-order pattern per parent
+parameter over the class's type parameters, built from data type constructors,
+constructor applications, applications, and class parameters, with closed
+subterms allowed. Repeated, closed, and nested parent arguments are accepted;
+every class type parameter must occur at least once across the parent
+arguments, and a missing parameter or an open parent argument outside the
+pattern forms is rejected with `TypeclassUnsupported` and a reason naming it.
+`ClassInfo` carries the parent argument terms, patterns, and surface
+expressions; permutation-shaped parents keep their legacy
+`superclassParameters` metadata. Parent method types in class defaults and in
+class law and projection elaboration substitute the child's parent argument
+expressions for the parent's type parameter names through a binder-aware
+surface substitution, with bound value binders shadowing same-named parent type
+parameters and capturing binders renamed. A subclass instance evaluates the
+parent argument terms under its target class argument values and resolves the
+parent dictionary at registration. Derived search matches each direct
+subclass's parent argument patterns against the requested parent goal's class
+arguments over one substitution map, binds every subclass class type parameter,
+builds the subclass goal from the solved values, and skips a subclass whose
+patterns do not match. Multiple superclasses remain out of scope. The
+`rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
+statement lock, audit results, and independent-checker results are unchanged.
+Remaining item 10 features: multiple superclasses, postponed obligations,
+dependency-order resolution, and recursive instance methods.
 Tests: `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
@@ -415,11 +437,11 @@ readability, then human-facing product work, with dependencies noted.
    elaboration foundation for typeclass matching, postponed obligations, and
    removing match and constructor workarounds.
 2. **Typeclass system renewal (item 10).** Multiple superclasses, non-linear
-   and closed instance targets, specificity-based overlap resolution (with
-   explicit priority syntax and ordered fallback out of scope), cycle-aware
-   search with a configurable backstop (delivered in increments 1-3), and
-   dependency-order resolution; it depends on item 2 for constraints and
-   unification and improves library readability and extension.
+   and closed instance targets, general parent instantiation, specificity-based
+   overlap resolution (with explicit priority syntax and ordered fallback out of
+   scope), cycle-aware search with a configurable backstop (delivered in
+   increments 1-4), and dependency-order resolution; it depends on item 2 for
+   constraints and unification and improves library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,
    per-call obligations, general match and recursor lowering, recursion-aware
