@@ -1269,17 +1269,20 @@ final class _ExportLoader {
         dataKind = 'typeclass';
         classId = '${m.id}/$name';
         final info = _classRegistry[name];
+        final parents = info?.superclasses ?? const <SuperclassInfo>[];
         classRecord = {
           'id': classId,
           'params': info?.typeParams ?? const <String>[],
           'superclass':
-              info?.superclassName == null
-                  ? null
-                  : _classId(info!.superclassName!),
+              parents.length == 1 ? _classId(parents.single.className) : null,
           'methods': [
             for (final method in info?.methods ?? const <(String, SExpr)>[])
               method.$1,
           ],
+          if (parents.length >= 2)
+            'superclasses': [
+              for (final parent in parents) _classId(parent.className),
+            ],
         };
         for (final b in finalized) {
           bindingKind = 'fun';

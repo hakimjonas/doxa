@@ -830,9 +830,10 @@ val totalEq : (q: Quot(Pair, sameSum)) -> Eq Nat (sumQ q) (sumQ q) :=
 A `typeclass` declaration produces a dictionary type and one projection per
 method. A projection is identified by its class and method, `Class.method`.
 The dictionary type is an ordinary inductive with a single constructor and one
-field for the superclass dictionary when a superclass is declared, followed by
-one field per method. A class may declare more than one type parameter; the
-dictionary carries all of them and each projection binds them implicitly.
+field for each direct superclass dictionary in declaration order, named
+`_super`, `_super2`, `_super3`, ..., followed by one field per method. A class
+may declare more than one type parameter; the dictionary carries all of them
+and each projection binds them implicitly.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/bool.doxa"
@@ -887,17 +888,28 @@ A method inherited from a parent resolves through the class that declares it:
 A bare method name resolves when it selects one projection:
 
 - Inside a class declaration, the class's own law fields resolve a bare
-  method against the current class first, then its parents.
+  method against the current class first, then its parents. When two
+  superclass branches supply distinct declaring classes for the name,
+  elaboration reports `AmbiguousClassMethod`.
 - A local dictionary, or a constrained parameter, whose class declares the
   method selects that class. The class may reach the declaring class through
-  the superclass chain.
+  the superclass graph, including a multi-parent subclass reaching any of its
+  ancestors.
 - Otherwise a top-level binding of that name selects the top-level function,
   even when exactly one class declares the method. A unique declaring class
   never overrides an explicit top-level function.
-- Otherwise a unique declaring class selects the projection.
-- When more than one class declares the name and neither a local dictionary nor
-  a top-level binding selects one, elaboration reports `AmbiguousClassMethod`
-  and names the `Class.method` forms.
+- Otherwise a unique declaring class selects the projection. A shared
+  ancestor reached through several superclass branches is one declaring class.
+- When more than one class declares the name, including two branches of a
+  multi-parent class, and neither a local dictionary nor a top-level binding
+  selects one, elaboration reports `AmbiguousClassMethod` and names the
+  `Class.method` forms.
+
+A class-qualified reference such as `Child.method` resolves through the
+declaring class; when the branches of `Child` supply more than one distinct
+declaring class, it reports `AmbiguousClassMethod` naming the candidate
+`Class.method` forms. Explicit parent qualifiers such as `P.method` and
+`Q.method` resolve through their own declaring classes.
 
 `Ring`'s `multiplyAssoc` therefore reads `Ring.multiply`, and `Ring`'s
 `multiplyAdd` reads `Ring.multiply` and the inherited `AddMonoid.add`.
@@ -923,9 +935,11 @@ fun starMultiply[A: Ring](x: A): A := x * x
 
 ### Superclasses
 
-A class may name one superclass after its parameters. The superclass
-reference is a class application over the class's own type parameters, with
-one argument per parent parameter.
+A class may name one or more direct superclasses after its parameters. One
+superclass uses the existing `: P[A]` form; two or more are separated by `&`,
+as in `typeclass Both[A: Type]: P[A] & Q[A]`. Each superclass reference is a
+class application over the class's own type parameters, with one argument per
+parent parameter.
 
 <!-- doxa: fragment -->
 ```doxa
@@ -943,7 +957,28 @@ data Ord[A: Type] : Type {
 }
 ```
 
-The parent's methods remain the parent's projections, named `Eqb.equals`; `Ord`
+<!-- doxa: fragment -->
+```doxa
+typeclass Both[A: Type]: Eqb[A] & Ord[A] {
+  fun both(x: A, y: A): Bool;
+}
+```
+
+elaborates with one parent field per direct superclass in declaration order:
+
+<!-- doxa: fragment -->
+```doxa
+data Both[A: Type] : Type {
+  mkBoth:
+    (_super: Eqb A) ->
+    (_super2: Ord A) ->
+    (both: (x: A) -> (y: A) -> Bool) ->
+    Both A;
+}
+```
+
+Zero-parent and single-parent dictionaries keep their existing fields. The
+parent's methods remain the parent's projections, named `Eqb.equals`; `Ord`
 adds only `Ord.compare`. Each parent argument is a first-order pattern over the
 class's type parameters built from data type constructors, constructor
 applications, applications, and class parameters; a subterm that contains no
@@ -951,43 +986,63 @@ class parameter is closed. A class may pass a class parameter more than once,
 pass a closed argument, or nest a parent argument, as in
 `typeclass Ord[A: Type]: Rel[A, A]`, `typeclass C[A: Type]: Rel[A, Nat]`, and
 `typeclass D[A: Type]: Rel[List A, A]`. Every class type parameter must occur
-at least once across the parent arguments; a parameter that does not occur is
-rejected with `TypeclassUnsupported` and a reason naming it. An open parent
-argument outside the first-order pattern forms, such as a function type that
-mentions a class parameter, is rejected with `TypeclassUnsupported` and a
-reason naming the parent argument. A class names exactly one superclass, and
-the superclass must be declared earlier.
+in each parent's argument patterns, not merely across the union, so any one
+parent goal determines the complete subclass target; a parameter that does
+not occur is rejected with `TypeclassUnsupported` and a reason naming the
+parent and the parameter. An open parent argument outside the first-order
+pattern forms, such as a function type that mentions a class parameter, is
+rejected with `TypeclassUnsupported` and a reason naming the parent and the
+argument. A superclass must be declared earlier; an unknown parent is
+`UnknownTypeclass`, a wrong argument count is `TypeclassArityMismatch`, and a
+duplicate parent class in the same declaration is `TypeclassUnsupported`
+naming the class.
 
 Parent method types in a class default and in class law and projection
 elaboration substitute the child's parent argument expressions for the parent's
-type parameter names. A bound value binder inside a method type shadows a
-same-named parent type parameter from its scope on, and a binder that would
-capture a child class parameter is renamed.
+type parameter names, per parent. A bound value binder inside a method type
+shadows a same-named parent type parameter from its scope on, and a binder that
+would capture a child class parameter is renamed.
 
-An `impl` of a subclass evaluates the class's parent argument terms under the
-instance's target class argument values and resolves the parent dictionary by
-instance search at registration, with the instance's own parameters and their
-dictionaries in scope. A missing parent is `NoInstanceFound` naming the parent
-class and its target type. The parent instance must be in scope when the
-subclass instance is elaborated. A parent instance declared later is not
-visible at registration.
+An `impl` of a subclass evaluates each direct parent's argument terms under the
+instance's target class argument values and resolves every parent dictionary
+in declaration order at registration, with the instance's own parameters and
+their dictionaries in scope. Each parent goal uses a fresh search context. A
+missing parent is `NoInstanceFound` naming the missing parent class and its
+target type; the first failing parent in declaration order is reported. The
+parent instance must be in scope when the subclass instance is elaborated. A
+parent instance declared later is not visible at registration.
 
 Search for a class prefers a direct instance. When none matches, it considers
-direct subclasses whose superclass is the requested class. Each direct
-subclass's parent argument patterns are matched against the requested parent
-goal's class arguments over one substitution map: parameters bind goal values,
-a repeated parameter requires definitional equality, a closed subterm compares
-by conversion, and rigid nodes match recursively. Every subclass class type
-parameter must be bound; the subclass goal is built from the solved values in
-the subclass's type-parameter order, searched, and its embedded parent
-dictionary projected. A subclass whose parent argument patterns do not match
-the goal is skipped. The recursion covers longer chains. Two subclass
-dictionaries providing the same parent report `OverlappingInstances`;
-direct-instance specificity does not change this derived provider ambiguity. A
-cycle from one direct subclass provider is treated as a failed provider so
-another direct subclass can still be tried. When no provider succeeds and at
-least one cycle occurred, the first cycle is reported; otherwise the first
-missing-instance error is reported.
+direct subclasses and iterates each direct subclass's parent entries for the
+entry whose parent class is the requested class. That entry's parent argument
+patterns are matched against the requested parent goal's class arguments over
+one substitution map: parameters bind goal values, a repeated parameter
+requires definitional equality, a closed subterm compares by conversion, and
+rigid nodes match recursively. Every subclass class type parameter must be
+bound; the subclass goal is built from the solved values in the subclass's
+type-parameter order, searched, and the entry's embedded parent dictionary
+field (`_super` or `_superN`) projected. A subclass whose parent argument
+patterns do not match the goal is skipped. The recursion covers longer chains.
+A local dictionary for a multi-parent subclass supplies any ancestor through
+the graph and projects the correct parent field. Two subclass dictionaries
+providing the same parent report `OverlappingInstances`; direct-instance
+specificity does not change this derived provider ambiguity. A cycle from one
+direct subclass provider is treated as a failed provider so another direct
+subclass can still be tried. When no provider succeeds and at least one cycle
+occurred, the first cycle is reported; otherwise the first missing-instance
+error is reported.
+
+Different superclasses may declare the same method name for a class without
+default method bodies. Explicit `P.method` and `Q.method` references resolve
+through their declaring classes; an inherited `Child.method` or a bare name
+whose declaring class is ambiguous across parent branches reports
+`AmbiguousClassMethod` naming the candidate `Class.method` forms. A shared
+ancestor reached through two branches is one declaring class and stays
+unambiguous. A class that declares a default method body requires every
+inherited method name across its superclass branches to resolve to one
+declaring class; when two distinct declaring classes supply the same inherited
+name, the class declaration is rejected with `TypeclassUnsupported` naming the
+method and the declaring classes.
 
 ### Multiple type parameters
 
@@ -1025,10 +1080,12 @@ parameter that does not occur in any target is undetermined, and the impl is
 rejected with `UnsupportedInstanceTarget` and a reason naming that parameter.
 A superclass reference with several parameters uses the same first-order
 pattern grammar over the class's type parameters: repeated, closed, and nested
-parent arguments are accepted, every class type parameter must occur in the
-parent arguments, and an open parent argument outside the pattern forms is
-rejected with `TypeclassUnsupported` and a reason naming it. A class still
-names one superclass.
+parent arguments are accepted, every class type parameter must occur in each
+parent's arguments, and an open parent argument outside the pattern forms is
+rejected with `TypeclassUnsupported` and a reason naming the parent and the
+argument. A class may name one or more direct superclasses separated by `&`,
+and a duplicate parent class name is rejected with `TypeclassUnsupported`
+naming the class.
 
 <!-- doxa: fragment -->
 ```doxa
@@ -1098,19 +1155,24 @@ typeclass Tagging[A: Type] {
 ```
 
 The class elaborates a default once, over its type parameters, the methods of
-its superclass, and the methods declared before it, as a closed function. An
-instance applies that function to its target arguments, the parent method
-values, and the earlier method values, in that order. The dictionary type and
-the projections do not change.
+its direct superclasses in parent order, and the methods declared before it, as
+a closed function. An instance applies that function to its target arguments,
+the parent method values in parent order, and the earlier method values, in
+that order. The dictionary type and the projections do not change.
 
-A default may reference a superclass method. The dictionary embeds the parent
-dictionary as its first field, so the default binds one parameter per parent
-method and the instance supplies the corresponding field from its embedded
-parent dictionary. The parent method types are written in the parent's type
-parameter names and are instantiated with the class's parent arguments; a
-bound value binder in a method type shadows a same-named parent type parameter.
-A parent method is in scope even when a later method of the class shares its
-name.
+A default may reference a superclass method. The dictionary embeds one field
+per direct superclass in declaration order, so the default binds one parameter
+per parent method in parent order and the instance supplies the corresponding
+field from each embedded parent dictionary. The parent method types are written
+in the parent's type parameter names and are instantiated with the class's
+parent arguments for that parent; a bound value binder in a method type
+shadows a same-named parent type parameter. A parent method is in scope even
+when a later method of the class shares its name. A class with a default method
+body requires every inherited method name across its superclass branches to
+resolve to one declaring class; a shared ancestor reached through two branches
+is allowed, and two distinct declaring classes supplying the same inherited
+name reject the class declaration with `TypeclassUnsupported` naming the
+method and both classes.
 
 A default may reference only methods declared earlier in its own class. A
 reference to the method itself or to a later method is rejected at the class
@@ -1177,7 +1239,8 @@ against the registered instances' target patterns over the instance's type
 parameters. Each constraint the instance declares is discharged recursively at
 the matched type, consuming one unit of the search backstop.
 A direct instance is preferred; when none matches, the derived superclass
-search runs.
+search runs over each direct subclass's parent entries for the requested
+class.
 Instance search detects cycles along the current path: a goal is identified by
 its class name and its canonical quoted target, and re-entering a goal that is
 already active on the path reports `InstanceSearchCycle` with the class and

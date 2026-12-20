@@ -1664,6 +1664,45 @@ final class InstanceSearchDepthExceeded extends ElabError {
 // Typeclass / instance registry
 // ---------------------------------------------------------------------------
 
+/// Metadata for one direct superclass of a typeclass.
+///
+/// The dictionary embeds one field per direct superclass, named [fieldName]
+/// in declaration order. The remaining fields carry the parent's argument
+/// instantiation and the legacy permutation metadata.
+final class SuperclassInfo {
+  /// The parent class name.
+  final String className;
+
+  /// The dictionary constructor field that holds the parent dictionary.
+  final String fieldName;
+
+  /// The class's type parameter names in the order this parent reference
+  /// applies them when the parent arguments are a permutation of the child
+  /// type parameters. Empty when the arguments are not a permutation.
+  final List<String> parameters;
+
+  /// Elaborated parent argument terms in parent parameter order, over the
+  /// child class's type parameters.
+  final List<Term> argumentTerms;
+
+  /// Matchable patterns for the parent arguments over the child class's
+  /// type parameters.
+  final List<InstanceTargetPattern> argumentPatterns;
+
+  /// Surface parent argument expressions in parent parameter order.
+  final List<SExpr> argumentExprs;
+
+  /// Creates one direct superclass entry.
+  const SuperclassInfo({
+    required this.className,
+    required this.fieldName,
+    this.parameters = const [],
+    this.argumentTerms = const [],
+    this.argumentPatterns = const [],
+    this.argumentExprs = const [],
+  });
+}
+
 /// Metadata about a registered typeclass.
 ///
 /// `_elabTypeclass` populates it from a `typeclass` declaration and
@@ -1689,38 +1728,17 @@ final class ClassInfo {
   /// method name.
   ///
   /// A default is a closed function over the class type parameters, the
-  /// immediate superclass's methods, the methods declared before it, and
+  /// direct superclasses' methods, the methods declared before it, and
   /// its own parameters. An instance that omits the method applies that
-  /// function to its target arguments, the parent method values, and the
-  /// earlier method values. A default may reference a superclass method
-  /// and methods declared earlier in its own class; the class declaration
-  /// rejects a forward or self reference in its own class.
+  /// function to its target arguments, the parent method values in parent
+  /// order, and the earlier method values. A default may reference a
+  /// superclass method and methods declared earlier in its own class; the
+  /// class declaration rejects a forward or self reference in its own
+  /// class.
   final Map<String, Term> defaults;
 
-  /// Optional superclass name. The dictionary embeds the parent
-  /// dictionary as its first field when this is non-null.
-  final String? superclassName;
-
-  /// The class's type parameter names in the order the superclass
-  /// reference applies them when the parent arguments are a permutation
-  /// of [typeParams]. Empty when [superclassName] is null or the parent
-  /// arguments are not a permutation. Retained for compatibility with
-  /// permutation-shaped consumers; general parent handling uses
-  /// [superclassArgumentTerms], [superclassArgumentPatterns], and
-  /// [superclassArgumentExprs].
-  final List<String> superclassParameters;
-
-  /// Elaborated parent argument terms in parent parameter order, over the
-  /// class type parameters. Empty when [superclassName] is null.
-  final List<Term> superclassArgumentTerms;
-
-  /// Matchable patterns for the parent arguments over the class type
-  /// parameters. Empty when [superclassName] is null.
-  final List<InstanceTargetPattern> superclassArgumentPatterns;
-
-  /// Surface parent argument expressions in parent parameter order.
-  /// Empty when [superclassName] is null.
-  final List<SExpr> superclassArgumentExprs;
+  /// The direct superclasses in declaration order.
+  final List<SuperclassInfo> superclasses;
 
   /// Registered instances for this class.
   final List<InstanceInfo> instances;
@@ -1731,13 +1749,31 @@ final class ClassInfo {
     required this.typeParams,
     required this.methods,
     this.defaults = const {},
-    this.superclassName,
-    this.superclassParameters = const [],
-    this.superclassArgumentTerms = const [],
-    this.superclassArgumentPatterns = const [],
-    this.superclassArgumentExprs = const [],
+    this.superclasses = const [],
     this.instances = const [],
   });
+
+  /// The first superclass name, or null when the class has no superclass.
+  String? get superclassName =>
+      superclasses.isEmpty ? null : superclasses.first.className;
+
+  /// Legacy permutation parameter metadata for the first superclass.
+  List<String> get superclassParameters =>
+      superclasses.isEmpty ? const <String>[] : superclasses.first.parameters;
+
+  /// Elaborated argument terms for the first superclass.
+  List<Term> get superclassArgumentTerms =>
+      superclasses.isEmpty ? const <Term>[] : superclasses.first.argumentTerms;
+
+  /// Matchable argument patterns for the first superclass.
+  List<InstanceTargetPattern> get superclassArgumentPatterns =>
+      superclasses.isEmpty
+          ? const <InstanceTargetPattern>[]
+          : superclasses.first.argumentPatterns;
+
+  /// Surface argument expressions for the first superclass.
+  List<SExpr> get superclassArgumentExprs =>
+      superclasses.isEmpty ? const <SExpr>[] : superclasses.first.argumentExprs;
 
   /// The member.
   ClassInfo withInstance(InstanceInfo info) => ClassInfo(
@@ -1745,11 +1781,7 @@ final class ClassInfo {
     typeParams: typeParams,
     methods: methods,
     defaults: defaults,
-    superclassName: superclassName,
-    superclassParameters: superclassParameters,
-    superclassArgumentTerms: superclassArgumentTerms,
-    superclassArgumentPatterns: superclassArgumentPatterns,
-    superclassArgumentExprs: superclassArgumentExprs,
+    superclasses: superclasses,
     instances: [...instances, info],
   );
 }
@@ -4416,13 +4448,18 @@ Value _instantiateTopType(
       // shadowed. A method inherited from a parent resolves to the
       // parent's projection, which is where the dictionary field lives.
       if (qualName != null) {
-        final declared = _declaringClass(
+        final declaredClasses = _declaringClasses(
           state.topEnv.classRegistry,
           qualName,
           name,
         );
-        if (declared != null) {
-          final qualified = '$declared.$name';
+        if (declaredClasses.isNotEmpty) {
+          if (declaredClasses.length > 1) {
+            throw AmbiguousClassMethod(name, [
+              for (final candidate in declaredClasses) '$candidate.$name',
+            ], expr.span);
+          }
+          final qualified = '${declaredClasses.single}.$name';
           final entry = state.ctx.env.lookupTop(qualified);
           if (entry != null) {
             final binding = _elabTopBindingByName(state.topEnv, qualified);
@@ -5362,13 +5399,18 @@ _ProjectionRef? _resolveProjectionRef(_ElabState state, SExpr expr) {
         qualifierName = qualName;
       }
     }
-    final declared = _declaringClass(
+    final declared = _declaringClasses(
       state.topEnv.classRegistry,
       qualName,
       kind.name,
     );
-    if (declared == null) return null;
-    qualified = '$declared.${kind.name}';
+    if (declared.isEmpty) return null;
+    if (declared.length > 1) {
+      throw AmbiguousClassMethod(kind.name, [
+        for (final candidate in declared) '$candidate.${kind.name}',
+      ], expr.span);
+    }
+    qualified = '${declared.single}.${kind.name}';
   } else {
     return null;
   }
@@ -6827,46 +6869,126 @@ final class _InstanceSearchContext {
   );
 }
 
-/// The class in [className]'s superclass chain that declares [methodName],
-/// or null when neither the class nor an ancestor declares it.
+/// The classes in [className]'s superclass graph that declare [methodName],
+/// in declaration order, with a shared ancestor deduplicated.
 ///
 /// A subclass that inherits a method without redeclaring it resolves to
-/// the ancestor's projection. The chain walk stops on a cycle so a
-/// malformed registry cannot loop.
-String? _declaringClass(
+/// the ancestor's projection. Within one branch the nearest declaring
+/// class shadows its ancestors; distinct branches may supply distinct
+/// declaring classes. The walk stops on a cycle so a malformed registry
+/// cannot loop.
+List<String> _declaringClasses(
   Map<String, ClassInfo> registry,
   String className,
   String methodName,
 ) {
-  var current = className;
+  final result = <String>[];
   final seen = <String>{};
-  while (seen.add(current)) {
+  void walk(String current) {
+    if (!seen.add(current)) return;
     final info = registry[current];
-    if (info == null) return null;
-    if (info.methods.any((method) => method.$1 == methodName)) return current;
-    final parent = info.superclassName;
-    if (parent == null) return null;
-    current = parent;
+    if (info == null) return;
+    if (info.methods.any((method) => method.$1 == methodName)) {
+      if (!result.contains(current)) result.add(current);
+      return;
+    }
+    for (final parent in info.superclasses) {
+      walk(parent.className);
+    }
   }
-  return null;
+
+  walk(className);
+  return result;
+}
+
+/// The classes reachable from [start] through the superclass graph,
+/// including [start], in declaration order, with cycles stopped.
+List<String> _reachableClassNames(
+  Map<String, ClassInfo> registry,
+  String start,
+) {
+  final result = <String>[];
+  final seen = <String>{};
+  void walk(String current) {
+    if (!seen.add(current)) return;
+    final info = registry[current];
+    if (info == null) return;
+    result.add(current);
+    for (final parent in info.superclasses) {
+      walk(parent.className);
+    }
+  }
+
+  walk(start);
+  return result;
+}
+
+/// Reject a class default when its superclass branches supply the same
+/// inherited method name from more than one declaring class.
+///
+/// A shared ancestor reached through several branches is one declaring
+/// class and stays allowed. The check names the method and every distinct
+/// declaring class so the default parameter binding stays deterministic.
+void _validateDefaultParentMethods(
+  TopEnv topEnv,
+  String className,
+  List<SuperclassInfo> parents,
+  DoxaSpan span,
+) {
+  final registry = topEnv.classRegistry;
+  final methodNames = <String>[];
+  for (final entry in parents) {
+    for (final reachable in _reachableClassNames(registry, entry.className)) {
+      final info = registry[reachable];
+      if (info == null) continue;
+      for (final method in info.methods) {
+        if (!methodNames.contains(method.$1)) methodNames.add(method.$1);
+      }
+    }
+  }
+  for (final methodName in methodNames) {
+    final declaring = <String>[];
+    for (final entry in parents) {
+      for (final candidate in _declaringClasses(
+        registry,
+        entry.className,
+        methodName,
+      )) {
+        if (!declaring.contains(candidate)) declaring.add(candidate);
+      }
+    }
+    if (declaring.length > 1) {
+      throw TypeclassUnsupported(
+        span,
+        reason:
+            'the inherited method "$methodName" of class "$className" is '
+            'declared by more than one class (${declaring.join(", ")}); a '
+            'default method body requires a unique declaring class',
+      );
+    }
+  }
 }
 
 /// Whether [className] is [ancestor] or a subclass of it, walking the
-/// superclass chain.
+/// superclass graph.
 bool _classChainContains(
   Map<String, ClassInfo> registry,
   String className,
   String ancestor,
 ) {
-  var current = className;
   final seen = <String>{};
-  while (seen.add(current)) {
+  bool visit(String current) {
+    if (!seen.add(current)) return false;
     if (current == ancestor) return true;
-    final parent = registry[current]?.superclassName;
-    if (parent == null) return false;
-    current = parent;
+    final info = registry[current];
+    if (info == null) return false;
+    for (final parent in info.superclasses) {
+      if (visit(parent.className)) return true;
+    }
+    return false;
   }
-  return false;
+
+  return visit(className);
 }
 
 /// Whether a local binder in [state] supplies a dictionary for
@@ -6902,8 +7024,15 @@ String? _resolveLocalClassMethod(_ElabState state, String name, DoxaSpan span) {
   final registry = state.topEnv.classRegistry;
   final current = state.currentClass;
   if (current != null) {
-    final declared = _declaringClass(registry, current, name);
-    if (declared != null) return '$declared.$name';
+    final declared = _declaringClasses(registry, current, name);
+    if (declared.isNotEmpty) {
+      if (declared.length > 1) {
+        throw AmbiguousClassMethod(name, [
+          for (final candidate in declared) '$candidate.$name',
+        ], span);
+      }
+      return '${declared.single}.$name';
+    }
   }
   final local = [
     for (final info in registry.values)
@@ -7583,10 +7712,16 @@ Term? _derivedSearch(
   InstanceSearchCycle? firstCycle;
   for (final subclass in state.topEnv.classRegistry.values) {
     if (subclass.className == info.className) continue;
-    if (subclass.superclassName != info.className) continue;
-    if (subclass.superclassArgumentPatterns.length != goal.args.length) {
-      continue;
+    SuperclassInfo? matchingParent;
+    for (final parent in subclass.superclasses) {
+      if (parent.className == info.className) {
+        matchingParent = parent;
+        break;
+      }
     }
+    if (matchingParent == null) continue;
+    final patterns = matchingParent.argumentPatterns;
+    if (patterns.length != goal.args.length) continue;
     final substitution = <int, Value>{};
     final levelArgs = _parentPatternLevelArgs(state, subclass);
     var matched = true;
@@ -7594,7 +7729,7 @@ Term? _derivedSearch(
       final arg = _forceInstanceArg(state, goal.args[i]);
       matched = _matchInstancePattern(
         state,
-        subclass.superclassArgumentPatterns[i],
+        patterns[i],
         arg,
         substitution,
         levelArgs,
@@ -7611,7 +7746,7 @@ Term? _derivedSearch(
     if (local != null) {
       providers.add((
         name: subclass.className,
-        term: TProj(TBound(local), _superclassField),
+        term: TProj(TBound(local), matchingParent.fieldName),
       ));
       continue;
     }
@@ -7626,7 +7761,7 @@ Term? _derivedSearch(
       if (found != null) {
         providers.add((
           name: subclass.className,
-          term: TProj(found, _superclassField),
+          term: TProj(found, matchingParent.fieldName),
         ));
       }
     } on InstanceSearchCycle catch (error) {
@@ -9074,7 +9209,7 @@ DeclResult _elabDecl(
       :final name,
       :final typeParams,
       :final methods,
-      :final superclass,
+      :final superclasses,
       :final levelParams,
     ):
       _validateLevelParams(metas, levelParams, decl.span);
@@ -9084,7 +9219,7 @@ DeclResult _elabDecl(
         name,
         typeParams,
         methods,
-        superclass,
+        superclasses,
         levelParams: levelParams,
         metas: metas,
       );
@@ -9108,9 +9243,14 @@ DeclResult _elabDecl(
   }
 }
 
-/// The field name of the embedded superclass dictionary in a class's
+/// The field name of the first embedded superclass dictionary in a class's
 /// constructor. Internal; no public projection is generated for it.
 const _superclassField = '_super';
+
+/// The dictionary field name for the direct superclass at [index]:
+/// `_super` for the first and `_super2`, `_super3`, ... for later ones.
+String _superclassFieldName(int index) =>
+    index == 0 ? _superclassField : '$_superclassField${index + 1}';
 
 /// Build the applied class type `C[P1, ..., Pn]` from identifier
 /// references to the class's parameters.
@@ -9157,6 +9297,7 @@ SExpr _classApplication(
 /// Render a class reference for diagnostics.
 String _classRefName(SExpr ref) => switch (ref.kind) {
   SIdentKind(:final name) => name,
+  SLevelAppKind(:final target) => _classRefName(target),
   SAppKind(:final fn) => _classRefName(fn),
   SDotKind(:final qualifier, :final name) =>
     '${_classRefName(qualifier)}.$name',
@@ -9188,7 +9329,7 @@ DeclResult _elabTypeclass(
   String name,
   List<(String, SExpr?)> typeParams,
   List<SClassMethod> methods,
-  SExpr? superclass, {
+  List<SExpr> superclasses, {
   List<String> levelParams = const <String>[],
   MetaContext? metas,
 }) {
@@ -9203,33 +9344,37 @@ DeclResult _elabTypeclass(
   }
   final paramNames = [for (final tp in typeParams) tp.$1];
   final parameterSet = paramNames.toSet();
-  String? superclassName;
-  var superclassParameters = const <String>[];
-  var superclassArgumentExprs = const <SExpr>[];
-  var superclassArgumentTerms = const <Term>[];
-  var superclassArgumentPatterns = const <InstanceTargetPattern>[];
-  if (superclass != null) {
-    final (parentName, parentArgs) = _typeclassRefSpine(superclass);
+  final parentEntries = <SuperclassInfo>[];
+  final seenParentClasses = <String>{};
+  final parentBinders = <_FunBinder>[
+    for (final tp in typeParams)
+      _FunBinder(
+        tp.$1,
+        tp.$2 ?? const SExpr(STypeKind(null), DoxaSpan.synthetic),
+        Icit.implicit,
+      ),
+  ];
+  for (var parentIndex = 0; parentIndex < superclasses.length; parentIndex++) {
+    final superclassRef = superclasses[parentIndex];
+    final (parentName, parentArgs) = _typeclassRefSpine(superclassRef);
     final parentInfo = topEnv.classRegistry[parentName];
     if (parentInfo == null) {
-      throw UnknownTypeclass(parentName, superclass.span);
+      throw UnknownTypeclass(parentName, superclassRef.span);
     }
     if (parentArgs.length != parentInfo.typeParams.length) {
       throw TypeclassArityMismatch(
         parentName,
         parentInfo.typeParams.length,
         parentArgs.length,
-        superclass.span,
+        superclassRef.span,
       );
     }
-    final parentBinders = <_FunBinder>[
-      for (final tp in typeParams)
-        _FunBinder(
-          tp.$1,
-          tp.$2 ?? const SExpr(STypeKind(null), DoxaSpan.synthetic),
-          Icit.implicit,
-        ),
-    ];
+    if (!seenParentClasses.add(parentName)) {
+      throw TypeclassUnsupported(
+        superclassRef.span,
+        reason: 'superclass "$parentName" is named more than once',
+      );
+    }
     final (parentState, _) = _pushBinders(
       _shimState(topEnv, const _LocalNil(), metas: metas),
       parentBinders,
@@ -9254,7 +9399,8 @@ DeclResult _elabTypeclass(
           totalBinders: parentState.ctx.level,
           parameterCount: paramNames.length,
           reject:
-              (reason) => TypeclassUnsupported(superclass.span, reason: reason),
+              (reason) =>
+                  TypeclassUnsupported(superclassRef.span, reason: reason),
           targetLabel: 'the superclass "$parentName" argument ${i + 1}',
           parameterLabel: 'a class type parameter',
           parametersLabel: 'the class type parameters',
@@ -9268,7 +9414,7 @@ DeclResult _elabTypeclass(
     for (var i = 0; i < paramNames.length; i++) {
       if (!usedParameters.contains(i)) {
         throw TypeclassUnsupported(
-          superclass.span,
+          superclassRef.span,
           reason:
               'the class parameter "${paramNames[i]}" does not appear in the '
               'superclass "$parentName"; search could not derive it',
@@ -9289,13 +9435,19 @@ DeclResult _elabTypeclass(
       }
       legacyParameters.add(argName);
     }
-    if (legacyPermutation && legacyParameters.length == paramNames.length) {
-      superclassParameters = legacyParameters;
-    }
-    superclassName = parentName;
-    superclassArgumentExprs = parentArgs;
-    superclassArgumentTerms = terms;
-    superclassArgumentPatterns = patterns;
+    parentEntries.add(
+      SuperclassInfo(
+        className: parentName,
+        fieldName: _superclassFieldName(parentIndex),
+        parameters:
+            legacyPermutation && legacyParameters.length == paramNames.length
+                ? legacyParameters
+                : const <String>[],
+        argumentTerms: terms,
+        argumentPatterns: patterns,
+        argumentExprs: parentArgs,
+      ),
+    );
   }
   final seenMethods = <String, DoxaSpan>{};
   for (final method in methods) {
@@ -9331,19 +9483,26 @@ DeclResult _elabTypeclass(
     }
   }
 
-  // Elaborate each default once, over the class type parameters, the
-  // immediate superclass's methods, and the methods declared before it. An
-  // instance applies the resulting closed function to its target arguments,
-  // the parent method values, and the earlier method values, so no
-  // self-referential dictionary is needed.
+  // Elaborate each default once, over the class type parameters, the direct
+  // superclasses' methods in parent order, and the methods declared before
+  // it. An instance applies the resulting closed function to its target
+  // arguments, the parent method values in parent order, and the earlier
+  // method values, so no self-referential dictionary is needed.
   final defaults = <String, Term>{};
-  final superclassInfo =
-      superclassName == null ? null : topEnv.classRegistry[superclassName];
-  final superclassMethodNames = <String>[
+  final hasDefault = methods.any((method) => method.defaultBody != null);
+  if (hasDefault && parentEntries.isNotEmpty) {
+    _validateDefaultParentMethods(topEnv, name, parentEntries, span);
+  }
+  final superclassMethodNames = <String>[];
+  for (final entry in parentEntries) {
+    final parentInfo = topEnv.classRegistry[entry.className];
     for (final parentMethod
-        in superclassInfo?.methods ?? const <(String, SExpr)>[])
-      parentMethod.$1,
-  ];
+        in parentInfo?.methods ?? const <(String, SExpr)>[]) {
+      if (!superclassMethodNames.contains(parentMethod.$1)) {
+        superclassMethodNames.add(parentMethod.$1);
+      }
+    }
+  }
   for (var i = 0; i < methods.length; i++) {
     final method = methods[i];
     final body = method.defaultBody;
@@ -9360,8 +9519,7 @@ DeclResult _elabTypeclass(
       typeParams,
       methods.sublist(0, i),
       method,
-      superclassInfo: superclassInfo,
-      superclassArgumentExprs: superclassArgumentExprs,
+      superclasses: parentEntries,
       metas: metas,
     );
     // A default body may contain a `by` block, whose tactics allocate
@@ -9393,9 +9551,9 @@ DeclResult _elabTypeclass(
       DoxaSpan.synthetic,
     );
   }
-  if (superclass != null) {
+  for (var i = parentEntries.length - 1; i >= 0; i--) {
     ctorType = SExpr(
-      SPiKind(_superclassField, superclass, ctorType),
+      SPiKind(parentEntries[i].fieldName, superclasses[i], ctorType),
       DoxaSpan.synthetic,
     );
   }
@@ -9423,7 +9581,7 @@ DeclResult _elabTypeclass(
     dataDecl = _renameDictionaryFields(
       dataDecl,
       methods,
-      hasSuperclass: superclass != null,
+      parentCount: parentEntries.length,
     );
   }
 
@@ -9445,11 +9603,7 @@ DeclResult _elabTypeclass(
     typeParams: paramNames,
     methods: methodInfos,
     defaults: defaults,
-    superclassName: superclassName,
-    superclassParameters: superclassParameters,
-    superclassArgumentTerms: superclassArgumentTerms,
-    superclassArgumentPatterns: superclassArgumentPatterns,
-    superclassArgumentExprs: superclassArgumentExprs,
+    superclasses: parentEntries,
   );
 
   final projections = <TopBinding>[];
@@ -9567,11 +9721,11 @@ DeclResult _elabTypeclass(
 
 /// Elaborate a class method's default body into a closed function.
 ///
-/// The body is checked over the class type parameters, the immediate
-/// superclass's methods, the methods declared before [method], and
-/// [method]'s own parameters. The result is
-/// `(A: Type) -> (parent methods) -> (earlier methods) -> (method
-/// parameters) -> body`, so an instance can apply it to its target
+/// The body is checked over the class type parameters, the direct
+/// superclasses' methods in parent order, the methods declared before
+/// [method], and [method]'s own parameters. The result is
+/// `(A: Type) -> (parent methods in parent order) -> (earlier methods) ->
+/// (method parameters) -> body`, so an instance can apply it to its target
 /// arguments, the parent method values, and the earlier method values.
 /// Nothing in the term refers to the dictionary being defined.
 Term _elaborateClassDefault(
@@ -9579,8 +9733,7 @@ Term _elaborateClassDefault(
   List<(String, SExpr?)> typeParams,
   List<SClassMethod> earlierMethods,
   SClassMethod method, {
-  ClassInfo? superclassInfo,
-  List<SExpr> superclassArgumentExprs = const [],
+  List<SuperclassInfo> superclasses = const [],
   MetaContext? metas,
 }) {
   var state = _shimState(topEnv, const _LocalNil(), metas: metas);
@@ -9600,19 +9753,21 @@ Term _elaborateClassDefault(
   binders.addAll(classBinders);
   domains.addAll(classDomains);
 
-  // The parent dictionary embeds one field per parent method. Bind each
-  // field as an explicit parameter, so a bare parent method name in the
-  // default resolves to that parameter instead of a projection that
+  // Each direct parent dictionary embeds one field per parent method. Bind
+  // each field as an explicit parameter, so a bare parent method name in
+  // the default resolves to that parameter instead of a projection that
   // would need a parent dictionary in scope. The parent method types are
   // written in the parent's type parameter names; substitute the child's
   // parent argument expressions for those names before elaboration.
-  if (superclassInfo != null) {
+  for (final entry in superclasses) {
+    final parentInfo = topEnv.classRegistry[entry.className];
+    if (parentInfo == null) continue;
     final replacements = <String, SExpr>{
-      for (var i = 0; i < superclassInfo.typeParams.length; i++)
-        superclassInfo.typeParams[i]: superclassArgumentExprs[i],
+      for (var i = 0; i < parentInfo.typeParams.length; i++)
+        parentInfo.typeParams[i]: entry.argumentExprs[i],
     };
     final parentBinders = <_FunBinder>[
-      for (final parentMethod in superclassInfo.methods)
+      for (final parentMethod in parentInfo.methods)
         _FunBinder(
           parentMethod.$1,
           _substituteParentTypeParams(parentMethod.$2, replacements),
@@ -10213,10 +10368,10 @@ String _dictionaryFieldBinder(
 DataDecl _renameDictionaryFields(
   DataDecl dataDecl,
   List<SClassMethod> methods, {
-  required bool hasSuperclass,
+  required int parentCount,
 }) {
   final ctor = dataDecl.ctors.single;
-  final offset = hasSuperclass ? 1 : 0;
+  final offset = parentCount;
   if (ctor.args.length != methods.length + offset) {
     throw StateError(
       'dictionary "${dataDecl.name}" has ${ctor.args.length} fields, '
@@ -10932,16 +11087,14 @@ DeclResult _elabImpl(
     classLevels: classLevels,
   );
 
-  // A subclass instance embeds the parent dictionary. It is resolved at
-  // registration, so a missing parent fails where the instance is
-  // declared and names the parent class and its target.
-  Term? superclassDictionary;
-  final superclassName = classInfo.superclassName;
-  final superclassInfo =
-      superclassName == null
-          ? null
-          : implState.topEnv.classRegistry[superclassName];
-  if (superclassName != null) {
+  // Every subclass instance embeds one parent dictionary per direct
+  // superclass in declaration order. Each is resolved at registration, so
+  // a missing parent fails where the instance is declared and names the
+  // first failing parent class and its target.
+  final superclassEntries = classInfo.superclasses;
+  final superclassDictionaries = <Term>[];
+  final superclassInfos = <ClassInfo>[];
+  if (superclassEntries.isNotEmpty) {
     Env parentEnv = ENil.withRegistries(
       dataDecls: implState.topEnv.dataDecls,
       topBindings: implState.ctx.env.topBindings,
@@ -10950,19 +11103,23 @@ DeclResult _elabImpl(
     for (final value in argValues) {
       parentEnv = parentEnv.extend(value);
     }
-    final parentArgs = <Value>[
-      for (final term in classInfo.superclassArgumentTerms)
-        eval(term, parentEnv),
-    ];
-    superclassDictionary = _findInstanceDictionary(
-      implState,
-      superclassName,
-      VData(superclassName, parentArgs),
-      _InstanceSearchContext.fresh(
-        implState.topEnv.importState.instanceSearchBackstop,
-      ),
-      typeclassRef.span,
-    );
+    for (final entry in superclassEntries) {
+      final parentArgs = <Value>[
+        for (final term in entry.argumentTerms) eval(term, parentEnv),
+      ];
+      superclassDictionaries.add(
+        _findInstanceDictionary(
+          implState,
+          entry.className,
+          VData(entry.className, parentArgs),
+          _InstanceSearchContext.fresh(
+            implState.topEnv.importState.instanceSearchBackstop,
+          ),
+          typeclassRef.span,
+        ),
+      );
+      superclassInfos.add(implState.topEnv.classRegistry[entry.className]!);
+    }
   }
 
   // The binding's type is the class application under the instance's
@@ -11003,9 +11160,9 @@ DeclResult _elabImpl(
   }
   final ctor = classDecl.ctors.first;
   final fieldValues = <String, Value>{};
-  if (superclassName != null) {
-    fieldValues[_superclassField] = eval(
-      superclassDictionary!,
+  for (var i = 0; i < superclassEntries.length; i++) {
+    fieldValues[superclassEntries[i].fieldName] = eval(
+      superclassDictionaries[i],
       implState.ctx.env,
     );
   }
@@ -11061,12 +11218,11 @@ DeclResult _elabImpl(
       for (final arg in argTerms) {
         applied = TApp(applied, arg);
       }
-      if (superclassInfo != null) {
-        for (final parentMethod in superclassInfo.methods) {
-          applied = TApp(
-            applied,
-            TProj(superclassDictionary!, parentMethod.$1),
-          );
+      for (var p = 0; p < superclassEntries.length; p++) {
+        final parentInfo = superclassInfos[p];
+        final parentDictionary = superclassDictionaries[p];
+        for (final parentMethod in parentInfo.methods) {
+          applied = TApp(applied, TProj(parentDictionary, parentMethod.$1));
         }
       }
       for (final earlier in methodTerms) {
@@ -11087,7 +11243,7 @@ DeclResult _elabImpl(
     implBinders,
     TConstr(className, 'mk$className', [
       ...argTerms,
-      if (superclassDictionary != null) superclassDictionary,
+      ...superclassDictionaries,
       ...methodTerms,
     ], levels: classLevels),
   );

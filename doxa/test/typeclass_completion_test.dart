@@ -501,6 +501,588 @@ val r : List Nat := g zero (cons zero nil)
     );
   });
 
+  group('multiple superclasses', () {
+    const parents = '''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass Q[A: Type] {
+  fun q(x: A): Bool;
+}
+typeclass R[A: Type]: P[A] & Q[A] {
+  fun r(x: A): Bool;
+}
+''';
+
+    test('a multi-parent subclass derives either parent dictionary', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+$parents
+impl P[Nat] {
+  fun p(x: Nat): Bool := true_;
+}
+impl Q[Nat] {
+  fun q(x: Nat): Bool := false_;
+}
+impl R[Nat] {
+  fun r(x: Nat): Bool := true_;
+}
+fun viaP[A: R](x: A): Bool := p x
+fun viaQ[A: R](x: A): Bool := q x
+val pResult : Bool := viaP Nat zero
+val qResult : Bool := viaQ Nat zero
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'pResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'qResult')), 'false_');
+    });
+
+    test('an instance embeds both parent dictionaries in parent order', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+$parents
+impl P[Nat] {
+  fun p(x: Nat): Bool := true_;
+}
+impl Q[Nat] {
+  fun q(x: Nat): Bool := false_;
+}
+impl R[Nat] {
+  fun r(x: Nat): Bool := true_;
+}
+'''),
+        ),
+      );
+      final term =
+          env.bindings
+              .firstWhere((binding) => binding.name == '_impl_R_Nat')
+              .term
+              .toString();
+      final pIndex = term.indexOf('_impl_P_Nat');
+      final qIndex = term.indexOf('_impl_Q_Nat');
+      expect(pIndex, greaterThanOrEqualTo(0));
+      expect(qIndex, greaterThan(pIndex));
+    });
+
+    test('registration reports the first missing parent in order', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+$parents
+impl R[Nat] {
+  fun r(x: Nat): Bool := true_;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'P')
+              .having((e) => e.targetType, 'targetType', 'Nat'),
+        ),
+      );
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+$parents
+impl P[Nat] {
+  fun p(x: Nat): Bool := true_;
+}
+impl R[Nat] {
+  fun r(x: Nat): Bool := true_;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'Q')
+              .having((e) => e.targetType, 'targetType', 'Nat'),
+        ),
+      );
+    });
+
+    test('each parent independently requires every class parameter', () {
+      const twoParam = '''
+typeclass P2[A: Type, B: Type] {
+  fun p2(x: A, y: B): Bool;
+}
+typeclass One[A: Type] {
+  fun one(x: A): Bool;
+}
+''';
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+$twoParam
+typeclass First[A: Type, B: Type]: One[A] & P2[A, B] {
+  fun first(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              contains('"B"'),
+              contains('does not appear in the superclass "One"'),
+            ),
+          ),
+        ),
+      );
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+$twoParam
+typeclass Second[A: Type, B: Type]: P2[A, B] & One[A] {
+  fun second(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              contains('"B"'),
+              contains('does not appear in the superclass "One"'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('each parent rejects an open non-pattern argument independently', () {
+      const rel = '''
+typeclass Rel[A: Type, B: Type] {
+  fun rel(x: A, y: B): Bool;
+}
+typeclass PairRel[A: Type, B: Type] {
+  fun pairRel(x: A, y: B): Bool;
+}
+''';
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+$rel
+typeclass C[A: Type]: PairRel[A -> Nat, A] & Rel[A, A] {
+  fun c(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              contains('superclass "PairRel"'),
+              contains('argument 1'),
+              contains('not a supported target pattern'),
+            ),
+          ),
+        ),
+      );
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+$rel
+typeclass C[A: Type]: Rel[A, A] & PairRel[A, A -> Nat] {
+  fun c(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              contains('superclass "PairRel"'),
+              contains('argument 2'),
+              contains('not a supported target pattern'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('an unknown or wrong-arity parent is rejected by name', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass C[A: Type]: P[A] & Nope[A] {
+  fun c(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<UnknownTypeclass>().having(
+            (e) => e.className,
+            'className',
+            'Nope',
+          ),
+        ),
+      );
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass Two[A: Type, B: Type] {
+  fun two(x: A, y: B): Bool;
+}
+typeclass C[A: Type]: P[A] & Two[A] {
+  fun c(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassArityMismatch>()
+              .having((e) => e.className, 'className', 'Two')
+              .having((e) => e.expected, 'expected', 2)
+              .having((e) => e.got, 'got', 1),
+        ),
+      );
+    });
+
+    test('a duplicate parent class is rejected naming the class', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass C[A: Type]: P[A] & P[A] {
+  fun c(x: A): Bool;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(contains('"P"'), contains('more than once')),
+          ),
+        ),
+      );
+    });
+
+    test('a default with conflicting inherited methods is rejected', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+typeclass Left[A: Type] {
+  fun shared(x: A): Bool;
+}
+typeclass Right[A: Type] {
+  fun shared(x: A): Bool;
+}
+typeclass Both[A: Type]: Left[A] & Right[A] {
+  fun combine(x: A): Bool := shared x;
+}
+'''),
+          ),
+        ),
+        throwsA(
+          isA<TypeclassUnsupported>().having(
+            (e) => e.reason,
+            'reason',
+            allOf(
+              contains('"shared"'),
+              contains('Left'),
+              contains('Right'),
+              contains('unique declaring class'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('a default with a shared ancestor method is accepted', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Base[A: Type] {
+  fun shared(x: A): Bool;
+}
+typeclass Left[A: Type]: Base[A] {
+  fun left(x: A): Bool;
+}
+typeclass Right[A: Type]: Base[A] {
+  fun right(x: A): Bool;
+}
+typeclass Diamond[A: Type]: Left[A] & Right[A] {
+  fun flag(x: A): Bool := true_;
+}
+'''),
+        ),
+      );
+
+      expect(
+        env.classRegistry['Diamond']!.defaults.containsKey('flag'),
+        isTrue,
+      );
+    });
+
+    test('a default may reference methods from both parents', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass Q[A: Type] {
+  fun q(x: A): Bool;
+}
+fun andb(a: Bool, b: Bool): Bool := match a {
+  case true_ => b
+  case false_ => false_
+}
+typeclass R[A: Type]: P[A] & Q[A] {
+  fun both(x: A): Bool := andb (p x) (q x);
+}
+impl P[Nat] {
+  fun p(x: Nat): Bool := true_;
+}
+impl Q[Nat] {
+  fun q(x: Nat): Bool := false_;
+}
+impl R[Nat] { }
+val r : Bool := both zero
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'false_');
+    });
+
+    test('defaults substitute each parent argument expression', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass P[A: Type, B: Type] {
+  fun p(x: A, y: B): Bool;
+}
+typeclass Q[A: Type, B: Type] {
+  fun q(x: A, y: B): Bool;
+}
+fun andb(a: Bool, b: Bool): Bool := match a {
+  case true_ => b
+  case false_ => false_
+}
+typeclass R[A: Type, B: Type]: P[B, A] & Q[A, B] {
+  fun both(x: A, y: B): Bool := andb (p y x) (q x y);
+}
+impl P[Bool, Nat] {
+  fun p(x: Bool, y: Nat): Bool := true_;
+}
+impl Q[Nat, Bool] {
+  fun q(x: Nat, y: Bool): Bool := true_;
+}
+impl R[Nat, Bool] { }
+val r : Bool := both zero true_
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+    });
+
+    test('repeated, closed, and nested parent arguments derive per parent', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+typeclass P[A: Type, B: Type] {
+  fun p(x: A, y: B): Bool;
+}
+typeclass Tri[A: Type, B: Type, C: Type] {
+  fun tri(x: A, y: B, z: C): Bool;
+}
+typeclass Repeated[A: Type, B: Type]: P[A, B] & Tri[A, B, A] {
+  fun r(x: A): Bool;
+}
+typeclass Closed[A: Type, B: Type]: P[A, B] & Tri[A, B, Nat] {
+  fun c(x: A): Bool;
+}
+typeclass Nested[A: Type, B: Type]: P[A, B] & Tri[List A, B, A] {
+  fun n(x: A): Bool;
+}
+impl P[Nat, Bool] {
+  fun p(x: Nat, y: Bool): Bool := true_;
+}
+impl Tri[Nat, Bool, Nat] {
+  fun tri(x: Nat, y: Bool, z: Nat): Bool := true_;
+}
+impl Tri[List Nat, Bool, Nat] {
+  fun tri(x: List Nat, y: Bool, z: Nat): Bool := true_;
+}
+impl Repeated[Nat, Bool] {
+  fun r(x: Nat): Bool := true_;
+}
+impl Closed[Nat, Bool] {
+  fun c(x: Nat): Bool := true_;
+}
+impl Nested[Nat, Bool] {
+  fun n(x: Nat): Bool := true_;
+}
+fun pViaRepeated[A: Type, B: Type](d: Repeated[A, B], x: A, y: B): Bool :=
+  p x y
+fun triViaRepeated[A: Type, B: Type](d: Repeated[A, B], x: A, y: B): Bool :=
+  tri x y x
+fun triViaClosed[A: Type, B: Type](d: Closed[A, B], x: A, y: B): Bool :=
+  tri x y zero
+fun triViaNested[A: Type, B: Type](d: Nested[A, B], x: A, y: B): Bool :=
+  tri (cons x nil) y x
+val pResult : Bool :=
+  pViaRepeated Nat Bool _impl_Repeated_Nat_Bool zero true_
+val repeatedResult : Bool :=
+  triViaRepeated Nat Bool _impl_Repeated_Nat_Bool zero true_
+val closedResult : Bool :=
+  triViaClosed Nat Bool _impl_Closed_Nat_Bool zero true_
+val nestedResult : Bool :=
+  triViaNested Nat Bool _impl_Nested_Nat_Bool zero true_
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'pResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'repeatedResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'closedResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'nestedResult')), 'true_');
+      final pTerm =
+          env.bindings
+              .firstWhere((binding) => binding.name == 'pViaRepeated')
+              .term
+              .toString();
+      final triTerm =
+          env.bindings
+              .firstWhere((binding) => binding.name == 'triViaRepeated')
+              .term
+              .toString();
+      expect(pTerm, contains('_super'));
+      expect(triTerm, contains('_super2'));
+    });
+
+    test(
+      'a local multi-parent dictionary derives the correct parent field',
+      () {
+        final env = checkProgram(
+          pp(
+            _program('''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+typeclass Q[A: Type] {
+  fun q(x: A): Bool;
+}
+typeclass R[A: Type]: P[A] & Q[A] {
+  fun r(x: A): Bool;
+}
+fun pFalse(x: Nat): Bool := false_
+fun qTrue(x: Nat): Bool := true_
+fun useParents(x: Nat): Bool := {
+  val d : R Nat := mkR (mkP pFalse) (mkQ qTrue) ((y: Nat) => true_);
+  q x
+}
+val r : Bool := useParents zero
+'''),
+          ),
+        );
+
+        expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+        final term =
+            env.bindings
+                .firstWhere((binding) => binding.name == 'useParents')
+                .term
+                .toString();
+        expect(term, contains('_super2'));
+      },
+    );
+
+    test('two providers for one parent remain OverlappingInstances', () {
+      expect(
+        () => checkProgram(
+          pp(
+            _program('''
+typeclass Base[A: Type] {
+  fun base(x: A): Bool;
+}
+typeclass Left[A: Type]: Base[A] {
+  fun left(x: A): Bool;
+}
+typeclass Right[A: Type]: Base[A] {
+  fun right(x: A): Bool;
+}
+fun useBase[A: Type](d1: Left[A], d2: Right[A], x: A): Bool := base x
+'''),
+          ),
+        ),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Base')
+              .having(
+                (e) => e.instanceNames,
+                'instanceNames',
+                containsAll(<String>['Left', 'Right']),
+              ),
+        ),
+      );
+    });
+
+    test('a level-polymorphic multi-parent class records both parents', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+typeclass P.{v}[A: Type (v)] {
+  fun p(x: A): Bool;
+}
+typeclass Q.{v}[A: Type (v)] {
+  fun q(x: A): Bool;
+}
+typeclass R.{u}[A: Type (u)]: P.{u}[A] & Q.{u}[A] {
+  fun r(x: A): Bool;
+}
+'''),
+      );
+      final r = env.classRegistry['R']!;
+      expect(r.superclasses.map((s) => s.className), ['P', 'Q']);
+      expect(r.superclasses.map((s) => s.fieldName), ['_super', '_super2']);
+      expect(
+        r.superclasses.every((s) => s.argumentPatterns.length == 1),
+        isTrue,
+      );
+    });
+  });
+
   group('multi-parameter classes', () {
     test('a concrete two-parameter instance is selected', () {
       final env = checkProgram(

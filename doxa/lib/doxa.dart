@@ -39,6 +39,7 @@ export 'src/elab.dart'
         declNames,
         ctorSignatureTerm,
         ClassInfo,
+        SuperclassInfo,
         ImportState,
         defaultInstanceSearchBackstop,
         TopBinding,

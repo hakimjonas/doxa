@@ -164,9 +164,10 @@ checked programs outside the exported fragments and their trust manifests.
 - Implicit arguments (`{A: Type}`) and explicit type parameters (`[A: Type]`)
 - Level parameters (`.{u, v}`), explicit level applications (`name.{e1, ...}`), and `Type` level expressions (`Type u`, `Type (succ (max u v))`)
 - Typeclasses: single-parameter classes, class-qualified projections
-  (`Class.method`), superclasses with general first-order parent argument
-  patterns (repeated, closed, and nested arguments) and the derived parent
-  dictionary, multi-parameter classes, local dictionaries, parameterised
+  (`Class.method`), one or more superclasses separated by `&` with general
+  first-order parent argument patterns (repeated, closed, and nested
+  arguments), `_super`, `_super2`, ... parent fields in declaration order, and
+  the derived parent dictionary, multi-parameter classes, local dictionaries, parameterised
   instances with first-order target patterns (closed arguments, repeated
   parameters, and bare parameter targets), specificity-based overlap resolution
   that selects the unique strictly most-specific match and reports
@@ -189,11 +190,12 @@ checked programs outside the exported fragments and their trust manifests.
   `AddCommGroup`, `Monoid`, `CommMonoid`, `Ring`, and `CommRing` with `Nat` and
   `List` instances, `AddMonoid[Int]`, `AddCommMonoid[Int]`, `AddGroup[Int]`,
   `AddCommGroup[Int]`, `Ring[Int]`, and `CommRing[Int]`, plus `sum`,
-  `sumViaComm`, `double`, `negTwice`, and `square`. A class has one superclass,
-  so `CommRing` is a `Ring` and not an `AddCommGroup`, and `AddCommMonoid` is
+  `sumViaComm`, `double`, `negTwice`, and `square`. The standard library
+  classes declare one superclass each, so `CommRing` is a `Ring` and not an
+  `AddCommGroup`, and `AddCommMonoid` is
   separate from `AddCommGroup`. Default method bodies are supported; a default
-  fills an omitted instance method and may reference a superclass method and
-  methods declared earlier in the class. See
+  fills an omitted instance method and may reference methods of its direct
+  superclasses in parent order and methods declared earlier in the class. See
   [`SPEC.md`](../SPEC.md#typeclasses).
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
@@ -223,7 +225,7 @@ checked programs outside the exported fragments and their trust manifests.
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
   `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 78 blocks,
-  skips 24 marked fragments, and skips 2 marked reproducers
+  skips 26 marked fragments, and skips 2 marked reproducers
 
 ## Recursion measures
 
@@ -290,8 +292,9 @@ guard under the hybrid contract: guarded recursive definitions are checked
 against the strict-subterm rule, and definitions with null core recursion,
 including encoded well-founded recursion, stay on the ordinary typing and
 conversion path. The agreed typeclass-system direction is item 10; pattern
-target matching, specificity-based overlap resolution, cycle-aware search, and
-general parent instantiation are implemented, and the remaining item 10 work
+target matching, specificity-based overlap resolution, cycle-aware search,
+general parent instantiation, and multiple superclasses are implemented, and
+the remaining item 10 work
 is listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## What Doxa does not include
@@ -393,40 +396,56 @@ agreed dispositions and the proposed priority map are in
   parameter over the class's type parameters built from data type constructors,
   constructor applications, applications, and class parameters, with closed
   subterms allowed. Repeated, closed, and nested parent arguments are accepted;
-  every class type parameter must occur at least once across the parent
-  arguments, and a missing parameter or an open parent argument outside those
-  pattern forms is rejected with `TypeclassUnsupported` and a reason naming it.
-  A class still names one superclass. Parent method types in class defaults and
-  class law and projection elaboration substitute the child's parent argument
-  expressions for the parent's type parameter names, with bound value binders
-  shadowing same-named parent type parameters and capturing binders renamed.
-  An `impl` of a subclass evaluates the parent argument terms under its target
-  class argument values and resolves the parent dictionary at registration.
-  Derived search matches each direct subclass's parent argument patterns
-  against the requested parent goal's class arguments over one substitution
-  map: parameters bind goal values, repeated parameters and closed subterms
-  compare by definitional equality, rigid nodes match recursively, and a
-  subclass whose patterns do not match is skipped. The remaining typeclass
-  limits are multiple superclasses, explicit priority syntax or ordered
-  fallback, postponed obligations, dependency-order resolution, and recursive
-  instance methods.
+  every class type parameter must occur in each parent's arguments, and a
+  missing parameter or an open parent argument outside those pattern forms is
+  rejected with `TypeclassUnsupported` and a reason naming the parent and the
+  parameter or argument. A class may name one or more direct superclasses
+  separated by `&`; a duplicate parent class is rejected with
+  `TypeclassUnsupported` naming the class. The dictionary carries one field
+  per direct superclass in declaration order, named `_super`, `_super2`, ...,
+  followed by the method fields, and zero-parent and single-parent dictionaries
+  are unchanged. Parent method types in class defaults and class law and
+  projection elaboration substitute each parent's argument expressions for
+  that parent's type parameter names, with bound value binders shadowing
+  same-named parent type parameters and capturing binders renamed. An `impl`
+  of a subclass evaluates every parent's argument terms under its target class
+  argument values and resolves each parent dictionary in declaration order at
+  registration, reporting the first missing parent in order. Derived search
+  iterates each direct subclass's parent entries for the requested class,
+  matches that entry's parent argument patterns against the requested parent
+  goal's class arguments over one substitution map, and projects that entry's
+  `_super` or `_superN` field; parameters bind goal values, repeated
+  parameters and closed subterms compare by definitional equality, rigid nodes
+  match recursively, and a subclass whose patterns do not match is skipped.
+  Method lookup walks the superclass graph, deduplicates a shared ancestor,
+  and reports `AmbiguousClassMethod` when parent branches supply distinct
+  declaring classes. Defaults bind methods from all direct parents in parent
+  order and reject a class whose inherited method name has two distinct
+  declaring classes while allowing a shared ancestor. The remaining typeclass
+  limits are explicit priority syntax or ordered fallback, postponed
+  obligations, dependency-order resolution, and recursive instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
   dictionary's class, then a top-level binding, then a unique declaring class;
-  otherwise it reports `AmbiguousClassMethod`.
+  otherwise it reports `AmbiguousClassMethod`. Explicit parent qualifiers
+  resolve through their declaring classes, and a multi-parent class with
+  branches supplying distinct declaring classes reports `AmbiguousClassMethod`
+  for an inherited or bare name.
 - **Typeclass scope**: a class may declare a default method body; an instance
-  may omit that method. The default may reference a superclass method and
-  methods declared earlier in the class, and the forward-reference check scans
+  may omit that method. The default may reference methods of its direct
+  superclasses and methods declared earlier in the class, and the
+  forward-reference check scans
   `by` blocks (`doxa/test/typeclass_elab_test.dart:615`). An instance method
   body does not see the instance being defined; recursion is expressed through
   a top-level `fun`, which is subject to the structural-recursion rule. The
-  agreed typeclass-system direction (multiple superclasses, explicit priority
-  syntax or ordered fallback, dependency-order resolution, and postponed
-  constraints) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+  agreed typeclass-system direction (explicit priority syntax or ordered
+  fallback, dependency-order resolution, postponed constraints, and recursive
+  instance methods) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
   item 10; target pattern matching, specificity-based overlap resolution,
-  cycle-aware search with a configurable backstop, and general parent
-  instantiation are implemented as described above.
+  cycle-aware search with a configurable backstop, general parent
+  instantiation, and multiple superclasses are implemented as described
+  above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement

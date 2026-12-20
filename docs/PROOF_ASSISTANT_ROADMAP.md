@@ -32,11 +32,11 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1150 | `cd doxa && dart test` |
-| Tooling tests | 1114 | `cd doxa_tooling && dart test` |
-| Checker tests | 153 | `cd doxa_checker && dart test` |
+| Kernel tests | 1173 | `cd doxa && dart test` |
+| Tooling tests | 1117 | `cd doxa_tooling && dart test` |
+| Checker tests | 154 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 78 checked, 24 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export (rational-v1 slice) | 638 declarations, 1.26 MB; file SHA-256 `8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export (package-wide `stdlib`) | 641 declarations, 38 modules; file SHA-256 `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476` | `doxa export --out ... --fragment stdlib doxa_stdlib/lib/stdlib` |
 | Trust manifest (rational-v1) | 638 declarations, 24 modules; SHA-256 `06c54bb10ad1d18f592d3c55bb4dd9dfd8065d61554df8495e2ad4ed97834bff` | `docs/trust/rational-v1.json` |
@@ -203,6 +203,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Parameterised instances and recursive dictionary discharge | **Done** |
 | Multi-method classes | **Done** |
 | Superclasses | **Done** (general parent argument patterns) |
+| Multiple superclasses | **Done** (`&`-separated parents, ordered parent fields, multi-parent lookup, defaults, derived search, export and checker lockstep) |
 | Local instances | **Done** |
 | Class-qualified projections and bare-name resolution | **Done** |
 | `Ring` and the `Ring[Int]` instance | **Done** |

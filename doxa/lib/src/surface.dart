@@ -1236,8 +1236,26 @@ final class STypeclassKind extends SDeclKind {
   /// Type parameters like `[A: Type]` etc.
   final List<(String, SExpr?)> typeParams;
 
-  /// Optional superclass constraint, e.g. `SIdent("Eq")` in `typeclass Ord[A]: Eq[A]`.
-  final SExpr? superclass;
+  /// Direct superclass constraints in declaration order, e.g.
+  /// `Eq[A]` and `Ord[A]` in `typeclass C[A]: Eq[A] & Ord[A]`.
+  final List<SExpr>? _superclasses;
+
+  /// The single-superclass constructor argument, kept as an alias for
+  /// callers that predate multiple superclasses.
+  final SExpr? _singleSuperclass;
+
+  /// Direct superclass constraints in declaration order.
+  List<SExpr> get superclasses =>
+      _superclasses ??
+      (_singleSuperclass == null
+          ? const <SExpr>[]
+          : <SExpr>[_singleSuperclass]);
+
+  /// The first direct superclass constraint, or null when none is declared.
+  SExpr? get superclass {
+    final parents = superclasses;
+    return parents.isEmpty ? null : parents.first;
+  }
 
   /// The class methods.
   final List<SClassMethod> methods;
@@ -1250,16 +1268,19 @@ final class STypeclassKind extends SDeclKind {
     this.name,
     this.typeParams,
     this.methods, {
-    this.superclass,
+    List<SExpr>? superclasses,
+    SExpr? superclass,
     this.levelParams = const <String>[],
-  });
+  }) : assert(superclasses == null || superclass == null),
+       _superclasses = superclasses,
+       _singleSuperclass = superclass;
 
   @override
   bool operator ==(Object other) =>
       other is STypeclassKind &&
       other.name == name &&
       other.typeParams == typeParams &&
-      other.superclass == superclass &&
+      _listEq(other.superclasses, superclasses) &&
       other.methods == methods &&
       _listEq(other.levelParams, levelParams);
 
@@ -1268,14 +1289,15 @@ final class STypeclassKind extends SDeclKind {
     'STypeclassKind',
     name,
     typeParams,
-    superclass,
+    Object.hashAll(superclasses),
     methods,
     Object.hashAll(levelParams),
   );
 
   @override
   String toString() =>
-      'STypeclassKind($name, $typeParams, superclass: $superclass, methods: $methods)';
+      'STypeclassKind($name, $typeParams, superclasses: $superclasses, '
+      'methods: $methods)';
 }
 
 /// An instance declaration:

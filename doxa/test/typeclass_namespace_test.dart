@@ -238,6 +238,155 @@ val viaSubEq: Eq Nat (Sub.probe (succ zero)) zero := refl zero
     });
   });
 
+  group('multiple superclass resolution', () {
+    const overlapping = '''
+typeclass P[A: Type] {
+  fun probe(x: A): A;
+}
+typeclass Q[A: Type] {
+  fun probe(x: A): A;
+}
+typeclass R[A: Type]: P[A] & Q[A] {
+  fun extra(x: A): A;
+}
+impl P[Nat] {
+  fun probe(x: Nat): Nat := zero;
+}
+impl Q[Nat] {
+  fun probe(x: Nat): Nat := succ x;
+}
+impl R[Nat] {
+  fun extra(x: Nat): Nat := succ zero;
+}
+''';
+
+    test(
+      'qualified parent projections resolve while Child.method is ambiguous',
+      () {
+        final env = checkProgram(
+          pp('''
+$_prelude
+$overlapping
+val viaP: Nat := P.probe (succ zero)
+val viaQ: Nat := Q.probe (succ zero)
+'''),
+        );
+        expect(_natDepth(_evalBinding(env, 'viaP')), 0);
+        expect(_natDepth(_evalBinding(env, 'viaQ')), 2);
+
+        expect(
+          () => checkProgram(
+            pp('''
+$_prelude
+$overlapping
+val bad: Nat := R.probe (succ zero)
+'''),
+          ),
+          throwsA(
+            isA<AmbiguousClassMethod>()
+                .having((e) => e.methodName, 'methodName', 'probe')
+                .having(
+                  (e) => e.candidates,
+                  'candidates',
+                  containsAll(<String>['P.probe', 'Q.probe']),
+                ),
+          ),
+        );
+      },
+    );
+
+    test('a bare inherited method name across branches is ambiguous', () {
+      expect(
+        () => checkProgram(
+          pp('''
+$_prelude
+$overlapping
+fun underR[A: R](x: A): A := probe x
+'''),
+        ),
+        throwsA(
+          isA<AmbiguousClassMethod>()
+              .having((e) => e.methodName, 'methodName', 'probe')
+              .having(
+                (e) => e.candidates,
+                'candidates',
+                containsAll(<String>['P.probe', 'Q.probe']),
+              ),
+        ),
+      );
+    });
+
+    test('a local multi-parent dictionary reports an ambiguous bare name', () {
+      expect(
+        () => checkProgram(
+          pp('''
+$_prelude
+$overlapping
+fun localR(x: Nat): Nat := {
+  val d : R Nat := _impl_R_Nat;
+  probe x
+}
+'''),
+        ),
+        throwsA(
+          isA<AmbiguousClassMethod>()
+              .having((e) => e.methodName, 'methodName', 'probe')
+              .having(
+                (e) => e.candidates,
+                'candidates',
+                containsAll(<String>['P.probe', 'Q.probe']),
+              ),
+        ),
+      );
+    });
+
+    test(
+      'a shared-ancestor diamond resolves to the unique declaring class',
+      () {
+        final env = checkProgram(
+          pp('''
+$_prelude
+typeclass Base[A: Type] {
+  fun probe(x: A): A;
+}
+typeclass Left[A: Type]: Base[A] {
+  fun left(x: A): A;
+}
+typeclass Right[A: Type]: Base[A] {
+  fun right(x: A): A;
+}
+typeclass Diamond[A: Type]: Left[A] & Right[A] {
+  fun diamond(x: A): A;
+  fun leftLaw(x: A): Eq A (left x) (left x);
+}
+impl Base[Nat] {
+  fun probe(x: Nat): Nat := zero;
+}
+impl Left[Nat] {
+  fun left(x: Nat): Nat := succ x;
+}
+impl Right[Nat] {
+  fun right(x: Nat): Nat := succ x;
+}
+impl Diamond[Nat] {
+  fun diamond(x: Nat): Nat := succ x;
+  fun leftLaw(x: Nat): Eq Nat (left x) (left x) := refl (succ x);
+}
+val viaDiamond: Nat := Diamond.probe (succ zero)
+val viaLocal: Nat := {
+  val d : Diamond Nat := _impl_Diamond_Nat;
+  probe (succ zero)
+}
+val diamondLaw: Eq Nat (succ zero) (succ zero) := Diamond.leftLaw zero
+'''),
+        );
+        expect(_natDepth(_evalBinding(env, 'viaDiamond')), 0);
+        expect(_natDepth(_evalBinding(env, 'viaLocal')), 0);
+        expect(_ctorName(_evalBinding(env, 'diamondLaw')), 'refl');
+      },
+    );
+  });
+
   group('multiply under Monoid and Ring', () {
     test('the constraint selects a different multiply projection', () {
       // `Monoid.multiply` returns its left argument and `Ring.multiply` its right
