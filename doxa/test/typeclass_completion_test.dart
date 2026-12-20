@@ -4,6 +4,7 @@ library;
 
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/eval.dart';
+import 'package:doxa/src/meta.dart' show firstMetaIdIn;
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/value.dart';
@@ -1540,6 +1541,187 @@ fun leak(x: Nat, y: Nat): Bool := useEqb Nat x y
               .having((e) => e.targetType, 'targetType', 'Nat'),
         ),
       );
+    });
+  });
+
+  group('postponed typeclass obligations', () {
+    test('an inserted dictionary resolves after its method arguments', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Monoid[A: Type] {
+  fun multiply(x: A, y: A): A;
+  fun one(): A;
+}
+impl Monoid[Nat] {
+  fun multiply(x: Nat, y: Nat): Nat := x;
+  fun one(): Nat := succ zero;
+}
+val r : Nat := Monoid.multiply zero (succ zero)
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'r')), 'zero');
+      final binding = env.bindings.firstWhere((b) => b.name == 'r');
+      expect(firstMetaIdIn(binding.term), isNull);
+    });
+
+    test('an inserted dictionary waits for the expected type', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass C[A: Type] {
+  fun get(x: Nat): A;
+}
+impl C[Nat] {
+  fun get(x: Nat): Nat := succ zero;
+}
+fun needNat(x: Nat): Nat := x
+val r : Nat := needNat (C.get zero)
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'r')), 'succ');
+      final binding = env.bindings.firstWhere((b) => b.name == 'r');
+      expect(firstMetaIdIn(binding.term), isNull);
+    });
+
+    test('a placeholder solution closes over local binders', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+typeclass C[A: Type] {
+  fun get(): A;
+}
+impl [A: Type] C[List A] {
+  fun get(): List A := nil;
+}
+fun pick{A: Type}(xs: List A, y: A): Nat := zero
+fun use{B: Type}(xs: List B, b: B): Nat := pick C.get b
+val xs : List Nat := nil
+val r : Nat := use xs zero
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'r')), 'zero');
+      final binding = env.bindings.firstWhere((b) => b.name == 'use');
+      expect(firstMetaIdIn(binding.term), isNull);
+    });
+
+    test('a local dictionary wins before deferral', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Tag[A: Type] {
+  fun tag(x: Nat): Nat;
+}
+impl Tag[Nat] {
+  fun tag(x: Nat): Nat := succ zero;
+}
+fun local(x: Nat): Nat := {
+  val d : Tag Nat := mkTag ((y: Nat) => zero);
+  Tag.tag x
+}
+val r : Nat := local zero
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'r')), 'zero');
+    });
+
+    test('a failed obligation reports NoInstanceFound after resolution', () {
+      final source = _program('''
+typeclass Show[A: Type] {
+  fun show(x: A): Nat;
+}
+impl Show[Nat] {
+  fun show(x: Nat): Nat := zero;
+}
+val bad : Nat := Show.show true_
+''');
+      final use = source.indexOf('Show.show');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'Show')
+              .having((e) => e.targetType, 'targetType', 'Bool')
+              .having((e) => e.span.start, 'span start', use),
+        ),
+      );
+    });
+
+    test('a definite inner constraint failure is retained', () {
+      final source = _program('''
+data List[A: Type] : Type {
+  nil : List A;
+  cons : A -> List A -> List A;
+}
+typeclass Render[A: Type] {
+  fun render(x: A): Nat;
+}
+impl [A: Eqb] Render[List A] {
+  fun render(x: List A): Nat := zero;
+}
+fun mkList(b: Bool): List Bool := nil
+val bad : Nat := Render.render (mkList true_)
+''');
+      final use = source.indexOf('Render.render');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', 'Bool')
+              .having((e) => e.span.start, 'span start', use),
+        ),
+      );
+    });
+
+    test('a tactic alternative with a pending obligation reports it', () {
+      final source = _program('''
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Nat] {
+  fun tag(): Nat := succ zero;
+}
+val bad : Nat := by { exact Tag.tag }
+''');
+      final use = source.indexOf('Tag.tag');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<UnsolvedTypeclassObligation>()
+              .having((e) => e.className, 'className', 'Tag')
+              .having((e) => e.targetType, 'targetType', '_')
+              .having((e) => e.unsolvedMetaIds, 'unsolvedMetaIds', isNotEmpty)
+              .having((e) => e.span.start, 'span start', use),
+        ),
+      );
+    });
+
+    test('a failed tactic alternative rolls back and a later one succeeds', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Nat] {
+  fun tag(): Nat := succ zero;
+}
+val ok : Nat := by { exact Tag.tag | exact zero }
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'ok')), 'zero');
+      final binding = env.bindings.firstWhere((b) => b.name == 'ok');
+      expect(firstMetaIdIn(binding.term), isNull);
     });
   });
 

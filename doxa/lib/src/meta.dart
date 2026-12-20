@@ -43,7 +43,9 @@ import 'value.dart';
 /// problem whose spine is not yet a Miller pattern but can become one
 /// after later metavariable solutions. [deferredLevelEquation] and
 /// [deferredLevelInequality] record level constraints whose decision waits
-/// on level metavariables or finalization.
+/// on level metavariables or finalization. [deferredTypeclassObligation]
+/// records a dictionary goal whose class target still contains unsolved
+/// term metavariables.
 enum PostponedConstraintKind {
   /// A deferred conversion equation.
   deferredUnificationEquation,
@@ -56,6 +58,9 @@ enum PostponedConstraintKind {
 
   /// A deferred level inequality `left <= right`.
   deferredLevelInequality,
+
+  /// A deferred typeclass dictionary obligation.
+  deferredTypeclassObligation,
 }
 
 /// The relation of a deferred level constraint.
@@ -259,6 +264,50 @@ final class DeferredPatternProblem extends TermPostponedConstraint {
   }) : super(kind: PostponedConstraintKind.deferredPatternProblem);
 }
 
+/// A deferred typeclass dictionary obligation.
+///
+/// Recorded when a class goal still contains an unsolved term metavariable.
+/// The elaborated term carries a placeholder dictionary metavariable; retry
+/// runs once the goal is meta-free and solves the placeholder with the found
+/// dictionary term closed over [localCtx].
+final class DeferredTypeclassObligation extends PostponedConstraint {
+  /// The typeclass name.
+  final String className;
+
+  /// The quoted class goal at [level].
+  final Term goalTerm;
+
+  /// The conversion/context level of [goalTerm] and [localCtx].
+  final int level;
+
+  /// The local context at the recording site.
+  final Ctx localCtx;
+
+  /// The placeholder dictionary metavariable id.
+  final int placeholderMetaId;
+
+  /// The local binder names at the recording site, innermost first.
+  final List<String> localNames;
+
+  /// The definite search error raised after the goal became meta-free, when
+  /// [state] is failed.
+  Object? failure;
+
+  /// Creates a deferred typeclass obligation.
+  DeferredTypeclassObligation({
+    required super.id,
+    required super.origin,
+    required super.unsolvedMetaIds,
+    required this.className,
+    required this.goalTerm,
+    required this.level,
+    required this.localCtx,
+    required this.placeholderMetaId,
+    List<String> localNames = const <String>[],
+  }) : localNames = List<String>.of(localNames),
+       super(kind: PostponedConstraintKind.deferredTypeclassObligation);
+}
+
 /// An entry in the metavariable context.
 ///
 /// Sealed hierarchy, [LevelMetaEntry]-style variants can be added
@@ -275,8 +324,12 @@ sealed class MetaEntry {
   /// allocations leave it null.
   final DoxaSpan? span;
 
+  /// True when identity-spine applications of this meta inside another
+  /// solved meta's solution collapse to its open solution body.
+  bool collapseNestedMetaSpines = false;
+
   /// Base constructor.
-  const MetaEntry({this.span});
+  MetaEntry({this.span});
 
   /// True iff this meta has been assigned a solution.
   bool get isSolved;
@@ -300,8 +353,17 @@ final class TermMetaUnsolved extends MetaEntry {
   /// The local context at the meta's insertion site.
   final Ctx localCtx;
 
+  /// True when this meta is the placeholder dictionary allocated for a
+  /// deferred typeclass obligation.
+  final bool typeclassPlaceholder;
+
   /// Creates an unsolved term-meta entry.
-  const TermMetaUnsolved(this.typeExpected, this.localCtx, {super.span});
+  TermMetaUnsolved(
+    this.typeExpected,
+    this.localCtx, {
+    super.span,
+    this.typeclassPlaceholder = false,
+  });
 
   @override
   bool get isSolved => false;
@@ -348,12 +410,17 @@ final class TermMetaSolved extends MetaEntry {
   /// declines to substitute when it doesn't.
   final Ctx localCtx;
 
+  /// True when this meta is the placeholder dictionary allocated for a
+  /// deferred typeclass obligation.
+  final bool typeclassPlaceholder;
+
   /// Creates a solved term-meta entry.
-  const TermMetaSolved(
+  TermMetaSolved(
     this.solution,
     this.typeExpected,
     this.localCtx, {
     super.span,
+    this.typeclassPlaceholder = false,
   });
 
   @override
@@ -468,9 +535,21 @@ final class MetaContext {
   int get length => _entries.length;
 
   /// Allocate a fresh unsolved term-meta and return its id.
-  int freshTermMeta(Value typeExpected, Ctx localCtx, {DoxaSpan? span}) {
+  int freshTermMeta(
+    Value typeExpected,
+    Ctx localCtx, {
+    DoxaSpan? span,
+    bool typeclassPlaceholder = false,
+  }) {
     final id = _entries.length;
-    _entries.add(TermMetaUnsolved(typeExpected, localCtx, span: span));
+    _entries.add(
+      TermMetaUnsolved(
+        typeExpected,
+        localCtx,
+        span: span,
+        typeclassPlaceholder: typeclassPlaceholder,
+      ),
+    );
     return id;
   }
 
@@ -515,7 +594,8 @@ final class MetaContext {
       entry.typeExpected,
       entry.localCtx,
       span: entry.span,
-    );
+      typeclassPlaceholder: entry.typeclassPlaceholder,
+    )..collapseNestedMetaSpines = entry.collapseNestedMetaSpines;
     _solveEpoch++;
     _requestConstraintDrain();
   }
@@ -541,7 +621,8 @@ final class MetaContext {
         unsolved.typeExpected,
         unsolved.localCtx,
         span: unsolved.span,
-      );
+        typeclassPlaceholder: unsolved.typeclassPlaceholder,
+      )..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines;
     }
     _solveEpoch++;
     _requestConstraintDrain();
@@ -728,13 +809,15 @@ final class MetaContext {
           unsolved.typeExpected,
           unsolved.localCtx,
           span: unsolved.span,
-        );
+          typeclassPlaceholder: unsolved.typeclassPlaceholder,
+        )..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines;
       } else if (!wasSolved && entry is TermMetaSolved) {
         _entries[i] = TermMetaUnsolved(
           entry.typeExpected,
           entry.localCtx,
           span: entry.span,
-        );
+          typeclassPlaceholder: entry.typeclassPlaceholder,
+        )..collapseNestedMetaSpines = entry.collapseNestedMetaSpines;
       }
     }
     while (_levelEntries.length > snap.levelEntriesLength) {
@@ -769,6 +852,10 @@ final class MetaContext {
       }
       if (live is DeferredLevelConstraint) {
         live.occursCheckMetaId = null;
+      }
+      if (live is DeferredTypeclassObligation) {
+        live.failure = null;
+        live.state = PostponedConstraintState.pending;
       }
       _constraints.add(live);
     }
@@ -983,6 +1070,127 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
   return (cur.id, args.reversed.toList());
 }
 
+/// Apply a closed λ-chain [solution] to [args], returning the β-reduced
+/// term or null when [solution] has fewer lambdas than arguments.
+Term? _betaApplyChain(Term solution, List<Term> args) {
+  var term = solution;
+  for (final arg in args) {
+    if (term is! TLam) return null;
+    term = _betaSubstitute(term.body, arg);
+  }
+  return term;
+}
+
+/// Substitute [arg] for the outermost λ-bound variable of [body] and drop
+/// the binder, shifting free indices as de Bruijn substitution requires.
+Term _betaSubstitute(Term body, Term arg) {
+  Term go(Term t, int depth) => switch (t) {
+    TBound(:final index) =>
+      index == depth
+          ? _shiftFreeIndices(arg, depth)
+          : (index > depth ? TBound(index - 1) : t),
+    TType() ||
+    TProp() ||
+    TSProp() ||
+    TUnknown() ||
+    TFree() ||
+    TTop() ||
+    TMeta() => t,
+    TApp(:final fn, :final arg) => TApp(go(fn, depth), go(arg, depth)),
+    TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
+      go(domain, depth),
+      go(codomain, depth + 1),
+      name: name,
+      icit: icit,
+    ),
+    TLam(:final domain, :final body, :final name, :final icit) => TLam(
+      go(domain, depth),
+      go(body, depth + 1),
+      name: name,
+      icit: icit,
+    ),
+    TLet(
+      :final domain,
+      :final bound,
+      :final body,
+      :final name,
+      :final isRec,
+      :final recDecreasingArg,
+      :final recArity,
+    ) =>
+      TLet(
+        go(domain, depth),
+        go(bound, depth),
+        go(body, depth + 1),
+        name: name,
+        isRec: isRec,
+        recDecreasingArg: recDecreasingArg,
+        recArity: recArity,
+      ),
+    TData(:final name, :final args, :final levels) => TData(name, [
+      for (final a in args) go(a, depth),
+    ], levels: levels),
+    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+      TConstr(dataName, ctorName, [
+        for (final a in args) go(a, depth),
+      ], levels: levels),
+    TRec(:final dataName, :final motiveSort, :final levels) => TRec(
+      dataName,
+      motiveSort: motiveSort == null ? null : go(motiveSort, depth),
+      levels: levels,
+    ),
+    TMutualRec(
+      :final members,
+      :final member,
+      :final motiveSorts,
+      :final branches,
+      :final levels,
+    ) =>
+      TMutualRec(
+        members,
+        member,
+        [for (final s in motiveSorts) s == null ? null : go(s, depth)],
+        branches,
+        levels: levels,
+      ),
+    TMatch(:final scrutinee, :final motive, :final cases) =>
+      TMatch(go(scrutinee, depth), motive == null ? null : go(motive, depth), [
+        for (final c in cases)
+          TMatchCase(
+            c.ctorName,
+            c.nBinders,
+            go(c.body, depth + c.nBinders),
+            c.binderNames,
+            span: c.span,
+          ),
+      ]),
+    TQuot(:final carrier, :final relation, :final sort) => TQuot(
+      go(carrier, depth),
+      go(relation, depth),
+      go(sort, depth),
+    ),
+    TQuotMk(:final arg, :final sort) => TQuotMk(
+      go(arg, depth),
+      go(sort, depth),
+    ),
+    TQuotLift(:final fn, :final proof) => TQuotLift(
+      go(fn, depth),
+      go(proof, depth),
+    ),
+    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+      go(lhs, depth),
+      go(rhs, depth),
+      go(proof, depth),
+    ),
+    TQuotInd(:final motive, :final proof) => TQuotInd(
+      go(motive, depth),
+      go(proof, depth),
+    ),
+    TProj(:final expr, :final fieldName) => TProj(go(expr, depth), fieldName),
+  };
+  return go(body, 0);
+}
+
 /// Walk [term], replacing every solved `TMeta(id)` with its
 /// solution term. Unsolved metas stay as `TMeta(id)`.
 ///
@@ -1029,139 +1237,158 @@ Term inlineSolvedBareMetas(Term term, MetaContext metas) {
 /// This function is the eager-flatten variant used everywhere
 /// else (declaration finalization, solve-site pre-solve zonk).
 Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
-  Term walk(Term t, int depth) => switch (t) {
-    TMeta(:final id) => () {
-      final entry = metas.lookup(id);
-      if (entry is! TermMetaSolved) return t;
-      // Two stored shapes are legal. An open solution has a free TBound
-      // referring into [entry.localCtx]; its root lives at that
-      // declaration ambient. A closed solution has no free indices (its
-      // own λ-chain binds the local context, or the unification spine),
-      // so its root lives at ambient 0. Classifying by free indices and
-      // walking each shape at its own root ambient is what makes a
-      // nested solution's ambient independent of the use site's.
-      final open = solutionHasFreeIndices(entry.solution);
-      if (!_solutionAdmissibleAtDepth(entry, depth)) return t;
-      final delta = depth - entry.localCtx.level;
-      final shifted =
-          open && delta != 0
-              ? _shiftFreeIndices(entry.solution, delta)
-              : entry.solution;
-      return walk(shifted, open ? entry.localCtx.level : 0);
-    }(),
-    TType(:final level) => TType(metas.resolveLevels(level)),
-    TUnknown() || TSProp() || TProp() || TFree() || TBound() => t,
-    TTop(:final name, :final levels) => TTop(
-      name,
-      levels: [for (final l in levels) metas.resolveLevels(l)],
-    ),
-    TRec(:final dataName, :final motiveSort, :final levels) => TRec(
-      dataName,
-      motiveSort: motiveSort == null ? null : walk(motiveSort, depth),
-      levels: [for (final l in levels) metas.resolveLevels(l)],
-    ),
-    TMutualRec(
-      :final members,
-      :final member,
-      :final motiveSorts,
-      :final branches,
-      :final levels,
-    ) =>
-      TMutualRec(
-        members,
-        member,
-        [
-          for (final sort in motiveSorts)
-            sort == null ? null : walk(sort, depth),
-        ],
-        branches,
+  Term walk(Term t, int depth, {bool inSolution = false}) {
+    Term next(Term x, int d) => walk(x, d, inSolution: inSolution);
+    final headSpine = _termHeadTMetaAndSpine(t);
+    if (headSpine != null) {
+      final entry = metas.lookup(headSpine.$1);
+      if (entry is TermMetaSolved &&
+          (entry.typeclassPlaceholder ||
+              (inSolution && entry.collapseNestedMetaSpines))) {
+        final reduced = _betaApplyChain(entry.solution, headSpine.$2);
+        if (reduced != null) {
+          return walk(reduced, depth, inSolution: inSolution);
+        }
+      }
+    }
+    return switch (t) {
+      TMeta(:final id) => () {
+        final entry = metas.lookup(id);
+        if (entry is! TermMetaSolved) return t;
+        // Two stored shapes are legal. An open solution has a free TBound
+        // referring into [entry.localCtx]; its root lives at that
+        // declaration ambient. A closed solution has no free indices (its
+        // own λ-chain binds the local context, or the unification spine),
+        // so its root lives at ambient 0. Classifying by free indices and
+        // walking each shape at its own root ambient is what makes a
+        // nested solution's ambient independent of the use site's.
+        final open = solutionHasFreeIndices(entry.solution);
+        if (!_solutionAdmissibleAtDepth(entry, depth)) return t;
+        final delta = depth - entry.localCtx.level;
+        final shifted =
+            open && delta != 0
+                ? _shiftFreeIndices(entry.solution, delta)
+                : entry.solution;
+        return walk(shifted, open ? entry.localCtx.level : 0, inSolution: true);
+      }(),
+      TType(:final level) => TType(metas.resolveLevels(level)),
+      TUnknown() || TSProp() || TProp() || TFree() || TBound() => t,
+      TTop(:final name, :final levels) => TTop(
+        name,
         levels: [for (final l in levels) metas.resolveLevels(l)],
       ),
-    TApp(:final fn, :final arg) => () {
-      // Flat-right inlining: collect the right spine (arg chain)
-      // iteratively to avoid stack overflow on deeply right-nested
-      // chains like TApp(f, TApp(g, TApp(h, x))).
-      final newFn = walk(fn, depth);
-      final rights = <Term>[];
-      var cur = arg;
-      while (cur is TApp) {
-        rights.add(cur.fn);
-        cur = cur.arg;
-      }
-      var result = walk(cur, depth);
-      for (final f in rights.reversed) {
-        result = TApp(walk(f, depth), result);
-      }
-      return TApp(newFn, result);
-    }(),
-    TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
-      walk(domain, depth),
-      walk(codomain, depth + 1),
-      name: name,
-      icit: icit,
-    ),
-    TLam(:final domain, :final body, :final name, :final icit) => TLam(
-      walk(domain, depth),
-      walk(body, depth + 1),
-      name: name,
-      icit: icit,
-    ),
-    TLet(:final domain, :final bound, :final body, :final name) => TLet(
-      walk(domain, depth),
-      walk(bound, depth),
-      walk(body, depth + 1),
-      name: name,
-    ),
-    TData(:final name, :final args, :final levels) => TData(
-      name,
-      [for (final a in args) walk(a, depth)],
-      levels: [for (final l in levels) metas.resolveLevels(l)],
-    ),
-    TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
-      TConstr(
+      TRec(:final dataName, :final motiveSort, :final levels) => TRec(
         dataName,
-        ctorName,
-        [for (final a in args) walk(a, depth)],
+        motiveSort: motiveSort == null ? null : next(motiveSort, depth),
         levels: [for (final l in levels) metas.resolveLevels(l)],
       ),
-    TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
-      walk(scrutinee, depth),
-      motive == null ? null : walk(motive, depth),
-      [
-        for (final c in cases)
-          TMatchCase(
-            c.ctorName,
-            c.nBinders,
-            walk(c.body, depth + c.nBinders),
-            c.binderNames,
-            span: c.span,
-          ),
-      ],
-    ),
-    TQuot(:final carrier, :final relation, :final sort) => TQuot(
-      walk(carrier, depth),
-      walk(relation, depth),
-      walk(sort, depth),
-    ),
-    TQuotMk(:final arg, :final sort) => TQuotMk(
-      walk(arg, depth),
-      walk(sort, depth),
-    ),
-    TQuotLift(:final fn, :final proof) => TQuotLift(
-      walk(fn, depth),
-      walk(proof, depth),
-    ),
-    TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
-      walk(lhs, depth),
-      walk(rhs, depth),
-      walk(proof, depth),
-    ),
-    TQuotInd(:final motive, :final proof) => TQuotInd(
-      walk(motive, depth),
-      walk(proof, depth),
-    ),
-    TProj(:final expr, :final fieldName) => TProj(walk(expr, depth), fieldName),
-  };
+      TMutualRec(
+        :final members,
+        :final member,
+        :final motiveSorts,
+        :final branches,
+        :final levels,
+      ) =>
+        TMutualRec(
+          members,
+          member,
+          [
+            for (final sort in motiveSorts)
+              sort == null ? null : next(sort, depth),
+          ],
+          branches,
+          levels: [for (final l in levels) metas.resolveLevels(l)],
+        ),
+      TApp(:final fn, :final arg) => () {
+        // Flat-right inlining: collect the right spine (arg chain)
+        // iteratively to avoid stack overflow on deeply right-nested
+        // chains like TApp(f, TApp(g, TApp(h, x))).
+        final newFn = next(fn, depth);
+        final rights = <Term>[];
+        var cur = arg;
+        while (cur is TApp && cur.fn is! TApp) {
+          rights.add(cur.fn);
+          cur = cur.arg;
+        }
+        var result = next(cur, depth);
+        for (final f in rights.reversed) {
+          result = TApp(next(f, depth), result);
+        }
+        return TApp(newFn, result);
+      }(),
+      TPi(:final domain, :final codomain, :final name, :final icit) => TPi(
+        next(domain, depth),
+        next(codomain, depth + 1),
+        name: name,
+        icit: icit,
+      ),
+      TLam(:final domain, :final body, :final name, :final icit) => TLam(
+        next(domain, depth),
+        next(body, depth + 1),
+        name: name,
+        icit: icit,
+      ),
+      TLet(:final domain, :final bound, :final body, :final name) => TLet(
+        next(domain, depth),
+        next(bound, depth),
+        next(body, depth + 1),
+        name: name,
+      ),
+      TData(:final name, :final args, :final levels) => TData(
+        name,
+        [for (final a in args) next(a, depth)],
+        levels: [for (final l in levels) metas.resolveLevels(l)],
+      ),
+      TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+        TConstr(
+          dataName,
+          ctorName,
+          [for (final a in args) next(a, depth)],
+          levels: [for (final l in levels) metas.resolveLevels(l)],
+        ),
+      TMatch(:final scrutinee, :final motive, :final cases) => TMatch(
+        next(scrutinee, depth),
+        motive == null ? null : next(motive, depth),
+        [
+          for (final c in cases)
+            TMatchCase(
+              c.ctorName,
+              c.nBinders,
+              next(c.body, depth + c.nBinders),
+              c.binderNames,
+              span: c.span,
+            ),
+        ],
+      ),
+      TQuot(:final carrier, :final relation, :final sort) => TQuot(
+        next(carrier, depth),
+        next(relation, depth),
+        next(sort, depth),
+      ),
+      TQuotMk(:final arg, :final sort) => TQuotMk(
+        next(arg, depth),
+        next(sort, depth),
+      ),
+      TQuotLift(:final fn, :final proof) => TQuotLift(
+        next(fn, depth),
+        next(proof, depth),
+      ),
+      TQuotSound(:final lhs, :final rhs, :final proof) => TQuotSound(
+        next(lhs, depth),
+        next(rhs, depth),
+        next(proof, depth),
+      ),
+      TQuotInd(:final motive, :final proof) => TQuotInd(
+        next(motive, depth),
+        next(proof, depth),
+      ),
+      TProj(:final expr, :final fieldName) => TProj(
+        next(expr, depth),
+        fieldName,
+      ),
+    };
+  }
+
   return walk(term, outerDepth);
 }
 

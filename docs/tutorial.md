@@ -357,7 +357,14 @@ The solver uses Miller-pattern unification to solve omitted arguments from
 the surrounding type information. It handles arbitrary distinct-variable
 spines over the metavariable's real telescope, flex-flex intersection with
 projection pruning, same-meta aligned projection, and postponed constraints
-with declaration and tactic boundary diagnostics. The formatter and the term
+with declaration and tactic boundary diagnostics. A typeclass dictionary
+implicit whose class target still contains an unsolved term metavariable is
+also recorded in the postponed-constraint store rather than searched
+immediately; it is retried when metavariables are solved, and an unresolved
+obligation at a declaration or successful tactic boundary reports
+`UnsolvedTypeclassObligation` naming the class, rendered target, unsolved
+metavariable ids, and origin span. A failed retry after the goal becomes
+meta-free reports the stored search error. The formatter and the term
 display keep the braces on an implicit binder: an implicit lambda prints as
 `{A: Type} => body` and an implicit Pi as `{A: Type} -> body`. Full
 higher-order unification outside the pattern fragment remains a principled
@@ -1145,6 +1152,30 @@ parameter is solved from them first. The call `same Nat zero zero` supplies
 `Nat` and resolves `Eqb[Nat]` by search. Inside `same`, `equals x y` uses the
 dictionary parameter directly, so no search runs there.
 
+A class projection with no explicit method binders after the class parameters
+checks against a known expected type before resolving its dictionary, so a
+projection such as `Monoid.one` works where the result type determines the
+class parameter. Local dictionaries and constrained parameters keep precedence
+and can determine an undetermined parameter. When no local dictionary supplies
+the dictionary and the class target still contains an unsolved term
+metavariable, elaboration waits: it inserts a placeholder dictionary
+metavariable for the class dictionary type and records a
+`DeferredTypeclassObligation` in the postponed-constraint store. A later
+argument, expected type, or conversion that solves the metavariables
+materializes the goal and retries search; success closes the found dictionary
+over the recorded local context, solves the placeholder, and inlines the
+dictionary term. A goal that is already meta-free is searched immediately and
+keeps the existing diagnostics. A pending obligation at a declaration or
+successful tactic boundary reports `UnsolvedTypeclassObligation` with the
+class name, rendered target, unsolved metavariable ids, and origin span. A
+retry that fails after the goal becomes meta-free reports the stored search
+error (`NoInstanceFound`, `OverlappingInstances`, `InstanceSearchCycle`, or
+`InstanceSearchDepthExceeded`) with the materialized target and origin span.
+A failed tactic alternative restores the root snapshot and discards the
+constraint and placeholder metavariable so a later alternative can succeed.
+An unannotated projection reference keeps its implicit Pi type and runs no
+search.
+
 A projection's identity is its class and method, so two classes may both
 declare `multiply`. Write `Monoid.multiply` or `Ring.multiply` to name one. A
 bare `multiply` resolves to the current class or a local dictionary's class
@@ -1532,7 +1563,12 @@ This slice has these limits:
   to 64 and is configured through `ImportState.instanceSearchBackstop` or the
   optional `instanceSearchBackstop` parameter of `checkProgram` and
   `elabProgram`. A miss is reported with `NoInstanceFound`, naming the class
-  and type.
+  and type. A dictionary goal that still contains an unsolved term
+  metavariable waits in the postponed-constraint store and is retried when the
+  metavariables are solved; an obligation that remains pending at a boundary
+  reports `UnsolvedTypeclassObligation` with the class, rendered target,
+  unsolved metavariable ids, and origin span, while a retry that fails after
+  the goal becomes meta-free reports the stored search error.
 
 These limits describe current behavior. The agreed typeclass-system direction
 is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 10.

@@ -994,6 +994,25 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.writeln("${c.error('error')}: calc endpoint was not inferred");
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  $message');
+    case UnsolvedTypeclassObligation(
+      :final className,
+      :final targetType,
+      :final unsolvedMetaIds,
+      :final span,
+    ):
+      sb.writeln("${c.error('error')}: unsolved typeclass obligation");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  No instance of typeclass "$className" could be resolved for '
+        'target "$targetType".',
+      );
+      if (unsolvedMetaIds.isNotEmpty) {
+        sb.writeln(
+          '  unsolved metavariable'
+          '${unsolvedMetaIds.length == 1 ? '' : 's'}: '
+          '${unsolvedMetaIds.join(', ')}',
+        );
+      }
     case NoInstanceFound(:final className, :final targetType, :final span):
       sb.writeln("${c.error('error')}: no instance found");
       sb.write(source.formatContext(span, color: c));

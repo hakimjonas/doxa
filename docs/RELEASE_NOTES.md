@@ -79,6 +79,7 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 **Metavariables and unification**
 - Miller's pattern unification over arbitrary distinct-variable spines, with
   flex-flex intersection, same-meta projection, and postponed constraints
+  including deferred typeclass obligations
 - Implicit arguments with `{A: Type}` syntax
 - Occurs-check and scope-check on all solutions
 - First-class metavariable infrastructure (tactic-ready)
@@ -179,9 +180,15 @@ checked programs outside the exported fragments and their trust manifests.
   `Monoid.one`, `AddMonoid.addZero`, and `Ring.one` work as standalone values
   where the result type is known, qualified or through a unique bare name. A
   local dictionary or constrained parameter can determine an undetermined class
-  parameter before the search fails; where implicit insertion runs and a class
-  parameter is not determined by the expected type or a local dictionary, the
-  search reports `NoInstanceFound` naming the class and target. An unannotated
+  parameter before search; when no local dictionary supplies the dictionary
+  and the class target still contains an unsolved term metavariable,
+  elaboration records a deferred obligation with a placeholder dictionary
+  metavariable and retries when metavariables are solved. A goal that stays
+  pending at a declaration or successful tactic boundary reports
+  `UnsolvedTypeclassObligation` naming the class, rendered target, unsolved
+  metavariable ids, and origin span; a retry that fails after the goal becomes
+  meta-free reports the stored search error with the materialized target and
+  origin span. An unannotated
   projection reference keeps its implicit Pi type and runs no search. A method
   declared with an arrow result type, such as `fun id(): A -> A`, has its
   leading arrow read as an explicit method binder, so the rule does not apply.
@@ -421,9 +428,15 @@ agreed dispositions and the proposed priority map are in
   and reports `AmbiguousClassMethod` when parent branches supply distinct
   declaring classes. Defaults bind methods from all direct parents in parent
   order and reject a class whose inherited method name has two distinct
-  declaring classes while allowing a shared ancestor. The remaining typeclass
-  limits are explicit priority syntax or ordered fallback, postponed
-  obligations, dependency-order resolution, and recursive instance methods.
+  declaring classes while allowing a shared ancestor. Postponed typeclass
+  obligations are delivered: a dictionary goal with unsolved term
+  metavariables waits in the postponed-constraint store, retries when they are
+  solved, reports `UnsolvedTypeclassObligation` at a declaration or successful
+  tactic boundary, and rethrows the stored search error when retry fails after
+  the goal becomes meta-free; a failed tactic alternative restores the root
+  snapshot and discards the constraint and placeholder meta. The remaining
+  typeclass limits are explicit priority syntax or ordered fallback,
+  dependency-order resolution, and recursive instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
@@ -440,12 +453,12 @@ agreed dispositions and the proposed priority map are in
   body does not see the instance being defined; recursion is expressed through
   a top-level `fun`, which is subject to the structural-recursion rule. The
   agreed typeclass-system direction (explicit priority syntax or ordered
-  fallback, dependency-order resolution, postponed constraints, and recursive
-  instance methods) is in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+  fallback, dependency-order resolution, and recursive instance methods) is in
+  [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
   item 10; target pattern matching, specificity-based overlap resolution,
   cycle-aware search with a configurable backstop, general parent
-  instantiation, and multiple superclasses are implemented as described
-  above.
+  instantiation, multiple superclasses, and postponed typeclass obligations
+  are implemented as described above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement

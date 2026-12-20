@@ -1514,6 +1514,8 @@ String _constraintKindName(PostponedConstraintKind kind) => switch (kind) {
   PostponedConstraintKind.deferredLevelEquation => 'deferred level equation',
   PostponedConstraintKind.deferredLevelInequality =>
     'deferred level inequality',
+  PostponedConstraintKind.deferredTypeclassObligation =>
+    'deferred typeclass obligation',
 };
 
 /// A tactic block `by { ... }` finished but did not solve the goal.
@@ -1548,6 +1550,39 @@ final class CalcEndpointUnresolved extends ElabError {
 
   @override
   String toString() => 'CalcEndpointUnresolved($message @ $span)';
+}
+
+/// A deferred typeclass dictionary obligation was still pending at a
+/// declaration or tactic boundary.
+///
+/// The diagnostic carries the class name, the rendered materialized target,
+/// the currently unsolved metavariable ids, and the origin span.
+final class UnsolvedTypeclassObligation extends ElabError {
+  /// The typeclass name.
+  final String className;
+
+  /// The rendered target type at the boundary.
+  final String targetType;
+
+  /// Metavariable ids still unsolved in the goal.
+  final List<int> unsolvedMetaIds;
+
+  /// The source span of the obligation site, or the boundary fallback span.
+  @override
+  final DoxaSpan span;
+
+  /// Creates an unsolved-typeclass-obligation error.
+  const UnsolvedTypeclassObligation(
+    this.className,
+    this.targetType,
+    this.unsolvedMetaIds,
+    this.span,
+  );
+
+  @override
+  String toString() =>
+      'UnsolvedTypeclassObligation($className for $targetType, '
+      'unsolved metas: $unsolvedMetaIds @ $span)';
 }
 
 /// No instance of a typeclass was found for the given type.
@@ -3323,6 +3358,20 @@ void _throwUnresolvedConstraint(
       span: origin,
     );
   }
+  if (constraint is DeferredTypeclassObligation) {
+    if (constraint.state == PostponedConstraintState.failed) {
+      final failure = constraint.failure;
+      if (failure is ElabError) throw failure;
+    }
+    final materialized = _materializeDeferredGoal(constraint, metas);
+    final unsolved = _collectTermMetaIds(materialized).toList()..sort();
+    throw UnsolvedTypeclassObligation(
+      constraint.className,
+      _renderDeferredGoalTerm(constraint, materialized),
+      unsolved,
+      origin,
+    );
+  }
   final termConstraint = constraint as TermPostponedConstraint;
   if (constraint.state == PostponedConstraintState.failed) {
     final got = termConstraint.failureGot ?? termConstraint.leftValue;
@@ -3817,6 +3866,20 @@ Term _elabTacticBlock(
       continue;
     }
     if (result is TacticOk) {
+      // A pending or failed typeclass obligation reports its named
+      // diagnostic instead of only its placeholder metavariable as a
+      // generic unsolved meta.
+      metas.drainConstraints();
+      final typeclassObligation = _firstUnresolvedTypeclassConstraint(
+        metas,
+        minId: rootConstraintId,
+      );
+      if (typeclassObligation != null) {
+        lastUnresolved = typeclassObligation;
+        lastFail = 'unsolved postponed constraint ${typeclassObligation.id}';
+        lastFailSpan = typeclassObligation.origin;
+        continue;
+      }
       // The block is closed only when every meta allocated by this
       // attempt is solved, not merely the root. A tactic that creates
       // goals without reporting them (or a `cases`-style split) leaves
@@ -5469,7 +5532,7 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
       return null;
     }
     final pi = curV;
-    final (metaTerm, metaValue) = _freshImplicitMeta(
+    final (_, metaTerm, metaValue) = _freshImplicitMeta(
       state,
       pi.domain,
       expr.span,
@@ -5522,16 +5585,26 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
     solvedParams,
     levels: dictDomain.levels,
   );
-  if (solvedParams.any((value) => _containsUnsolvedMetaPrecise(state, value))) {
-    throw NoInstanceFound(
-      ref.classInfo.className,
-      _renderInstanceGoal(state, target),
-      expr.span,
-    );
-  }
   final Term dictionary;
   if (localIndex != null) {
     dictionary = TBound(localIndex);
+  } else if (solvedParams.any(
+    (value) => _containsUnsolvedMetaPrecise(state, value),
+  )) {
+    final (placeholderId, placeholderTerm, _) = _freshImplicitMeta(
+      state,
+      dictPi.domain,
+      expr.span,
+      typeclassPlaceholder: true,
+    );
+    _recordDeferredTypeclassObligation(
+      state,
+      className: ref.classInfo.className,
+      target: target,
+      placeholderMetaId: placeholderId,
+      span: expr.span,
+    );
+    dictionary = placeholderTerm;
   } else {
     final found = _searchInstance(
       state,
@@ -6704,26 +6777,42 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
         final target = VData(domain.name, [
           for (final arg in domain.args) _forceInstanceArg(state, arg),
         ], levels: domain.levels);
-        final found = _searchInstance(
-          state,
-          classInfo,
-          target,
-          _InstanceSearchContext.fresh(
-            state.topEnv.importState.instanceSearchBackstop,
-          ),
-          span,
-        );
-        // A failed search is reported, never deferred through a fresh
-        // metavariable: a dictionary inserted without an instance would
-        // be unproven.
-        if (found == null) {
-          throw NoInstanceFound(
-            className,
-            _renderInstanceGoal(state, target),
+        if (target.args.any(
+          (arg) => _containsUnsolvedMetaPrecise(state, arg),
+        )) {
+          final (placeholderId, placeholderTerm, _) = _freshImplicitMeta(
+            state,
+            domain,
+            span,
+            typeclassPlaceholder: true,
+          );
+          _recordDeferredTypeclassObligation(
+            state,
+            className: className,
+            target: target,
+            placeholderMetaId: placeholderId,
+            span: span,
+          );
+          dictionary = placeholderTerm;
+        } else {
+          final found = _searchInstance(
+            state,
+            classInfo,
+            target,
+            _InstanceSearchContext.fresh(
+              state.topEnv.importState.instanceSearchBackstop,
+            ),
             span,
           );
+          if (found == null) {
+            throw NoInstanceFound(
+              className,
+              _renderInstanceGoal(state, target),
+              span,
+            );
+          }
+          dictionary = found;
         }
-        dictionary = found;
       }
       final (appliedT, appliedV) = _consumeImplicit(
         state,
@@ -6744,7 +6833,7 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
     // the value at the use site. Without this, a bare meta can
     // only solve to closed terms and implicit inference fails for
     // any function whose solution references a surrounding binder.
-    final (insertedMetaTerm, metaValue) = _freshImplicitMeta(
+    final (_, insertedMetaTerm, metaValue) = _freshImplicitMeta(
       state,
       pi.domain,
       span,
@@ -6775,19 +6864,274 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
 /// not its value: a let binder's value is its bound expression (or an
 /// alias of an outer variable), which gives a constant or repeated spine
 /// that pattern unification cannot solve.
-(Term, Value) _freshImplicitMeta(
+(int, Term, Value) _freshImplicitMeta(
   _ElabState state,
   Value domain,
-  DoxaSpan span,
-) {
+  DoxaSpan span, {
+  bool typeclassPlaceholder = false,
+}) {
   final metas = state.ctx.metas!;
   final closedType = closeValueOverCtx(domain, state.ctx);
-  final metaId = metas.freshTermMeta(closedType, state.ctx, span: span);
+  final metaId = metas.freshTermMeta(
+    closedType,
+    state.ctx,
+    span: span,
+    typeclassPlaceholder: typeclassPlaceholder,
+  );
   Term term = TMeta(metaId);
   for (var k = state.ctx.level - 1; k >= 0; k--) {
     term = TApp(term, TBound(k));
   }
-  return (term, eval(term, state.ctx.metaEnv));
+  return (metaId, term, eval(term, state.ctx.metaEnv));
+}
+
+/// Collect every metavariable id mentioned by [term], in no particular order.
+Set<int> _collectTermMetaIds(Term term) {
+  final ids = <int>{};
+  final stack = <Term>[term];
+  while (stack.isNotEmpty) {
+    final cur = stack.removeLast();
+    switch (cur) {
+      case TMeta(:final id):
+        ids.add(id);
+      case TType() ||
+          TUnknown() ||
+          TProp() ||
+          TSProp() ||
+          TBound() ||
+          TFree() ||
+          TTop() ||
+          TRec() ||
+          TMutualRec():
+        break;
+      case TApp(:final fn, :final arg):
+        stack.add(fn);
+        stack.add(arg);
+      case TLam(:final domain, :final body):
+        stack.add(domain);
+        stack.add(body);
+      case TPi(:final domain, :final codomain):
+        stack.add(domain);
+        stack.add(codomain);
+      case TLet(:final domain, :final bound, :final body):
+        stack.add(domain);
+        stack.add(bound);
+        stack.add(body);
+      case TData(:final args):
+        stack.addAll(args);
+      case TConstr(:final args):
+        stack.addAll(args);
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        stack.add(scrutinee);
+        if (motive != null) stack.add(motive);
+        for (final c in cases) {
+          stack.add(c.body);
+        }
+      case TQuot(:final carrier, :final relation):
+        stack.add(carrier);
+        stack.add(relation);
+      case TQuotMk(:final arg):
+        stack.add(arg);
+      case TQuotLift(:final fn, :final proof):
+        stack.add(fn);
+        stack.add(proof);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        stack.add(lhs);
+        stack.add(rhs);
+        stack.add(proof);
+      case TQuotInd(:final motive, :final proof):
+        stack.add(motive);
+        stack.add(proof);
+      case TProj(:final expr):
+        stack.add(expr);
+    }
+  }
+  return ids;
+}
+
+/// Materialize a deferred typeclass goal with solved metavariables visible.
+///
+/// A snapshot restore can truncate the metavariables a recorded goal names
+/// (for example after a failed tactic alternative). Such ids are treated as
+/// unsolved and the original goal term is returned for diagnostics.
+Term _materializeDeferredGoal(
+  DeferredTypeclassObligation constraint,
+  MetaContext metas,
+) {
+  final ids = _collectTermMetaIds(constraint.goalTerm);
+  if (ids.any((id) => id < 0 || id >= metas.length)) {
+    return constraint.goalTerm;
+  }
+  return inlineSolvedMetas(
+    constraint.goalTerm,
+    metas,
+    outerDepth: constraint.level,
+  );
+}
+
+/// Render a materialized deferred class goal for diagnostics.
+String _renderDeferredGoalTerm(
+  DeferredTypeclassObligation constraint,
+  Term materialized,
+) {
+  final outerNames = constraint.localNames.reversed.toList();
+  final Term target;
+  if (materialized is TData &&
+      materialized.name == constraint.className &&
+      materialized.args.length == 1) {
+    target = materialized.args.single;
+  } else {
+    target = materialized;
+  }
+  try {
+    return prettyTerm(
+      target,
+      outerDepth: constraint.level,
+      outerNames: outerNames,
+    );
+  } catch (_) {
+    return '_';
+  }
+}
+
+/// Mark the metas named by [goalTerm] and their solved solution chains so
+/// identity-spine applications nested inside a solved meta's solution
+/// collapse when the declaration is inlined.
+void _markNestedTypeclassMetaSolutions(MetaContext metas, Term goalTerm) {
+  final visited = <int>{};
+  void visit(int id) {
+    if (id < 0 || id >= metas.length) return;
+    if (!visited.add(id)) return;
+    final entry = metas.lookup(id);
+    if (entry is! TermMetaSolved) return;
+    entry.collapseNestedMetaSpines = true;
+    for (final ref in _collectTermMetaIds(entry.solution)) {
+      visit(ref);
+    }
+  }
+
+  for (final id in _collectTermMetaIds(goalTerm)) {
+    visit(id);
+  }
+}
+
+/// Record a deferred typeclass obligation whose class goal still contains
+/// unsolved term metavariables.
+DeferredTypeclassObligation _recordDeferredTypeclassObligation(
+  _ElabState state, {
+  required String className,
+  required VData target,
+  required int placeholderMetaId,
+  required DoxaSpan span,
+}) {
+  final metas = state.ctx.metas!;
+  final level = state.ctx.level;
+  final localCtx = installMetaContext(state.ctx, metas);
+  final goalTerm = quoteWithMetas(level, target, metas);
+  final materialized = inlineSolvedMetas(goalTerm, metas, outerDepth: level);
+  final unsolved = _collectTermMetaIds(materialized).toList()..sort();
+  final constraint = DeferredTypeclassObligation(
+    id: metas.allocateConstraintId(),
+    origin: span,
+    unsolvedMetaIds: unsolved,
+    className: className,
+    goalTerm: goalTerm,
+    level: level,
+    localCtx: localCtx,
+    placeholderMetaId: placeholderMetaId,
+    localNames: _localScopeNames(state.names),
+  );
+  final topEnv = state.topEnv;
+  constraint.retry =
+      () => _retryDeferredTypeclassObligation(constraint, metas, topEnv);
+  metas.addConstraint(constraint);
+  return constraint;
+}
+
+/// Retry one deferred typeclass obligation when metavariables change.
+ConstraintRetryOutcome _retryDeferredTypeclassObligation(
+  DeferredTypeclassObligation constraint,
+  MetaContext metas,
+  TopEnv topEnv,
+) {
+  if (metas.isSolved(constraint.placeholderMetaId)) {
+    constraint.failure = null;
+    return ConstraintRetryOutcome.solved;
+  }
+  final materialized = _materializeDeferredGoal(constraint, metas);
+  if (_collectTermMetaIds(materialized).isNotEmpty) {
+    return ConstraintRetryOutcome.pending;
+  }
+  _markNestedTypeclassMetaSolutions(metas, constraint.goalTerm);
+  final localCtx = installMetaContext(constraint.localCtx, metas);
+  final state = _ElabState(
+    topEnv,
+    localCtx,
+    _scopeOfNames(constraint.localNames),
+  );
+  final goalValue = eval(materialized, localCtx.env);
+  final origin = constraint.origin ?? DoxaSpan.synthetic;
+  final info = topEnv.classRegistry[constraint.className];
+  if (goalValue is! VData || info == null) {
+    constraint.failure = NoInstanceFound(
+      constraint.className,
+      _renderDeferredGoalTerm(constraint, materialized),
+      origin,
+    );
+    return ConstraintRetryOutcome.failed;
+  }
+  try {
+    final localIndex = _localDictionaryIndex(
+      state,
+      constraint.className,
+      goalValue,
+    );
+    final Term? found;
+    if (localIndex != null) {
+      found = TBound(localIndex);
+    } else {
+      found = _searchInstance(
+        state,
+        info,
+        goalValue,
+        _InstanceSearchContext.fresh(topEnv.importState.instanceSearchBackstop),
+        origin,
+      );
+    }
+    if (found == null) {
+      constraint.failure = NoInstanceFound(
+        constraint.className,
+        _renderInstanceGoal(state, goalValue),
+        origin,
+      );
+      return ConstraintRetryOutcome.failed;
+    }
+    metas.solve(
+      constraint.placeholderMetaId,
+      closeTermOverCtx(found, localCtx),
+    );
+    constraint.failure = null;
+    return ConstraintRetryOutcome.solved;
+  } on ElabError catch (error) {
+    constraint.failure = error;
+    return ConstraintRetryOutcome.failed;
+  }
+}
+
+/// The first unresolved deferred typeclass obligation by allocation id.
+DeferredTypeclassObligation? _firstUnresolvedTypeclassConstraint(
+  MetaContext metas, {
+  int minId = 0,
+}) {
+  final unresolved =
+      metas.constraints
+          .whereType<DeferredTypeclassObligation>()
+          .where(
+            (c) => c.id >= minId && c.state != PostponedConstraintState.solved,
+          )
+          .toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+  return unresolved.isEmpty ? null : unresolved.first;
 }
 
 /// Apply one implicit argument [arg] to [t], advancing the head type from

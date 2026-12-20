@@ -6,6 +6,7 @@ library;
 import 'package:doxa/src/check.dart' show TypeMismatch;
 import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/eval.dart';
+import 'package:doxa/src/meta.dart' show firstMetaIdIn;
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/term.dart';
@@ -285,8 +286,10 @@ val pairEq: Eq (Prod Nat Bool) Bi.pair (mkProd zero true_) :=
       expect(_ctorName(_evalBinding(env, 'pairEq')), 'refl');
     });
 
-    test('an undetermined second parameter reports NoInstanceFound', () {
-      final source = _program('''
+    test(
+      'an undetermined second parameter reports UnsolvedTypeclassObligation',
+      () {
+        final source = _program('''
 typeclass Bi[A: Type, B: Type] {
   fun fst(): A;
 }
@@ -295,24 +298,23 @@ impl Bi[Nat, Bool] {
 }
 val bad: Nat := Bi.fst
 ''');
-      final use = source.indexOf('Bi.fst');
-      expect(
-        () => checkProgram(pp(source)),
-        throwsA(
-          isA<NoInstanceFound>()
-              .having((e) => e.className, 'className', 'Bi')
-              .having((e) => e.targetType, 'targetType', 'Bi Nat _')
-              .having((e) => e.span.start, 'span start', use),
-        ),
-      );
-    });
+        final use = source.indexOf('Bi.fst');
+        expect(
+          () => checkProgram(pp(source)),
+          throwsA(
+            isA<UnsolvedTypeclassObligation>()
+                .having((e) => e.className, 'className', 'Bi')
+                .having((e) => e.targetType, 'targetType', 'Bi Nat _')
+                .having((e) => e.unsolvedMetaIds, 'unsolvedMetaIds', isNotEmpty)
+                .having((e) => e.span.start, 'span start', use),
+          ),
+        );
+      },
+    );
 
-    test('a result independent of the class parameter does not guess an '
-        'instance', () {
-      expect(
-        () => checkProgram(
-          pp(
-            _program('''
+    test('a result independent of the class parameter reports '
+        'UnsolvedTypeclassObligation', () {
+      final source = _program('''
 typeclass Tag[A: Type] {
   fun tag(): Nat;
 }
@@ -320,13 +322,16 @@ impl Tag[Nat] {
   fun tag(): Nat := succ zero;
 }
 val bad: Nat := Tag.tag
-'''),
-          ),
-        ),
+''');
+      final use = source.indexOf('Tag.tag');
+      expect(
+        () => checkProgram(pp(source)),
         throwsA(
-          isA<NoInstanceFound>()
+          isA<UnsolvedTypeclassObligation>()
               .having((e) => e.className, 'className', 'Tag')
-              .having((e) => e.targetType, 'targetType', '_'),
+              .having((e) => e.targetType, 'targetType', '_')
+              .having((e) => e.unsolvedMetaIds, 'unsolvedMetaIds', isNotEmpty)
+              .having((e) => e.span.start, 'span start', use),
         ),
       );
     });
@@ -397,7 +402,8 @@ val applied: Nat := fnValue zero
   });
 
   group('failure diagnostics and preserved forms', () {
-    test('a structured unsolved class parameter is not accepted', () {
+    test('a structured unsolved class parameter reports '
+        'UnsolvedTypeclassObligation', () {
       final source = _program('''
 typeclass C[A: Type] {
   fun get(): A;
@@ -412,18 +418,19 @@ val bad := take C.get
       expect(
         () => checkProgram(pp(source)),
         throwsA(
-          isA<NoInstanceFound>()
+          isA<UnsolvedTypeclassObligation>()
               .having((e) => e.className, 'className', 'C')
               .having((e) => e.targetType, 'targetType', 'List _')
+              .having((e) => e.unsolvedMetaIds, 'unsolvedMetaIds', isNotEmpty)
               .having((e) => e.span.start, 'span start', use),
         ),
       );
     });
 
-    test(
-      'a later argument does not rescue a structured unsolved parameter',
-      () {
-        final source = _program('''
+    test('a later argument resolves a structured unsolved parameter', () {
+      final env = checkProgram(
+        pp(
+          _program('''
 typeclass C[A: Type] {
   fun get(): A;
 }
@@ -432,19 +439,13 @@ impl [A: Type] C[List A] {
 }
 fun take2{A: Type}(x: List A, y: A): Nat := zero
 val both := take2 C.get zero
-''');
-        final use = source.indexOf('C.get');
-        expect(
-          () => checkProgram(pp(source)),
-          throwsA(
-            isA<NoInstanceFound>()
-                .having((e) => e.className, 'className', 'C')
-                .having((e) => e.targetType, 'targetType', 'List _')
-                .having((e) => e.span.start, 'span start', use),
-          ),
-        );
-      },
-    );
+'''),
+        ),
+      );
+      expect(_ctorName(_evalBinding(env, 'both')), 'zero');
+      final binding = env.bindings.firstWhere((b) => b.name == 'both');
+      expect(firstMetaIdIn(binding.term), isNull);
+    });
 
     test('an unannotated projection reference keeps its implicit Pi type', () {
       final env = checkProgram(
@@ -491,7 +492,7 @@ val bad: Color := Monoid.one
     });
 
     test(
-      'a meta-typed argument position keeps the unsolved target failure',
+      'a meta-typed argument position fails on the unresolved meta comparison',
       () {
         final source = _program('''
 typeclass Monoid[A: Type] {
@@ -509,14 +510,36 @@ val bad := pick Monoid.one zero
         expect(
           () => checkProgram(pp(source)),
           throwsA(
-            isA<NoInstanceFound>()
-                .having((e) => e.className, 'className', 'Monoid')
-                .having((e) => e.targetType, 'targetType', '_')
-                .having((e) => e.span.start, 'span start', use),
+            isA<TypeMismatch>().having((e) => e.span?.start, 'span start', use),
           ),
         );
       },
     );
+
+    test('an annotated meta-typed argument reaches the boundary with '
+        'UnsolvedTypeclassObligation', () {
+      final source = _program('''
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Nat] {
+  fun tag(): Nat := succ zero;
+}
+fun pick{A: Type, B: Type}(x: Nat, y: B): Nat := x
+val bad: Nat := pick Tag.tag zero
+''');
+      final use = source.indexOf('Tag.tag');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<UnsolvedTypeclassObligation>()
+              .having((e) => e.className, 'className', 'Tag')
+              .having((e) => e.targetType, 'targetType', '_')
+              .having((e) => e.unsolvedMetaIds, 'unsolvedMetaIds', isNotEmpty)
+              .having((e) => e.span.start, 'span start', use),
+        ),
+      );
+    });
 
     test('an explicit-argument projection as a value keeps its mismatch', () {
       expect(
@@ -539,7 +562,7 @@ val f: Nat -> Nat -> Nat := Monoid.multiply
       );
     });
 
-    test('a nested projection keeps its unsolved inner failure', () {
+    test('a nested projection fails on the unresolved meta comparison', () {
       final source = _program('''
 typeclass Monoid[A: Type] {
   fun multiply(x: A, y: A): A;
@@ -555,9 +578,36 @@ val nested: Nat := Monoid.multiply Monoid.one zero
       expect(
         () => checkProgram(pp(source)),
         throwsA(
-          isA<NoInstanceFound>()
-              .having((e) => e.className, 'className', 'Monoid')
+          isA<TypeMismatch>().having((e) => e.span?.start, 'span start', use),
+        ),
+      );
+    });
+
+    test('a nested projection that reaches the boundary reports '
+        'UnsolvedTypeclassObligation', () {
+      final source = _program('''
+typeclass Monoid[A: Type] {
+  fun multiply(x: A, y: A): A;
+}
+impl Monoid[Nat] {
+  fun multiply(x: Nat, y: Nat): Nat := zero;
+}
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Nat] {
+  fun tag(): Nat := succ zero;
+}
+val pending: Nat := Monoid.multiply zero Tag.tag
+''');
+      final use = source.indexOf('Tag.tag');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<UnsolvedTypeclassObligation>()
+              .having((e) => e.className, 'className', 'Tag')
               .having((e) => e.targetType, 'targetType', '_')
+              .having((e) => e.unsolvedMetaIds, 'unsolvedMetaIds', isNotEmpty)
               .having((e) => e.span.start, 'span start', use),
         ),
       );

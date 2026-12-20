@@ -6,6 +6,65 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Postponed typeclass obligations (item 10, increment 6)**
+
+- `doxa/lib/src/meta.dart` adds `PostponedConstraintKind.deferredTypeclassObligation`
+  and `DeferredTypeclassObligation`, carrying the class name, quoted goal term
+  and level, recorded local context, placeholder dictionary metavariable id,
+  origin span, unsolved metavariable ids, a mutable opaque failure field, and
+  the base state and retry fields. `MetaContext.restore` returns a typeclass
+  constraint to pending and clears its recorded failure state; placeholder
+  metas follow the journaled meta snapshot and restore rules. The constraint
+  store API is unchanged.
+- `doxa/lib/src/elab.dart` defers dictionary resolution at both top-level
+  sites, `_insertImplicits` and `_checkClassProjection`, after local
+  dictionaries when the class target still contains an unsolved term
+  metavariable anywhere in its class arguments. It allocates a placeholder
+  dictionary metavariable with the implicit-meta closure discipline, uses it
+  in the elaborated term, and records the obligation in the shared
+  postponed-constraint store. Retry materializes the goal with solved
+  metavariables visible, stays pending while any unsolved term metavariable
+  remains, and otherwise runs instance search with a fresh search context and
+  the configured backstop at the recorded local context and origin span. On
+  success it closes the found dictionary over the recorded context with
+  `closeTermOverCtx`, solves the placeholder, and removes the obligation; the
+  placeholder is inlined to the actual dictionary term before storage and
+  export, preserving existing export bytes and hashes. A missing direct or
+  derived instance becomes `NoInstanceFound` with the materialized target and
+  origin span, and overlapping, cycle, and backstop failures retain their
+  named diagnostics.
+- Added `UnsolvedTypeclassObligation` with the class name, rendered
+  materialized target, currently unsolved metavariable ids, and origin span.
+  A failed obligation rethrows its stored search error. Pending or failed
+  obligations reject at `_finishDeclBindings` / `checkDeclResult` before
+  bindings are installed, and a pending obligation at a successful tactic
+  alternative reports `UnsolvedTypeclassObligation` instead of only a generic
+  unsolved placeholder metavariable; a failed alternative restores the root
+  snapshot and discards the constraint and placeholder meta so a later
+  alternative can succeed. The diagnostic is rendered by `report.dart`,
+  exported from `doxa/lib/doxa.dart`, and mapped to
+  `unsolved_typeclass_obligation` in `doxa_tooling/lib/src/web_check.dart`.
+- Updated the expected-type projection contract: a later argument or expected
+  type can solve the metavariables and discharge the obligation, so
+  `take2 C.get zero` with `impl[A: Type] C[List A]` now resolves and reduces.
+  Obligations that remain pending report `UnsolvedTypeclassObligation`; cases
+  that reach an earlier unresolved bare-meta comparison keep a precise
+  `TypeMismatch` test plus an annotated boundary test.
+- Tests: `doxa/test/meta_postponed_constraints_test.dart`,
+  `doxa/test/typeclass_projection_expected_test.dart`,
+  `doxa/test/typeclass_completion_test.dart`, `doxa/test/report_test.dart`,
+  and `doxa_tooling/test/typeclass_surface_test.dart`. Documentation:
+  `SPEC.md`, `docs/tutorial.md`, `docs/KERNEL_INVARIANTS.md`,
+  `docs/LIMIT_DECISIONS.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/RELEASE_NOTES.md`, `docs/RELEASEWORTHY.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, and `CHANGELOG.md`.
+- No grammar, editor, standard-library source, core term, export schema, or
+  independent-checker changes. The `rational-v1` and `stdlib` export file
+  hashes (`8f2967a7...` and `dd89587a...`), core hashes (`0a28380e...` and
+  `305eba2f...`), trust manifests (`06c54bb1...` and `4dbeb194...`), statement
+  lock (59/59), and audit results are unchanged. `VERSION` remains 0.8.4 and
+  the publishing hold stands.
+
 **Multiple superclasses (item 10, increment 5)**
 
 - `doxa/lib/src/surface.dart` and `doxa/lib/src/parse.dart` accept zero, one,

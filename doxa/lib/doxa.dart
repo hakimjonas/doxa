@@ -103,6 +103,7 @@ export 'src/elab.dart'
         UnsolvedLevelConstraint,
         UnsolvedLevelMeta,
         UnsolvedPostponedConstraint,
+        UnsolvedTypeclassObligation,
         TacticIncomplete,
         CalcEndpointUnresolved,
         NoInstanceFound,

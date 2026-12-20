@@ -64,16 +64,22 @@ snapshot/restore, and deterministic retry; `conv`/`subtype` return
 `ConvPostponed` for an undecided equation, and unresolved constraints reject
 at `checkDeclResult` and successful tactic alternatives with
 `UnsolvedPostponedConstraint` (or a normal `TypeMismatch` after a failed
-retry). Full higher-order unification outside the pattern fragment remains a
-principled undecidable boundary. The adjacent constructor-parameter
-expected-type path, match motive refinement, and explicit higher-order motive
-examples were reassessed and left in place: removing each was measured to
-break its covering tests, so removal is blocked on separate elaboration
-work. Tests: `doxa/test/meta_unify_test.dart`,
+retry). The shared store also carries typeclass obligations
+(`DeferredTypeclassObligation`): a dictionary goal with unsolved term
+metavariables is retried when they are solved, and a pending obligation at a
+boundary reports `UnsolvedTypeclassObligation` while a failed one rethrows its
+stored search error. Full higher-order unification outside the pattern
+fragment remains a principled undecidable boundary. The adjacent
+constructor-parameter expected-type path, match motive refinement, and
+explicit higher-order motive examples were reassessed and left in place:
+removing each was measured to break its covering tests, so removal is blocked
+on separate elaboration work. Tests: `doxa/test/meta_unify_test.dart`,
 `doxa/test/meta_pattern_general_test.dart`,
 `doxa/test/meta_flex_flex_general_test.dart`,
 `doxa/test/meta_postponed_constraints_test.dart`,
-`doxa/test/meta_solution_validation_test.dart`; the rational-v1 and stdlib
+`doxa/test/meta_solution_validation_test.dart`,
+`doxa/test/typeclass_projection_expected_test.dart`,
+`doxa/test/typeclass_completion_test.dart`; the rational-v1 and stdlib
 exports, core hashes, trust manifests, statement lock, audit, compare, and
 independent checker outputs are unchanged.
 
@@ -385,13 +391,42 @@ checker reads `superclasses` when present, falls back to the legacy
 `superclass` field, and builds `_super`, `_super2`, ... field names before
 the method names. The `rational-v1` and `stdlib` export hashes, core hashes,
 trust manifests, statement lock, audit results, and independent-checker
-results are unchanged. Remaining item 10 features: postponed obligations,
-dependency-order resolution, and recursive instance methods.
+results are unchanged. Increment 6, postponed typeclass obligations, is
+implemented. At a top-level dictionary-resolution site after checking local
+dictionaries, a class target that still contains an unsolved term
+metavariable anywhere in its class arguments is not searched: a placeholder
+dictionary metavariable for the class dictionary type is allocated with the
+existing implicit-meta closure discipline, used in the elaborated term, and
+recorded as a `DeferredTypeclassObligation` in the shared postponed store. A
+retry materializes the goal with solved metavariables visible and stays
+pending while any unsolved term metavariable remains; once the goal is
+meta-free it runs ordinary instance search with a fresh search context and
+the configured backstop at the recorded local context and origin span, closes
+the found dictionary over that context with `closeTermOverCtx`, solves the
+placeholder, and removes the obligation. A missing direct or derived instance
+becomes `NoInstanceFound` with the materialized target and origin span;
+`OverlappingInstances`, `InstanceSearchCycle`, and
+`InstanceSearchDepthExceeded` retain their named diagnostics. A pending
+obligation at a declaration or successful tactic boundary reports
+`UnsolvedTypeclassObligation` with the class name, rendered target, currently
+unsolved metavariable ids, and origin span; a failed obligation becomes the
+stored search error. `MetaContext.restore` restores a typeclass constraint to
+pending and clears its failure state, and a failed tactic alternative restores
+the root snapshot and discards the constraint and placeholder meta. Local
+dictionaries keep precedence before deferral, and solved placeholder metas are
+inlined to the actual dictionary term before storage and export. The
+`rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
+statement lock, audit results, and independent-checker results are unchanged.
+Remaining item 10 features: dependency-order resolution and recursive instance
+methods.
 Tests: `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
 `doxa/test/typeclass_namespace_test.dart`,
+`doxa/test/typeclass_projection_expected_test.dart`,
+`doxa/test/meta_postponed_constraints_test.dart`,
 `doxa_tooling/test/export_test.dart`,
+`doxa_tooling/test/typeclass_surface_test.dart`,
 `doxa_checker/test/checker_test.dart`, and
 `doxa_tooling/test/audit_test.dart`.
 
@@ -478,7 +513,7 @@ readability, then human-facing product work, with dependencies noted.
    and closed instance targets, general parent instantiation, specificity-based
    overlap resolution (with explicit priority syntax and ordered fallback out of
    scope), cycle-aware search with a configurable backstop (delivered in
-   increments 1-5), and dependency-order resolution; it depends on item 2 for
+   increments 1-6), and dependency-order resolution; it depends on item 2 for
    constraints and unification and improves library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,

@@ -123,9 +123,9 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-20)
+## Current position (2026-12-21)
 
-Verified on 2026-12-20: kernel 1173 tests, tooling 1117 tests, checker 154
+Verified on 2026-12-21: kernel 1187 tests, tooling 1118 tests, checker 154
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`
@@ -275,8 +275,15 @@ Typeclasses cover single-parameter classes, class-qualified projections,
 instance search, explicit type arguments, parameterised instances, one or more
 superclasses separated by `&` with general first-order parent argument
 patterns, `_super`, `_super2`, ... parent fields in declaration order, and the
-derived parent dictionary, local dictionaries, multi-parameter classes, and
-default method bodies. A default fills an omitted instance method and may
+derived parent dictionary, local dictionaries, multi-parameter classes,
+default method bodies, and postponed typeclass obligations. A dictionary goal
+whose class target still contains an unsolved term metavariable waits in the
+postponed-constraint store with a placeholder dictionary meta, retries when
+metavariables are solved, reports `UnsolvedTypeclassObligation` at a
+declaration or successful tactic boundary, and rethrows the stored search error
+when retry fails after the goal becomes meta-free; a failed tactic alternative
+restores the root snapshot and discards the constraint and placeholder meta.
+A default fills an omitted instance method and may
 reference methods of its direct superclasses in parent order and methods
 declared earlier in the class. The
 forward-reference check scans `by` blocks. Different parents may declare the

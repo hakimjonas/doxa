@@ -17,6 +17,14 @@ import 'package:doxa/src/value.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
 
+/// Parse a program, asserting success.
+SProgram _pp(String input) {
+  final r = parseProgram(input);
+  if (r is Success<ParseError, SProgram>) return r.value;
+  if (r is Partial<ParseError, SProgram>) return r.value;
+  fail('parse failed: $r');
+}
+
 void main() {
   group('Postponed constraints', () {
     test('non-pattern spine with unsolved meta returns ConvPostponed', () {
@@ -405,6 +413,155 @@ val id : (A: Type) -> A -> A := by { intro A; intro x; exact x }
       final bindings = checkDeclResult(TopEnv.empty, produced);
       expect(bindings.single.name, 'id');
       expect(produced.metas!.constraints, isEmpty);
+    });
+
+    test('a deferred typeclass constraint survives snapshot and restore', () {
+      final metas = MetaContext();
+      final id = metas.allocateConstraintId();
+      final constraint = DeferredTypeclassObligation(
+        id: id,
+        origin: const DoxaSpan(5, 9),
+        unsolvedMetaIds: const <int>[3],
+        className: 'C',
+        goalTerm: const TData('C', <Term>[TMeta(3)]),
+        level: 0,
+        localCtx: const CNil(),
+        placeholderMetaId: 2,
+        localNames: const <String>['x'],
+      );
+      metas.addConstraint(constraint);
+      expect(metas.constraints, hasLength(1));
+      expect(
+        constraint.kind,
+        PostponedConstraintKind.deferredTypeclassObligation,
+      );
+      expect(constraint.id, id);
+      expect(constraint.state, PostponedConstraintState.pending);
+      final pendingSnapshot = metas.snapshot();
+      expect(
+        pendingSnapshot.constraintStates[id],
+        PostponedConstraintState.pending,
+      );
+
+      constraint.state = PostponedConstraintState.failed;
+      constraint.failure = const NoInstanceFound('C', 'Nat', DoxaSpan(5, 9));
+      final failedSnapshot = metas.snapshot();
+      expect(
+        failedSnapshot.constraintStates[id],
+        PostponedConstraintState.failed,
+      );
+
+      metas.restore(pendingSnapshot);
+      expect(metas.constraints, hasLength(1));
+      expect(metas.constraints.single.id, id);
+      expect(metas.constraints.single.state, PostponedConstraintState.pending);
+      expect(constraint.failure, isNull);
+
+      constraint.state = PostponedConstraintState.failed;
+      constraint.failure = const NoInstanceFound('C', 'Nat', DoxaSpan(5, 9));
+      metas.restore(failedSnapshot);
+      expect(metas.constraints.single.id, id);
+      expect(metas.constraints.single.state, PostponedConstraintState.pending);
+      expect(constraint.failure, isNull);
+    });
+
+    test('a pending typeclass obligation rejects before registration', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Bool] {
+  fun tag(): Nat := zero;
+}
+val bad : Nat := Tag.tag
+''';
+      final program = _pp(source);
+      final env = checkProgram(
+        SProgram(program.decls.sublist(0, program.decls.length - 1)),
+      );
+      final use = source.indexOf('Tag.tag');
+      final produced = elabDecl(env, program.decls.last);
+      final metas = produced.metas!;
+      expect(metas.constraints, hasLength(1));
+      final constraint =
+          metas.constraints.single as DeferredTypeclassObligation;
+      expect(
+        constraint.kind,
+        PostponedConstraintKind.deferredTypeclassObligation,
+      );
+      expect(constraint.className, 'Tag');
+      expect(constraint.state, PostponedConstraintState.pending);
+      expect(constraint.origin?.start, use);
+      expect(constraint.unsolvedMetaIds, isNotEmpty);
+      expect(metas.isSolved(constraint.placeholderMetaId), isFalse);
+      late UnsolvedTypeclassObligation caught;
+      try {
+        checkDeclResult(env, produced);
+        fail('expected UnsolvedTypeclassObligation');
+      } on UnsolvedTypeclassObligation catch (e) {
+        caught = e;
+      }
+      expect(caught.className, 'Tag');
+      expect(caught.targetType, '_');
+      expect(caught.unsolvedMetaIds, constraint.unsolvedMetaIds);
+      expect(caught.span, constraint.origin);
+      expect(caught.span.start, use);
+      expect(env.bindings.where((b) => b.name == 'bad'), isEmpty);
+      final report = reportElabError(
+        SourceFile(filename: 'input.doxa', text: source),
+        caught,
+      );
+      expect(report, contains('unsolved typeclass obligation'));
+      expect(report, contains('"Tag"'));
+    });
+
+    test('a failed typeclass constraint restores to pending and retries', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Bool] {
+  fun tag(): Nat := zero;
+}
+val pending : Nat := Tag.tag
+''';
+      final program = _pp(source);
+      final env = checkProgram(
+        SProgram(program.decls.sublist(0, program.decls.length - 1)),
+      );
+      final produced = elabDecl(env, program.decls.last);
+      final metas = produced.metas!;
+      final constraint =
+          metas.constraints.single as DeferredTypeclassObligation;
+      final origin = constraint.origin;
+      final classMeta = constraint.unsolvedMetaIds.single;
+      final snapshot = metas.snapshot();
+      expect(metas.isSolved(constraint.placeholderMetaId), isFalse);
+
+      metas.solve(classMeta, const TData('Nat', <Term>[]));
+      expect(constraint.state, PostponedConstraintState.failed);
+      final failure = constraint.failure;
+      expect(failure, isA<NoInstanceFound>());
+      expect((failure as NoInstanceFound).className, 'Tag');
+      expect(failure.targetType, 'Nat');
+      expect(failure.span, origin);
+
+      metas.restore(snapshot);
+      expect(metas.isSolved(classMeta), isFalse);
+      expect(constraint.state, PostponedConstraintState.pending);
+      expect(constraint.failure, isNull);
+
+      metas.solve(classMeta, const TData('Bool', <Term>[]));
+      expect(metas.constraints, isEmpty);
+      expect(constraint.state, PostponedConstraintState.solved);
+      expect(metas.isSolved(constraint.placeholderMetaId), isTrue);
+      final bindings = checkDeclResult(env, produced);
+      expect(bindings.single.name, 'pending');
+      expect(eval(bindings.single.term, env.toCtx().env), isA<VConstr>());
     });
   });
 }

@@ -400,6 +400,22 @@ void main() {
       );
       expect(out, contains('parameters and indices are not determined'));
     });
+
+    test('UnsolvedTypeclassObligation names the class, target, and metas', () {
+      const text = 'val bad : Nat := Tag.tag\n';
+      final src = _src(text);
+      final at = text.indexOf('Tag.tag');
+      final err = UnsolvedTypeclassObligation('Tag', 'List _', const <int>[
+        0,
+        2,
+      ], DoxaSpan(at, at + 'Tag.tag'.length));
+      final out = reportElabError(src, err);
+      expect(out, contains('error: unsolved typeclass obligation'));
+      expect(out, contains('input.doxa:1:${at + 1}'));
+      expect(out, contains('typeclass "Tag"'));
+      expect(out, contains('target "List _"'));
+      expect(out, contains('unsolved metavariables: 0, 2'));
+    });
   });
 
   group('Parse error reports', () {
