@@ -1233,12 +1233,16 @@ val listSame : Bool := equals (cons zero nil) (cons zero nil)
 ```
 
 Search for a goal `C T` matches each class argument of the goal against the
-registered target patterns by unification over the instance's type
-parameters. A parameter binds the matching goal argument, a repeated parameter
-and a closed subterm require definitional equality, and a shape or arity
-mismatch is not a match. Each constraint is discharged at the matched type
-with the depth counter decremented. At `List (List Nat)`, search uses the List
-instance twice and reaches the `Eqb Nat` instance.
+registered target patterns over the instance's type parameters. A target is
+built from data type constructors, constructor applications, applications, and
+parameters; a subterm that contains no parameter is closed and compared by
+conversion, and other open target shapes are rejected with
+`UnsupportedInstanceTarget`. A parameter binds the matching goal argument, a
+repeated parameter and a closed subterm require definitional equality, an
+application pattern matches a neutral or stuck-function application value, and
+a shape or arity mismatch is not a match. Each constraint is discharged at the
+matched type with the depth counter decremented. At `List (List Nat)`, search
+uses the List instance twice and reaches the `Eqb Nat` instance.
 
 A failed inner discharge names the inner class and type. With no `Eqb Bool`,
 `equals` at `List Bool` reports `NoInstanceFound` for `Eqb` at `Bool`, not for
@@ -1332,10 +1336,13 @@ val second : Bool := snd zero true_
 
 Search matches both class arguments against the instance's target patterns.
 A mismatch at either position is not an instance, so a `Pair[Nat, Nat]` goal
-does not select the `Pair[Nat, Bool]` instance. A target position can be a
-bare parameter, as in `impl[G: Type, X: Type] Pair[G, X]`, a closed type such
-as `Nat`, or a repeated parameter, as in
-`impl[A: Eqb] Eqb[Pair A A]`.
+does not select the `Pair[Nat, Bool]` instance. A target position is a
+first-order pattern over the instance parameters built from data type
+constructors, constructor applications, applications, and parameters, with
+closed subterms allowed. A position can be a bare parameter, as in
+`impl[G: Type, X: Type] Pair[G, X]`, a closed type such as `Nat`, or a repeated
+parameter, as in `impl[A: Eqb] Eqb[Pair A A]`; an open subterm outside those
+pattern forms is rejected with `UnsupportedInstanceTarget`.
 
 This slice has these limits:
 
@@ -1357,12 +1364,14 @@ This slice has these limits:
   method is rejected with `MissingInstanceMethod`. A default fills an omitted
   method and may reference a superclass method and methods declared earlier in
   the class.
-- An instance target is an elaborated type or value expression over the
-  instance's type parameters, with closed subterms allowed. A bare parameter
-  matches any goal argument; a repeated parameter and a closed subterm require
-  definitional equality. Every instance parameter must occur in a target; a
-  parameter that does not occur is rejected with `UnsupportedInstanceTarget`
-  and a reason naming it.
+- An instance target class argument is a first-order pattern over the
+  instance's type parameters built from data type constructors, constructor
+  applications, applications, and parameters, with closed subterms allowed. A
+  bare parameter matches any goal argument; a repeated parameter and a closed
+  subterm require definitional equality, and a closed subterm is compared by
+  conversion. An open subterm outside those pattern forms or a parameter that
+  does not occur in a target is rejected with `UnsupportedInstanceTarget` and
+  a reason naming the parameter or shape.
 - Search prefers a direct instance, then derives a parent from a direct
   subclass. A goal with more than one matching instance is reported as
   `OverlappingInstances`; search is depth-bounded at 8. A miss is reported

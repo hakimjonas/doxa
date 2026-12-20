@@ -282,17 +282,22 @@ Anchors: [`SPEC.md`](../SPEC.md) typeclass sections;
 `doxa/test/typeclass_elab_test.dart`.
 
 Status: increment 1, instance target matching, is implemented. Instances
-carry structured target patterns over their type parameters built from the
-elaborated class arguments. Matching uses unification over those patterns:
-closed subterms and repeated parameter occurrences compare by definitional
-equality, bare parameters bind goal values, matching allocates no
-metavariables and solves no goal metavariables, and postponed conversions do
-not commit a match. Registration rejects only alpha-equivalent target
-patterns for the same class and rejects an undetermined parameter with
-`UnsupportedInstanceTarget` naming it. Legacy-shaped instances keep their
-binding names and target metadata; new shapes receive deterministic suffixes
-from the normalized pattern. Export records target patterns with bound pattern
-variables, audit matches them against bracket arguments, and the
+carry first-order target patterns over their type parameters built from data
+type constructors, constructor applications, applications, and parameters,
+with closed subterms. Matching binds parameters to goal values, compares
+closed subterms and repeated parameter occurrences by definitional equality,
+matches an application pattern against a neutral or stuck-function
+application, allocates no metavariables and solves no goal metavariables, and
+does not commit a postponed conversion. Registration rejects open target
+subterms outside those pattern forms and rejects an undetermined parameter
+with `UnsupportedInstanceTarget` naming it. Alpha-equivalent duplicate target
+patterns for the same class are rejected; the normalized key canonicalizes
+parameter indices by first occurrence across the ordered target list.
+Legacy-shaped instances keep their binding names and target metadata; new
+shapes receive deterministic suffixes from the normalized pattern. Export
+records target patterns with bound pattern variables; audit matches `data`,
+`name`, and `bound` nodes against bracket arguments, requires repeated
+bindings to agree, and leaves other pattern shapes unmatched. The
 `rational-v1` and `stdlib` core hashes, trust manifests, and statement lock
 are unchanged. Remaining item 10 features: multiple superclasses and parent
 instantiation, overlap policy, cycle-aware search, postponed obligations,

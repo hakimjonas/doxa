@@ -704,11 +704,13 @@ final class AmbiguousClassMethod extends ElabError {
       'AmbiguousClassMethod($methodName: ${candidates.join(", ")} @ $span)';
 }
 
-/// An `impl` target does not have a shape instance search can match.
+/// An `impl` target was rejected at registration.
 ///
-/// A bare variable target, a closed argument, a repeated parameter, or a
-/// parameter that does not appear in the target is rejected with a [reason].
-/// A target with no named head has no reason.
+/// A [reason] names an instance parameter that does not occur in the target,
+/// a reference to a binder other than an instance parameter, or an open target
+/// subterm outside the supported pattern forms (data type constructors,
+/// constructor applications, applications, and instance parameters). Closed
+/// subterms are accepted.
 final class UnsupportedInstanceTarget extends ElabError {
   /// The typeclass name.
   final String className;
@@ -719,7 +721,7 @@ final class UnsupportedInstanceTarget extends ElabError {
   @override
   final DoxaSpan span;
 
-  /// The narrow reason, or null when the target has no named head.
+  /// The narrow reason for the rejection.
   final String? reason;
 
   /// Creates an unsupported-target error.
@@ -1845,8 +1847,9 @@ final class InstancePatternTerm extends InstanceTargetPattern {
 /// `[1, 0]` for `C[List A, Nat]`). [parameters] holds the impl's type
 /// parameter names in binding-binder order.
 ///
-/// [targetPatternKeys] are canonical keys of [targetPatterns], used for
-/// alpha-equivalent duplicate detection and deterministic binding names.
+/// [targetPatternKey] is the canonical key of the ordered [targetPatterns]
+/// list, used for alpha-equivalent duplicate detection and deterministic
+/// binding names.
 ///
 /// Internal: not exported from `package:doxa/doxa.dart`.
 final class InstanceInfo {
@@ -1877,8 +1880,8 @@ final class InstanceInfo {
   /// Matchable patterns for the target class arguments.
   final List<InstanceTargetPattern> targetPatterns;
 
-  /// Canonical lookup keys for [targetPatterns].
-  final List<String> targetPatternKeys;
+  /// Canonical lookup key for the ordered [targetPatterns] list.
+  final String targetPatternKey;
 
   /// Constraints the instance must discharge before selection.
   final List<InstanceConstraint> constraints;
@@ -1905,7 +1908,7 @@ final class InstanceInfo {
     this.targetParameters = const [],
     this.parameters = const [],
     this.targetPatterns = const [],
-    this.targetPatternKeys = const [],
+    this.targetPatternKey = '',
     this.constraints = const [],
     this.levelParameters = const [],
     this.classLevels = const [],
@@ -9757,18 +9760,31 @@ String _instanceTermKey(Term term) => switch (term) {
     'quotInd(${_instanceTermKey(motive)},${_instanceTermKey(proof)})',
 };
 
-/// The canonical alpha-normalized key for one target pattern.
-String _instancePatternKey(InstanceTargetPattern pattern, _ElabState state) {
+/// The canonical key for one pattern under a shared parameter renaming.
+///
+/// Raw parameter indices are renamed to canonical indices in first-occurrence
+/// order across the full ordered target list.
+String _canonicalInstancePatternKey(
+  InstanceTargetPattern pattern,
+  _ElabState state,
+  Map<int, int> canonical,
+) {
   if (!pattern.hasParameter) {
     final normalized = _normalizeInstanceClosedTerm(pattern.term, state);
     return 'c${_instanceTermKey(normalized)}';
   }
+  String child(InstanceTargetPattern arg) =>
+      _canonicalInstancePatternKey(arg, state, canonical);
   switch (pattern) {
     case InstancePatternVariable(:final index):
-      return 'v$index';
+      final canonicalIndex = canonical.putIfAbsent(
+        index,
+        () => canonical.length,
+      );
+      return 'v$canonicalIndex';
     case InstancePatternData(:final name, :final args, :final levels):
       return 'd:$name:${_instanceLevelsKey(levels)}'
-          '(${args.map((arg) => _instancePatternKey(arg, state)).join(',')})';
+          '(${args.map(child).join(',')})';
     case InstancePatternConstructor(
       :final dataName,
       :final ctorName,
@@ -9776,14 +9792,26 @@ String _instancePatternKey(InstanceTargetPattern pattern, _ElabState state) {
       :final levels,
     ):
       return 'k:$dataName.$ctorName:${_instanceLevelsKey(levels)}'
-          '(${args.map((arg) => _instancePatternKey(arg, state)).join(',')})';
+          '(${args.map(child).join(',')})';
     case InstancePatternApplication(:final fn, :final arg):
-      return 'a(${_instancePatternKey(fn, state)},'
-          '${_instancePatternKey(arg, state)})';
+      return 'a(${child(fn)},${child(arg)})';
     case InstancePatternTerm():
       final normalized = _normalizeInstanceClosedTerm(pattern.term, state);
       return 'c${_instanceTermKey(normalized)}';
   }
+}
+
+/// The canonical alpha-normalized key for the ordered target pattern list.
+///
+/// Parameter indices are canonicalized by first occurrence across the whole
+/// list, so renaming or reordering the impl's parameter declarations keeps
+/// alpha-equivalent targets equal.
+String _instancePatternListKey(
+  List<InstanceTargetPattern> patterns,
+  _ElabState state,
+) {
+  final canonical = <int, int>{};
+  return '(${patterns.map((pattern) => _canonicalInstancePatternKey(pattern, state, canonical)).join('|')})';
 }
 
 /// Collect the instance parameter indices mentioned by [pattern].
@@ -9980,10 +10008,7 @@ DeclResult _elabImpl(
       );
     }
   }
-  final targetPatternKeys = [
-    for (final pattern in targetPatterns)
-      _instancePatternKey(pattern, implState),
-  ];
+  final targetPatternKey = _instancePatternListKey(targetPatterns, implState);
 
   final targetHeads = <String>[];
   final targetArities = <int>[];
@@ -10054,19 +10079,11 @@ DeclResult _elabImpl(
   final instanceName =
       legacyShape
           ? baseName
-          : '${baseName}_${_instancePatternNameSuffix(targetPatternKeys.join('|'))}';
+          : '${baseName}_${_instancePatternNameSuffix(targetPatternKey)}';
   final overlap =
-      classInfo.instances.where((instance) {
-        if (instance.targetPatternKeys.length != targetPatternKeys.length) {
-          return false;
-        }
-        for (var i = 0; i < targetPatternKeys.length; i++) {
-          if (instance.targetPatternKeys[i] != targetPatternKeys[i]) {
-            return false;
-          }
-        }
-        return true;
-      }).firstOrNull;
+      classInfo.instances
+          .where((instance) => instance.targetPatternKey == targetPatternKey)
+          .firstOrNull;
   if (overlap != null) {
     throw OverlappingInstances(className, targetType, [
       overlap.bindingName,
@@ -10103,7 +10120,7 @@ DeclResult _elabImpl(
     targetParameters: targetParameters,
     parameters: paramNames,
     targetPatterns: targetPatterns,
-    targetPatternKeys: targetPatternKeys,
+    targetPatternKey: targetPatternKey,
     constraints: [
       for (final tp in typeParams)
         for (final c in tp.constraints)

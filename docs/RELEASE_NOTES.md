@@ -166,7 +166,7 @@ checked programs outside the exported fragments and their trust manifests.
 - Typeclasses: single-parameter classes, class-qualified projections
   (`Class.method`), superclasses with the derived parent dictionary,
   multi-parameter classes, local dictionaries, parameterised instances with
-  general target patterns (closed arguments, repeated parameters, and bare
+  first-order target patterns (closed arguments, repeated parameters, and bare
   parameter targets), constrained parameters with trailing dictionary
   arguments, and depth-bounded instance search. A class projection with no explicit
   method binders after the class parameters solves the class parameters from a
@@ -352,20 +352,26 @@ agreed dispositions and the proposed priority map are in
   expected-type path, match motive refinement, and explicit higher-order
   motives remain in place; reassessment is recorded in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2.
-- **Typeclass instance targets**: an instance target is an elaborated type or
-  value expression over the instance's type parameters (`impl[A: Eqb]
-  Eqb[List A]`). A bare parameter matches any goal argument
-  (`impl[A: Type] Eqb[A]`); a repeated parameter (`impl[A: Eqb] Eqb[Pair A A]`)
-  and a closed subterm (`impl Eqb[List Nat]`) require definitional equality.
-  Every instance parameter must occur in a target; an undetermined parameter
-  is rejected with `UnsupportedInstanceTarget` and a reason naming it.
-  Distinct target patterns may coexist; alpha-equivalent duplicates are
-  rejected at registration with `OverlappingInstances`, and a goal that
-  matches more than one instance reports `OverlappingInstances` at search
-  time. Matching does not allocate metavariables or solve goal metavariables.
-  The remaining typeclass limits are multiple superclasses and general parent
-  instantiation, explicit overlap priority, cycle-aware search, postponed
-  obligations, dependency-order resolution, and recursive instance methods.
+- **Typeclass instance targets**: an instance target class argument is a
+  first-order pattern over the instance's type parameters built from data type
+  constructors, constructor applications, applications, and parameters, with
+  closed subterms allowed (`impl[A: Eqb] Eqb[List A]`). An open subterm outside
+  those pattern forms is rejected with `UnsupportedInstanceTarget`. A bare
+  parameter matches any goal argument (`impl[A: Type] Eqb[A]`); a repeated
+  parameter (`impl[A: Eqb] Eqb[Pair A A]`) and a closed subterm
+  (`impl Eqb[List Nat]`) require definitional equality, and a closed subterm
+  is compared by conversion. Every instance parameter must occur in a target;
+  an undetermined parameter is rejected with `UnsupportedInstanceTarget` and a
+  reason naming it. Distinct target patterns may coexist; alpha-equivalent
+  duplicates are rejected at registration with `OverlappingInstances`, and a
+  goal that matches more than one instance reports `OverlappingInstances` at
+  search time. Matching does not allocate metavariables or solve goal
+  metavariables. Export records target patterns with bound nodes, and audit
+  matches `data`, `name`, and `bound` nodes against bracket arguments and
+  leaves other pattern shapes unmatched. The remaining typeclass limits are
+  multiple superclasses and general parent instantiation, explicit overlap
+  priority, cycle-aware search, postponed obligations, dependency-order
+  resolution, and recursive instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local

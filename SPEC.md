@@ -976,21 +976,25 @@ typeclass Pair[A: Type, B: Type] {
 elaborates to `mkPair: (fst: (x: A) -> (y: B) -> A) -> Pair A B` and the
 projection `fst : {A: Type} -> {B: Type} -> (x: A) -> (y: B) -> {inst: Pair A B} -> A`.
 
-An instance applies the class to one target per parameter. Each target is an
-elaborated type or value expression over the instance's type parameters, with
-closed subterms allowed. A target position may be a bare parameter, as in
+An instance applies the class to one target per parameter. Each target class
+argument is a first-order pattern over the instance's type parameters built
+from data type constructors, constructor applications, applications, and
+parameters; a subterm that contains no instance parameter is a closed subterm.
+A target position may be a bare parameter, as in
 `impl[G: Type, X: Type] Pair[G, X]` or `impl[A: Type] Eqb[A]`, a type
 constructor applied to parameters, as in `impl[A: Eqb] Eqb[List A]`, a type
 constructor applied to a closed argument, as in `impl Eqb[List Nat]`, a type
 constructor applied to a repeated parameter, as in
 `impl[A: Eqb] Eqb[Pair A A]`, or a mixture, as in
-`impl[A: Type] Pair[A, Nat]`. A bare parameter matches any goal argument at
-that position and binds the parameter. A repeated parameter requires its
-occurrences to match definitionally equal goal arguments. A closed target
-subterm matches only a definitionally equal goal argument. Every instance
-parameter must occur in a target. A parameter that does not occur in any target
-is undetermined, and the impl is rejected with `UnsupportedInstanceTarget` and
-a reason naming that parameter.
+`impl[A: Type] Pair[A, Nat]`. An open target subterm outside those pattern
+forms, such as a function type that mentions an instance parameter, is
+rejected with `UnsupportedInstanceTarget`. A bare parameter matches any goal
+argument at that position and binds the parameter. A repeated parameter
+requires its occurrences to match definitionally equal goal arguments. A
+closed target subterm matches only a definitionally equal goal argument,
+compared by conversion. Every instance parameter must occur in a target. A
+parameter that does not occur in any target is undetermined, and the impl is
+rejected with `UnsupportedInstanceTarget` and a reason naming that parameter.
 
 <!-- doxa: fragment -->
 ```doxa
@@ -1007,12 +1011,14 @@ impl Convert[Nat, Bool] {
 ```
 
 Search matches each goal class argument against the corresponding target
-pattern by unification over the instance's type parameters. Matching binds
-parameters to goal values, compares repeated parameters and closed subterms by
-definitional equality, and treats a head, constructor, or argument-count
-mismatch as no match. Matching does not allocate metavariables or solve goal
-metavariables. A target parameter may bind a goal value that contains a
-metavariable; a conversion that postpones does not commit the match.
+pattern over the instance's type parameters. Matching binds parameters to goal
+values, compares repeated parameters and closed subterms by definitional
+equality, matches an application pattern against a neutral or stuck-function
+application value, and treats a head, constructor, application, or
+argument-count mismatch as no match. Matching does not allocate metavariables
+or solve goal metavariables. A target parameter may bind a goal value that
+contains a metavariable; a conversion that postpones does not commit the
+match.
 
 Two instances of the same class whose normalized target patterns are
 alpha-equivalent are rejected at registration with `OverlappingInstances`;
@@ -1110,9 +1116,9 @@ and the dictionary is filled by instance search: `same Nat zero zero` supplies
 `Nat` and resolves `Eqb[Nat]`.
 
 A call-site dictionary is filled by matching the goal's class arguments
-against the registered instances' target patterns by unification over the
-instance's type parameters. Each constraint the instance declares is
-discharged recursively at the matched type, with the depth bound decremented.
+against the registered instances' target patterns over the instance's type
+parameters. Each constraint the instance declares is discharged recursively at
+the matched type, with the depth bound decremented.
 A direct instance is preferred; when none matches, the derived superclass
 search runs.
 Search is depth-bounded at 8. A parameter that is itself class-constrained in
@@ -1135,10 +1141,12 @@ impl [A: Eqb] Eqb[List A] {
 
 The body and `List` are elided, so this is a fragment.
 
-An `impl` target is an elaborated type or value expression over the
-instance's type parameters, with closed subterms allowed. A bare parameter is
-a wildcard target for a class of any arity; a type constructor may take closed
-arguments and repeated parameters. For example `impl Eqb[List Nat]`,
+An `impl` target class argument is a first-order pattern built from data type
+constructors, constructor applications, applications, and instance parameters,
+with closed subterms allowed; an open subterm outside those forms is rejected
+with `UnsupportedInstanceTarget`. A bare parameter is a wildcard target for a
+class of any arity; a type constructor may take closed arguments and repeated
+parameters. For example `impl Eqb[List Nat]`,
 `impl[A: Eqb] Eqb[Pair A A]`, and `impl[A: Type] Eqb[A]` are accepted. Every
 parameter in the instance's parameter groups, including implicit and
 value-typed parameters such as `{n: Nat}`, must occur in a target; otherwise
@@ -1157,9 +1165,10 @@ earlier method values (see Default method bodies).
 
 Search matches each goal class argument against the registered instance
 target patterns. Matching binds parameters to goal values, compares repeated
-parameter occurrences and closed subterms by definitional equality, and
-treats a shape or arity mismatch as no match. Each constraint is discharged at
-the matched type. If more than one direct instance matches, the search reports
+parameter occurrences and closed subterms by definitional equality, matches
+an application pattern against a neutral or stuck-function application value,
+and treats a shape or arity mismatch as no match. Each constraint is discharged
+at the matched type. If more than one direct instance matches, the search reports
 `OverlappingInstances`. When no direct instance matches, the derived search
 described under Superclasses runs. The result applies the instance binding to
 the matched arguments and the resolved dictionaries in binder order. A failed

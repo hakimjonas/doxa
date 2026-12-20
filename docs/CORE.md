@@ -805,13 +805,17 @@ declared sort. A non-null `motiveSort` is a sort term (`type`, `prop`, or
 
 In a semantic instance record, the `class.target` list is the list of inline
 target pattern terms, one per class argument, over the instance's type
-parameters. A `bound` node in a target pattern is a pattern variable
-identified by its index: equal indices denote the same instance parameter, so
-repeated occurrences require the matched class arguments to agree. A target
-pattern with no `bound` node is a closed term and matches only a
-definitionally equal class argument. Audit resolves a bracketed instance
-token such as `Eqb[List[Nat]]` against these target patterns by binding bound
-nodes by index and requiring repeated bindings to agree.
+parameters. Kernel search uses the first-order pattern grammar: `data`, `ctor`,
+and `app` nodes decompose the goal value, and `bound` nodes are pattern
+variables. A `bound` node is identified by its index: equal indices denote the
+same instance parameter, so repeated occurrences require the matched class
+arguments to agree. A target pattern with no `bound` node is a closed subterm
+and kernel search matches it by conversion against the goal class argument.
+Audit resolves a bracketed instance token such as `Eqb[List[Nat]]` with a
+narrower structural matcher: it matches `data` and `name` terms recursively,
+binds `bound` nodes by index, and requires repeated bindings to agree; other
+target pattern shapes, including closed terms whose shape is not `data` or
+`name`, are unmatched.
 
 The `mutualRecursor` head is the combined mutual-block eliminator. Its
 application supplies the motives in `members` order, the methods in `branches`

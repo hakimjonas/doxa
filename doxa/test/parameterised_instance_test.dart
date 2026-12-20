@@ -473,6 +473,57 @@ impl[B: Eqb] Eqb[Pair B B] {
       );
     });
 
+    test('permuted parameter declarations with a distinct-parameter target '
+        'overlap', () {
+      final source = _program('''
+impl[A: Type, B: Type] Eqb[Pair A B] {
+  fun equals(x: Pair A B, y: Pair A B): Bool := true_;
+}
+impl[B: Type, A: Type] Eqb[Pair A B] {
+  fun equals(x: Pair A B, y: Pair A B): Bool := false_;
+}
+''');
+      final second = source.lastIndexOf('impl[B: Type, A: Type]');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', contains('Pair'))
+              .having((e) => e.span, 'span', DoxaSpan(second, source.length)),
+        ),
+      );
+    });
+
+    test('permuted parameter declarations with a repeated-parameter target '
+        'overlap', () {
+      final source = _program('''
+typeclass Two[A: Type, B: Type] {
+  fun tag(x: A, y: B): B;
+}
+impl[A: Type, B: Type] Two[Pair A A, B] {
+  fun tag(x: Pair A A, y: B): B := y;
+}
+impl[B: Type, A: Type] Two[Pair A A, B] {
+  fun tag(x: Pair A A, y: B): B := y;
+}
+''');
+      final second = source.lastIndexOf('impl[B: Type, A: Type]');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Two')
+              .having(
+                (e) => e.targetType,
+                'targetType',
+                allOf(contains('Two'), contains('Pair')),
+              )
+              .having((e) => e.span, 'span', DoxaSpan(second, source.length)),
+        ),
+      );
+    });
+
     test(
       'an instance parameter absent from the target is rejected by name',
       () {
