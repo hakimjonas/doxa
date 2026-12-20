@@ -308,7 +308,25 @@ data List[A: Type] : Type {
 }
 ''';
 
-    test('a closed applied target is rejected', () {
+    test('a closed applied target selects its instantiation', () {
+      final env = checkProgram(
+        pp('''
+$_prelude
+$_eqbClass
+$listData
+impl Eqb[List Nat] {
+  fun equals(x: List Nat, y: List Nat): Bool := true_;
+}
+val xs: List Nat := nil
+val ok: Bool := equals xs xs
+'''),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'ok')), 'true_');
+      expect(
+        env.classRegistry['Eqb']!.instances.single.bindingName,
+        startsWith('_impl_Eqb_List_'),
+      );
       expect(
         () => checkProgram(
           pp('''
@@ -318,12 +336,18 @@ $listData
 impl Eqb[List Nat] {
   fun equals(x: List Nat, y: List Nat): Bool := true_;
 }
+val ys: List Bool := nil
+val bad: Bool := equals ys ys
 '''),
         ),
         throwsA(
-          isA<UnsupportedInstanceTarget>()
+          isA<NoInstanceFound>()
               .having((e) => e.className, 'className', 'Eqb')
-              .having((e) => e.reason, 'reason', contains('closed argument')),
+              .having(
+                (e) => e.targetType,
+                'targetType',
+                allOf(contains('List'), contains('Bool')),
+              ),
         ),
       );
     });

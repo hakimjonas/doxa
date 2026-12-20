@@ -123,18 +123,18 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-17)
+## Current position (2026-12-20)
 
-Verified on 2026-12-17: kernel 1121 tests, tooling 1100 tests, checker 111
+Verified on 2026-12-20: kernel 1133 tests, tooling 1110 tests, checker 153
 tests, and stdlib 6 tests; the doc-block run checks 77 blocks, 24 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
-`0becbc6dbaad513d42df14644740273d56048830302519b0e1f9328a3ea58523`
+`dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`
 (641 declarations, 28 inductives, 613 definitions, 38 modules, 35 groups; core
 hash `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`;
 trust manifest `docs/trust/stdlib.json` SHA-256
 `4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7`). The
 stable `rational-v1` slice exports as file
-`0c69e02c7ed4dc7cc4226df6d5e393351ea998680f001dfbe5288c914e926295`
+`8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91`
 (638 declarations, 24 modules, and 35 groups; core hash
 `0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`; trust
 manifest `06c54bb10ad1d18f592d3c55bb4dd9dfd8065d61554df8495e2ad4ed97834bff`).
@@ -234,10 +234,11 @@ levels omits the new fields and keeps the v2 core bytes and `coreSha256`; only
 so the `rational-v1` and `stdlib` exports declare `universe-polymorphism` and
 carry level arguments on `Eq` references; their non-prelude declarations omit
 `levelParamCount`. The
-638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x). The
-551-declaration fragment fell from 5.53 MB to 1.05 MB before the onboarding;
-the 638-declaration fragment is 1.23 MB. On the v2 form the independent checker
-reads the 638-declaration fragment in 1.3 s and 273 MB and the 638-declaration
+638-declaration `algebraVec` artifact fell from 33.3 MB to 1.23 MB (27x) in
+the compaction pass. The 551-declaration fragment fell from 5.53 MB to 1.05 MB
+before the onboarding; the current 638-declaration fragment is 1.26 MB. On the
+v2 form the independent checker reads the 638-declaration fragment in 1.3 s
+and 273 MB and the 638-declaration
 `algebraVec` artifact in 1.3–1.5 s and 275 MB. Before the proof-field fix the
 fragment took 3.5 s and the `algebraVec` artifact 3.7 s; the two `Rat`
 evaluations accounted for about 2.0 s, which the fix recovers. Readers still

@@ -704,11 +704,13 @@ final class AmbiguousClassMethod extends ElabError {
       'AmbiguousClassMethod($methodName: ${candidates.join(", ")} @ $span)';
 }
 
-/// An `impl` target does not have a shape instance search can match.
+/// An `impl` target was rejected at registration.
 ///
-/// A bare variable target, a closed argument, a repeated parameter, or a
-/// parameter that does not appear in the target is rejected with a [reason].
-/// A target with no named head has no reason.
+/// A [reason] names an instance parameter that does not occur in the target,
+/// a reference to a binder other than an instance parameter, or an open target
+/// subterm outside the supported pattern forms (data type constructors,
+/// constructor applications, applications, and instance parameters). Closed
+/// subterms are accepted.
 final class UnsupportedInstanceTarget extends ElabError {
   /// The typeclass name.
   final String className;
@@ -719,7 +721,7 @@ final class UnsupportedInstanceTarget extends ElabError {
   @override
   final DoxaSpan span;
 
-  /// The narrow reason, or null when the target has no named head.
+  /// The narrow reason for the rejection.
   final String? reason;
 
   /// Creates an unsupported-target error.
@@ -1720,23 +1722,134 @@ final class InstanceConstraint {
   const InstanceConstraint(this.className, this.parameterName);
 }
 
+/// One target class argument of a registered instance as a matchable
+/// pattern over the instance's type parameters.
+///
+/// A pattern is built from the elaborated target class argument. A
+/// [InstancePatternVariable] is a reference to one of the instance's type
+/// parameters, identified by its index in [InstanceInfo.parameters]. Data
+/// and constructor nodes keep their arguments; an application node keeps its
+/// function and argument. A subterm with no [InstancePatternVariable] is
+/// closed and is compared with the goal by conversion.
+///
+/// Internal: not exported from `package:doxa/doxa.dart`.
+sealed class InstanceTargetPattern {
+  /// The elaborated kernel term this node was built from.
+  final Term term;
+
+  /// Creates a target pattern over [term].
+  const InstanceTargetPattern(this.term);
+
+  /// Whether this subtree mentions an instance type parameter.
+  bool get hasParameter;
+}
+
+/// A reference to an instance type parameter.
+final class InstancePatternVariable extends InstanceTargetPattern {
+  /// Index into [InstanceInfo.parameters].
+  final int index;
+
+  /// Creates a parameter reference.
+  const InstancePatternVariable(this.index, super.term);
+
+  @override
+  bool get hasParameter => true;
+}
+
+/// An inductive type applied to argument patterns.
+final class InstancePatternData extends InstanceTargetPattern {
+  /// The inductive declaration name.
+  final String name;
+
+  /// The parameter and index patterns, in declaration order.
+  final List<InstanceTargetPattern> args;
+
+  /// The reference's level arguments.
+  final List<Level> levels;
+
+  /// Creates a data-type pattern.
+  const InstancePatternData(super.term, this.name, this.args, this.levels);
+
+  @override
+  bool get hasParameter => args.any((arg) => arg.hasParameter);
+}
+
+/// A constructor applied to argument patterns.
+final class InstancePatternConstructor extends InstanceTargetPattern {
+  /// The parent inductive declaration name.
+  final String dataName;
+
+  /// The constructor name.
+  final String ctorName;
+
+  /// The data-parameter and constructor-argument patterns.
+  final List<InstanceTargetPattern> args;
+
+  /// The constructor's inherited level arguments.
+  final List<Level> levels;
+
+  /// Creates a constructor pattern.
+  const InstancePatternConstructor(
+    super.term,
+    this.dataName,
+    this.ctorName,
+    this.args,
+    this.levels,
+  );
+
+  @override
+  bool get hasParameter => args.any((arg) => arg.hasParameter);
+}
+
+/// An application of one pattern to another.
+final class InstancePatternApplication extends InstanceTargetPattern {
+  /// The function pattern.
+  final InstanceTargetPattern fn;
+
+  /// The argument pattern.
+  final InstanceTargetPattern arg;
+
+  /// Creates an application pattern.
+  const InstancePatternApplication(super.term, this.fn, this.arg);
+
+  @override
+  bool get hasParameter => fn.hasParameter || arg.hasParameter;
+}
+
+/// A closed subterm that has no instance parameter.
+final class InstancePatternTerm extends InstanceTargetPattern {
+  /// Creates a closed subterm pattern.
+  const InstancePatternTerm(super.term);
+
+  @override
+  bool get hasParameter => false;
+}
+
 /// A registered instance of a typeclass.
 ///
+/// [targetPatterns] holds one matchable pattern per target class argument,
+/// over the instance's type parameters. Search matches the goal's class
+/// arguments against these patterns: a parameter binds a goal value, a
+/// repeated parameter compares its later occurrences by conversion, and a
+/// closed subterm compares by conversion. Registration rejects a second
+/// instance whose normalized target patterns are alpha-equivalent.
+///
+/// [targetHeads], [targetArities], [targetWildcards], and
+/// [targetParameters] retain the legacy metadata for legacy-shaped targets
+/// (bare parameters and type constructors applied to distinct parameters):
 /// [targetHeads] holds the head type constructor at each class-argument
 /// position (`["Nat"]` for `impl Eqb[Nat]`, `["List"]` for
 /// `impl[A: Eqb] Eqb[List A]`, `["List", "Nat"]` for
-/// `impl[A: Eqb] C[List A, Nat]`). Registration rejects a second instance
-/// with the same tuple of heads, and search matches goals by that tuple.
+/// `impl[A: Eqb] C[List A, Nat]`); [targetParameters] holds the parameter
+/// name at each target argument position, flattened across class arguments
+/// in order (`[A]` for `Eqb[List A]`); [targetArities] says how many
+/// positions belong to each class argument (`[1]` for `Eqb[List A]`,
+/// `[1, 0]` for `C[List A, Nat]`). [parameters] holds the impl's type
+/// parameter names in binding-binder order.
 ///
-/// [targetParameters] holds the parameter name at each target argument
-/// position, flattened across class arguments in order (`[A]` for
-/// `Eqb[List A]`); [targetArities] says how many positions belong to each
-/// class argument (`[1]` for `Eqb[List A]`, `[1, 0]` for `C[List A, Nat]`).
-/// [parameters] holds the impl's type parameter names in binding-binder
-/// order. They differ only when a target permutes its arguments, e.g.
-/// `impl[A, B: Eqb] Eqb[Pair B A]`. Search matches goal arguments against
-/// [targetParameters] positionally and applies the binding to [parameters]
-/// positionally.
+/// [targetPatternKey] is the canonical key of the ordered [targetPatterns]
+/// list, used for alpha-equivalent duplicate detection and deterministic
+/// binding names.
 ///
 /// Internal: not exported from `package:doxa/doxa.dart`.
 final class InstanceInfo {
@@ -1764,6 +1877,12 @@ final class InstanceInfo {
   /// Impl type-parameter names in binding-binder order.
   final List<String> parameters;
 
+  /// Matchable patterns for the target class arguments.
+  final List<InstanceTargetPattern> targetPatterns;
+
+  /// Canonical lookup key for the ordered [targetPatterns] list.
+  final String targetPatternKey;
+
   /// Constraints the instance must discharge before selection.
   final List<InstanceConstraint> constraints;
 
@@ -1788,6 +1907,8 @@ final class InstanceInfo {
     this.targetWildcards = const [],
     this.targetParameters = const [],
     this.parameters = const [],
+    this.targetPatterns = const [],
+    this.targetPatternKey = '',
     this.constraints = const [],
     this.levelParameters = const [],
     this.classLevels = const [],
@@ -6678,13 +6799,247 @@ String? _resolveUniqueClassMethod(
   ], span);
 }
 
-/// Whether two target-head tuples are equal.
-bool _sameHeads(List<String> left, List<String> right) {
-  if (left.length != right.length) return false;
-  for (var i = 0; i < left.length; i++) {
-    if (left[i] != right[i]) return false;
+/// The level arguments the instance binding receives at [goal].
+///
+/// The instance's declared level parameters are mapped from the goal's
+/// class level arguments through [InstanceInfo.classLevels]. Missing entries
+/// fall back to the goal's level at the same index, or to zero.
+List<Level> _instanceLevelArguments(InstanceInfo instance, VData goal) {
+  final count = instance.levelParameters.length;
+  final resolved = List<Level?>.filled(count, null);
+  if (goal.levels.length == instance.classLevels.length) {
+    for (var i = 0; i < instance.classLevels.length; i++) {
+      final classLevel = instance.classLevels[i];
+      if (classLevel is LVar && classLevel.index < count) {
+        resolved[classLevel.index] = goal.levels[i];
+      }
+    }
+  }
+  for (var i = 0; i < count; i++) {
+    resolved[i] ??= i < goal.levels.length ? goal.levels[i] : lZero;
+  }
+  return [for (final level in resolved) level!];
+}
+
+/// Substitute an instance's level parameters into [term].
+Term _substituteInstanceLevels(Term term, List<Level> levelArgs) =>
+    levelArgs.isEmpty ? term : substituteLevelParams(term, levelArgs);
+
+/// Whether two instance values convert without solving goal metavariables.
+///
+/// Matching runs conversion with no meta context, so a conversion either
+/// succeeds structurally or does not commit the match. A postponed result
+/// is not a match.
+bool _instanceValuesConvert(
+  _ElabState state,
+  Value left,
+  Value right,
+  DoxaSpan span,
+) {
+  final result = conv(
+    state.ctx.level,
+    left,
+    right,
+    dataDecls: state.ctx.dataDecls,
+    topBindings: state.ctx.env.topBindings,
+    span: span,
+  );
+  return result is ConvOk;
+}
+
+/// Whether the pattern's level arguments match the goal's level arguments.
+///
+/// An unresolved level metavariable from the declaration's registration
+/// context is treated as undetermined; goal level metas are followed through
+/// the search meta context.
+bool _matchInstanceLevels(
+  _ElabState state,
+  List<Level> patternLevels,
+  List<Level> goalLevels,
+  List<Level> levelArgs,
+) {
+  if (patternLevels.length != goalLevels.length) return false;
+  final vars = <int, Level>{
+    for (var i = 0; i < levelArgs.length; i++) i: levelArgs[i],
+  };
+  final metas = state.ctx.metas;
+  for (var i = 0; i < patternLevels.length; i++) {
+    var patternLevel = patternLevels[i];
+    if (vars.isNotEmpty) {
+      patternLevel = substituteLevel(patternLevel, vars: vars);
+    }
+    if (levelContainsMeta(patternLevel)) continue;
+    var goalLevel = goalLevels[i];
+    if (metas != null) goalLevel = metas.resolveLevels(goalLevel);
+    if (!levelEq(normalizeLevel(patternLevel), normalizeLevel(goalLevel))) {
+      return false;
+    }
   }
   return true;
+}
+
+/// Match an application pattern against a neutral or stuck-function value.
+bool _matchInstanceApplication(
+  _ElabState state,
+  InstanceTargetPattern fn,
+  InstanceTargetPattern arg,
+  Value value,
+  Map<int, Value> substitution,
+  List<Level> levelArgs,
+  DoxaSpan span,
+) {
+  if (value is VNeutral) {
+    final neutral = value.neutral;
+    if (neutral is! NApp) return false;
+    if (!_matchInstancePattern(
+      state,
+      arg,
+      neutral.arg,
+      substitution,
+      levelArgs,
+      span,
+    )) {
+      return false;
+    }
+    return _matchInstancePattern(
+      state,
+      fn,
+      VNeutral(neutral.fn),
+      substitution,
+      levelArgs,
+      span,
+    );
+  }
+  if (value is VFun) {
+    if (value.spine.isEmpty) return false;
+    final last = value.spine.last;
+    if (!_matchInstancePattern(
+      state,
+      arg,
+      last,
+      substitution,
+      levelArgs,
+      span,
+    )) {
+      return false;
+    }
+    final rest = VFun(
+      value.name,
+      value.lam,
+      value.decreasingArg,
+      value.arity,
+      value.spine.sublist(0, value.spine.length - 1),
+      levels: value.levels,
+    );
+    return _matchInstancePattern(
+      state,
+      fn,
+      rest,
+      substitution,
+      levelArgs,
+      span,
+    );
+  }
+  return false;
+}
+
+/// Match [pattern] against one goal class argument.
+///
+/// A closed subtree compares with the goal by conversion. A parameter binds
+/// a goal value, or compares a later occurrence by conversion. Composite
+/// patterns decompose the goal value and match their arguments.
+bool _matchInstancePattern(
+  _ElabState state,
+  InstanceTargetPattern pattern,
+  Value rawValue,
+  Map<int, Value> substitution,
+  List<Level> levelArgs,
+  DoxaSpan span,
+) {
+  final value = _forceInstanceArg(state, rawValue);
+  if (!pattern.hasParameter) {
+    final expected = eval(
+      _substituteInstanceLevels(pattern.term, levelArgs),
+      state.ctx.env,
+    );
+    return _instanceValuesConvert(state, value, expected, span);
+  }
+  switch (pattern) {
+    case InstancePatternVariable(:final index):
+      final existing = substitution[index];
+      if (existing != null) {
+        return _instanceValuesConvert(
+          state,
+          _forceInstanceArg(state, existing),
+          value,
+          span,
+        );
+      }
+      substitution[index] = value;
+      return true;
+    case InstancePatternData(:final name, :final args, :final levels):
+      if (value is! VData ||
+          value.name != name ||
+          value.args.length != args.length) {
+        return false;
+      }
+      if (!_matchInstanceLevels(state, levels, value.levels, levelArgs)) {
+        return false;
+      }
+      for (var i = 0; i < args.length; i++) {
+        if (!_matchInstancePattern(
+          state,
+          args[i],
+          value.args[i],
+          substitution,
+          levelArgs,
+          span,
+        )) {
+          return false;
+        }
+      }
+      return true;
+    case InstancePatternConstructor(
+      :final dataName,
+      :final ctorName,
+      :final args,
+      :final levels,
+    ):
+      if (value is! VConstr ||
+          value.dataName != dataName ||
+          value.ctorName != ctorName ||
+          value.args.length != args.length) {
+        return false;
+      }
+      if (!_matchInstanceLevels(state, levels, value.levels, levelArgs)) {
+        return false;
+      }
+      for (var i = 0; i < args.length; i++) {
+        if (!_matchInstancePattern(
+          state,
+          args[i],
+          value.args[i],
+          substitution,
+          levelArgs,
+          span,
+        )) {
+          return false;
+        }
+      }
+      return true;
+    case InstancePatternApplication(:final fn, :final arg):
+      return _matchInstanceApplication(
+        state,
+        fn,
+        arg,
+        value,
+        substitution,
+        levelArgs,
+        span,
+      );
+    case InstancePatternTerm():
+      return false;
+  }
 }
 
 /// A matched instance and the value bound to each of its parameters.
@@ -6698,53 +7053,43 @@ final class _InstanceMatch {
   const _InstanceMatch(this.instance, this.substitution);
 }
 
-/// All registered instances of [info] whose head tuple and argument
-/// arities match [goal].
+/// All registered instances of [info] whose target patterns match [goal].
 ///
-/// Each class argument of the goal is matched positionally against the
-/// instance's target head and arity at that position. The instance's flat
-/// target parameters are sliced by [InstanceInfo.targetArities] and bound
-/// to the goal's elaborated arguments.
+/// Each class argument of the goal is matched against the corresponding
+/// target pattern. Parameter occurrences bind goal values and repeated
+/// occurrences compare by conversion; closed subterms compare by conversion.
+/// Matching does not allocate metavariables or solve goal metavariables.
 List<_InstanceMatch> _matchingInstances(
   _ElabState state,
   ClassInfo info,
   VData goal,
+  DoxaSpan span,
 ) {
   final matches = <_InstanceMatch>[];
   final goalArgs = goal.args;
   for (final instance in info.instances) {
-    if (instance.targetHeads.length != goalArgs.length) continue;
-    if (instance.targetArities.length != goalArgs.length) continue;
+    if (instance.targetPatterns.length != goalArgs.length) continue;
+    final substitution = <int, Value>{};
+    final levelArgs = _instanceLevelArguments(instance, goal);
     var ok = true;
-    var offset = 0;
-    final substitution = <String, Value>{};
     for (var i = 0; i < goalArgs.length && ok; i++) {
       final arg = _forceInstanceArg(state, goalArgs[i]);
-      final wildcard =
-          instance.targetWildcards.length > i
-              ? instance.targetWildcards[i]
-              : null;
-      if (wildcard != null) {
-        substitution[wildcard] = arg;
-        continue;
-      }
-      final head = _valueTypeName(arg);
-      if (head != instance.targetHeads[i]) {
-        ok = false;
-        break;
-      }
-      final argArgs = arg is VData ? arg.args : const <Value>[];
-      if (argArgs.length != instance.targetArities[i]) {
-        ok = false;
-        break;
-      }
-      for (var j = 0; j < argArgs.length; j++) {
-        final parameter = instance.targetParameters[offset + j];
-        substitution[parameter] = _forceInstanceArg(state, argArgs[j]);
-      }
-      offset += argArgs.length;
+      ok = _matchInstancePattern(
+        state,
+        instance.targetPatterns[i],
+        arg,
+        substitution,
+        levelArgs,
+        span,
+      );
     }
-    if (ok) matches.add(_InstanceMatch(instance, substitution));
+    if (!ok) continue;
+    if (substitution.length != instance.parameters.length) continue;
+    final named = <String, Value>{
+      for (final entry in substitution.entries)
+        instance.parameters[entry.key]: entry.value,
+    };
+    matches.add(_InstanceMatch(instance, named));
   }
   return matches;
 }
@@ -6785,23 +7130,8 @@ Term? _selectInstance(
       );
     }
   }
-  final instanceLevelCount = instance.levelParameters.length;
-  final instanceLevels = List<Level?>.filled(instanceLevelCount, null);
-  if (goal.levels.length == instance.classLevels.length) {
-    for (var i = 0; i < instance.classLevels.length; i++) {
-      final classLevel = instance.classLevels[i];
-      if (classLevel is LVar && classLevel.index < instanceLevelCount) {
-        instanceLevels[classLevel.index] = goal.levels[i];
-      }
-    }
-  }
-  for (var i = 0; i < instanceLevels.length; i++) {
-    instanceLevels[i] ??= i < goal.levels.length ? goal.levels[i] : lZero;
-  }
-  Term result = TTop(
-    instance.bindingName,
-    levels: [for (final level in instanceLevels) level!],
-  );
+  final instanceLevels = _instanceLevelArguments(instance, goal);
+  Term result = TTop(instance.bindingName, levels: instanceLevels);
   for (final parameter in instance.parameters) {
     final argument = substitution[parameter];
     if (argument == null) return null;
@@ -6836,7 +7166,7 @@ Term? _searchInstance(
   DoxaSpan span,
 ) {
   if (target is! VData || target.name != info.className) return null;
-  final direct = _matchingInstances(state, info, target);
+  final direct = _matchingInstances(state, info, target, span);
   if (direct.length > 1) {
     throw OverlappingInstances(
       info.className,
@@ -9153,13 +9483,6 @@ DataDecl _renameDictionaryFields(
   return (cursor, args.reversed.toList());
 }
 
-/// The bare identifier at the head of a surface expression, or null.
-String? _surfaceHeadName(SExpr expr) => switch (expr.kind) {
-  SIdentKind(:final name) => name,
-  SDotKind(:final name) => name,
-  _ => null,
-};
-
 /// The binders an instance declaration introduces: one explicit binder per
 /// type parameter, then one explicit dictionary binder per constraint.
 ///
@@ -9182,6 +9505,374 @@ List<_FunBinder> _implBinders(List<SFunTypeParam> typeParams) => [
         Icit.explicit,
       ),
 ];
+
+/// The head name of a closed target term for diagnostics and legacy metadata.
+String? _closedTargetHead(Term term) => switch (term) {
+  TData(:final name) => name,
+  TTop(:final name) => name,
+  TConstr(:final ctorName) => ctorName,
+  _ => null,
+};
+
+/// The arity of a closed target term for legacy metadata.
+int _closedTargetArity(Term term) => switch (term) {
+  TData(:final args) => args.length,
+  TConstr(:final args) => args.length,
+  _ => 0,
+};
+
+/// Scan [term] for references to the impl telescope's binders.
+///
+/// Binder positions are counted from the outermost impl binder. Positions
+/// below [parameterCount] are instance type parameters; later positions are
+/// constraint dictionary binders, which a target may not refer to.
+({Set<int> parameters, bool otherBinder}) _scanInstanceTargetTerm(
+  Term term, {
+  required int totalBinders,
+  required int parameterCount,
+}) {
+  final parameters = <int>{};
+  var other = false;
+  void walk(Term t, int depth) {
+    switch (t) {
+      case TType() ||
+          TProp() ||
+          TSProp() ||
+          TUnknown() ||
+          TFree() ||
+          TMeta() ||
+          TTop():
+        break;
+      case TBound(:final index):
+        if (index < depth) return;
+        final outerIndex = index - depth;
+        final position = totalBinders - 1 - outerIndex;
+        if (position >= 0 && position < parameterCount) {
+          parameters.add(position);
+        } else {
+          other = true;
+        }
+      case TApp(:final fn, :final arg):
+        walk(fn, depth);
+        walk(arg, depth);
+      case TProj(:final expr):
+        walk(expr, depth);
+      case TLam(:final domain, :final body):
+        walk(domain, depth);
+        walk(body, depth + 1);
+      case TLet(:final domain, :final bound, :final body, :final isRec):
+        walk(domain, depth);
+        walk(bound, isRec ? depth + 1 : depth);
+        walk(body, depth + 1);
+      case TData(:final args):
+        for (final arg in args) {
+          walk(arg, depth);
+        }
+      case TConstr(:final args):
+        for (final arg in args) {
+          walk(arg, depth);
+        }
+      case TPi(:final domain, :final codomain):
+        walk(domain, depth);
+        walk(codomain, depth + 1);
+      case TRec(:final motiveSort):
+        if (motiveSort != null) walk(motiveSort, depth);
+      case TMutualRec(:final motiveSorts):
+        for (final sort in motiveSorts) {
+          if (sort != null) walk(sort, depth);
+        }
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        walk(scrutinee, depth);
+        if (motive != null) walk(motive, depth);
+        for (final c in cases) {
+          walk(c.body, depth + c.nBinders);
+        }
+      case TQuot(:final carrier, :final relation, :final sort):
+        walk(carrier, depth);
+        walk(relation, depth);
+        walk(sort, depth);
+      case TQuotMk(:final arg, :final sort):
+        walk(arg, depth);
+        walk(sort, depth);
+      case TQuotLift(:final fn, :final proof):
+        walk(fn, depth);
+        walk(proof, depth);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        walk(lhs, depth);
+        walk(rhs, depth);
+        walk(proof, depth);
+      case TQuotInd(:final motive, :final proof):
+        walk(motive, depth);
+        walk(proof, depth);
+    }
+  }
+
+  walk(term, 0);
+  return (parameters: parameters, otherBinder: other);
+}
+
+/// Build a matchable target pattern from an elaborated class argument.
+InstanceTargetPattern _buildInstanceTargetPattern(
+  Term term, {
+  required int totalBinders,
+  required int parameterCount,
+  required UnsupportedInstanceTarget Function(String reason) reject,
+}) {
+  final scan = _scanInstanceTargetTerm(
+    term,
+    totalBinders: totalBinders,
+    parameterCount: parameterCount,
+  );
+  if (scan.otherBinder) {
+    throw reject(
+      'the instance target refers to a binder that is not an instance '
+      'parameter',
+    );
+  }
+  InstanceTargetPattern buildChild(Term child) => _buildInstanceTargetPattern(
+    child,
+    totalBinders: totalBinders,
+    parameterCount: parameterCount,
+    reject: reject,
+  );
+  switch (term) {
+    case TData(:final name, :final args, :final levels):
+      return InstancePatternData(term, name, [
+        for (final arg in args) buildChild(arg),
+      ], levels);
+    case TConstr(:final dataName, :final ctorName, :final args, :final levels):
+      return InstancePatternConstructor(term, dataName, ctorName, [
+        for (final arg in args) buildChild(arg),
+      ], levels);
+    case TApp(:final fn, :final arg):
+      return InstancePatternApplication(term, buildChild(fn), buildChild(arg));
+    case TBound(:final index):
+      final position = totalBinders - 1 - index;
+      if (position >= 0 && position < parameterCount) {
+        return InstancePatternVariable(position, term);
+      }
+      throw reject(
+        'the instance target refers to a binder that is not an instance '
+        'parameter',
+      );
+    default:
+      if (scan.parameters.isNotEmpty) {
+        throw reject(
+          'the instance target is not a supported target pattern over the '
+          'instance parameters',
+        );
+      }
+      return InstancePatternTerm(term);
+  }
+}
+
+/// Reify a closed target subterm to its normal form for duplicate and name
+/// comparison.
+Term _normalizeInstanceClosedTerm(Term term, _ElabState state) =>
+    quote(0, eval(term, state.ctx.env));
+
+/// A canonical printable key for a level expression.
+String _instanceLevelKey(Level level) {
+  final normalized = normalizeLevel(level);
+  return switch (normalized) {
+    LLevel(:final level) => 'L$level',
+    LVar(:final index) => 'v$index',
+    LMeta(:final id) => '?$id',
+    LSucc(:final of) => 's(${_instanceLevelKey(of)})',
+    LMax(:final lhs, :final rhs) =>
+      'm(${_instanceLevelKey(lhs)},${_instanceLevelKey(rhs)})',
+    LImax(:final lhs, :final rhs) =>
+      'i(${_instanceLevelKey(lhs)},${_instanceLevelKey(rhs)})',
+  };
+}
+
+String _instanceLevelsKey(List<Level> levels) =>
+    levels.isEmpty ? '' : '[${levels.map(_instanceLevelKey).join(',')}]';
+
+/// A canonical structural key for a kernel term, ignoring binder names and
+/// diagnostic spans.
+String _instanceTermKey(Term term) => switch (term) {
+  TType(:final level) => 'ty(${_instanceLevelKey(level)})',
+  TProp() => 'prop',
+  TSProp() => 'sprop',
+  TUnknown() => 'unknown',
+  TFree(:final name) => 'free($name)',
+  TBound(:final index) => 'b$index',
+  TMeta(:final id) => 'meta$id',
+  TTop(:final name, :final levels) =>
+    'top($name,${_instanceLevelsKey(levels)})',
+  TApp(:final fn, :final arg) =>
+    'app(${_instanceTermKey(fn)},${_instanceTermKey(arg)})',
+  TProj(:final expr, :final fieldName) =>
+    'proj(${_instanceTermKey(expr)},$fieldName)',
+  TLam(:final domain, :final body, :final icit) =>
+    'lam(${icit == Icit.implicit ? 'i' : 'e'},'
+        '${_instanceTermKey(domain)},${_instanceTermKey(body)})',
+  TPi(:final domain, :final codomain, :final icit) =>
+    'pi(${icit == Icit.implicit ? 'i' : 'e'},'
+        '${_instanceTermKey(domain)},${_instanceTermKey(codomain)})',
+  TLet(
+    :final domain,
+    :final bound,
+    :final body,
+    :final isRec,
+    :final recDecreasingArg,
+    :final recArity,
+  ) =>
+    'let(${_instanceTermKey(domain)},${_instanceTermKey(bound)},'
+        '${_instanceTermKey(body)},$isRec,$recDecreasingArg,$recArity)',
+  TData(:final name, :final args, :final levels) =>
+    'data($name,${_instanceLevelsKey(levels)},'
+        '[${args.map(_instanceTermKey).join(',')}])',
+  TConstr(:final dataName, :final ctorName, :final args, :final levels) =>
+    'ctor($dataName.$ctorName,${_instanceLevelsKey(levels)},'
+        '[${args.map(_instanceTermKey).join(',')}])',
+  TRec(:final dataName, :final motiveSort, :final levels) =>
+    'rec($dataName,'
+        '${motiveSort == null ? '' : _instanceTermKey(motiveSort)},'
+        '${_instanceLevelsKey(levels)})',
+  TMutualRec(
+    :final members,
+    :final member,
+    :final motiveSorts,
+    :final branches,
+    :final levels,
+  ) =>
+    'mrec(${members.join(',')},$member,'
+        '[${motiveSorts.map((s) => s == null ? '' : _instanceTermKey(s)).join(',')}],'
+        '${branches.join(',')},${_instanceLevelsKey(levels)})',
+  TMatch(:final scrutinee, :final motive, :final cases) =>
+    'match(${_instanceTermKey(scrutinee)},'
+        '${motive == null ? '' : _instanceTermKey(motive)},'
+        '[${cases.map((c) => '${c.ctorName}/${c.nBinders}:'
+        '${_instanceTermKey(c.body)}').join(',')}])',
+  TQuot(:final carrier, :final relation, :final sort) =>
+    'quot(${_instanceTermKey(carrier)},${_instanceTermKey(relation)},'
+        '${_instanceTermKey(sort)})',
+  TQuotMk(:final arg, :final sort) =>
+    'quotMk(${_instanceTermKey(arg)},${_instanceTermKey(sort)})',
+  TQuotLift(:final fn, :final proof) =>
+    'quotLift(${_instanceTermKey(fn)},${_instanceTermKey(proof)})',
+  TQuotSound(:final lhs, :final rhs, :final proof) =>
+    'quotSound(${_instanceTermKey(lhs)},${_instanceTermKey(rhs)},'
+        '${_instanceTermKey(proof)})',
+  TQuotInd(:final motive, :final proof) =>
+    'quotInd(${_instanceTermKey(motive)},${_instanceTermKey(proof)})',
+};
+
+/// The canonical key for one pattern under a shared parameter renaming.
+///
+/// Raw parameter indices are renamed to canonical indices in first-occurrence
+/// order across the full ordered target list.
+String _canonicalInstancePatternKey(
+  InstanceTargetPattern pattern,
+  _ElabState state,
+  Map<int, int> canonical,
+) {
+  if (!pattern.hasParameter) {
+    final normalized = _normalizeInstanceClosedTerm(pattern.term, state);
+    return 'c${_instanceTermKey(normalized)}';
+  }
+  String child(InstanceTargetPattern arg) =>
+      _canonicalInstancePatternKey(arg, state, canonical);
+  switch (pattern) {
+    case InstancePatternVariable(:final index):
+      final canonicalIndex = canonical.putIfAbsent(
+        index,
+        () => canonical.length,
+      );
+      return 'v$canonicalIndex';
+    case InstancePatternData(:final name, :final args, :final levels):
+      return 'd:$name:${_instanceLevelsKey(levels)}'
+          '(${args.map(child).join(',')})';
+    case InstancePatternConstructor(
+      :final dataName,
+      :final ctorName,
+      :final args,
+      :final levels,
+    ):
+      return 'k:$dataName.$ctorName:${_instanceLevelsKey(levels)}'
+          '(${args.map(child).join(',')})';
+    case InstancePatternApplication(:final fn, :final arg):
+      return 'a(${child(fn)},${child(arg)})';
+    case InstancePatternTerm():
+      final normalized = _normalizeInstanceClosedTerm(pattern.term, state);
+      return 'c${_instanceTermKey(normalized)}';
+  }
+}
+
+/// The canonical alpha-normalized key for the ordered target pattern list.
+///
+/// Parameter indices are canonicalized by first occurrence across the whole
+/// list, so renaming or reordering the impl's parameter declarations keeps
+/// alpha-equivalent targets equal.
+String _instancePatternListKey(
+  List<InstanceTargetPattern> patterns,
+  _ElabState state,
+) {
+  final canonical = <int, int>{};
+  return '(${patterns.map((pattern) => _canonicalInstancePatternKey(pattern, state, canonical)).join('|')})';
+}
+
+/// Collect the instance parameter indices mentioned by [pattern].
+void _collectInstancePatternParameters(
+  InstanceTargetPattern pattern,
+  Set<int> out,
+) {
+  switch (pattern) {
+    case InstancePatternVariable(:final index):
+      out.add(index);
+    case InstancePatternData(:final args):
+      for (final arg in args) {
+        _collectInstancePatternParameters(arg, out);
+      }
+    case InstancePatternConstructor(:final args):
+      for (final arg in args) {
+        _collectInstancePatternParameters(arg, out);
+      }
+    case InstancePatternApplication(:final fn, :final arg):
+      _collectInstancePatternParameters(fn, out);
+      _collectInstancePatternParameters(arg, out);
+    case InstancePatternTerm():
+      break;
+  }
+}
+
+/// Collect parameter indices mentioned by a pattern in left-to-right order.
+List<int> _instancePatternParameterOrder(InstanceTargetPattern pattern) {
+  final result = <int>[];
+  void walk(InstanceTargetPattern current) {
+    switch (current) {
+      case InstancePatternVariable(:final index):
+        result.add(index);
+      case InstancePatternData(:final args):
+        for (final arg in args) {
+          walk(arg);
+        }
+      case InstancePatternConstructor(:final args):
+        for (final arg in args) {
+          walk(arg);
+        }
+      case InstancePatternApplication(:final fn, :final arg):
+        walk(fn);
+        walk(arg);
+      case InstancePatternTerm():
+        break;
+    }
+  }
+
+  walk(pattern);
+  return result;
+}
+
+/// Encode a canonical pattern key as an identifier-safe deterministic suffix.
+String _instancePatternNameSuffix(String key) {
+  final buffer = StringBuffer();
+  for (final unit in key.codeUnits) {
+    buffer.write(unit.toRadixString(16).padLeft(4, '0'));
+  }
+  return buffer.toString();
+}
 
 /// Elaborate an `impl` declaration into a dictionary value.
 ///
@@ -9270,8 +9961,6 @@ DeclResult _elabImpl(
     _shimState(topEnv, const _LocalNil(), metas: metas),
     implBinders,
   );
-  final parameterSet = paramNames.toSet();
-
   // Every class argument is a data parameter of the dictionary and one
   // position in the coherence tuple.
   final argTerms = <Term>[];
@@ -9292,110 +9981,108 @@ DeclResult _elabImpl(
   UnsupportedInstanceTarget reject(String reason) =>
       UnsupportedInstanceTarget(className, targetType, span, reason: reason);
 
+  final patternTerms = [
+    for (final term in argTerms)
+      metas != null
+          ? inlineSolvedMetas(term, metas, outerDepth: implState.ctx.level)
+          : term,
+  ];
+  final targetPatterns = <InstanceTargetPattern>[
+    for (final term in patternTerms)
+      _buildInstanceTargetPattern(
+        term,
+        totalBinders: implState.ctx.level,
+        parameterCount: paramNames.length,
+        reject: reject,
+      ),
+  ];
+  final usedParameters = <int>{};
+  for (final pattern in targetPatterns) {
+    _collectInstancePatternParameters(pattern, usedParameters);
+  }
+  for (var i = 0; i < paramNames.length; i++) {
+    if (!usedParameters.contains(i)) {
+      throw reject(
+        'the instance parameter "${paramNames[i]}" does not occur in the '
+        'target; its value cannot be determined',
+      );
+    }
+  }
+  final targetPatternKey = _instancePatternListKey(targetPatterns, implState);
+
   final targetHeads = <String>[];
   final targetArities = <int>[];
   final targetWildcards = <String?>[];
   final targetParameters = <String>[];
-  final seenTargetParameters = <String>{};
-  for (var i = 0; i < argExprs.length; i++) {
-    final argExpr = argExprs[i];
-    final value = argValues[i];
-    final renderedArg = _renderInstanceTarget(implState, value);
-    final (headExpr, surfaceArgs) = _surfaceAppSpine(argExpr);
-    final surfaceHead = _surfaceHeadName(headExpr);
-    if (surfaceHead == null) {
-      throw reject(
-        'the class argument "$renderedArg" has no type-constructor head; '
-        'each class argument must be a concrete type',
-      );
-    }
-    if (parameterSet.contains(surfaceHead)) {
-      if (surfaceArgs.isNotEmpty) {
-        throw reject(
-          'the instance target head "$surfaceHead" is an instance '
-          'parameter; the head must be a concrete type constructor',
-        );
-      }
-      // A bare instance parameter is the generic target form for a
-      // multi-parameter class: `impl[G, X] C[G, X]`. It matches any goal
-      // argument at that position. A single-parameter class keeps the
-      // stricter rule so a universal instance cannot silently win every
-      // search.
-      if (classInfo.typeParams.length == 1) {
-        throw reject(
-          'the instance target "$renderedArg" is the instance parameter '
-          '"$surfaceHead"; instance search would not make progress',
-        );
-      }
-      if (!seenTargetParameters.add(surfaceHead)) {
-        throw reject(
-          'the instance target repeats the instance parameter '
-          '"$surfaceHead"; matching requires distinct parameters',
-        );
-      }
-      targetHeads.add('*');
-      targetArities.add(0);
-      targetWildcards.add(surfaceHead);
-      continue;
-    }
-    if (paramNames.isEmpty && surfaceArgs.isNotEmpty) {
-      throw reject(
-        'the class argument "$renderedArg" has a closed argument; every '
-        'target argument must be a distinct instance parameter',
-      );
-    }
-    final valueHead = _valueTypeName(value);
-    if (valueHead == null) {
-      throw reject(
-        'the class argument "$renderedArg" is not a type constructor',
-      );
-    }
-    final valueArgs = value is VData ? value.args : const <Value>[];
-    if (surfaceArgs.length != valueArgs.length) {
-      throw reject(
-        'the class argument "$renderedArg" has ${valueArgs.length} '
-        'elaborated argument${valueArgs.length == 1 ? '' : 's'} but '
-        '${surfaceArgs.length} written; instance search needs them to agree',
-      );
-    }
-    for (final arg in surfaceArgs) {
-      final name =
-          arg.kind is SIdentKind ? (arg.kind as SIdentKind).name : null;
-      if (name == null || !parameterSet.contains(name)) {
-        throw reject(
-          'the class argument "$renderedArg" has an argument that is not '
-          'an instance parameter; each argument must be one of '
-          '${paramNames.join(", ")}',
-        );
-      }
-      if (!seenTargetParameters.add(name)) {
-        throw reject(
-          'the instance target repeats the instance parameter "$name"; '
-          'matching requires distinct parameters',
-        );
-      }
-      targetParameters.add(name);
-    }
-    targetHeads.add(valueHead);
-    targetArities.add(valueArgs.length);
-    targetWildcards.add(null);
+  var legacyShape = true;
+  final legacySeen = <int>{};
+  if (classInfo.typeParams.length == 1 &&
+      targetPatterns.length == 1 &&
+      targetPatterns.single is InstancePatternVariable) {
+    legacyShape = false;
   }
-  for (final name in paramNames) {
-    if (!seenTargetParameters.contains(name)) {
-      throw reject(
-        'the instance parameter "$name" does not appear in the target; '
-        'every instance parameter must appear exactly once',
-      );
+  for (final pattern in targetPatterns) {
+    switch (pattern) {
+      case InstancePatternVariable(:final index):
+        targetHeads.add('*');
+        targetArities.add(0);
+        targetWildcards.add(paramNames[index]);
+        if (!legacySeen.add(index)) legacyShape = false;
+      case InstancePatternData(:final name, :final args):
+        targetHeads.add(name);
+        targetArities.add(args.length);
+        targetWildcards.add(null);
+        var allVariables = true;
+        final indices = <int>[];
+        for (final arg in args) {
+          if (arg is InstancePatternVariable) {
+            indices.add(arg.index);
+            targetParameters.add(paramNames[arg.index]);
+          } else {
+            allVariables = false;
+          }
+        }
+        if (!allVariables ||
+            indices.toSet().length != indices.length ||
+            indices.any(legacySeen.contains)) {
+          legacyShape = false;
+        }
+        legacySeen.addAll(indices);
+      case InstancePatternConstructor(:final ctorName, :final args):
+        targetHeads.add(ctorName);
+        targetArities.add(args.length);
+        targetWildcards.add(null);
+        for (final index in _instancePatternParameterOrder(pattern)) {
+          targetParameters.add(paramNames[index]);
+        }
+        legacyShape = false;
+      case InstancePatternApplication():
+        targetHeads.add('*');
+        targetArities.add(0);
+        targetWildcards.add(null);
+        for (final index in _instancePatternParameterOrder(pattern)) {
+          targetParameters.add(paramNames[index]);
+        }
+        legacyShape = false;
+      case InstancePatternTerm():
+        targetHeads.add(_closedTargetHead(pattern.term) ?? '*');
+        targetArities.add(_closedTargetArity(pattern.term));
+        targetWildcards.add(null);
+        legacyShape = false;
     }
   }
 
-  final instanceName =
+  final baseName =
       targetHeads.isEmpty
           ? '_impl_$className'
           : '_impl_${className}_${[for (final head in targetHeads) head == '*' ? 'any' : head].join('_')}';
+  final instanceName =
+      legacyShape
+          ? baseName
+          : '${baseName}_${_instancePatternNameSuffix(targetPatternKey)}';
   final overlap =
       classInfo.instances
-          .where((instance) => _sameHeads(instance.targetHeads, targetHeads))
+          .where((instance) => instance.targetPatternKey == targetPatternKey)
           .firstOrNull;
   if (overlap != null) {
     throw OverlappingInstances(className, targetType, [
@@ -9432,6 +10119,8 @@ DeclResult _elabImpl(
     targetWildcards: targetWildcards,
     targetParameters: targetParameters,
     parameters: paramNames,
+    targetPatterns: targetPatterns,
+    targetPatternKey: targetPatternKey,
     constraints: [
       for (final tp in typeParams)
         for (final c in tp.constraints)

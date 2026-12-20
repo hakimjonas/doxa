@@ -803,6 +803,20 @@ a term; its application supplies parameters, motive, indices, methods in
 declared sort. A non-null `motiveSort` is a sort term (`type`, `prop`, or
 `sprop`) and selects a large-elimination variant.
 
+In a semantic instance record, the `class.target` list is the list of inline
+target pattern terms, one per class argument, over the instance's type
+parameters. Kernel search uses the first-order pattern grammar: `data`, `ctor`,
+and `app` nodes decompose the goal value, and `bound` nodes are pattern
+variables. A `bound` node is identified by its index: equal indices denote the
+same instance parameter, so repeated occurrences require the matched class
+arguments to agree. A target pattern with no `bound` node is a closed subterm
+and kernel search matches it by conversion against the goal class argument.
+Audit resolves a bracketed instance token such as `Eqb[List[Nat]]` with a
+narrower structural matcher: it matches `data` and `name` terms recursively,
+binds `bound` nodes by index, and requires repeated bindings to agree; other
+target pattern shapes, including closed terms whose shape is not `data` or
+`name`, are unmatched.
+
 The `mutualRecursor` head is the combined mutual-block eliminator. Its
 application supplies the motives in `members` order, the methods in `branches`
 order, and the scrutinee. `members` and `member` are inductive ids;
@@ -836,8 +850,10 @@ The `semantic.declarations` array is sorted by `id`. A record has:
 ```
 
 `kind` is the source kind. `class` is null for an ordinary declaration. For an
-instance it is `{"id":classId,"target":[<inline term>...]}`; the semantic layer
-uses the inline term form, not the core subterm table. For a class declaration
+instance it is `{"id":classId,"target":[<inline target pattern term>...]}`,
+where the target list is defined in section 7.3 and a `bound` node is a
+pattern variable; the semantic layer uses the inline term form, not the core
+subterm table. For a class declaration
 it is `{"id":classId,"params":[...],"superclass":idOrNull,"methods":[...]}`.
 A class projection records `{"id":classId}`. `statementId` is null until a
 statement registry supplies one.

@@ -6,6 +6,54 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Typeclass target pattern matching (item 10, increment 1)**
+
+- Replaced positional head-and-arity instance matching in
+  `doxa/lib/src/elab.dart` with pattern matching over first-order target
+  patterns over the instance's type parameters. A target is built from data
+  type constructors, constructor applications, applications, and parameters,
+  with closed subterms allowed; an open target subterm outside those forms is
+  rejected with `UnsupportedInstanceTarget`. Closed target subterms and
+  repeated parameter occurrences compare by definitional equality, an
+  application pattern matches a neutral or stuck-function application value,
+  and bare parameters bind goal values; matching allocates no metavariables
+  and solves no goal metavariables. The depth-8 search bound, direct-instance
+  preference, derived superclass search, and local dictionary precedence are
+  unchanged.
+- Registration accepts closed arguments, repeated parameters, and bare
+  parameter targets. It rejects an undetermined parameter with
+  `UnsupportedInstanceTarget` naming it, rejects alpha-equivalent duplicate
+  target patterns for the same class with `OverlappingInstances`, keeps legacy
+  binding names and legacy target metadata for existing target shapes, and
+  gives new shapes deterministic suffixes derived from the normalized pattern.
+  Alpha-equivalence canonicalizes parameter indices by first occurrence across
+  the ordered target list. `doxa/lib/src/report.dart` describes pattern
+  matching in the unsupported-target diagnostic.
+- Export records a parameterized impl's target as inline pattern terms with
+  `bound` nodes for instance parameters, and `doxa_tooling/lib/src/audit.dart`
+  matches `data` and `name` terms structurally and binds `bound` nodes by
+  index, requiring repeated bindings to agree; other pattern shapes are
+  unmatched. Closed target subterms in kernel search compare by conversion.
+  `docs/CORE.md` section 7.3 defines the target pattern list and the bound
+  pattern variable.
+- Regenerated the `rational-v1` and `stdlib` exports: the file hashes become
+  `8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91` and
+  `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`. The core
+  hashes (`0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`
+  and `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`),
+  trust manifests, statement lock, and independent-checker fixture acceptance
+  are unchanged.
+- Tests: `doxa/test/parameterised_instance_test.dart`,
+  `doxa/test/typeclass_elab_test.dart`,
+  `doxa/test/typeclass_completion_test.dart`,
+  `doxa_tooling/test/export_test.dart`,
+  `doxa_tooling/test/audit_test.dart`,
+  `doxa_tooling/test/package_manifest_test.dart`, and
+  `doxa_tooling/test/review_test.dart`. Documentation: `SPEC.md`,
+  `docs/CORE.md`, `docs/tutorial.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/RELEASE_NOTES.md`, `docs/LIMIT_DECISIONS.md`, and
+  `docs/PROOF_ASSISTANT_ROADMAP.md`.
+
 **Quotient export and independent-checker support (item 7)**
 
 - Added the `quotInd` export schema form: compact subterm tag

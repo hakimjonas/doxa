@@ -222,28 +222,46 @@ $_listInstance
       );
     });
 
-    test('invalid target shapes are rejected with their reasons', () {
-      Matcher rejects(String reason) => throwsA(
-        isA<UnsupportedInstanceTarget>()
-            .having((e) => e.className, 'className', 'Eqb')
-            .having((e) => e.reason, 'reason', contains(reason)),
-      );
-
-      // A bare variable target gives search no head to key on.
-      expect(
-        () => checkProgram(
-          pp(
-            _program('''
-impl[A: Eqb] Eqb[A] {
+    test('a bare parameter target selects and reduces', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+impl[A: Type] Eqb[A] {
   fun equals(x: A, y: A): Bool := true_;
 }
+val natResult: Bool := equals zero zero
+val boolResult: Bool := equals true_ false_
 '''),
-          ),
         ),
-        rejects('would not make progress'),
       );
 
-      // A closed argument would duplicate a parameterised instance.
+      expect(_ctorName(_evalBinding(env, 'natResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'boolResult')), 'true_');
+      final info = env.classRegistry['Eqb']!.instances.single;
+      expect(info.targetHeads, ['*']);
+      expect(info.targetWildcards, ['A']);
+      expect(info.bindingName, startsWith('_impl_Eqb_any_'));
+    });
+
+    test('a closed target selects its instantiation and not another', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+impl Eqb[List Nat] {
+  fun equals(x: List Nat, y: List Nat): Bool := true_;
+}
+val xs: List Nat := nil
+val ok: Bool := equals xs xs
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'ok')), 'true_');
+      final info = env.classRegistry['Eqb']!.instances.single;
+      expect(info.targetHeads, ['List']);
+      expect(info.bindingName, startsWith('_impl_Eqb_List_'));
+      expect(info.bindingName, isNot('_impl_Eqb_List'));
+
       expect(
         () => checkProgram(
           pp(
@@ -251,26 +269,341 @@ impl[A: Eqb] Eqb[A] {
 impl Eqb[List Nat] {
   fun equals(x: List Nat, y: List Nat): Bool := true_;
 }
+val ys: List Bool := nil
+val bad: Bool := equals ys ys
 '''),
           ),
         ),
-        rejects('closed argument'),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having(
+                (e) => e.targetType,
+                'targetType',
+                allOf(contains('List'), contains('Bool')),
+              ),
+        ),
+      );
+    });
+
+    test('a repeated parameter target requires both occurrences to agree', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+$_natInstance
+impl[A: Eqb] Eqb[Pair A A] {
+  fun equals(x: Pair A A, y: Pair A A): Bool := true_;
+}
+val p: Pair Nat Nat := pair zero zero
+val ok: Bool := equals p p
+'''),
+        ),
       );
 
-      // A repeated parameter would need consistency checking.
+      expect(_ctorName(_evalBinding(env, 'ok')), 'true_');
+      final info = env.classRegistry['Eqb']!.instances.firstWhere(
+        (i) => i.targetHead == 'Pair',
+      );
+      expect(info.targetParameters, ['A', 'A']);
+      expect(info.bindingName, startsWith('_impl_Eqb_Pair_'));
+      expect(info.bindingName, isNot('_impl_Eqb_Pair'));
+
       expect(
         () => checkProgram(
           pp(
             _program('''
+$_natInstance
 impl[A: Eqb] Eqb[Pair A A] {
   fun equals(x: Pair A A, y: Pair A A): Bool := true_;
 }
+val q: Pair Nat Bool := pair zero true_
+val bad: Bool := equals q q
 '''),
           ),
         ),
-        rejects('repeats'),
+        throwsA(
+          isA<NoInstanceFound>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having(
+                (e) => e.targetType,
+                'targetType',
+                allOf(contains('Pair'), contains('Nat'), contains('Bool')),
+              ),
+        ),
       );
     });
+
+    test('two closed targets for the same head coexist deterministically', () {
+      const closedNat = '''
+impl Eqb[List Nat] {
+  fun equals(x: List Nat, y: List Nat): Bool := true_;
+}
+''';
+      const closedBool = '''
+impl Eqb[List Bool] {
+  fun equals(x: List Bool, y: List Bool): Bool := false_;
+}
+''';
+      final env = checkProgram(
+        pp(
+          _program('''
+$closedNat
+$closedBool
+val xs: List Nat := nil
+val ys: List Bool := nil
+val natResult: Bool := equals xs xs
+val boolResult: Bool := equals ys ys
+'''),
+        ),
+      );
+
+      final instances = env.classRegistry['Eqb']!.instances;
+      expect(instances.length, 2);
+      final names = [for (final instance in instances) instance.bindingName]
+        ..sort();
+      expect(names.toSet().length, 2);
+      expect(_ctorName(_evalBinding(env, 'natResult')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'boolResult')), 'false_');
+
+      final reordered = checkProgram(
+        pp(
+          _program('''
+$closedBool
+$closedNat
+'''),
+        ),
+      );
+      final reorderedNames = [
+        for (final instance in reordered.classRegistry['Eqb']!.instances)
+          instance.bindingName,
+      ]..sort();
+      expect(reorderedNames, names);
+    });
+
+    test('a closed target and a generic target overlap at search', () {
+      const defs = '''
+impl Eqb[List Nat] {
+  fun equals(x: List Nat, y: List Nat): Bool := true_;
+}
+impl[A: Eqb] Eqb[List A] {
+  fun equals(x: List A, y: List A): Bool := true_;
+}
+''';
+      final registered = checkProgram(pp(_program(defs)));
+      final instances = registered.classRegistry['Eqb']!.instances;
+      expect(instances.length, 2);
+      final names = [for (final instance in instances) instance.bindingName];
+      expect(names, contains('_impl_Eqb_List'));
+      expect(
+        names.where((name) => name.startsWith('_impl_Eqb_List_')).length,
+        1,
+      );
+
+      final source = _program('''
+$defs
+val xs: List Nat := nil
+val bad: Bool := equals xs xs
+''');
+      final use = source.indexOf('equals xs xs');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having(
+                (e) => e.targetType,
+                'targetType',
+                allOf(contains('List'), contains('Nat')),
+              )
+              .having(
+                (e) => e.instanceNames,
+                'instanceNames',
+                containsAll(names),
+              )
+              .having(
+                (e) => e.span,
+                'span',
+                DoxaSpan(use, use + 'equals xs xs'.length),
+              ),
+        ),
+      );
+    });
+
+    test('alpha-equivalent target patterns are rejected at registration', () {
+      final source = _program('''
+impl[A: Eqb] Eqb[List A] {
+  fun equals(x: List A, y: List A): Bool := true_;
+}
+impl[B: Eqb] Eqb[List B] {
+  fun equals(x: List B, y: List B): Bool := false_;
+}
+''');
+      final second = source.lastIndexOf('impl[B: Eqb]');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', contains('List'))
+              .having((e) => e.span, 'span', DoxaSpan(second, source.length)),
+        ),
+      );
+
+      final repeated = _program('''
+impl[A: Eqb] Eqb[Pair A A] {
+  fun equals(x: Pair A A, y: Pair A A): Bool := true_;
+}
+impl[B: Eqb] Eqb[Pair B B] {
+  fun equals(x: Pair B B, y: Pair B B): Bool := false_;
+}
+''');
+      final repeatedSecond = repeated.lastIndexOf('impl[B: Eqb]');
+      expect(
+        () => checkProgram(pp(repeated)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', contains('Pair'))
+              .having(
+                (e) => e.span,
+                'span',
+                DoxaSpan(repeatedSecond, repeated.length),
+              ),
+        ),
+      );
+    });
+
+    test('permuted parameter declarations with a distinct-parameter target '
+        'overlap', () {
+      final source = _program('''
+impl[A: Type, B: Type] Eqb[Pair A B] {
+  fun equals(x: Pair A B, y: Pair A B): Bool := true_;
+}
+impl[B: Type, A: Type] Eqb[Pair A B] {
+  fun equals(x: Pair A B, y: Pair A B): Bool := false_;
+}
+''');
+      final second = source.lastIndexOf('impl[B: Type, A: Type]');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Eqb')
+              .having((e) => e.targetType, 'targetType', contains('Pair'))
+              .having((e) => e.span, 'span', DoxaSpan(second, source.length)),
+        ),
+      );
+    });
+
+    test('permuted parameter declarations with a repeated-parameter target '
+        'overlap', () {
+      final source = _program('''
+typeclass Two[A: Type, B: Type] {
+  fun tag(x: A, y: B): B;
+}
+impl[A: Type, B: Type] Two[Pair A A, B] {
+  fun tag(x: Pair A A, y: B): B := y;
+}
+impl[B: Type, A: Type] Two[Pair A A, B] {
+  fun tag(x: Pair A A, y: B): B := y;
+}
+''');
+      final second = source.lastIndexOf('impl[B: Type, A: Type]');
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<OverlappingInstances>()
+              .having((e) => e.className, 'className', 'Two')
+              .having(
+                (e) => e.targetType,
+                'targetType',
+                allOf(contains('Two'), contains('Pair')),
+              )
+              .having((e) => e.span, 'span', DoxaSpan(second, source.length)),
+        ),
+      );
+    });
+
+    test(
+      'an instance parameter absent from the target is rejected by name',
+      () {
+        expect(
+          () => checkProgram(
+            pp(
+              _program('''
+impl[A: Type] Eqb[Nat] {
+  fun equals(x: Nat, y: Nat): Bool := true_;
+}
+'''),
+            ),
+          ),
+          throwsA(
+            isA<UnsupportedInstanceTarget>()
+                .having((e) => e.className, 'className', 'Eqb')
+                .having(
+                  (e) => e.reason,
+                  'reason',
+                  allOf(
+                    contains('"A"'),
+                    contains('does not occur in the target'),
+                    contains('cannot be determined'),
+                  ),
+                ),
+          ),
+        );
+
+        expect(
+          () => checkProgram(
+            pp(
+              _program('''
+typeclass Tag[A: Type, B: Type] {
+  fun tag(x: A, y: B): B;
+}
+impl[A: Type]{n: Nat} Tag[A, Nat] {
+  fun tag(x: A, y: Nat): Nat := y;
+}
+'''),
+            ),
+          ),
+          throwsA(
+            isA<UnsupportedInstanceTarget>()
+                .having((e) => e.className, 'className', 'Tag')
+                .having(
+                  (e) => e.reason,
+                  'reason',
+                  allOf(
+                    contains('"n"'),
+                    contains('does not occur in the target'),
+                    contains('cannot be determined'),
+                  ),
+                ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'a constrained parameter uses the matched type and a local dictionary',
+      () {
+        final env = checkProgram(
+          pp(
+            _program('''
+$_natInstance
+$_listInstance
+fun localList(xs: List Nat): Bool := {
+  val d: Eqb Nat := mkEqb ((x: Nat) => (y: Nat) => false_);
+  equals xs xs
+}
+val globalResult: Bool := equals (cons zero nil) (cons zero nil)
+val localResult: Bool := localList (cons zero nil)
+'''),
+          ),
+        );
+
+        expect(_ctorName(_evalBinding(env, 'globalResult')), 'true_');
+        expect(_ctorName(_evalBinding(env, 'localResult')), 'false_');
+      },
+    );
 
     test('a chain deeper than the bound reports the depth diagnostic', () {
       var deep = 'Nat';

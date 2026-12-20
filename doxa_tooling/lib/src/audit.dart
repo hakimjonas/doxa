@@ -876,15 +876,39 @@ _Resolution _resolveName(_ExportData data, String token) {
   );
 }
 
-bool _targetMatches(List<Object?> target, List<String> args, _ExportData data) {
-  if (target.length != args.length) return false;
-  for (var i = 0; i < args.length; i++) {
-    if (!_termMatchesToken(target[i], args[i], data)) return false;
+/// A resolved bracket argument in an instance target.
+///
+/// The resolved declaration id is preferred for agreement; a token that does
+/// not resolve is kept by name so a bound pattern variable can still bind it.
+final class _AuditArgShape {
+  /// The resolved declaration id, or null when the token did not resolve.
+  final String? id;
+
+  /// The source name of the head token.
+  final String name;
+
+  /// The bracket argument shapes, in order.
+  final List<_AuditArgShape> args;
+
+  /// Creates an argument shape.
+  const _AuditArgShape(this.id, this.name, this.args);
+
+  /// Whether two shapes denote the same argument.
+  bool agrees(_AuditArgShape other) {
+    if (id != null && other.id != null) {
+      if (id != other.id) return false;
+    } else if (id != other.id || name != other.name) {
+      return false;
+    }
+    if (args.length != other.args.length) return false;
+    for (var i = 0; i < args.length; i++) {
+      if (!args[i].agrees(other.args[i])) return false;
+    }
+    return true;
   }
-  return true;
 }
 
-bool _termMatchesToken(Object? term, String token, _ExportData data) {
+_AuditArgShape _parseAuditArgShape(String token, _ExportData data) {
   final trimmed = token.trim();
   final open = trimmed.indexOf('[');
   final name = open < 0 ? trimmed : trimmed.substring(0, open).trim();
@@ -894,17 +918,63 @@ bool _termMatchesToken(Object? term, String token, _ExportData data) {
           ? const <String>[]
           : _splitArguments(trimmed.substring(open + 1, close));
   final resolved = _resolveName(data, name);
-  if (resolved.id == null) return false;
+  return _AuditArgShape(resolved.id, name, [
+    for (final arg in args) _parseAuditArgShape(arg, data),
+  ]);
+}
+
+bool _targetMatches(List<Object?> target, List<String> args, _ExportData data) {
+  if (target.length != args.length) return false;
+  final bindings = <int, _AuditArgShape>{};
+  for (var i = 0; i < args.length; i++) {
+    if (!_termMatchesToken(target[i], args[i], data, bindings)) return false;
+  }
+  return true;
+}
+
+bool _termMatchesToken(
+  Object? term,
+  String token,
+  _ExportData data, [
+  Map<int, _AuditArgShape>? bindings,
+]) {
+  final shape = _parseAuditArgShape(token, data);
+  return _matchTargetTerm(term, shape, bindings ?? <int, _AuditArgShape>{});
+}
+
+bool _matchTargetTerm(
+  Object? term,
+  _AuditArgShape arg,
+  Map<int, _AuditArgShape> bindings,
+) {
   if (term is! Map<String, Object?>) return false;
   final tag = term['tag'];
-  if (tag != 'data' && tag != 'name') return false;
-  if (term['id'] != resolved.id) return false;
-  final termArgs = term['args'];
-  if (args.isEmpty) {
-    return tag == 'name' || (termArgs is List<Object?> && termArgs.isEmpty);
+  if (tag == 'bound') {
+    final index = term['index'];
+    if (index is! int || index < 0) return false;
+    final existing = bindings[index];
+    if (existing != null) return existing.agrees(arg);
+    bindings[index] = arg;
+    return true;
   }
-  if (termArgs is! List<Object?>) return false;
-  return _targetMatches(termArgs, args, data);
+  if (tag == 'name') {
+    final id = term['id'];
+    if (id is! String) return false;
+    return arg.id == id && arg.args.isEmpty;
+  }
+  if (tag == 'data') {
+    final id = term['id'];
+    if (id is! String) return false;
+    if (arg.id != id) return false;
+    final termArgs = term['args'];
+    if (termArgs is! List<Object?>) return false;
+    if (termArgs.length != arg.args.length) return false;
+    for (var i = 0; i < termArgs.length; i++) {
+      if (!_matchTargetTerm(termArgs[i], arg.args[i], bindings)) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 List<String> _splitArguments(String text) {

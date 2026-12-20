@@ -235,6 +235,163 @@ void main() {
       expect((declarations.single as Map<String, Object?>)['kind'], 'impl');
     });
 
+    test('a closed target bracket resolves only its exact argument', () {
+      final artifact = _artifact(
+        ids: [
+          'mod/Eqb',
+          'mod/List',
+          'mod/Nat',
+          'mod/Bool',
+          'mod/_impl_Eqb_List_Nat',
+        ],
+        kinds: {
+          'mod/Eqb': 'typeclass',
+          'mod/List': 'data',
+          'mod/Nat': 'data',
+          'mod/Bool': 'data',
+          'mod/_impl_Eqb_List_Nat': 'impl',
+        },
+        classes: {
+          'mod/Eqb': {
+            'id': 'mod/Eqb',
+            'params': ['A'],
+            'superclass': null,
+            'methods': <String>[],
+          },
+          'mod/_impl_Eqb_List_Nat': {
+            'id': 'mod/Eqb',
+            'target': [
+              {
+                'tag': 'data',
+                'id': 'mod/List',
+                'args': [
+                  {'tag': 'data', 'id': 'mod/Nat', 'args': <Object?>[]},
+                ],
+              },
+            ],
+          },
+        },
+      );
+      final matched = _audit(artifact, _registry('`Eqb[List[Nat]]`'));
+      expect(matched.findings, isEmpty);
+      final record =
+          (matched.manifest['entries']! as List<Object?>).single
+              as Map<String, Object?>;
+      final declarations =
+          (record['declarations']! as List<Object?>)
+              .cast<Map<String, Object?>>();
+      expect(declarations.single['id'], 'mod/_impl_Eqb_List_Nat');
+
+      final unmatched = _audit(artifact, _registry('`Eqb[List[Bool]]`'));
+      expect(unmatched.findings, hasLength(1));
+      expect(unmatched.findings.single['kind'], 'unresolved-instance');
+      expect(unmatched.findings.single['token'], 'Eqb[List[Bool]]');
+    });
+
+    test('a parameterized target bracket binds pattern variables', () {
+      final artifact = _artifact(
+        ids: [
+          'mod/Eqb',
+          'mod/List',
+          'mod/Nat',
+          'mod/Bool',
+          'mod/_impl_Eqb_List',
+        ],
+        kinds: {
+          'mod/Eqb': 'typeclass',
+          'mod/List': 'data',
+          'mod/Nat': 'data',
+          'mod/Bool': 'data',
+          'mod/_impl_Eqb_List': 'impl',
+        },
+        classes: {
+          'mod/Eqb': {
+            'id': 'mod/Eqb',
+            'params': ['A'],
+            'superclass': null,
+            'methods': <String>[],
+          },
+          'mod/_impl_Eqb_List': {
+            'id': 'mod/Eqb',
+            'target': [
+              {
+                'tag': 'data',
+                'id': 'mod/List',
+                'args': [
+                  {'tag': 'bound', 'index': 1},
+                ],
+              },
+            ],
+          },
+        },
+      );
+      for (final token in ['Eqb[List[Nat]]', 'Eqb[List[Bool]]']) {
+        final result = _audit(artifact, _registry('`$token`'));
+        expect(result.findings, isEmpty, reason: token);
+        final record =
+            (result.manifest['entries']! as List<Object?>).single
+                as Map<String, Object?>;
+        final declarations =
+            (record['declarations']! as List<Object?>)
+                .cast<Map<String, Object?>>();
+        expect(declarations.single['id'], 'mod/_impl_Eqb_List', reason: token);
+      }
+    });
+
+    test('a repeated target variable requires the arguments to agree', () {
+      final artifact = _artifact(
+        ids: [
+          'mod/Same',
+          'mod/List',
+          'mod/Nat',
+          'mod/Bool',
+          'mod/_impl_Same_List_same',
+        ],
+        kinds: {
+          'mod/Same': 'typeclass',
+          'mod/List': 'data',
+          'mod/Nat': 'data',
+          'mod/Bool': 'data',
+          'mod/_impl_Same_List_same': 'impl',
+        },
+        classes: {
+          'mod/Same': {
+            'id': 'mod/Same',
+            'params': ['A', 'B'],
+            'superclass': null,
+            'methods': <String>[],
+          },
+          'mod/_impl_Same_List_same': {
+            'id': 'mod/Same',
+            'target': [
+              {
+                'tag': 'data',
+                'id': 'mod/List',
+                'args': [
+                  {'tag': 'bound', 'index': 1},
+                ],
+              },
+              {'tag': 'bound', 'index': 1},
+            ],
+          },
+        },
+      );
+      final matched = _audit(artifact, _registry('`Same[List[Nat],Nat]`'));
+      expect(matched.findings, isEmpty);
+      final record =
+          (matched.manifest['entries']! as List<Object?>).single
+              as Map<String, Object?>;
+      final declarations =
+          (record['declarations']! as List<Object?>)
+              .cast<Map<String, Object?>>();
+      expect(declarations.single['id'], 'mod/_impl_Same_List_same');
+
+      final mismatched = _audit(artifact, _registry('`Same[List[Nat],Bool]`'));
+      expect(mismatched.findings, hasLength(1));
+      expect(mismatched.findings.single['kind'], 'unresolved-instance');
+      expect(mismatched.findings.single['token'], 'Same[List[Nat],Bool]');
+    });
+
     test('a bracketed token with no matching impl is a finding', () {
       final artifact = _artifact(
         ids: ['mod/Eqb', 'mod/Rat'],
