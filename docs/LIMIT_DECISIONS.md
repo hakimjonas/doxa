@@ -478,7 +478,7 @@ readability, then human-facing product work, with dependencies noted.
    and closed instance targets, general parent instantiation, specificity-based
    overlap resolution (with explicit priority syntax and ordered fallback out of
    scope), cycle-aware search with a configurable backstop (delivered in
-   increments 1-4), and dependency-order resolution; it depends on item 2 for
+   increments 1-5), and dependency-order resolution; it depends on item 2 for
    constraints and unification and improves library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,

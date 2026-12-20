@@ -225,7 +225,7 @@ checked programs outside the exported fragments and their trust manifests.
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
   `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 78 blocks,
-  skips 24 marked fragments, and skips 2 marked reproducers
+  skips 26 marked fragments, and skips 2 marked reproducers
 
 ## Recursion measures
 
