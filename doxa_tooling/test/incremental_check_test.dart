@@ -251,6 +251,42 @@ impl Eqb[Nat] {
       },
     );
 
+    test('a forward derived-parent normal form survives invalidation', () {
+      const initial = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] { fun child(x: A): Bool; }
+typeclass Parent[A: Type] { fun parent(x: A): Bool; }
+impl Child[Nat] { fun child(x: Nat): Bool := true_; }
+impl Parent[Nat] { fun parent(x: Nat): Bool := true_; }
+fun parentViaChild[A: Child](x: A): Bool := parent x
+val result : Bool := parentViaChild Nat zero
+''';
+      const changed = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] { fun child(x: A): Bool; }
+typeclass Parent[A: Type] { fun parent(x: A): Bool; }
+impl Child[Nat] { fun child(x: Nat): Bool := true_; }
+impl Parent[Nat] { fun parent(y: Nat): Bool := true_; }
+fun parentViaChild[A: Child](x: A): Bool := parent x
+val result : Bool := parentViaChild Nat zero
+''';
+      final session = IncrementalCheckSession(filename: 'forward-nf.doxa');
+      final first = session.update(initial) as CheckSuccess;
+      expect(
+        first.declarations.firstWhere((d) => d.name == 'result').normalForm,
+        'true_',
+      );
+      final output = session.update(changed) as CheckSuccess;
+      expect(session.lastRecheckStart, 4);
+      expect(
+        output.declarations.firstWhere((d) => d.name == 'result').normalForm,
+        'true_',
+      );
+      expect(output.toJson(), checkSourceOutput(changed).toJson());
+    });
+
     test(
       'appending a missing later parent rechecks an earlier failed class',
       () {

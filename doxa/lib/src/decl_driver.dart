@@ -11,9 +11,11 @@ import 'elab.dart'
     show
         ClassInfo,
         DataDecl,
+        NoInstanceFound,
         TopBinding,
         TopEnv,
         TypeclassUnsupported,
+        UnknownTypeclass,
         mergeClassRegistry,
         mergeNamespace;
 import 'forward_types.dart';
@@ -282,6 +284,7 @@ final class DeclarationDriver<R> {
       }
       if (progressed) _resolvePending();
     }
+    _suppressFailedForwardDependencies();
     return DeclDriverResult([
       for (var i = 0; i < decls.length; i++) _resultSlot(_slots[i]),
     ]);
@@ -611,6 +614,54 @@ final class DeclarationDriver<R> {
       }
       final id = slot.localIndex;
       if ((color[id] ?? 0) == 0) visit(slot);
+    }
+  }
+
+  void _suppressFailedForwardDependencies() {
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (final slot in _slots) {
+        if (slot.kind == DeclSlotKind.ordinary ||
+            slot.state != _SlotState.failed ||
+            slot.error == null) {
+          continue;
+        }
+        final failedTypeclassNames = <String>{};
+        for (final other in _slots) {
+          if (other.localIndex == slot.localIndex ||
+              other.state != _SlotState.failed) {
+            continue;
+          }
+          final meta = _metas[other.localIndex];
+          if (other.kind == DeclSlotKind.typeclass &&
+              meta.typeclassName != null) {
+            failedTypeclassNames.add(meta.typeclassName!);
+          }
+        }
+        final error = slot.error;
+        var suppress = false;
+        if (error is UnknownTypeclass) {
+          suppress = failedTypeclassNames.contains(error.className);
+        } else if (error is NoInstanceFound) {
+          suppress = failedTypeclassNames.contains(error.className);
+          if (!suppress) {
+            for (final local in slot.allowedLaterLocal) {
+              final other = _slots[local];
+              if (other.state == _SlotState.failed &&
+                  other.kind == DeclSlotKind.impl) {
+                suppress = true;
+                break;
+              }
+            }
+          }
+        }
+        if (suppress) {
+          slot.error = null;
+          slot.payload = null;
+          changed = true;
+        }
+      }
     }
   }
 

@@ -1037,10 +1037,14 @@ missing parent class and its target type; the first missing parent in
 declaration order determines the eventual error when no later declaration
 supplies it, at the original impl span. `OverlappingInstances`,
 `InstanceSearchCycle`, and `InstanceSearchDepthExceeded` keep their existing
-names and spans. A declaration that still waits at the end of its list
-reports its existing error at its original span: `UnknownTypeclass` for a
-parent class or impl class that never appears, and `NoInstanceFound` for an
-unresolved parent instance.
+names and spans; while another impl declaration can still supply the parent,
+parent resolution defers all four search failures and retries, then reports
+the original error and span when no later instance resolves it. A declaration
+that still waits at the end of its list reports its existing error at its
+original span: `UnknownTypeclass` for a parent class or impl class that never
+appears, and `NoInstanceFound` for an unresolved parent instance. A pending
+declaration whose later dependency failed does not add a spurious
+missing-dependency error; the root failure is reported at its own span.
 
 Dependency-order resolution applies to the non-import declarations of one file
 or program: a typeclass header and an impl class or direct parent instances

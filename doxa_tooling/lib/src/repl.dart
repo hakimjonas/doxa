@@ -1453,40 +1453,10 @@ final class ReplSession {
   /// Build an [Env] with all accumulated bindings and data decls
   /// registered, so `TTop(name)` references resolve.
   Env _buildFullEnv() {
-    var acc = <String, TopBindingEntry>{};
-    for (final b in bindings) {
-      // Pre-seed with a stub so recursive self-references resolve
-      // (same pattern as checkDeclResult for corecursive groups).
-      final stubAcc = {
-        ...acc,
-        b.name: TopBindingEntry(
-          const VNeutral(NVar(0)), // placeholder
-          VNeutral(NTop(b.name)),
-          isOpaque: b.isOpaque,
-          recDecreasingArg: b.recDecreasingArg,
-          recArity: b.recArity,
-        ),
-      };
-      final env = ENil.withRegistries(
-        dataDecls: dataDecls,
-        topBindings: stubAcc,
-      );
-      final typeV = eval(b.type, env);
-      final termV = eval(b.term, env);
-      acc = {
-        ...acc,
-        b.name: TopBindingEntry(
-          typeV,
-          termV,
-          isOpaque: b.isOpaque,
-          recDecreasingArg: b.recDecreasingArg,
-          recArity: b.recArity,
-        ),
-      };
-    }
+    final env = buildTopBindingsEnv(bindings, dataDecls);
     // Verify no stub entries remain.
     assert(() {
-      for (final entry in acc.entries) {
+      for (final entry in env.topBindings.entries) {
         final v = entry.value.value;
         if (v is VNeutral && v.neutral is NTop) {
           throw StateError(
@@ -1496,7 +1466,7 @@ final class ReplSession {
       }
       return true;
     }());
-    return ENil.withRegistries(dataDecls: dataDecls, topBindings: acc);
+    return env;
   }
 
   /// Build the term-level signature of a data type: `(params) -> (indices) -> sort`.

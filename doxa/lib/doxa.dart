@@ -31,6 +31,7 @@ export 'src/elab.dart'
     show
         elabDecl,
         elabDeclWithForward,
+        buildTopBindingsEnv,
         mergeClassRegistry,
         elabExpr,
         elabExprWithType,

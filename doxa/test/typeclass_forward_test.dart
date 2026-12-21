@@ -511,5 +511,256 @@ impl Eqb[Nat] {
         ),
       );
     });
+
+    test('a dependent class before a cycle reports only the cycle error', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass C[A: Type]: A[A] { fun c(x: A): Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+''';
+      final closing = source.indexOf('A[A]', source.indexOf('typeclass B'));
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<TypeclassUnsupported>()
+              .having(
+                (e) => e.reason,
+                'reason',
+                'superclass cycle: A -> B -> A',
+              )
+              .having((e) => e.span.start, 'span.start', closing),
+        ),
+      );
+    });
+
+    test('a dependent class after a cycle reports only the cycle error', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+typeclass C[A: Type]: A[A] { fun c(x: A): Nat; }
+''';
+      final closing = source.indexOf('A[A]', source.indexOf('typeclass B'));
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<TypeclassUnsupported>()
+              .having(
+                (e) => e.reason,
+                'reason',
+                'superclass cycle: A -> B -> A',
+              )
+              .having((e) => e.span.start, 'span.start', closing),
+        ),
+      );
+    });
+
+    test('an impl depending on a cycle class reports only the cycle error', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+impl A[Nat] { fun a(x: Nat): Nat := zero; }
+''';
+      final closing = source.indexOf('A[A]', source.indexOf('typeclass B'));
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<TypeclassUnsupported>()
+              .having(
+                (e) => e.reason,
+                'reason',
+                'superclass cycle: A -> B -> A',
+              )
+              .having((e) => e.span.start, 'span.start', closing),
+        ),
+      );
+    });
+
+    test('a later more-specific parent instance resolves an overlap', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+data Pair[A: Type, B: Type] : Type {
+  pair : A -> B -> Pair A B;
+}
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+impl[A: Type] P[Pair Nat A] {
+  fun p(x: Pair Nat A): Bool := true_;
+}
+impl[B: Type] P[Pair B Bool] {
+  fun p(x: Pair B Bool): Bool := false_;
+}
+typeclass C[A: Type]: P[A] {
+  fun c(x: A): Bool;
+}
+impl C[Pair Nat Bool] {
+  fun c(x: Pair Nat Bool): Bool := true_;
+}
+impl P[Pair Nat Bool] {
+  fun p(x: Pair Nat Bool): Bool := true_;
+}
+val result : Bool := p (pair zero zero)
+'''),
+        ),
+      );
+      expect(env.classRegistry['C']!.instances, hasLength(1));
+      expect(_ctorName(_evalBinding(env, 'result')), 'true_');
+    });
+
+    test(
+      'an overlap with no later fixing instance keeps its original error',
+      () {
+        const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+data Pair[A: Type, B: Type] : Type { pair : A -> B -> Pair A B; }
+typeclass P[A: Type] { fun p(x: A): Bool; }
+impl[A: Type] P[Pair Nat A] { fun p(x: Pair Nat A): Bool := true_; }
+impl[B: Type] P[Pair B Bool] { fun p(x: Pair B Bool): Bool := false_; }
+typeclass C[A: Type]: P[A] { fun c(x: A): Bool; }
+impl C[Pair Nat Bool] { fun c(x: Pair Nat Bool): Bool := true_; }
+impl P[Bool] { fun p(x: Bool): Bool := true_; }
+''';
+        final spanStart = source.indexOf('C[Pair', source.indexOf('impl C'));
+        expect(
+          () => checkProgram(pp(source)),
+          throwsA(
+            isA<OverlappingInstances>()
+                .having((e) => e.className, 'className', 'P')
+                .having((e) => e.span.start, 'span.start', spanStart),
+          ),
+        );
+      },
+    );
+
+    test('a later direct parent instance resolves an initial search cycle', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+impl[A: P] P[A] {
+  fun p(x: A): Bool := true_;
+}
+typeclass C[A: Type]: P[A] {
+  fun c(x: A): Bool;
+}
+impl C[Nat] {
+  fun c(x: Nat): Bool := true_;
+}
+impl P[Nat] {
+  fun p(x: Nat): Bool := true_;
+}
+val result : Bool := p zero
+'''),
+        ),
+      );
+      expect(env.classRegistry['C']!.instances, hasLength(1));
+      expect(_ctorName(_evalBinding(env, 'result')), 'true_');
+    });
+
+    test('a search cycle with no later fixing instance keeps its error', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass P[A: Type] { fun p(x: A): Bool; }
+impl[A: P] P[A] { fun p(x: A): Bool := true_; }
+typeclass C[A: Type]: P[A] { fun c(x: A): Bool; }
+impl C[Nat] { fun c(x: Nat): Bool := true_; }
+impl P[Bool] { fun p(x: Bool): Bool := true_; }
+''';
+      final spanStart = source.indexOf('C[Nat]', source.indexOf('impl C'));
+      expect(
+        () => checkProgram(pp(source)),
+        throwsA(
+          isA<InstanceSearchCycle>()
+              .having((e) => e.className, 'className', 'P')
+              .having((e) => e.targetType, 'targetType', 'Nat')
+              .having((e) => e.span.start, 'span.start', spanStart),
+        ),
+      );
+    });
+
+    test('a later direct parent instance resolves a depth failure', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+data Box[A: Type] : Type { box : A -> Box A; }
+typeclass P[A: Type] {
+  fun p(x: A): Bool;
+}
+impl[A: P] P[Box A] {
+  fun p(x: Box A): Bool := true_;
+}
+typeclass C[A: Type]: P[A] {
+  fun c(x: A): Bool;
+}
+impl C[Box (Box Nat)] {
+  fun c(x: Box (Box Nat)): Bool := true_;
+}
+impl P[Box (Box Nat)] {
+  fun p(x: Box (Box Nat)): Bool := true_;
+}
+'''),
+        ),
+        instanceSearchBackstop: 1,
+      );
+      expect(env.classRegistry['C']!.instances, hasLength(1));
+    });
+
+    test('a depth failure with no later fixing instance keeps its error', () {
+      const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+data Box[A: Type] : Type { box : A -> Box A; }
+typeclass P[A: Type] { fun p(x: A): Bool; }
+impl[A: P] P[Box A] { fun p(x: Box A): Bool := true_; }
+typeclass C[A: Type]: P[A] { fun c(x: A): Bool; }
+impl C[Box (Box Nat)] { fun c(x: Box (Box Nat)): Bool := true_; }
+impl P[Bool] { fun p(x: Bool): Bool := true_; }
+''';
+      final spanStart = source.indexOf('C[Box', source.indexOf('impl C'));
+      expect(
+        () => checkProgram(pp(source), instanceSearchBackstop: 1),
+        throwsA(
+          isA<InstanceSearchDepthExceeded>()
+              .having((e) => e.className, 'className', 'P')
+              .having((e) => e.depth, 'depth', 1)
+              .having((e) => e.span.start, 'span.start', spanStart),
+        ),
+      );
+    });
+
+    test(
+      'a missing parent after deferral keeps its original error and span',
+      () {
+        const source = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Eqb[A: Type] { fun equals(x: A, y: A): Bool; }
+typeclass Ord[A: Type]: Eqb[A] { fun cmp(x: A, y: A): Bool; }
+impl Ord[Nat] { fun cmp(x: Nat, y: Nat): Bool := true_; }
+impl Eqb[Bool] { fun equals(x: Bool, y: Bool): Bool := true_; }
+''';
+        final spanStart = source.indexOf(
+          'Ord[Nat]',
+          source.indexOf('impl Ord'),
+        );
+        expect(
+          () => checkProgram(pp(source)),
+          throwsA(
+            isA<NoInstanceFound>()
+                .having((e) => e.className, 'className', 'Eqb')
+                .having((e) => e.targetType, 'targetType', 'Nat')
+                .having((e) => e.span.start, 'span.start', spanStart),
+          ),
+        );
+      },
+    );
   });
 }

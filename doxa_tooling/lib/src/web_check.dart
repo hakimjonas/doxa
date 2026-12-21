@@ -996,37 +996,8 @@ ImportState _copyImportState(ImportState source) {
   return copy;
 }
 
-Env _buildFullEnv(List<TopBinding> bindings, List<DataDecl> dataDecls) {
-  // Register every top-level name before evaluating any term. A mutually
-  // recursive group (`fun ... and ...`) can mention a sibling that the
-  // source orders later, and a value evaluated without that sibling
-  // registered captures an environment that `quote` cannot resolve.
-  final stubs = <String, TopBindingEntry>{
-    for (final binding in bindings)
-      binding.name: TopBindingEntry(
-        const VNeutral(NVar(0)),
-        VNeutral(NTop(binding.name)),
-        isOpaque: binding.isOpaque,
-        recDecreasingArg: binding.recDecreasingArg,
-        recArity: binding.recArity,
-      ),
-  };
-  final entries = <String, TopBindingEntry>{};
-  for (final binding in bindings) {
-    final env = ENil.withRegistries(
-      dataDecls: dataDecls,
-      topBindings: {...stubs, ...entries},
-    );
-    entries[binding.name] = TopBindingEntry(
-      eval(binding.type, env),
-      eval(binding.term, env),
-      isOpaque: binding.isOpaque,
-      recDecreasingArg: binding.recDecreasingArg,
-      recArity: binding.recArity,
-    );
-  }
-  return ENil.withRegistries(dataDecls: dataDecls, topBindings: entries);
-}
+Env _buildFullEnv(List<TopBinding> bindings, List<DataDecl> dataDecls) =>
+    buildTopBindingsEnv(bindings, dataDecls);
 
 /// Check [src] and return a human-readable result.
 String checkSourceString(String src, {String filename = 'playground.doxa'}) {

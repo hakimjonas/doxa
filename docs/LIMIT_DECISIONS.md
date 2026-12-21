@@ -433,12 +433,20 @@ unknown diagnostic, and a later impl that depends on a pending class also
 becomes pending. Parent arity, duplicate-parent, parameter-coverage, pattern,
 substitution, dictionary-field, projection, and class-record results match the
 in-order result; parent instances retry with fresh search contexts and embed
-the same `TTop` parent dictionary in declaration order. At the end of the list
-an unresolved declaration reports its existing error at its original span
-(`UnknownTypeclass` or `NoInstanceFound`), and a superclass cycle reports
-`TypeclassUnsupported` at the parent reference that closes the cycle with a
-reason naming the cycle classes in reference order (`superclass cycle: A -> B
--> A`). Failed or pending attempts leak no bindings, data declarations,
+the same `TTop` parent dictionary in declaration order. While another impl may
+still register, parent resolution defers `NoInstanceFound`,
+`OverlappingInstances`, `InstanceSearchCycle`, and
+`InstanceSearchDepthExceeded`, then retries and reports the original error and
+span when no later instance resolves it. At the end of the list an unresolved
+declaration reports its existing error at its original span
+(`UnknownTypeclass` or `NoInstanceFound`), a pending declaration whose later
+dependency failed does not add a spurious missing-dependency error, and a
+superclass cycle reports `TypeclassUnsupported` at the parent reference that
+closes the cycle with a reason naming the cycle classes in reference order
+(`superclass cycle: A -> B -> A`), including with dependent declarations before
+or after the cycle. The recursive import path and REPL import share the driver,
+and web and REPL normal-form evaluation share the kernel dependency-order
+binding evaluator. Failed or pending attempts leak no bindings, data declarations,
 class-registry updates, metavariables, or postponed constraints, and final
 environment lists, declaration records, semantic records, and export records
 stay in source declaration order; in-order programs keep identical elaborated

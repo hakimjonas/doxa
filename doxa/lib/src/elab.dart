@@ -3886,6 +3886,55 @@ Map<String, Set<String>> mergeNamespace(
   return result;
 }
 
+/// Evaluate every top-level binding into an [Env] in dependency order.
+///
+/// Tooling normal-form and REPL evaluators use this shared helper so a
+/// binding whose term eagerly references a later binding (a forward impl
+/// embedding a later parent dictionary) captures the real value instead of
+/// a placeholder stub. Bindings get placeholder stubs first, so mutual
+/// references and cycles keep evaluating in source order as before; a
+/// forward dependency is evaluated before its dependent.
+Env buildTopBindingsEnv(List<TopBinding> bindings, List<DataDecl> dataDecls) {
+  final entries = <String, TopBindingEntry>{
+    for (final binding in bindings)
+      binding.name: TopBindingEntry(
+        const VNeutral(NVar(0)),
+        VNeutral(NTop(binding.name)),
+        isOpaque: binding.isOpaque,
+        recDecreasingArg: binding.recDecreasingArg,
+        recArity: binding.recArity,
+      ),
+  };
+  final indexByName = <String, int>{
+    for (var i = 0; i < bindings.length; i++) bindings[i].name: i,
+  };
+  final dependencies = <int, Set<int>>{};
+  for (var i = 0; i < bindings.length; i++) {
+    final names = <String>{};
+    _forEachTopReference(bindings[i].type, names.add);
+    _forEachTopReference(bindings[i].term, names.add);
+    dependencies[i] = {
+      for (final name in names)
+        if (indexByName[name] case final target? when target != i) target,
+    };
+  }
+  final order = _dependencyOrder(0, bindings.length, dependencies);
+  for (final i in order) {
+    final binding = bindings[i];
+    final env = ENil.withRegistries(dataDecls: dataDecls, topBindings: entries);
+    final typeV = eval(binding.type, env);
+    final termV = eval(binding.term, env);
+    entries[binding.name] = TopBindingEntry(
+      typeV,
+      termV,
+      isOpaque: binding.isOpaque,
+      recDecreasingArg: binding.recDecreasingArg,
+      recArity: binding.recArity,
+    );
+  }
+  return ENil.withRegistries(dataDecls: dataDecls, topBindings: entries);
+}
+
 /// Merge a typeclass-registry delta into [base].
 ///
 /// A `typeclass` declaration contributes fresh class metadata with no
@@ -11714,10 +11763,19 @@ DeclResult _elabImpl(
             typeclassRef.span,
           ),
         );
-      } on NoInstanceFound catch (e) {
-        if (forward != null && forward.deferParentInstances) {
+      } on ElabError catch (e) {
+        final className = switch (e) {
+          NoInstanceFound(:final className) => className,
+          OverlappingInstances(:final className) => className,
+          InstanceSearchCycle(:final className) => className,
+          InstanceSearchDepthExceeded(:final className) => className,
+          _ => null,
+        };
+        if (className != null &&
+            forward != null &&
+            forward.deferParentInstances) {
           throw DeferredForwardDependency(
-            e.className,
+            className,
             e.span,
             isParentInstance: true,
           );
@@ -11942,33 +12000,60 @@ DeclResult _processImport(
     var localNamespace = <String, Set<String>>{};
     var localClassRegistry = <String, ClassInfo>{};
 
-    for (final decl in prog.decls) {
-      final runningEnv = TopEnv(
-        [...topEnv.bindings, ...localBindings],
-        [...topEnv.dataDecls, ...localDataDecls],
-        {...topEnv.classRegistry, ...localClassRegistry},
-        mergeNamespace(topEnv.namespaceBindings, localNamespace),
-        importState,
+    final driver = DeclarationDriver<bool>(
+      decls: prog.decls,
+      baseEnv: topEnv,
+      attempt: ({
+        required index,
+        required decl,
+        required env,
+        required committedEnv,
+        required forward,
+      }) {
+        try {
+          final produced = elabDeclWithForward(env, decl, forward: forward);
+          // Use the running environment as the check env, extended with
+          // the declaration's own produced bindings.
+          final finalized = checkDeclResult(
+            TopEnv(
+              [...committedEnv.bindings, ...produced.bindings],
+              [...committedEnv.dataDecls, ...produced.dataDecls],
+              committedEnv.classRegistry,
+              committedEnv.namespaceBindings,
+              importState,
+            ),
+            produced,
+          );
+          return DeclAttemptSuccess<bool>(
+            true,
+            DeclEnvDelta(
+              bindings: finalized,
+              dataDecls: produced.dataDecls,
+              classRegistry: produced.classRegistry,
+              namespaceBindings: produced.namespaceBindings,
+            ),
+          );
+        } on DoxaCheckError catch (e) {
+          return DeclAttemptFailure<bool>(e);
+        } on ElabError catch (e) {
+          return DeclAttemptFailure<bool>(e);
+        }
+      },
+    );
+    final result = driver.run();
+    final firstError = result.firstErrorSlot;
+    if (firstError != null) throw firstError.error!;
+    for (final slot in result.slots) {
+      if (!slot.committed) continue;
+      localBindings = [...localBindings, ...slot.delta.bindings];
+      localDataDecls = [...localDataDecls, ...slot.delta.dataDecls];
+      localClassRegistry = mergeClassRegistry(
+        localClassRegistry,
+        slot.delta.classRegistry,
       );
-      final produced = _elabDecl(runningEnv, decl);
-      final runningData = [...localDataDecls, ...produced.dataDecls];
-      // Use runningEnv as the check env, extended with produced.
-      final finalized = checkDeclResult(
-        TopEnv(
-          [...runningEnv.bindings, ...produced.bindings],
-          [...runningEnv.dataDecls, ...produced.dataDecls],
-          runningEnv.classRegistry,
-          runningEnv.namespaceBindings,
-          importState,
-        ),
-        produced,
-      );
-      localBindings = [...localBindings, ...finalized];
-      localDataDecls = runningData;
-      localClassRegistry = {...localClassRegistry, ...produced.classRegistry};
       localNamespace = mergeNamespace(
         localNamespace,
-        produced.namespaceBindings,
+        slot.delta.namespaceBindings,
       );
     }
 

@@ -1462,7 +1462,11 @@ argument values and resolves every parent dictionary in declaration order, with
 a fresh search context per parent and retries after new instances are
 registered. The first missing parent in declaration order determines the
 eventual `NoInstanceFound` naming the parent class and its target, at the
-original impl span, when no later declaration supplies it. Pending
+original impl span, when no later declaration supplies it. While another impl
+declaration can still supply the parent, parent resolution defers
+`NoInstanceFound`, `OverlappingInstances`, `InstanceSearchCycle`, and
+`InstanceSearchDepthExceeded` and retries; a pending declaration whose later
+dependency failed does not add a spurious missing-dependency error. Pending
 declarations are not visible to an intervening ordinary declaration, and
 declarations still pending at the end of the list report their existing
 `UnknownTypeclass` or `NoInstanceFound` at their original spans. Search
