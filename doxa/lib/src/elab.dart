@@ -9157,6 +9157,7 @@ _ElabState _shimState(
   MetaContext? metas,
   String? currentClass,
   _InstanceMethodScope? instanceScope,
+  Map<String, TopBindingEntry>? extraTopBindings,
 }) {
   // Build a Ctx with real top-binding values where available, and
   // NTop neutral stubs for mutual-block pre-bindings (flagged
@@ -9172,10 +9173,15 @@ _ElabState _shimState(
   // The flag, not the term shape, decides. A binding's value term is
   // recoverable from the flag alone, so no legitimate `type X = Type`
   // alias can be mistaken for a pre-binding.
+  final baseTopBindings = topEnv._evaluatedEntries();
+  final topBindings =
+      extraTopBindings == null || extraTopBindings.isEmpty
+          ? baseTopBindings
+          : <String, TopBindingEntry>{...baseTopBindings, ...extraTopBindings};
   var ctx =
       CNil.withRegistries(
             dataDecls: topEnv.dataDecls,
-            topBindings: topEnv._evaluatedEntries(),
+            topBindings: topBindings,
             metas: metas,
           )
           as Ctx;
@@ -12416,7 +12422,7 @@ DeclResult _elabImpl(
   final methodFieldTypes = <String, Value>{};
   final methodFieldTerms = <String, Term>{};
   final helperBindings = <TopBinding>[];
-  final helperPreBindings = <TopBinding>[];
+  final helperEntries = <String, TopBindingEntry>{};
   final helperSourceKinds = <String, SFunKind>{};
   final implBinderCount = implBinders.length;
   final classMethodIndex = <String, int>{
@@ -12496,21 +12502,26 @@ DeclResult _elabImpl(
           icit: implBinders[i].icit,
         );
       }
-      final helperPreBinding = TopBinding(
-        name: helperName,
-        type: helperType,
-        term: const TUnknown(),
-        span: span,
-        isOpaque: true,
-        isPreBinding: true,
-        instanceHelperMethod: methodName,
+      final helperTypeValue = eval(
+        helperType,
+        ENil.withRegistries(
+          dataDecls: topEnv.dataDecls,
+          topBindings:
+              helperEntries.isEmpty
+                  ? topEnv._evaluatedEntries()
+                  : <String, TopBindingEntry>{
+                    ...topEnv._evaluatedEntries(),
+                    ...helperEntries,
+                  },
+          metas: metas,
+        ),
       );
-      final scratchTopEnv = TopEnv(
-        [...topEnv.bindings, ...helperPreBindings, helperPreBinding],
-        topEnv.dataDecls,
-        topEnv.classRegistry,
-        topEnv.namespaceBindings,
-        topEnv.importState,
+      helperEntries[helperName] = TopBindingEntry(
+        helperTypeValue,
+        VNeutral(NTop(helperName)),
+        isOpaque: true,
+        declaredType: helperType,
+        declaredTerm: const TUnknown(),
       );
       final scope = _InstanceMethodScope(
         className: className,
@@ -12529,7 +12540,7 @@ DeclResult _elabImpl(
       Term built;
       try {
         final elaborated = _buildFunBodyFromFieldType(
-          scratchTopEnv,
+          topEnv,
           fieldType,
           methodBinders,
           method.body,
@@ -12537,6 +12548,7 @@ DeclResult _elabImpl(
           metas: metas,
           contextBinders: implBinders,
           instanceScope: scope,
+          extraTopBindings: helperEntries,
         );
         built = elaborated.$1;
       } on ElabError {
@@ -12595,7 +12607,6 @@ DeclResult _elabImpl(
             instanceHelperMethod: methodName,
           ),
         );
-        helperPreBindings.add(helperPreBinding);
         helperSourceKinds[helperName] = method;
         term = _helperApplicationTerm(
           helperName,
@@ -12603,6 +12614,7 @@ DeclResult _elabImpl(
           implBinderCount,
         );
       } else {
+        helperEntries.remove(helperName);
         term = built;
       }
     } else {
@@ -12631,20 +12643,13 @@ DeclResult _elabImpl(
     methodTerms.add(term);
     methodFieldTerms[methodName] = term;
     methodFieldTypes[methodName] = fieldType;
-    if (helperPreBindings.isEmpty) {
+    if (helperEntries.isEmpty) {
       fieldValues[methodName] = eval(term, implState.ctx.env);
     } else {
-      final fieldTopEnv = TopEnv(
-        [...topEnv.bindings, ...helperPreBindings],
-        topEnv.dataDecls,
-        topEnv.classRegistry,
-        topEnv.namespaceBindings,
-        topEnv.importState,
+      fieldValues[methodName] = eval(
+        term,
+        implState.ctx.env.withTopBindings(helperEntries),
       );
-      final evalEnv = implState.ctx.env.withTopBindings(
-        fieldTopEnv._evaluatedEntries(),
-      );
-      fieldValues[methodName] = eval(term, evalEnv);
     }
   }
 
@@ -13462,12 +13467,14 @@ Term _buildFunBody(
   MetaContext? metas,
   List<_FunBinder> contextBinders = const [],
   _InstanceMethodScope? instanceScope,
+  Map<String, TopBindingEntry>? extraTopBindings,
 }) {
   final state = _shimState(
     topEnv,
     const _LocalNil(),
     metas: metas,
     instanceScope: instanceScope,
+    extraTopBindings: extraTopBindings,
   );
   final (contextState, _) = _pushBinders(state, contextBinders);
   final (innerState, domains) = _pushBinders(contextState, binders);
