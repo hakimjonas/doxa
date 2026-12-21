@@ -277,5 +277,199 @@ val bad : Nat := Tag.tag
       expect(errors.single.kind, 'unsolved_typeclass_obligation');
       expect(errors.single.message, contains('unsolved typeclass obligation'));
     });
+
+    test('a forward parent class is accepted by CLI and web check', () {
+      const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] {
+  fun child(x: A): Bool;
+}
+typeclass Parent[A: Type] {
+  fun parent(x: A): Bool;
+}
+impl Parent[Nat] {
+  fun parent(x: Nat): Bool := true_;
+}
+impl Child[Nat] {
+  fun child(x: Nat): Bool := true_;
+}
+fun parentViaChild[A: Child](x: A): Bool := parent x
+val result : Bool := parentViaChild Nat zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      expect(checkSourceOutput(src), isA<CheckSuccess>());
+    });
+
+    test('forward impl parent instances are accepted by CLI and web check', () {
+      const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+typeclass Ord[A: Type]: Eqb[A] {
+  fun cmp(x: A, y: A): Bool;
+}
+impl Ord[Nat] {
+  fun cmp(x: Nat, y: Nat): Bool := true_;
+}
+impl Eqb[Nat] {
+  fun equals(x: Nat, y: Nat): Bool := true_;
+}
+val result : Bool := equals zero zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      expect(checkSourceOutput(src), isA<CheckSuccess>());
+    });
+
+    test('a superclass cycle reports one diagnostic in CLI and web check', () {
+      const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('superclass cycle: A -> B -> A'));
+      expect('error:'.allMatches(r.stderr).length, 1);
+      final output = checkSourceOutput(src);
+      final errors = switch (output) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a check failure'),
+      };
+      expect(errors, hasLength(1));
+      expect(errors.single.kind, 'typeclass_unsupported');
+      expect(errors.single.message, contains('superclass cycle: A -> B -> A'));
+      expect(
+        errors.single.span?.start,
+        src.indexOf('A[A]', src.indexOf('typeclass B')),
+      );
+    });
+
+    test(
+      'a dependent class before a superclass cycle reports one diagnostic',
+      () {
+        const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass C[A: Type]: A[A] { fun c(x: A): Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+''';
+        final closing = src.indexOf('A[A]', src.indexOf('typeclass B'));
+        final r = runSource(src);
+        expect(r.code, 1);
+        expect(r.stderr, contains('superclass cycle: A -> B -> A'));
+        expect('error:'.allMatches(r.stderr).length, 1);
+        final output = checkSourceOutput(src);
+        final errors = switch (output) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected a check failure'),
+        };
+        expect(errors, hasLength(1));
+        expect(errors.single.kind, 'typeclass_unsupported');
+        expect(errors.single.span?.start, closing);
+      },
+    );
+
+    test(
+      'a dependent class after a superclass cycle reports one diagnostic',
+      () {
+        const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+typeclass C[A: Type]: A[A] { fun c(x: A): Nat; }
+''';
+        final closing = src.indexOf('A[A]', src.indexOf('typeclass B'));
+        final r = runSource(src);
+        expect(r.code, 1);
+        expect(r.stderr, contains('superclass cycle: A -> B -> A'));
+        expect('error:'.allMatches(r.stderr).length, 1);
+        final output = checkSourceOutput(src);
+        final errors = switch (output) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected a check failure'),
+        };
+        expect(errors, hasLength(1));
+        expect(errors.single.kind, 'typeclass_unsupported');
+        expect(errors.single.span?.start, closing);
+      },
+    );
+
+    test('an impl depending on a cycle class reports one diagnostic', () {
+      const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+typeclass A[A: Type]: B[A] { fun a(x: A): Nat; }
+typeclass B[A: Type]: A[A] { fun b(x: A): Nat; }
+impl A[Nat] { fun a(x: Nat): Nat := zero; }
+''';
+      final closing = src.indexOf('A[A]', src.indexOf('typeclass B'));
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains('superclass cycle: A -> B -> A'));
+      expect('error:'.allMatches(r.stderr).length, 1);
+      final output = checkSourceOutput(src);
+      final errors = switch (output) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a check failure'),
+      };
+      expect(errors, hasLength(1));
+      expect(errors.single.kind, 'typeclass_unsupported');
+      expect(errors.single.span?.start, closing);
+    });
+
+    test('a forward derived-parent val has the in-order normal form', () {
+      const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] { fun child(x: A): Bool; }
+typeclass Parent[A: Type] { fun parent(x: A): Bool; }
+impl Child[Nat] { fun child(x: Nat): Bool := true_; }
+impl Parent[Nat] { fun parent(x: Nat): Bool := true_; }
+fun parentViaChild[A: Child](x: A): Bool := parent x
+val result : Bool := parentViaChild Nat zero
+''';
+      final output = checkSourceOutput(src);
+      final success = output as CheckSuccess;
+      final result = success.declarations.firstWhere((d) => d.name == 'result');
+      expect(result.normalForm, 'true_');
+    });
+
+    test(
+      'a missing forward parent instance reports at the original impl span',
+      () {
+        const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+typeclass Ord[A: Type]: Eqb[A] {
+  fun cmp(x: A, y: A): Bool;
+}
+impl Ord[Nat] {
+  fun cmp(x: Nat, y: Nat): Bool := true_;
+}
+''';
+        final r = runSource(src);
+        expect(r.code, 1);
+        expect(r.stderr, contains('no instance found'));
+        expect(r.stderr, contains('Eqb'));
+        final output = checkSourceOutput(src);
+        final errors = switch (output) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected a check failure'),
+        };
+        expect(errors, hasLength(1));
+        expect(errors.single.kind, 'no_instance_found');
+        expect(
+          errors.single.span?.start,
+          src.indexOf('Ord[Nat]', src.indexOf('impl')),
+        );
+      },
+    );
   });
 }

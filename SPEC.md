@@ -1008,10 +1008,15 @@ not occur is rejected with `TypeclassUnsupported` and a reason naming the
 parent and the parameter. An open parent argument outside the first-order
 pattern forms, such as a function type that mentions a class parameter, is
 rejected with `TypeclassUnsupported` and a reason naming the parent and the
-argument. A superclass must be declared earlier; an unknown parent is
-`UnknownTypeclass`, a wrong argument count is `TypeclassArityMismatch`, and a
-duplicate parent class in the same declaration is `TypeclassUnsupported`
-naming the class.
+argument. A superclass may be declared later in the same declaration list;
+forward resolution applies within one declaration list and does not cross
+files, and it resolves parent chains to a fixpoint in source order. An
+unknown parent is `UnknownTypeclass`, a wrong argument count is
+`TypeclassArityMismatch`, and a duplicate parent class in the same
+declaration is `TypeclassUnsupported` naming the class. A cycle among
+superclass references is rejected with `TypeclassUnsupported` at the parent
+reference that closes the cycle, with a reason naming the cycle classes in
+reference order, for example `superclass cycle: A -> B -> A`.
 
 Parent method types in a class default and in class law and projection
 elaboration substitute the child's parent argument expressions for the parent's
@@ -1019,14 +1024,46 @@ type parameter names, per parent. A bound value binder inside a method type
 shadows a same-named parent type parameter from its scope on, and a binder that
 would capture a child class parameter is renamed.
 
-An `impl` of a subclass evaluates each direct parent's argument terms under the
-instance's target class argument values and resolves every parent dictionary
-in declaration order at registration, with the instance's own parameters and
-their dictionaries in scope. Each parent goal uses a fresh search context. A
-missing parent is `NoInstanceFound` naming the missing parent class and its
-target type; the first failing parent in declaration order is reported. The
-parent instance must be in scope when the subclass instance is elaborated. A
-parent instance declared later is not visible at registration.
+An `impl` may name a class declared later in the same declaration list, and an
+`impl` of a subclass may have direct parent instances declared later in the
+same list, including parameterised parent instances and derived providers from
+later subclass instances. An `impl` of a subclass evaluates each direct
+parent's argument terms under the instance's target class argument values and
+resolves every parent dictionary in declaration order, with the instance's own
+parameters and their dictionaries in scope. Each parent goal uses a fresh
+search context, and parent resolution retries with fresh contexts after new
+instances are registered. A missing parent is `NoInstanceFound` naming the
+missing parent class and its target type; the first missing parent in
+declaration order determines the eventual error when no later declaration
+supplies it, at the original impl span. `OverlappingInstances`,
+`InstanceSearchCycle`, and `InstanceSearchDepthExceeded` keep their existing
+names and spans; while another impl declaration can still supply the parent,
+parent resolution defers all four search failures and retries, then reports
+the original error and span when no later instance resolves it. A declaration
+that still waits at the end of its list reports its existing error at its
+original span: `UnknownTypeclass` for a parent class or impl class that never
+appears, and `NoInstanceFound` for an unresolved parent instance. A pending
+declaration whose later dependency failed does not add a spurious
+missing-dependency error; the root failure is reported at its own span.
+
+Dependency-order resolution applies to the non-import declarations of one file
+or program: a typeclass header and an impl class or direct parent instances
+may resolve from declarations later in the same list, while all other
+references keep sequential visibility. Ordinary declarations are not deferred,
+so a `val`, `fun`, or other declaration between a forward-dependent
+declaration and its dependency that references the pending class, projection,
+or instance sees it as not yet declared and fails with the existing
+unresolved or unknown diagnostic. A later impl that depends on a pending
+class also becomes pending rather than failing early. Pending declarations
+resolve as soon as their dependencies resolve, to a fixpoint in source order;
+failed or pending attempts leak no bindings, data declarations, class-registry
+updates, metavariables, or postponed constraints, and final bindings,
+declarations, semantic records, and export records remain in source
+declaration order. `checkProgram` and `elabProgram` throw the first error in
+source order; CLI and web checking report all diagnostics with original spans
+and in source order, and incremental checking invalidates the reused prefix
+from the earliest declaration in the transitive forward-dependency closure of
+a changed declaration.
 
 Search for a class prefers a direct instance. When none matches, it considers
 direct subclasses and iterates each direct subclass's parent entries for the

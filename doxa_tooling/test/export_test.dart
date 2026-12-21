@@ -1741,4 +1741,51 @@ val result : Nat := id Nat zero
       ),
     );
   });
+
+  test('a forward-ordered typeclass program exports in source order', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-forward-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] {
+  fun child(x: A): Bool;
+}
+typeclass Parent[A: Type] {
+  fun parent(x: A): Bool;
+}
+impl Child[Nat] {
+  fun child(x: Nat): Bool := true_;
+}
+impl Parent[Nat] {
+  fun parent(x: Nat): Bool := true_;
+}
+fun parentViaChild[A: Child](x: A): Bool := parent x
+val result : Bool := parentViaChild Nat zero
+''';
+    final filename = '${dir.path}/forward_export.doxa';
+    final result = exportFragment(
+      root: SourceFile(filename: filename, text: src),
+      allowedModules: {moduleIdForPath(filename)},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+    );
+    expect(result.declarationCount, greaterThan(0));
+    final artifact = jsonDecode(result.text) as Map<String, Object?>;
+    final core = artifact['core'] as Map<String, Object?>;
+    final ids = [
+      for (final entry in core['declarations'] as List<dynamic>)
+        (entry as Map<String, Object?>)['id'] as String,
+    ];
+    final child = ids.indexWhere((id) => id.endsWith('/Child'));
+    final parent = ids.indexWhere((id) => id.endsWith('/Parent'));
+    final childImpl = ids.indexWhere((id) => id.endsWith('/_impl_Child_Nat'));
+    final parentImpl = ids.indexWhere((id) => id.endsWith('/_impl_Parent_Nat'));
+    final resultIndex = ids.indexWhere((id) => id.endsWith('/result'));
+    expect(child, greaterThanOrEqualTo(0));
+    expect(parent, greaterThan(child));
+    expect(childImpl, greaterThan(parent));
+    expect(parentImpl, greaterThan(childImpl));
+    expect(resultIndex, greaterThan(parentImpl));
+  });
 }

@@ -32,8 +32,8 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1187 | `cd doxa && dart test` |
-| Tooling tests | 1118 | `cd doxa_tooling && dart test` |
+| Kernel tests | 1214 | `cd doxa && dart test` |
+| Tooling tests | 1132 | `cd doxa_tooling && dart test` |
 | Checker tests | 154 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
@@ -213,6 +213,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Default method bodies | **Done** (`doxa/test/typeclass_elab_test.dart:615`) |
 | Multi-parameter classes | **Done** |
 | Postponed typeclass obligations | **Done** (shared postponed-constraint store, placeholder dictionary metas, retry after metavariable resolution, `UnsolvedTypeclassObligation` boundary diagnostic, snapshot/restore) |
+| Dependency-order resolution | **Done** (shared declaration-order driver across kernel, CLI, web, recursive import resolution, export, and incremental checking; forward parent classes, impl classes, and direct parent instances; all four parent-search failures deferred while later impls remain; failed-dependency cascade suppression; superclass cycle diagnostic; shared dependency-order normal-form evaluator for web and REPL; incremental forward-dependency invalidation; REPL import path covered) |
 
 ---
 

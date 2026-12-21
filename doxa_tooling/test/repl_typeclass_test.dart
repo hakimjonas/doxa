@@ -2,6 +2,8 @@
 /// a failing declaration returns a [ReplError] with a usable session.
 library;
 
+import 'dart:io';
+
 import 'package:doxa_tooling/src/repl.dart';
 import 'package:test/test.dart';
 
@@ -79,6 +81,31 @@ impl Eqb[Nat] {
       // The session is still usable.
       final (ok, _) = next.processInput('val x : Nat := zero');
       expect(ok, isA<ReplDeclResult>());
+    });
+
+    test('importing a forward-ordered typeclass file succeeds', () {
+      final directory = Directory.systemTemp.createTempSync(
+        'doxa_repl_forward_',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final file = File('${directory.path}/forward.doxa');
+      file.writeAsStringSync('''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] { fun child(x: A): Bool; }
+typeclass Parent[A: Type] { fun parent(x: A): Bool; }
+impl Child[Nat] { fun child(x: Nat): Bool := true_; }
+impl Parent[Nat] { fun parent(x: Nat): Bool := true_; }
+fun parentViaChild[A: Child](x: A): Bool := parent x
+val result : Bool := parentViaChild Nat zero
+''');
+      final (importResult, next) = ReplSession().processInput(
+        'import "${file.path}"',
+      );
+      expect(importResult, isNot(isA<ReplError>()));
+      final (norm, _) = next.processInput(':norm result');
+      expect(norm, isA<ReplMeta>());
+      expect((norm as ReplMeta).text, 'true_');
     });
 
     test('a duplicate instance returns a ReplError', () {

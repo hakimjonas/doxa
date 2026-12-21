@@ -1441,19 +1441,35 @@ across the union, so any one parent goal determines the complete subclass
 target; a missing parameter and an open parent argument outside the pattern
 forms, such as a function type that mentions a class parameter, are rejected
 with `TypeclassUnsupported` and a reason naming the parent and the parameter
-or argument. A superclass must be declared earlier; an unknown parent is
-`UnknownTypeclass`, a wrong argument count is `TypeclassArityMismatch`, and a
-duplicate parent class in one declaration is rejected with
-`TypeclassUnsupported` naming the class.
+or argument. A superclass may be declared later in the same declaration list;
+forward resolution stays within one declaration list and does not cross files.
+An unknown parent is `UnknownTypeclass`, a wrong argument count is
+`TypeclassArityMismatch`, and a duplicate parent class in one declaration is
+rejected with `TypeclassUnsupported` naming the class. A cycle among
+superclass references reports `TypeclassUnsupported` at the parent reference
+that closes the cycle, with a reason naming the cycle classes in reference
+order, such as `superclass cycle: A -> B -> A`.
 
 A parent method type in a class default or class law substitutes that parent's
 arguments for the parent's type parameter names. A bound value binder in the
 method type shadows a same-named parent type parameter, and a binder that would
-capture a child class parameter is renamed. A subclass instance evaluates each
-parent's argument terms under its target class argument values and resolves
-every parent dictionary in declaration order at registration, with a fresh
-search context per parent. The first missing parent in declaration order is
-reported as `NoInstanceFound` naming the parent class and its target. Search
+capture a child class parameter is renamed. An `impl` may name a class declared
+later in the same declaration list, and a subclass instance may have direct
+parent instances declared later in the same list, including parameterised
+parent instances and derived providers from later subclass instances. A
+subclass instance evaluates each parent's argument terms under its target class
+argument values and resolves every parent dictionary in declaration order, with
+a fresh search context per parent and retries after new instances are
+registered. The first missing parent in declaration order determines the
+eventual `NoInstanceFound` naming the parent class and its target, at the
+original impl span, when no later declaration supplies it. While another impl
+declaration can still supply the parent, parent resolution defers
+`NoInstanceFound`, `OverlappingInstances`, `InstanceSearchCycle`, and
+`InstanceSearchDepthExceeded` and retries; a pending declaration whose later
+dependency failed does not add a spurious missing-dependency error. Pending
+declarations are not visible to an intervening ordinary declaration, and
+declarations still pending at the end of the list report their existing
+`UnknownTypeclass` or `NoInstanceFound` at their original spans. Search
 prefers a direct instance; when none matches, it iterates each direct
 subclass's parent entries for the requested class, matches that entry's parent
 argument patterns against the requested parent goal's class arguments over one

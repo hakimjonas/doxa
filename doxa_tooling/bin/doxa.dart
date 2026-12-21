@@ -907,10 +907,10 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
   }
 
   // Accumulate from the resolver's pre-processed imports.
-  var bindings = resolver.bindings;
-  var dataDecls = resolver.dataDecls;
-  var namespaceBindings = resolver.namespaceBindings;
-  var classRegistry = resolver.classRegistry;
+  final bindings = resolver.bindings;
+  final dataDecls = resolver.dataDecls;
+  final namespaceBindings = resolver.namespaceBindings;
+  final classRegistry = resolver.classRegistry;
 
   // Multi-error accumulator.
   final diagnostics = <String>[];
@@ -918,70 +918,92 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
   // them will also fail, and we can annotate those diagnostics.
   final poisonedNames = <String>{};
 
-  for (final decl in program.decls) {
-    // Build alias namespace entries.  Default (non-aliased) namespaces
-    // were already built by ImportResolver.
-    if (decl.kind case SImportKind(
-      :final alias,
-      :final path,
-    ) when alias != null) {
-      final defaultPrefix =
-          path.endsWith('.doxa')
-              ? path
-                  .split('/')
-                  .last
-                  .substring(0, path.split('/').last.length - '.doxa'.length)
-              : path.split('/').last;
-      if (defaultPrefix.isNotEmpty) {
-        final df = defaultPrefix[0].toUpperCase() + defaultPrefix.substring(1);
-        final defaultNames = namespaceBindings[df];
-        if (defaultNames != null) {
-          namespaceBindings = mergeNamespace(namespaceBindings, {
-            alias: defaultNames,
-          });
+  final baseEnv = TopEnv(
+    [...bindings],
+    [...dataDecls],
+    Map<String, ClassInfo>.from(classRegistry),
+    {...namespaceBindings},
+    importState,
+  );
+  final driver = DeclarationDriver<bool>(
+    decls: program.decls,
+    baseEnv: baseEnv,
+    attempt: ({
+      required index,
+      required decl,
+      required env,
+      required committedEnv,
+      required forward,
+    }) {
+      // Build alias namespace entries.  Default (non-aliased) namespaces
+      // were already built by ImportResolver.
+      if (decl.kind case SImportKind(
+        :final alias,
+        :final path,
+      ) when alias != null) {
+        final defaultPrefix =
+            path.endsWith('.doxa')
+                ? path
+                    .split('/')
+                    .last
+                    .substring(0, path.split('/').last.length - '.doxa'.length)
+                : path.split('/').last;
+        if (defaultPrefix.isNotEmpty) {
+          final df =
+              defaultPrefix[0].toUpperCase() + defaultPrefix.substring(1);
+          final defaultNames = committedEnv.namespaceBindings[df];
+          if (defaultNames != null) {
+            return DeclAttemptSuccess<bool>(
+              true,
+              DeclEnvDelta(namespaceBindings: {alias: defaultNames}),
+            );
+          }
         }
+        return const DeclAttemptSuccess<bool>(true, DeclEnvDelta.empty);
       }
-      continue;
-    }
-    if (decl.kind is SImportKind) continue;
-
-    final env = TopEnv(
-      bindings,
-      dataDecls,
-      classRegistry,
-      namespaceBindings,
-      importState,
-    );
-    try {
-      final produced = elabDecl(env, decl);
-      // For recursive/mutual `fun` paths, `checkDeclResult` pre-scopes
-      // all group members in Ctx with self-neutral values before
-      // checking any body, the classical CIC fixpoint discipline
-      // (SPEC §8.6).
-      final runningData = [...dataDecls, ...produced.dataDecls];
-      // For import decls, expand the env to include the import's own
-      // bindings so checkDeclResult can verify cross-references within
-      // the imported module.
-      final checkBindings =
-          decl.kind is SImportKind
-              ? [...bindings, ...produced.bindings]
-              : bindings;
-      final runningEnv = TopEnv(
-        checkBindings,
-        runningData,
-        {...classRegistry, ...produced.classRegistry},
-        namespaceBindings,
-        importState,
-      );
-      final finalized = checkDeclResult(runningEnv, produced);
-      bindings = [...bindings, ...finalized];
-      dataDecls = runningData;
-      classRegistry = {...classRegistry, ...produced.classRegistry};
-      namespaceBindings = mergeNamespace(
-        namespaceBindings,
-        produced.namespaceBindings,
-      );
-    } on DoxaCheckError catch (e) {
+      if (decl.kind is SImportKind) {
+        return const DeclAttemptSuccess<bool>(true, DeclEnvDelta.empty);
+      }
+      try {
+        final produced = elabDeclWithForward(env, decl, forward: forward);
+        // For recursive/mutual `fun` paths, `checkDeclResult` pre-scopes
+        // all group members in Ctx with self-neutral values before
+        // checking any body, the classical CIC fixpoint discipline
+        // (SPEC §8.6).
+        final runningData = [...committedEnv.dataDecls, ...produced.dataDecls];
+        final runningEnv = TopEnv(
+          committedEnv.bindings,
+          runningData,
+          mergeClassRegistry(
+            committedEnv.classRegistry,
+            produced.classRegistry,
+          ),
+          committedEnv.namespaceBindings,
+          importState,
+        );
+        final finalized = checkDeclResult(runningEnv, produced);
+        return DeclAttemptSuccess<bool>(
+          true,
+          DeclEnvDelta(
+            bindings: finalized,
+            dataDecls: produced.dataDecls,
+            classRegistry: produced.classRegistry,
+            namespaceBindings: produced.namespaceBindings,
+          ),
+        );
+      } on DoxaCheckError catch (e) {
+        return DeclAttemptFailure<bool>(e);
+      } on ElabError catch (e) {
+        return DeclAttemptFailure<bool>(e);
+      }
+    },
+  );
+  final result = driver.run();
+  for (final slot in result.slots) {
+    if (!slot.failed) continue;
+    final decl = slot.decl;
+    final e = slot.error;
+    if (e is DoxaCheckError) {
       // Prefer a more precise span if the error carries one: a type
       // mismatch caught during elaboration carries the offending
       // sub-expression's span, and ScrutineeTypeMismatchesArm carries the
@@ -996,10 +1018,7 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
       diagnostics.add(
         reportCheckError(reportSource, e, reportSpan, color: color),
       );
-      for (final n in declNames(decl)) {
-        poisonedNames.add(n);
-      }
-    } on ElabError catch (e) {
+    } else if (e is ElabError) {
       final reportSource = importState.sourceFileFor(e.span) ?? source;
       final msg = reportElabError(reportSource, e, color: color);
       // Annotate unresolved-name errors that reference a poisoned
@@ -1011,9 +1030,11 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
       } else {
         diagnostics.add(msg);
       }
-      for (final n in declNames(decl)) {
-        poisonedNames.add(n);
-      }
+    } else if (e != null) {
+      throw e;
+    }
+    for (final n in declNames(decl)) {
+      poisonedNames.add(n);
     }
   }
 
@@ -1026,7 +1047,11 @@ int checkSource(SourceFile source, {IOSink? out, IOSink? err}) {
   // Report only the USER decl count (subtract the prelude). An empty
   // user file with a working prelude reports "OK: 0 declarations
   // checked" rather than leaking the prelude count into the output.
-  final n = bindings.length + dataDecls.length - preludeDeclCount;
+  var n = bindings.length + dataDecls.length - preludeDeclCount;
+  for (final slot in result.slots) {
+    if (!slot.committed) continue;
+    n += slot.delta.bindings.length + slot.delta.dataDecls.length;
+  }
   stdoutSink.writeln(
     'OK: $n ${n == 1 ? "declaration" : "declarations"} checked',
   );

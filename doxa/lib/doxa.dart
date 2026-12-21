@@ -30,6 +30,9 @@ export 'src/check.dart';
 export 'src/elab.dart'
     show
         elabDecl,
+        elabDeclWithForward,
+        buildTopBindingsEnv,
+        mergeClassRegistry,
         elabExpr,
         elabExprWithType,
         elabExprInScope,
@@ -112,6 +115,8 @@ export 'src/elab.dart'
         InstanceSearchDepthExceeded,
         SPropFieldNotProofIrrelevant;
 export 'src/parse.dart';
+export 'src/forward_types.dart';
+export 'src/decl_driver.dart';
 export 'src/surface.dart';
 export 'src/pretty.dart';
 export 'src/proof_state.dart';

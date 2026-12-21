@@ -14,7 +14,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:doxa/doxa.dart';
 // ignore: implementation_imports
-import 'package:doxa/src/elab.dart' show CorecursiveMember;
+import 'package:doxa/src/elab.dart' show CorecursiveMember, DeclResult;
 // ignore: implementation_imports
 import 'package:doxa/src/import_path.dart'
     show PackageImportError, resolveImportPath;
@@ -316,6 +316,20 @@ final class _Artifact {
     required this.dataDecls,
     required this.classRegistry,
     required this.namespaceBindings,
+  });
+}
+
+final class _ExportDeclPayload {
+  final SDecl decl;
+  final DeclResult? produced;
+  final List<TopBinding> finalized;
+  final List<DataDecl> inlinedData;
+
+  const _ExportDeclPayload(
+    this.decl, {
+    this.produced,
+    this.finalized = const <TopBinding>[],
+    this.inlinedData = const <DataDecl>[],
   });
 }
 
@@ -761,67 +775,85 @@ final class _ExportLoader {
     _classRegistry = classRegistry;
     _namespaceBindings = namespaceBindings;
     importState.currentImportPath = m.path;
-    for (final decl in m.program.decls) {
-      if (decl.kind is SImportKind) continue;
-      try {
-        final env = TopEnv(
-          _bindings,
-          _dataDecls,
-          _classRegistry,
-          _namespaceBindings,
-          importState,
-        );
-        final produced = elabDecl(env, decl);
-        final runningData = [..._dataDecls, ...produced.dataDecls];
-        final runningEnv = TopEnv(
-          _bindings,
-          runningData,
-          {..._classRegistry, ...produced.classRegistry},
-          _namespaceBindings,
-          importState,
-        );
-        final finalized = checkDeclResult(runningEnv, produced);
-        // Data declarations are not passed through _finalizeDeclBindings;
-        // inline solved metas before they become part of the environment
-        // for later declarations and the export.
-        final inlinedData = [
-          for (final d in produced.dataDecls) _inlineData(d, produced.metas),
-        ];
-        for (final d in inlinedData) {
-          dataNames.add(d.name);
-          dataModule[d.name] = m.id;
+    final baseEnv = TopEnv(
+      [..._bindings],
+      [..._dataDecls],
+      Map<String, ClassInfo>.from(_classRegistry),
+      {..._namespaceBindings},
+      importState,
+    );
+    final driver = DeclarationDriver<_ExportDeclPayload>(
+      decls: m.program.decls,
+      baseEnv: baseEnv,
+      attempt: ({
+        required index,
+        required decl,
+        required env,
+        required committedEnv,
+        required forward,
+      }) {
+        if (decl.kind is SImportKind) {
+          return DeclAttemptSuccess<_ExportDeclPayload>(
+            _ExportDeclPayload(decl),
+            DeclEnvDelta.empty,
+          );
         }
-        _classRegistry = {..._classRegistry, ...produced.classRegistry};
-        final group = produced.corecursiveGroup;
-        if (group != null && group.members.isNotEmpty) {
-          final first =
-              produced.bindings[group.members.first.bindingIndex].name;
-          final groupId = '${m.id}/group/$first';
-          final members = <String>[];
-          for (final CorecursiveMember member in group.members) {
-            final name = produced.bindings[member.bindingIndex].name;
-            groupOf[name] = groupId;
-            members.add(name);
-          }
-          groupMembers[groupId] = members..sort();
+        try {
+          final produced = elabDeclWithForward(env, decl, forward: forward);
+          final runningData = [
+            ...committedEnv.dataDecls,
+            ...produced.dataDecls,
+          ];
+          final runningEnv = TopEnv(
+            committedEnv.bindings,
+            runningData,
+            mergeClassRegistry(
+              committedEnv.classRegistry,
+              produced.classRegistry,
+            ),
+            committedEnv.namespaceBindings,
+            importState,
+          );
+          final finalized = checkDeclResult(runningEnv, produced);
+          // Data declarations are not passed through _finalizeDeclBindings;
+          // inline solved metas before they become part of the environment
+          // for later declarations and the export.
+          final inlinedData = [
+            for (final d in produced.dataDecls) _inlineData(d, produced.metas),
+          ];
+          return DeclAttemptSuccess<_ExportDeclPayload>(
+            _ExportDeclPayload(
+              decl,
+              produced: produced,
+              finalized: finalized,
+              inlinedData: inlinedData,
+            ),
+            DeclEnvDelta(
+              bindings: finalized,
+              dataDecls: inlinedData,
+              classRegistry: produced.classRegistry,
+              namespaceBindings: produced.namespaceBindings,
+            ),
+          );
+        } on ElabError catch (e) {
+          return DeclAttemptFailure<_ExportDeclPayload>(e);
+        } on DoxaCheckError catch (e) {
+          return DeclAttemptFailure<_ExportDeclPayload>(e);
         }
-        _recordSemantic(m, decl, inlinedData, finalized);
-        _bindings = [..._bindings, ...finalized];
-        for (final b in finalized) {
-          _bindingByName[b.name] = b;
-        }
-        _dataDecls = [..._dataDecls, ...inlinedData];
-        _namespaceBindings = mergeNamespace(
-          _namespaceBindings,
-          produced.namespaceBindings,
-        );
-      } on ElabError catch (e) {
+      },
+    );
+    final result = driver.run();
+    final firstError = result.firstErrorSlot;
+    if (firstError != null) {
+      final e = firstError.error!;
+      if (e is ElabError) {
         final reportSource = importState.sourceFileFor(e.span) ?? roots.first;
         throw ExportError(
           'ExportElaborationError',
           reportElabError(reportSource, e, color: const AnsiColor(false)),
         );
-      } on DoxaCheckError catch (e) {
+      }
+      if (e is DoxaCheckError) {
         final reportSource =
             importState.sourceFileFor(const DoxaSpan(-1, -1)) ?? roots.first;
         throw ExportError(
@@ -834,6 +866,46 @@ final class _ExportLoader {
           ),
         );
       }
+      throw e;
+    }
+    for (final slot in result.slots) {
+      if (!slot.committed) continue;
+      final payload = slot.payload!;
+      final produced = payload.produced;
+      if (produced == null) continue;
+      final decl = payload.decl;
+      final finalized = payload.finalized;
+      final inlinedData = payload.inlinedData;
+      for (final d in inlinedData) {
+        dataNames.add(d.name);
+        dataModule[d.name] = m.id;
+      }
+      _classRegistry = mergeClassRegistry(
+        _classRegistry,
+        produced.classRegistry,
+      );
+      final group = produced.corecursiveGroup;
+      if (group != null && group.members.isNotEmpty) {
+        final first = produced.bindings[group.members.first.bindingIndex].name;
+        final groupId = '${m.id}/group/$first';
+        final members = <String>[];
+        for (final CorecursiveMember member in group.members) {
+          final name = produced.bindings[member.bindingIndex].name;
+          groupOf[name] = groupId;
+          members.add(name);
+        }
+        groupMembers[groupId] = members..sort();
+      }
+      _recordSemantic(m, decl, inlinedData, finalized);
+      _bindings = [..._bindings, ...finalized];
+      for (final b in finalized) {
+        _bindingByName[b.name] = b;
+      }
+      _dataDecls = [..._dataDecls, ...inlinedData];
+      _namespaceBindings = mergeNamespace(
+        _namespaceBindings,
+        produced.namespaceBindings,
+      );
     }
     // Record file attribution so a cross-file duplicate diagnostic can
     // format the prior declaration's span against the file it came from.
