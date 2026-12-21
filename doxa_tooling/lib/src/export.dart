@@ -886,15 +886,19 @@ final class _ExportLoader {
       );
       final group = produced.corecursiveGroup;
       if (group != null && group.members.isNotEmpty) {
-        final first = produced.bindings[group.members.first.bindingIndex].name;
-        final groupId = '${m.id}/group/$first';
-        final members = <String>[];
-        for (final CorecursiveMember member in group.members) {
-          final name = produced.bindings[member.bindingIndex].name;
-          groupOf[name] = groupId;
-          members.add(name);
+        final groups = group.parts ?? <CorecursiveGroup>[group];
+        for (final part in groups) {
+          if (part.members.isEmpty) continue;
+          final first = produced.bindings[part.members.first.bindingIndex].name;
+          final groupId = '${m.id}/group/$first';
+          final members = <String>[];
+          for (final CorecursiveMember member in part.members) {
+            final name = produced.bindings[member.bindingIndex].name;
+            groupOf[name] = groupId;
+            members.add(name);
+          }
+          groupMembers[groupId] = members..sort();
         }
-        groupMembers[groupId] = members..sort();
       }
       _recordSemantic(m, decl, inlinedData, finalized);
       _bindings = [..._bindings, ...finalized];
@@ -1370,9 +1374,18 @@ final class _ExportLoader {
           );
         }
         for (final b in finalized) {
-          bindingKind = 'impl';
-          bindingClass[b.name] = {'id': classId, 'target': _implTarget(b.type)};
+          if (b.instanceHelperMethod != null) {
+            bindingSemanticKind[b.name] = 'fun';
+            bindingClass[b.name] = {'id': classId};
+          } else {
+            bindingSemanticKind[b.name] = 'impl';
+            bindingClass[b.name] = {
+              'id': classId,
+              'target': _implTarget(b.type),
+            };
+          }
         }
+        return;
       case SImportKind():
         return;
     }
@@ -1435,10 +1448,21 @@ final class _ExportLoader {
         for (final binding in finalized) {
           final id = '${m.id}/${binding.name}';
           final blocks = <Map<String, Object?>>[];
-          for (final member in members) {
+          final sourceMethod = binding.instanceHelperMethod;
+          if (sourceMethod != null) {
+            final member = members.firstWhere(
+              (candidate) => candidate.name == sourceMethod,
+            );
             _collectFunBlocks(member, blocks, headlineAllowed: false);
+            _sortAndStoreBlocks(id, blocks);
+            final recursion = _funRecursion(m, member, binding);
+            if (recursion != null) sourceRecursion[id] = recursion;
+          } else {
+            for (final member in members) {
+              _collectFunBlocks(member, blocks, headlineAllowed: false);
+            }
+            _sortAndStoreBlocks(id, blocks);
           }
-          _sortAndStoreBlocks(id, blocks);
         }
       case STypeAliasKind():
       case SDataKind():

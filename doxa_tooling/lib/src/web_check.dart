@@ -934,7 +934,10 @@ bool _isProofSorted(Term type, Env env) {
   try {
     return (
       normalForm: _truncate(
-        prettyTerm(quote(0, eval(term, env)), outerDepth: 0),
+        prettyTerm(
+          quoteWithDataDecls(0, eval(term, env), env.dataDecls),
+          outerDepth: 0,
+        ),
         500,
       ),
       omitted: null,

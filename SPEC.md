@@ -1349,10 +1349,53 @@ binders,
 `(A: Type) -> (inst: Eqb A) -> Eqb (List A)`, whose body builds the
 dictionary. Method bodies elaborate with the parameters and their
 dictionaries in scope. An instance method may not declare its own type
-parameters and is rejected with `TypeclassUnsupported`. An instance method
-body does not see the instance being defined; recursion is expressed through a
-top-level `fun`, which is subject to the structural-recursion rule. An
-instance that omits a method with
+parameters and is rejected with `TypeclassUnsupported`.
+
+Inside an instance method body, method parameters and ordinary local binders
+shadow method names. Local dictionaries of the matching class and target keep
+precedence over the current instance. The current class supplies the
+class-method resolution scope: direct superclass methods and methods declared
+earlier in the class are visible through the current instance. A reference
+resolved to an earlier method uses that method's field value; a reference
+resolved to the current method is recursion; a reference resolved to a later
+method of the current class is rejected with `TypeclassUnsupported` naming the
+class, the current method, and the later method at the reference span unless an
+earlier local dictionary or top-level binding resolves the name first. A parent
+method remains visible when a later own method shares its name. The bare-name
+precedence stays local dictionary/current class, then top-level binding, then
+unique declaring class, and the current instance participates only in direct
+instance selection for its own class, not as a derived parent provider for
+another class goal. Class default ordering is unchanged: direct superclass
+methods in parent order and methods declared earlier in the class, with self
+and later own references rejected.
+
+A recursive instance method passes the same termination checks as a top-level
+`fun` where they apply: structural recursion on the default first value
+parameter or a `{struct name}` parameter, with `NonStructuralRecursion` for a
+non-structural self-call or unapplied self-reference and
+`RecursionInTacticBlock` for recursion in a tactic block, and `decreases`
+parameter or lexicographic-tuple measures with the existing parameter,
+non-decreasing, non-recursive, and unsupported-measure diagnostics. The
+guarded recursive path is used for instance `decreases` measures; a
+`decreasing_by` block is rejected with `DecreasesUnsupportedMeasure` naming the
+method and reason because the automated proof encoder does not apply to the
+instance helper context. Termination checks inspect only self-resolving
+occurrences: an occurrence that resolves to a local dictionary, top-level
+binding, or another instance is not a recursive call.
+
+Each instance method that needs recursive or current-instance access is lowered
+to a deterministic, collision-free internal top-level helper binding over the
+instance binders and the method binders, carrying the existing guarded
+recursion metadata and corecursion group. The dictionary field references the
+helper or an earlier field directly and never the instance binding being
+defined, so no self-referential dictionary value or recursive `TLet` is
+created. Helper bindings are ordinary exported definitions with a `fun`
+semantic record linked to the class, and their dictionary fields evaluate in
+dependency order. An instance method whose body does not use the current
+instance keeps its original term and emits no helper, so programs without
+recursive instance methods produce unchanged elaborated terms and export bytes.
+
+An instance that omits a method with
 a default takes the class default, applied to the target arguments and the
 earlier method values (see Default method bodies).
 

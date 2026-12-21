@@ -6,6 +6,46 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Recursive instance methods (item 10, increment 8)**
+
+- `doxa/lib/src/elab.dart` adds the instance method resolution scope
+  `_InstanceMethodScope`: inside an instance method body, method parameters and
+  local binders shadow method names, local dictionaries of the matching class
+  and target keep precedence over the current instance, earlier methods resolve
+  to their field values, the current method is recursion, and a later own
+  method is rejected with `TypeclassUnsupported` naming the class, the current
+  method, and the later method unless an earlier local dictionary or top-level
+  binding resolves the name first. Parent methods remain visible when a later
+  own method shares the name; the current instance participates only in direct
+  selection for its own class and never as a derived parent provider; class
+  default ordering is unchanged. Termination checks run on self-resolving
+  occurrences only, using the structural-recursion check on the first value
+  parameter or `{struct name}` and the guarded `decreases` path for parameter
+  and lexicographic measures with the existing diagnostics; `decreasing_by` on
+  an instance method is rejected with `DecreasesUnsupportedMeasure` naming the
+  method and reason.
+- Each instance method that needs recursive or current-instance access lowers
+  to a deterministic, collision-free internal top-level helper binding over the
+  instance and method binders with the existing guarded-recursion metadata and
+  a singleton corecursion group; the dictionary field references the helper or
+  an earlier field, never the instance binding. Non-recursive bodies keep their
+  original terms and emit no helper. `checkDeclResult` checks group members and
+  non-member bindings together with helper stubs available, and
+  `CorecursiveGroup.parts` lets export emit separate groups for independent
+  recursive helpers.
+- `doxa_tooling/lib/src/export.dart` classifies helper bindings as `fun`
+  semantic records linked to the class (no impl target) and records source
+  recursion metadata under the helper id; the export schema and independent
+  checker are unchanged and accept recursive helper artifacts. `web_check.dart`
+  computes normal forms with `quoteWithDataDecls` so dictionary projections
+  reduce during normal-form quoting.
+- Tests: `doxa/test/recursive_instance_test.dart`,
+  `doxa/test/parameterised_instance_test.dart`,
+  `doxa_tooling/test/recursive_instance_test.dart`, and the updated
+  `doxa/test/infix_test.dart` comment. The checked-in `rational-v1` and
+  `stdlib` export hashes, core hashes, trust manifests, statement lock, audit
+  results, and independent-checker results are unchanged.
+
 **Dependency-order typeclass resolution (item 10, increment 7)**
 
 - `doxa/lib/src/decl_driver.dart` adds the shared declaration-order driver:

@@ -17,9 +17,10 @@ import 'package:test/test.dart';
 /// arithmetic functions the operators expand to, and the `Eqb` class with its
 /// three instances.
 ///
-/// The instance bodies call top-level comparison functions. An instance body
-/// cannot resolve the instance being defined, so the recursion lives outside
-/// it, as in `doxa_stdlib/lib/stdlib/eqbInstances.doxa`.
+/// The instance bodies call top-level comparison functions. A recursive
+/// instance method is accepted under the structural-recursion rule; these
+/// bodies keep the recursion in top-level functions as the standard library
+/// does.
 const _prologue = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data Bool : Type { true_ : Bool; false_ : Bool; }

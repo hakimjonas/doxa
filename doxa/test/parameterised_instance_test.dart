@@ -65,8 +65,8 @@ impl Eqb[Nat] {
 /// The helper carries the class constraint, so `equals` on the element type
 /// uses its dictionary. The tail call passes the explicit type argument;
 /// the structural check counts it before comparing the designated value
-/// position. The instance delegates to this function because a method body
-/// cannot resolve its own instance.
+/// position. The instance delegates to this function as the standard library
+/// does; a direct recursive instance method is also accepted.
 const _listHelper = '''
 fun equalsList[A: Eqb](xs: List A, ys: List A): Bool {struct xs} := match xs {
   case nil => match ys {
@@ -917,11 +917,9 @@ val bad: Bool := equals deep deep
   });
 
   group('instance self-resolution', () {
-    test('a bare instance body cannot resolve its own instance', () {
-      expect(
-        () => checkProgram(
-          pp(
-            _program('''
+    test('a bare instance body non-structural self-call reports '
+        'NonStructuralRecursion at the call span', () {
+      const body = '''
 data Void : Type {}
 typeclass Boom[A: Type] {
   fun boom(x: A): Void;
@@ -930,22 +928,26 @@ impl Boom[Nat] {
   fun boom(x: Nat): Void := boom x;
 }
 val v : Void := boom zero
-'''),
-          ),
-        ),
+''';
+      final source = _program(body);
+      final callStart = source.indexOf('boom x', source.indexOf(':= boom'));
+      expect(
+        () => checkProgram(pp(source)),
         throwsA(
-          isA<NoInstanceFound>()
-              .having((e) => e.className, 'className', 'Boom')
-              .having((e) => e.targetType, 'targetType', 'Nat'),
+          isA<NonStructuralRecursion>()
+              .having((e) => e.calleeName, 'calleeName', 'boom')
+              .having(
+                (e) => e.span,
+                'span',
+                DoxaSpan(callStart, callStart + 'boom x'.length),
+              ),
         ),
       );
     });
 
-    test('a parameterised instance body cannot resolve its own instance', () {
-      expect(
-        () => checkProgram(
-          pp(
-            _program('''
+    test('a parameterised instance body non-structural self-call reports '
+        'NonStructuralRecursion at the call span', () {
+      const body = '''
 data Void : Type {}
 typeclass Boom[A: Type] {
   fun boom(x: A): Void;
@@ -955,15 +957,80 @@ impl[A: Type] Boom[List A] {
 }
 val xs : List Nat := nil
 val v : Void := boom xs
-'''),
-          ),
-        ),
+''';
+      final source = _program(body);
+      final callStart = source.indexOf('boom x', source.indexOf(':= boom'));
+      expect(
+        () => checkProgram(pp(source)),
         throwsA(
-          isA<NoInstanceFound>()
-              .having((e) => e.className, 'className', 'Boom')
-              .having((e) => e.targetType, 'targetType', 'List A'),
+          isA<NonStructuralRecursion>()
+              .having((e) => e.calleeName, 'calleeName', 'boom')
+              .having(
+                (e) => e.span,
+                'span',
+                DoxaSpan(callStart, callStart + 'boom x'.length),
+              ),
         ),
       );
+    });
+
+    test('a direct recursive List instance method reduces on a strict '
+        'sub-term', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+$_natInstance
+impl[A: Eqb] Eqb[List A] {
+  fun equals(x: List A, y: List A): Bool := match x {
+    case nil => match y {
+      case nil => true_
+      case cons _ _ => false_
+    }
+    case cons h t => match y {
+      case nil => false_
+      case cons h2 t2 => andb (equals h h2) (equals t t2)
+    }
+  };
+}
+val r: Bool := equals (cons zero (cons zero nil)) (cons zero (cons zero nil))
+val d: Bool := equals (cons zero nil) (cons (succ zero) nil)
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      expect(_ctorName(_evalBinding(env, 'd')), 'false_');
+      final helpers =
+          env.bindings
+              .where((b) => b.instanceHelperMethod == 'equals')
+              .toList();
+      expect(helpers, hasLength(1));
+      expect(helpers.single.recDecreasingArg, isNotNull);
+    });
+
+    test('a class-qualified recursive instance method reduces', () {
+      final env = checkProgram(
+        pp(
+          _program('''
+$_natInstance
+impl[A: Eqb] Eqb[List A] {
+  fun equals(x: List A, y: List A): Bool := match x {
+    case nil => match y {
+      case nil => true_
+      case cons _ _ => false_
+    }
+    case cons h t => match y {
+      case nil => false_
+      case cons h2 t2 => andb (equals h h2) (Eqb.equals t t2)
+    }
+  };
+}
+val r: Bool := equals (cons zero nil) (cons zero nil)
+'''),
+        ),
+      );
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
     });
   });
 }

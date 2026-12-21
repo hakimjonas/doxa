@@ -16,6 +16,7 @@ export 'src/eval.dart'
         eval,
         apply,
         quote,
+        quoteWithDataDecls,
         nf,
         conv,
         ConvResult,

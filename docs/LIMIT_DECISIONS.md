@@ -454,15 +454,46 @@ terms, binding and data order, and export bytes. Incremental checking records
 forward typeclass and impl dependencies per declaration and lowers the reuse
 start to the earliest declaration in the transitive backward closure of a
 changed declaration, including a renamed or newly added later parent class or
-parent instance. The `rational-v1` and `stdlib` export hashes, core hashes,
-trust manifests, statement lock, audit results, and independent-checker results
-are unchanged. Remaining item 10 feature: recursive instance methods.
-Tests: `doxa/test/parameterised_instance_test.dart`,
+parent instance. Increment 8, recursive instance methods, is implemented. An
+instance method body resolves method references through the current class
+scope: method parameters and ordinary local binders shadow method names, local
+dictionaries of the matching class and target keep precedence over the current
+instance, earlier methods use their field values, the current method is
+recursion, and a later own method is rejected with `TypeclassUnsupported`
+naming the class, the current method, and the later method unless an earlier
+local dictionary or top-level binding resolves the name first. Parent methods
+remain visible when a later own method shares the name, the current instance
+participates only in direct selection for its own class and never as a derived
+parent provider, and class default ordering is unchanged. Recursive instance
+methods use the standard structural-recursion check on the first value
+parameter or `{struct name}` and the guarded `decreases` path for parameter and
+lexicographic measures; termination checks inspect only self-resolving
+occurrences, so occurrences resolved to a local dictionary, top-level binding,
+or another instance are not recursive calls. A `decreasing_by` block on an
+instance method is rejected with `DecreasesUnsupportedMeasure` naming the
+method and reason because the automated proof encoder does not apply to the
+instance helper context. Each method that needs recursive or current-instance
+access lowers to a deterministic, collision-free internal top-level helper
+binding with the existing guarded-recursion metadata and corecursion group;
+dictionary fields reference the helper or an earlier field, never the instance
+binding, and helpers export as ordinary `fun` definitions linked to the class
+with valid semantic and recursion records and separate groups for independent
+recursive helpers. `checkDeclResult` checks group members and non-member
+bindings together with helper stubs available. Programs without recursive
+instance methods, including the checked-in standard library and `rational-v1`,
+keep identical elaborated terms, binding order, and export bytes. The
+`rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
+statement lock, audit results, and independent-checker results are unchanged.
+The remaining typeclass limits are explicit priority syntax or ordered fallback
+and the rejected `decreasing_by` form on instance methods.
+Tests: `doxa/test/recursive_instance_test.dart`,
+`doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
 `doxa/test/typeclass_namespace_test.dart`,
 `doxa/test/typeclass_projection_expected_test.dart`,
 `doxa/test/meta_postponed_constraints_test.dart`,
+`doxa_tooling/test/recursive_instance_test.dart`,
 `doxa_tooling/test/export_test.dart`,
 `doxa_tooling/test/typeclass_surface_test.dart`,
 `doxa_checker/test/checker_test.dart`, and
@@ -550,10 +581,12 @@ readability, then human-facing product work, with dependencies noted.
 2. **Typeclass system renewal (item 10).** Multiple superclasses, non-linear
    and closed instance targets, general parent instantiation, specificity-based
    overlap resolution (with explicit priority syntax and ordered fallback out of
-   scope), cycle-aware search with a configurable backstop (delivered in
-   increments 1-7), and dependency-order resolution (delivered in increment
-   7), leaving recursive instance methods; it depends on item 2 for constraints
-   and unification and improves library readability and extension.
+   scope), cycle-aware search with a configurable backstop, dependency-order
+   resolution, and recursive instance methods are delivered (increments 1-8);
+   the only remaining agreed typeclass limits are explicit priority syntax or
+   ordered fallback and the rejected `decreasing_by` form on instance methods.
+   The track depends on item 2 for constraints and unification and improves
+   library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,
    per-call obligations, general match and recursor lowering, recursion-aware

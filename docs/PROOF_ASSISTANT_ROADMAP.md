@@ -32,8 +32,8 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1214 | `cd doxa && dart test` |
-| Tooling tests | 1132 | `cd doxa_tooling && dart test` |
+| Kernel tests | 1245 | `cd doxa && dart test` |
+| Tooling tests | 1140 | `cd doxa_tooling && dart test` |
 | Checker tests | 154 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
@@ -214,6 +214,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | Multi-parameter classes | **Done** |
 | Postponed typeclass obligations | **Done** (shared postponed-constraint store, placeholder dictionary metas, retry after metavariable resolution, `UnsolvedTypeclassObligation` boundary diagnostic, snapshot/restore) |
 | Dependency-order resolution | **Done** (shared declaration-order driver across kernel, CLI, web, recursive import resolution, export, and incremental checking; forward parent classes, impl classes, and direct parent instances; all four parent-search failures deferred while later impls remain; failed-dependency cascade suppression; superclass cycle diagnostic; shared dependency-order normal-form evaluator for web and REPL; incremental forward-dependency invalidation; REPL import path covered) |
+| Recursive instance methods | **Done** (current-class method resolution scope with local dictionary precedence, earlier-method field values, self recursion, later-method rejection, parent visibility, unchanged default ordering; structural recursion on the first value parameter or `{struct name}` and guarded `decreases` parameter and lexicographic measures; self-resolving occurrence checks; `decreasing_by` rejected with `DecreasesUnsupportedMeasure`; deterministic helper lowering with guarded recursion metadata and separate groups; export `fun` semantic records linked to the class; `checkDeclResult` mixed group/non-group checking; unchanged stdlib and `rational-v1` terms, order, and export bytes) |
 
 ---
 
