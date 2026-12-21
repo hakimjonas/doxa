@@ -13,6 +13,12 @@ import 'dart:io';
 import 'package:rumil/rumil.dart' show ParseError, Success, Partial, Failure;
 
 import 'check.dart' show DoxaCheckError;
+import 'decl_driver.dart'
+    show
+        DeclAttemptFailure,
+        DeclAttemptSuccess,
+        DeclEnvDelta,
+        DeclarationDriver;
 import 'elab.dart'
     show
         ImportState,
@@ -24,8 +30,9 @@ import 'elab.dart'
         CyclicImport,
         ImportFileNotFound,
         ImportPackageNotFound,
-        elabDecl,
+        elabDeclWithForward,
         checkDeclResult,
+        mergeClassRegistry,
         mergeNamespace;
 import 'import_path.dart' show PackageImportError, resolveImportPath;
 import 'parse.dart' show parseProgram;
@@ -302,46 +309,78 @@ final class ImportResolver {
     importState.importedPaths.add(path);
     importState.push(path);
     try {
-      for (final decl in info.program.decls) {
-        if (decl.kind is SImportKind) continue;
-
+      final baseEnv = TopEnv(
+        [..._bindings],
+        [..._dataDecls],
+        Map<String, ClassInfo>.from(_classRegistry),
+        {..._namespaceBindings},
+        importState,
+      );
+      final driver = DeclarationDriver<bool>(
+        decls: info.program.decls,
+        baseEnv: baseEnv,
+        attempt: ({
+          required index,
+          required decl,
+          required env,
+          required committedEnv,
+          required forward,
+        }) {
+          if (decl.kind is SImportKind) {
+            return const DeclAttemptSuccess<bool>(true, DeclEnvDelta.empty);
+          }
+          try {
+            final produced = elabDeclWithForward(env, decl, forward: forward);
+            final runningData = [
+              ...committedEnv.dataDecls,
+              ...produced.dataDecls,
+            ];
+            final finalized = checkDeclResult(
+              TopEnv(
+                committedEnv.bindings,
+                runningData,
+                mergeClassRegistry(
+                  committedEnv.classRegistry,
+                  produced.classRegistry,
+                ),
+                committedEnv.namespaceBindings,
+                importState,
+              ),
+              produced,
+            );
+            return DeclAttemptSuccess<bool>(
+              true,
+              DeclEnvDelta(
+                bindings: finalized,
+                dataDecls: produced.dataDecls,
+                classRegistry: produced.classRegistry,
+                namespaceBindings: produced.namespaceBindings,
+              ),
+            );
+          } on DoxaCheckError catch (e) {
+            return DeclAttemptFailure<bool>(e);
+          } on ElabError catch (e) {
+            return DeclAttemptFailure<bool>(e);
+          }
+        },
+      );
+      final result = driver.run();
+      final firstError = result.firstErrorSlot;
+      if (firstError != null) throw firstError.error!;
+      for (final slot in result.slots) {
         final previousBindings = _bindings.length;
         final previousDataDecls = _dataDecls.length;
-
-        final env = TopEnv(
-          _bindings,
-          _dataDecls,
+        _bindings = [..._bindings, ...slot.delta.bindings];
+        _dataDecls = [..._dataDecls, ...slot.delta.dataDecls];
+        _classRegistry = mergeClassRegistry(
           _classRegistry,
-          _namespaceBindings,
-          importState,
+          slot.delta.classRegistry,
         );
-
-        try {
-          final produced = elabDecl(env, decl);
-          final runningData = [..._dataDecls, ...produced.dataDecls];
-          final finalized = checkDeclResult(
-            TopEnv(
-              _bindings,
-              runningData,
-              {..._classRegistry, ...produced.classRegistry},
-              _namespaceBindings,
-              importState,
-            ),
-            produced,
-          );
-          _bindings = [..._bindings, ...finalized];
-          _dataDecls = runningData;
-          _classRegistry = {..._classRegistry, ...produced.classRegistry};
-          _namespaceBindings = mergeNamespace(
-            _namespaceBindings,
-            produced.namespaceBindings,
-          );
-          _recordDefinitionFiles(path, previousBindings, previousDataDecls);
-        } on DoxaCheckError {
-          rethrow;
-        } on ElabError {
-          rethrow;
-        }
+        _namespaceBindings = mergeNamespace(
+          _namespaceBindings,
+          slot.delta.namespaceBindings,
+        );
+        _recordDefinitionFiles(path, previousBindings, previousDataDecls);
       }
 
       // Build namespace entry for this file.  Include ALL currently

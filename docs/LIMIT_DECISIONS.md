@@ -417,8 +417,38 @@ dictionaries keep precedence before deferral, and solved placeholder metas are
 inlined to the actual dictionary term before storage and export. The
 `rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
 statement lock, audit results, and independent-checker results are unchanged.
-Remaining item 10 features: dependency-order resolution and recursive instance
-methods.
+Increment 7, dependency-order typeclass resolution, is implemented. A shared
+declaration-order driver in the kernel runs every declaration list (`elabProgram`,
+`checkProgram`, import resolution, export, CLI check, web check, and the
+incremental session). A typeclass header may name a parent class declared later
+in the same list, directly or through a chain, and an impl may name a class or
+direct parent instances declared later, including parameterised parent
+instances and derived providers from later subclass instances. Forward
+resolution stays within one declaration list and never crosses files. Pending
+declarations resolve to a fixpoint in source order as soon as their
+dependencies resolve; ordinary declarations are not deferred, so an
+intervening declaration that references a pending class, projection, or
+instance sees it as not yet declared and reports the existing unresolved or
+unknown diagnostic, and a later impl that depends on a pending class also
+becomes pending. Parent arity, duplicate-parent, parameter-coverage, pattern,
+substitution, dictionary-field, projection, and class-record results match the
+in-order result; parent instances retry with fresh search contexts and embed
+the same `TTop` parent dictionary in declaration order. At the end of the list
+an unresolved declaration reports its existing error at its original span
+(`UnknownTypeclass` or `NoInstanceFound`), and a superclass cycle reports
+`TypeclassUnsupported` at the parent reference that closes the cycle with a
+reason naming the cycle classes in reference order (`superclass cycle: A -> B
+-> A`). Failed or pending attempts leak no bindings, data declarations,
+class-registry updates, metavariables, or postponed constraints, and final
+environment lists, declaration records, semantic records, and export records
+stay in source declaration order; in-order programs keep identical elaborated
+terms, binding and data order, and export bytes. Incremental checking records
+forward typeclass and impl dependencies per declaration and lowers the reuse
+start to the earliest declaration in the transitive backward closure of a
+changed declaration, including a renamed or newly added later parent class or
+parent instance. The `rational-v1` and `stdlib` export hashes, core hashes,
+trust manifests, statement lock, audit results, and independent-checker results
+are unchanged. Remaining item 10 feature: recursive instance methods.
 Tests: `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
 `doxa/test/typeclass_completion_test.dart`,
@@ -513,8 +543,9 @@ readability, then human-facing product work, with dependencies noted.
    and closed instance targets, general parent instantiation, specificity-based
    overlap resolution (with explicit priority syntax and ordered fallback out of
    scope), cycle-aware search with a configurable backstop (delivered in
-   increments 1-6), and dependency-order resolution; it depends on item 2 for
-   constraints and unification and improves library readability and extension.
+   increments 1-7), and dependency-order resolution (delivered in increment
+   7), leaving recursive instance methods; it depends on item 2 for constraints
+   and unification and improves library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
    well-founded recursion, measured mutual blocks, general typed measures,
    per-call obligations, general match and recursor lowering, recursion-aware

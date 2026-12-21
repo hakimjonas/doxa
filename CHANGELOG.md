@@ -6,6 +6,60 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Dependency-order typeclass resolution (item 10, increment 7)**
+
+- `doxa/lib/src/decl_driver.dart` adds the shared declaration-order driver:
+  `DeclarationDriver`, `DeclDriverSlot`, `DeclDriverResult`, `DeclAttemptOutcome`,
+  `DeclAttemptSuccess`, `DeclAttemptFailure`, `DeclEnvDelta`, and
+  `applyEnvDeltas`. The driver pre-scans typeclass candidate names, defers a
+  typeclass parent, impl class, or direct parent instance that can resolve from
+  a later declaration in the same list, retries pending declarations to a
+  fixpoint in source order, detects superclass cycles, reports unresolved
+  pending declarations at the end of the list, and records forward typeclass
+  and impl class dependencies for incremental invalidation. `doxa/lib/src/forward_types.dart`
+  carries `ForwardAttempt` and the internal `DeferredForwardDependency` signal.
+- `doxa/lib/src/elab.dart` adds `elabDeclWithForward` and wires `_elabTypeclass`
+  and `_elabImpl` to defer a later candidate parent or impl class and a missing
+  parent instance while another impl declaration can still supply it. Parent
+  arity, duplicate-parent, parameter-coverage, pattern, substitution,
+  dictionary-field, projection, and class-record results match the in-order
+  result, and parent instances retry with fresh search contexts and embed the
+  same `TTop` parent dictionary in declaration order. The environment
+  evaluator resolves forward `TTop` references among appended bindings in
+  dependency order while keeping the sequential path unchanged for in-order
+  programs, and `mergeClassRegistry` preserves instances when source-order
+  records place an impl before its class.
+- Every declaration-list consumer now uses the shared driver: `elabProgram`,
+  `checkProgram`, `ImportResolver`, `export`, CLI `checkSource`, web
+  `checkSourceOutput`/`IncrementalCheckSession`, and the CLI import path.
+  Ordinary declarations stay sequential, so an intervening declaration that
+  references a pending class, projection, or instance fails with the existing
+  unresolved or unknown diagnostic; a later impl that depends on a pending
+  class also becomes pending. End-of-list pending declarations report their
+  existing `UnknownTypeclass` or `NoInstanceFound` at their original spans;
+  a superclass cycle reports `TypeclassUnsupported` at the parent reference
+  that closes the cycle with a reason such as `superclass cycle: A -> B -> A`.
+  CLI and web checking report diagnostics in source order, and final bindings,
+  data declarations, semantic records, and export records stay in source
+  declaration order.
+- `IncrementalCheckSession` records forward typeclass and impl dependencies per
+  declaration and lowers the reused prefix to the earliest declaration in the
+  transitive backward closure of a changed declaration, including a renamed or
+  newly added later parent class or parent instance.
+- Tests: `doxa/test/typeclass_forward_test.dart`,
+  `doxa_tooling/test/typeclass_surface_test.dart`,
+  `doxa_tooling/test/export_test.dart`, and
+  `doxa_tooling/test/incremental_check_test.dart`. Documentation: `SPEC.md`,
+  `docs/tutorial.md`, `docs/LIMIT_DECISIONS.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/RELEASE_NOTES.md`, `docs/RELEASEWORTHY.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, and `CHANGELOG.md`.
+- No grammar, editor, standard-library source, core term, export schema, or
+  independent-checker changes. The `rational-v1` and `stdlib` export file
+  hashes (`8f2967a7...` and `dd89587a...`), core hashes (`0a28380e...` and
+  `305eba2f...`), trust manifests (`06c54bb1...` and `4dbeb194...`), statement
+  lock (59/59), and audit results are unchanged. `VERSION` remains 0.8.4 and
+  the publishing hold stands.
+
 **Postponed typeclass obligations (item 10, increment 6)**
 
 - `doxa/lib/src/meta.dart` adds `PostponedConstraintKind.deferredTypeclassObligation`

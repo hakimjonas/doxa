@@ -133,6 +133,42 @@ final class IncrementalCheckSession {
       }
       reused++;
     }
+    // A changed declaration can invalidate an earlier unchanged declaration
+    // through a forward dependency edge (a typeclass parent or parent
+    // instance declared later). Lower the reuse boundary to the earliest
+    // declaration in the transitive backward closure of the changed set.
+    final oldLength = _records.length;
+    final affected = <int>{
+      for (var i = reused; i < program.decls.length; i++) i,
+      for (var i = reused; i < oldLength; i++) i,
+    };
+    final newTypeclassNames = <String>{};
+    final newImplClassNames = <String>{};
+    for (var i = reused; i < program.decls.length; i++) {
+      final decl = program.decls[i];
+      if (decl.kind case STypeclassKind(:final name)) {
+        newTypeclassNames.add(name);
+      } else if (decl.kind case SImplKind(:final typeclassRef)) {
+        final name = _classRefHeadName(typeclassRef);
+        if (name != null) newImplClassNames.add(name);
+      }
+    }
+    var earliest = reused;
+    for (var i = reused - 1; i >= 0; i--) {
+      final record = _records[i];
+      final byClass =
+          (newTypeclassNames.isNotEmpty &&
+              record.forwardTypeclassDependencies.any(
+                newTypeclassNames.contains,
+              )) ||
+          (newImplClassNames.isNotEmpty &&
+              record.forwardImplDependencies.any(newImplClassNames.contains));
+      if (byClass || record.forwardDependencies.any(affected.contains)) {
+        earliest = i;
+        affected.add(i);
+      }
+    }
+    reused = earliest;
     lastRecheckStart = reused;
     lastReusedDeclarationCount = reused;
     lastRecheckedDeclarationCount = program.decls.length - reused;
@@ -163,6 +199,19 @@ final class _SessionDecl {
   final List<CheckError> errors;
   final List<ProofStateBlock> proofState;
 
+  /// Later declaration indices this declaration depends on in forward order.
+  final Set<int> forwardDependencies;
+
+  /// Typeclass names of later declarations this declaration may resolve from.
+  final Set<String> forwardTypeclassDependencies;
+
+  /// Impl class names of later declarations that may provide a parent.
+  final Set<String> forwardImplDependencies;
+
+  /// Whether the driver failed this declaration without an explicit error
+  /// (a non-closing member of a superclass cycle).
+  final bool failed;
+
   /// Whether [declarations] carries the normal-form result for this record,
   /// including records whose normal form was skipped because the evaluator
   /// exhausted its step budget. A null normal form alone does not distinguish
@@ -181,8 +230,34 @@ final class _SessionDecl {
     this.semInfo = const [],
     this.errors = const [],
     this.proofState = const [],
+    this.forwardDependencies = const <int>{},
+    this.forwardTypeclassDependencies = const <String>{},
+    this.forwardImplDependencies = const <String>{},
+    this.failed = false,
     this.normalFormsComputed = false,
   });
+
+  _SessionDecl withForwardDependencies(
+    Set<int> dependencies,
+    Set<String> typeclassDependencies,
+    Set<String> implDependencies,
+  ) => _SessionDecl(
+    sourceSlice: sourceSlice,
+    span: span,
+    bindings: bindings,
+    dataDecls: dataDecls,
+    classRegistry: classRegistry,
+    namespaceBindings: namespaceBindings,
+    declarations: declarations,
+    semInfo: semInfo,
+    errors: errors,
+    proofState: proofState,
+    forwardDependencies: dependencies,
+    forwardTypeclassDependencies: typeclassDependencies,
+    forwardImplDependencies: implDependencies,
+    failed: failed,
+    normalFormsComputed: normalFormsComputed,
+  );
 
   _SessionDecl withDeclarations(List<DeclInfo> next) => _SessionDecl(
     sourceSlice: sourceSlice,
@@ -195,6 +270,10 @@ final class _SessionDecl {
     semInfo: semInfo,
     errors: errors,
     proofState: proofState,
+    forwardDependencies: forwardDependencies,
+    forwardTypeclassDependencies: forwardTypeclassDependencies,
+    forwardImplDependencies: forwardImplDependencies,
+    failed: failed,
     normalFormsComputed: true,
   );
 }
@@ -216,7 +295,7 @@ final class _State {
   void apply(_SessionDecl record) {
     bindings = [...bindings, ...record.bindings];
     dataDecls = [...dataDecls, ...record.dataDecls];
-    classes = {...classes, ...record.classRegistry};
+    classes = mergeClassRegistry(classes, record.classRegistry);
     namespaces = mergeNamespace(namespaces, record.namespaceBindings);
   }
 }
@@ -425,8 +504,50 @@ String _parseFailureMessage(Failure<ParseError, Object?> failure) {
     state.apply(record);
     records.add(record);
   }
-  for (var i = start; i < program.decls.length; i++) {
-    final record = _processDeclaration(file, program.decls[i], state);
+  final baseEnv = TopEnv(
+    [...state.bindings],
+    [...state.dataDecls],
+    Map<String, ClassInfo>.from(state.classes),
+    state.namespaces,
+    state.importState,
+  );
+  final driver = DeclarationDriver<_SessionDecl>(
+    decls: program.decls.sublist(start),
+    baseIndex: start,
+    baseEnv: baseEnv,
+    attempt:
+        ({
+          required index,
+          required decl,
+          required env,
+          required committedEnv,
+          required forward,
+        }) => _attemptDeclaration(
+          file: file,
+          decl: decl,
+          env: env,
+          committedEnv: committedEnv,
+          importState: state.importState,
+          forward: forward,
+        ),
+  );
+  final result = driver.run();
+  for (final slot in result.slots) {
+    final slice = _slice(file.text, slot.decl);
+    var record =
+        slot.payload ??
+        _driverFailureRecord(
+          file: file,
+          importState: state.importState,
+          decl: slot.decl,
+          slice: slice,
+          slot: slot,
+        );
+    record = record.withForwardDependencies(
+      slot.forwardDependencies,
+      slot.forwardTypeclassDependencies,
+      slot.forwardImplDependencies,
+    );
     state.apply(record);
     records.add(record);
   }
@@ -442,7 +563,7 @@ String _parseFailureMessage(Failure<ParseError, Object?> failure) {
     // re-elaborating any declaration.
     var firstError = records.length;
     for (var i = 0; i < records.length; i++) {
-      if (records[i].errors.isNotEmpty) {
+      if (records[i].errors.isNotEmpty || records[i].failed) {
         firstError = i;
         break;
       }
@@ -512,23 +633,35 @@ String _parseFailureMessage(Failure<ParseError, Object?> failure) {
 bool _hasCompletedNormalForms(_SessionDecl record) =>
     record.normalFormsComputed;
 
-_SessionDecl _processDeclaration(SourceFile file, SDecl decl, _State state) {
+DeclAttemptOutcome<_SessionDecl> _attemptDeclaration({
+  required SourceFile file,
+  required SDecl decl,
+  required TopEnv env,
+  required TopEnv committedEnv,
+  required ImportState importState,
+  required ForwardAttempt? forward,
+}) {
   final slice = _slice(file.text, decl);
   if (decl.kind case SImportKind(:final alias, :final path)) {
     if (alias == null) {
-      return _SessionDecl(sourceSlice: slice, span: decl.span);
+      final record = _SessionDecl(sourceSlice: slice, span: decl.span);
+      return DeclAttemptSuccess<_SessionDecl>(record, DeclEnvDelta.empty);
     }
-    state.importState.push(file.filename);
+    importState.push(file.filename);
     try {
-      state.importState.resolvePath(path);
+      importState.resolvePath(path);
     } finally {
-      state.importState.pop();
+      importState.pop();
     }
-    final names = state.namespaces[_importPrefix(path)];
-    return _SessionDecl(
+    final names = committedEnv.namespaceBindings[_importPrefix(path)];
+    final record = _SessionDecl(
       sourceSlice: slice,
       span: decl.span,
       namespaceBindings: names == null ? const {} : {alias: names},
+    );
+    return DeclAttemptSuccess<_SessionDecl>(
+      record,
+      DeclEnvDelta(namespaceBindings: record.namespaceBindings),
     );
   }
   final kind = switch (decl.kind) {
@@ -546,29 +679,24 @@ _SessionDecl _processDeclaration(SourceFile file, SDecl decl, _State state) {
   final proofState = <ProofStateBlock>[];
   try {
     final sourceNames = declNames(decl);
-    final produced = elabDecl(
-      TopEnv(
-        state.bindings,
-        state.dataDecls,
-        state.classes,
-        state.namespaces,
-        state.importState,
-      ),
+    final produced = elabDeclWithForward(
+      env,
       decl,
       proofStateSink: proofState,
+      forward: forward,
     );
     final data = produced.dataDecls;
     final bindings = checkDeclResult(
       TopEnv(
-        state.bindings,
-        [...state.dataDecls, ...data],
-        {...state.classes, ...produced.classRegistry},
-        state.namespaces,
-        state.importState,
+        committedEnv.bindings,
+        [...committedEnv.dataDecls, ...data],
+        mergeClassRegistry(committedEnv.classRegistry, produced.classRegistry),
+        committedEnv.namespaceBindings,
+        importState,
       ),
       produced,
     );
-    return _SessionDecl(
+    final record = _SessionDecl(
       sourceSlice: slice,
       span: decl.span,
       bindings: bindings,
@@ -605,13 +733,22 @@ _SessionDecl _processDeclaration(SourceFile file, SDecl decl, _State state) {
             ),
       ],
     );
+    return DeclAttemptSuccess<_SessionDecl>(
+      record,
+      DeclEnvDelta(
+        bindings: bindings,
+        dataDecls: data,
+        classRegistry: produced.classRegistry,
+        namespaceBindings: produced.namespaceBindings,
+      ),
+    );
   } on DoxaCheckError catch (e) {
     final span = switch (e) {
       TypeMismatch(:final span?) => span,
       ScrutineeTypeMismatchesArm(:final armSpan?) => armSpan,
       _ => decl.span,
     };
-    final reportSource = state.importState.sourceFileFor(span) ?? file;
+    final reportSource = importState.sourceFileFor(span) ?? file;
     final pos = reportSource.positionAt(span.start);
     final values = switch (e) {
       TypeMismatch(:final got, :final expected, level: final level) => (
@@ -620,7 +757,7 @@ _SessionDecl _processDeclaration(SourceFile file, SDecl decl, _State state) {
       ),
       _ => (null, null),
     };
-    return _SessionDecl(
+    final record = _SessionDecl(
       sourceSlice: slice,
       span: decl.span,
       errors: [
@@ -635,16 +772,75 @@ _SessionDecl _processDeclaration(SourceFile file, SDecl decl, _State state) {
         ),
       ],
       proofState: _sortedProofState(proofState),
+      failed: true,
     );
+    return DeclAttemptFailure<_SessionDecl>(e, payload: record);
   } on ElabError catch (e) {
-    final reportSource = state.importState.sourceFileFor(e.span) ?? file;
-    return _SessionDecl(
+    final reportSource = importState.sourceFileFor(e.span) ?? file;
+    final record = _SessionDecl(
       sourceSlice: slice,
       span: decl.span,
       errors: [_elabCheckError(reportSource, reportSource, e)],
       proofState: _sortedProofState(proofState),
+      failed: true,
+    );
+    return DeclAttemptFailure<_SessionDecl>(e, payload: record);
+  }
+}
+
+_SessionDecl _driverFailureRecord({
+  required SourceFile file,
+  required ImportState importState,
+  required SDecl decl,
+  required String slice,
+  required DeclDriverSlot<_SessionDecl> slot,
+}) {
+  final error = slot.error;
+  if (error == null) {
+    return _SessionDecl(sourceSlice: slice, span: decl.span, failed: true);
+  }
+  if (error is DoxaCheckError) {
+    final span = switch (error) {
+      TypeMismatch(:final span?) => span,
+      ScrutineeTypeMismatchesArm(:final armSpan?) => armSpan,
+      _ => decl.span,
+    };
+    final reportSource = importState.sourceFileFor(span) ?? file;
+    final pos = reportSource.positionAt(span.start);
+    final values = switch (error) {
+      TypeMismatch(:final got, :final expected, level: final level) => (
+        _prettyValueAt(expected, level),
+        _prettyValueAt(got, level),
+      ),
+      _ => (null, null),
+    };
+    return _SessionDecl(
+      sourceSlice: slice,
+      span: decl.span,
+      errors: [
+        CheckError(
+          kind: _checkErrorKind(error),
+          line: pos.line,
+          column: pos.column,
+          expected: values.$1,
+          actual: values.$2,
+          message: reportCheckError(reportSource, error, span),
+          span: span.isSynthetic ? null : span,
+        ),
+      ],
+      failed: true,
     );
   }
+  if (error is ElabError) {
+    final reportSource = importState.sourceFileFor(error.span) ?? file;
+    return _SessionDecl(
+      sourceSlice: slice,
+      span: decl.span,
+      errors: [_elabCheckError(reportSource, reportSource, error)],
+      failed: true,
+    );
+  }
+  throw error;
 }
 
 /// Sort proof-state snapshots into document order for stable output.
@@ -750,6 +946,15 @@ bool _isProofSorted(Term type, Env env) {
     rethrow;
   }
 }
+
+String? _classRefHeadName(SExpr ref) => switch (ref.kind) {
+  SIdentKind(:final name) => name,
+  SLevelAppKind(:final target) => _classRefHeadName(target),
+  SAppKind(:final fn) => _classRefHeadName(fn),
+  SDotKind(:final qualifier, :final name) =>
+    '${_classRefHeadName(qualifier)}.$name',
+  _ => null,
+};
 
 String _slice(String source, SDecl declaration) =>
     source.substring(declaration.span.start, declaration.span.end);

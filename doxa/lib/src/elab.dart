@@ -43,8 +43,10 @@ import 'check.dart'
         TypeMismatch,
         UnknownTypeReached;
 import 'ctx.dart';
+import 'decl_driver.dart';
 import 'env.dart';
 import 'eval.dart';
+import 'forward_types.dart';
 import 'import_path.dart' show PackageImportError, resolveImportPath;
 import 'level.dart';
 import 'meta.dart';
@@ -2636,7 +2638,7 @@ final class TopEnv {
   /// block's binder depth.
   Map<String, TopBindingEntry> _evaluatedEntries() {
     final cache = importState._topEntriesCache;
-    final Map<String, TopBindingEntry> entries;
+    Map<String, TopBindingEntry> entries;
     var start = 0;
     if (cache != null &&
         _sharesPrefix(cache.bindings, bindings) &&
@@ -2672,30 +2674,55 @@ final class TopEnv {
     } else {
       entries = <String, TopBindingEntry>{};
     }
+    // Dependency-order resolution appends a declaration whose term can
+    // name a declaration later in source order (an impl embedding a later
+    // parent dictionary). Evaluate newly appended entries in dependency
+    // order when such a forward reference exists; keep the sequential path
+    // unchanged for in-order programs.
+    var needsForwardEvaluation = false;
+    final newNameIndex = <String, int>{
+      for (var i = start; i < bindings.length; i++) bindings[i].name: i,
+    };
+    final dependencies = <int, Set<int>>{};
     for (var i = start; i < bindings.length; i++) {
-      final b = bindings[i];
-      final env = ENil.withRegistries(
-        dataDecls: dataDecls,
-        topBindings: entries,
-      );
-      var typeV = eval(b.type, env);
-      final Value valueV;
-      if (b.isPreBinding) {
-        valueV = VNeutral(NTop(b.name));
-        typeV = _stripBodyIsNormal(typeV);
-      } else {
-        valueV = eval(b.term, env);
+      final names = <String>{};
+      _forEachTopReference(bindings[i].type, names.add);
+      _forEachTopReference(bindings[i].term, names.add);
+      final targets = <int>{};
+      for (final name in names) {
+        final target = newNameIndex[name];
+        if (target != null && target != i) {
+          targets.add(target);
+          if (target > i) needsForwardEvaluation = true;
+        }
       }
-      entries[b.name] = TopBindingEntry(
-        typeV,
-        valueV,
-        recDecreasingArg: b.recDecreasingArg,
-        recArity: b.recArity,
-        isOpaque: b.isOpaque,
-        levelParamCount: b.levelParams.length,
-        declaredType: b.type,
-        declaredTerm: b.term,
-      );
+      dependencies[i] = targets;
+    }
+    if (needsForwardEvaluation) {
+      final working = Map<String, TopBindingEntry>.of(entries);
+      final order = _dependencyOrder(start, bindings.length, dependencies);
+      for (final i in order) {
+        final b = bindings[i];
+        working[b.name] = _evaluatedEntry(b, working, dataDecls);
+      }
+      final ordered = <String, TopBindingEntry>{};
+      for (final name in entries.keys) {
+        final value = working[name];
+        if (value != null) ordered[name] = value;
+      }
+      for (var i = start; i < bindings.length; i++) {
+        final name = bindings[i].name;
+        ordered[name] = working[name]!;
+      }
+      working
+        ..clear()
+        ..addAll(ordered);
+      entries = working;
+    } else {
+      for (var i = start; i < bindings.length; i++) {
+        final b = bindings[i];
+        entries[b.name] = _evaluatedEntry(b, entries, dataDecls);
+      }
     }
     importState._topEntriesCache = _TopEntriesCache(
       List<TopBinding>.unmodifiable(bindings),
@@ -2703,6 +2730,125 @@ final class TopEnv {
       Map<String, TopBindingEntry>.of(entries),
     );
     return entries;
+  }
+}
+
+/// Evaluate one top-level binding against the already-evaluated [entries].
+TopBindingEntry _evaluatedEntry(
+  TopBinding b,
+  Map<String, TopBindingEntry> entries,
+  List<DataDecl> dataDecls,
+) {
+  final env = ENil.withRegistries(dataDecls: dataDecls, topBindings: entries);
+  var typeV = eval(b.type, env);
+  final Value valueV;
+  if (b.isPreBinding) {
+    valueV = VNeutral(NTop(b.name));
+    typeV = _stripBodyIsNormal(typeV);
+  } else {
+    valueV = eval(b.term, env);
+  }
+  return TopBindingEntry(
+    typeV,
+    valueV,
+    recDecreasingArg: b.recDecreasingArg,
+    recArity: b.recArity,
+    isOpaque: b.isOpaque,
+    levelParamCount: b.levelParams.length,
+    declaredType: b.type,
+    declaredTerm: b.term,
+  );
+}
+
+/// Order [start]..[end] so each binding's referenced bindings evaluate
+/// before it when possible; ties and dependency cycles stay in source
+/// order. Lambda bodies make a self or mutual reference safe in source
+/// order, so a cycle falls back to the smallest remaining index.
+List<int> _dependencyOrder(
+  int start,
+  int end,
+  Map<int, Set<int>> dependencies,
+) {
+  final remaining = <int>{for (var i = start; i < end; i++) i};
+  final order = <int>[];
+  while (remaining.isNotEmpty) {
+    var picked = -1;
+    for (final i in remaining) {
+      final ready = dependencies[i]!.every((dep) => !remaining.contains(dep));
+      if (ready) {
+        picked = i;
+        break;
+      }
+    }
+    if (picked < 0) {
+      picked = remaining.reduce((a, b) => a < b ? a : b);
+    }
+    remaining.remove(picked);
+    order.add(picked);
+  }
+  return order;
+}
+
+/// Visit every top-level binding name referenced by [term].
+void _forEachTopReference(Term term, void Function(String name) visit) {
+  switch (term) {
+    case TType() || TUnknown() || TProp() || TSProp() || TBound():
+    case TFree() || TMeta():
+      return;
+    case TTop(:final name):
+      visit(name);
+    case TApp(:final fn, :final arg):
+      _forEachTopReference(fn, visit);
+      _forEachTopReference(arg, visit);
+    case TProj(:final expr):
+      _forEachTopReference(expr, visit);
+    case TLam(:final domain, :final body):
+      _forEachTopReference(domain, visit);
+      _forEachTopReference(body, visit);
+    case TLet(:final domain, :final bound, :final body):
+      _forEachTopReference(domain, visit);
+      _forEachTopReference(bound, visit);
+      _forEachTopReference(body, visit);
+    case TData(:final args):
+      for (final arg in args) {
+        _forEachTopReference(arg, visit);
+      }
+    case TRec(:final motiveSort):
+      if (motiveSort != null) _forEachTopReference(motiveSort, visit);
+    case TMutualRec(:final motiveSorts):
+      for (final sort in motiveSorts) {
+        if (sort != null) _forEachTopReference(sort, visit);
+      }
+    case TConstr(:final args):
+      for (final arg in args) {
+        _forEachTopReference(arg, visit);
+      }
+    case TPi(:final domain, :final codomain):
+      _forEachTopReference(domain, visit);
+      _forEachTopReference(codomain, visit);
+    case TMatch(:final scrutinee, :final motive, :final cases):
+      _forEachTopReference(scrutinee, visit);
+      if (motive != null) _forEachTopReference(motive, visit);
+      for (final arm in cases) {
+        _forEachTopReference(arm.body, visit);
+      }
+    case TQuot(:final carrier, :final relation, :final sort):
+      _forEachTopReference(carrier, visit);
+      _forEachTopReference(relation, visit);
+      _forEachTopReference(sort, visit);
+    case TQuotMk(:final arg, :final sort):
+      _forEachTopReference(arg, visit);
+      _forEachTopReference(sort, visit);
+    case TQuotLift(:final fn, :final proof):
+      _forEachTopReference(fn, visit);
+      _forEachTopReference(proof, visit);
+    case TQuotSound(:final lhs, :final rhs, :final proof):
+      _forEachTopReference(lhs, visit);
+      _forEachTopReference(rhs, visit);
+      _forEachTopReference(proof, visit);
+    case TQuotInd(:final motive, :final proof):
+      _forEachTopReference(motive, visit);
+      _forEachTopReference(proof, visit);
   }
 }
 
@@ -3614,7 +3760,18 @@ Ctx _ctxWithMetas(Ctx base, MetaContext? metas) {
 /// [instanceSearchBackstop] overrides the recursive instance-search budget
 /// carried by the initial [ImportState]; the configured state is preserved
 /// through every derived [TopEnv]. When omitted, the default applies.
-TopEnv elabProgram(SProgram program, {int? instanceSearchBackstop}) {
+TopEnv elabProgram(SProgram program, {int? instanceSearchBackstop}) =>
+    _runProgramDriver(
+      program,
+      checkBodies: false,
+      instanceSearchBackstop: instanceSearchBackstop,
+    );
+
+TopEnv _runProgramDriver(
+  SProgram program, {
+  required bool checkBodies,
+  int? instanceSearchBackstop,
+}) {
   final initial =
       instanceSearchBackstop == null
           ? TopEnv.empty
@@ -3625,16 +3782,71 @@ TopEnv elabProgram(SProgram program, {int? instanceSearchBackstop}) {
             const {},
             ImportState(instanceSearchBackstop: instanceSearchBackstop),
           );
-  return program.decls.fold(initial, (env, decl) {
-    final produced = elabDecl(env, decl);
-    return TopEnv(
-      [...env.bindings, ...produced.bindings],
-      [...env.dataDecls, ...produced.dataDecls],
-      {...env.classRegistry, ...produced.classRegistry},
-      mergeNamespace(env.namespaceBindings, produced.namespaceBindings),
-      env.importState,
-    );
-  });
+  final driver = DeclarationDriver<TopEnv>(
+    decls: program.decls,
+    baseEnv: initial,
+    attempt: ({
+      required index,
+      required decl,
+      required env,
+      required committedEnv,
+      required forward,
+    }) {
+      try {
+        final produced = elabDeclWithForward(env, decl, forward: forward);
+        if (!checkBodies) {
+          return DeclAttemptSuccess<TopEnv>(
+            TopEnv.empty,
+            DeclEnvDelta(
+              bindings: produced.bindings,
+              dataDecls: produced.dataDecls,
+              classRegistry: produced.classRegistry,
+              namespaceBindings: produced.namespaceBindings,
+            ),
+          );
+        }
+        final dataDecls = [...committedEnv.dataDecls, ...produced.dataDecls];
+        final classRegistry = mergeClassRegistry(
+          committedEnv.classRegistry,
+          produced.classRegistry,
+        );
+        final namespaceBindings = mergeNamespace(
+          committedEnv.namespaceBindings,
+          produced.namespaceBindings,
+        );
+        final checked = checkDeclResult(
+          TopEnv(
+            committedEnv.bindings,
+            dataDecls,
+            classRegistry,
+            namespaceBindings,
+            committedEnv.importState,
+          ),
+          produced,
+        );
+        return DeclAttemptSuccess<TopEnv>(
+          TopEnv.empty,
+          DeclEnvDelta(
+            bindings: checked,
+            dataDecls: produced.dataDecls,
+            classRegistry: produced.classRegistry,
+            namespaceBindings: produced.namespaceBindings,
+          ),
+        );
+      } on ElabError catch (e) {
+        return DeclAttemptFailure<TopEnv>(e);
+      } on DoxaCheckError catch (e) {
+        return DeclAttemptFailure<TopEnv>(e);
+      }
+    },
+  );
+  final result = driver.run();
+  final firstError = result.firstErrorSlot;
+  if (firstError != null) throw firstError.error!;
+  return applyEnvDeltas(initial, [
+    for (final slot in result.slots)
+      if (slot.committed) slot.delta,
+  ]);
 }
 
 /// Elaborate and kernel-check a list of surface declarations into a
@@ -3654,44 +3866,12 @@ TopEnv elabProgram(SProgram program, {int? instanceSearchBackstop}) {
 /// [instanceSearchBackstop] overrides the recursive instance-search budget
 /// carried by the initial [ImportState]; the configured state is preserved
 /// through every derived [TopEnv]. When omitted, the default applies.
-TopEnv checkProgram(SProgram program, {int? instanceSearchBackstop}) {
-  final initial =
-      instanceSearchBackstop == null
-          ? TopEnv.empty
-          : TopEnv(
-            <TopBinding>[],
-            const <DataDecl>[],
-            const {},
-            const {},
-            ImportState(instanceSearchBackstop: instanceSearchBackstop),
-          );
-  return program.decls.fold(initial, (env, decl) {
-    final produced = elabDecl(env, decl);
-    final dataDecls = [...env.dataDecls, ...produced.dataDecls];
-    final classRegistry = {...env.classRegistry, ...produced.classRegistry};
-    final namespaceBindings = mergeNamespace(
-      env.namespaceBindings,
-      produced.namespaceBindings,
+TopEnv checkProgram(SProgram program, {int? instanceSearchBackstop}) =>
+    _runProgramDriver(
+      program,
+      checkBodies: true,
+      instanceSearchBackstop: instanceSearchBackstop,
     );
-    final checked = checkDeclResult(
-      TopEnv(
-        env.bindings,
-        dataDecls,
-        classRegistry,
-        namespaceBindings,
-        env.importState,
-      ),
-      produced,
-    );
-    return TopEnv(
-      [...env.bindings, ...checked],
-      dataDecls,
-      classRegistry,
-      namespaceBindings,
-      env.importState,
-    );
-  });
-}
 
 /// The member.
 Map<String, Set<String>> mergeNamespace(
@@ -3702,6 +3882,49 @@ Map<String, Set<String>> mergeNamespace(
   final result = Map<String, Set<String>>.from(a);
   for (final entry in b.entries) {
     result[entry.key] = {...?result[entry.key], ...entry.value};
+  }
+  return result;
+}
+
+/// Merge a typeclass-registry delta into [base].
+///
+/// A `typeclass` declaration contributes fresh class metadata with no
+/// instances; an `impl` declaration contributes the class metadata from
+/// the declaring environment plus the new instance. Merging source-order
+/// records can therefore place an impl record before its class record,
+/// where a plain map spread would drop the instance. This merge keeps the
+/// class metadata current and unions instances by binding name in order,
+/// so in-order records produce the same list as a plain spread.
+Map<String, ClassInfo> mergeClassRegistry(
+  Map<String, ClassInfo> base,
+  Map<String, ClassInfo> delta,
+) {
+  if (delta.isEmpty) return base;
+  final result = Map<String, ClassInfo>.from(base);
+  for (final entry in delta.entries) {
+    final existing = result[entry.key];
+    if (existing == null) {
+      result[entry.key] = entry.value;
+      continue;
+    }
+    final incoming = entry.value;
+    if (identical(existing, incoming)) continue;
+    final instances = <InstanceInfo>[];
+    final seen = <String>{};
+    for (final instance in existing.instances) {
+      if (seen.add(instance.bindingName)) instances.add(instance);
+    }
+    for (final instance in incoming.instances) {
+      if (seen.add(instance.bindingName)) instances.add(instance);
+    }
+    result[entry.key] = ClassInfo(
+      className: incoming.className,
+      typeParams: incoming.typeParams,
+      methods: incoming.methods,
+      defaults: incoming.defaults,
+      superclasses: incoming.superclasses,
+      instances: instances,
+    );
   }
   return result;
 }
@@ -3770,6 +3993,23 @@ DeclResult elabDecl(
   SDecl decl, {
   List<ProofStateBlock>? proofStateSink,
 }) => _elabDecl(topEnv, decl, proofStateSink: proofStateSink);
+
+/// Elaborate one declaration with forward-resolution context.
+///
+/// When [forward] is non-null, a typeclass parent or impl class declared
+/// later in the same list, or a direct parent instance still supplied by
+/// another impl declaration, raises [DeferredForwardDependency] instead of
+/// the permanent diagnostic. Callers use this through the declaration-order
+/// driver and retry the declaration after the dependency resolves.
+///
+/// With a null [forward], elaboration is strictly sequential and reports
+/// the existing permanent errors.
+DeclResult elabDeclWithForward(
+  TopEnv topEnv,
+  SDecl decl, {
+  List<ProofStateBlock>? proofStateSink,
+  ForwardAttempt? forward,
+}) => _elabDecl(topEnv, decl, proofStateSink: proofStateSink, forward: forward);
 
 /// Extract all names defined by a declaration, for poison tracking /
 /// diagnostic contexts.
@@ -9287,6 +9527,7 @@ DeclResult _elabDecl(
   TopEnv topEnv,
   SDecl decl, {
   List<ProofStateBlock>? proofStateSink,
+  ForwardAttempt? forward,
 }) {
   _checkReservedNames(decl);
   _checkDuplicate(topEnv, decl);
@@ -9566,6 +9807,7 @@ DeclResult _elabDecl(
         superclasses,
         levelParams: levelParams,
         metas: metas,
+        forward: forward,
       );
 
     case SImplKind(
@@ -9583,6 +9825,7 @@ DeclResult _elabDecl(
         members,
         levelParams: levelParams,
         metas: metas,
+        forward: forward,
       );
   }
 }
@@ -9676,6 +9919,7 @@ DeclResult _elabTypeclass(
   List<SExpr> superclasses, {
   List<String> levelParams = const <String>[],
   MetaContext? metas,
+  ForwardAttempt? forward,
 }) {
   _validateLevelParams(metas, levelParams, span);
   for (final method in methods) {
@@ -9703,6 +9947,9 @@ DeclResult _elabTypeclass(
     final (parentName, parentArgs) = _typeclassRefSpine(superclassRef);
     final parentInfo = topEnv.classRegistry[parentName];
     if (parentInfo == null) {
+      if (forward != null && forward.candidateClasses.contains(parentName)) {
+        throw DeferredForwardDependency(parentName, superclassRef.span);
+      }
       throw UnknownTypeclass(parentName, superclassRef.span);
     }
     if (parentArgs.length != parentInfo.typeParams.length) {
@@ -11199,6 +11446,7 @@ DeclResult _elabImpl(
   List<SFunKind> members, {
   List<String> levelParams = const <String>[],
   MetaContext? metas,
+  ForwardAttempt? forward,
 }) {
   _validateLevelParams(metas, levelParams, span);
   for (final member in members) {
@@ -11209,6 +11457,9 @@ DeclResult _elabImpl(
   final (className, argExprs) = _typeclassRefSpine(typeclassRef);
   final classInfo = topEnv.classRegistry[className];
   if (classInfo == null) {
+    if (forward != null && forward.candidateClasses.contains(className)) {
+      throw DeferredForwardDependency(className, typeclassRef.span);
+    }
     throw UnknownTypeclass(className, typeclassRef.span);
   }
   if (argExprs.length != classInfo.typeParams.length) {
@@ -11451,17 +11702,28 @@ DeclResult _elabImpl(
       final parentArgs = <Value>[
         for (final term in entry.argumentTerms) eval(term, parentEnv),
       ];
-      superclassDictionaries.add(
-        _findInstanceDictionary(
-          implState,
-          entry.className,
-          VData(entry.className, parentArgs),
-          _InstanceSearchContext.fresh(
-            implState.topEnv.importState.instanceSearchBackstop,
+      try {
+        superclassDictionaries.add(
+          _findInstanceDictionary(
+            implState,
+            entry.className,
+            VData(entry.className, parentArgs),
+            _InstanceSearchContext.fresh(
+              implState.topEnv.importState.instanceSearchBackstop,
+            ),
+            typeclassRef.span,
           ),
-          typeclassRef.span,
-        ),
-      );
+        );
+      } on NoInstanceFound catch (e) {
+        if (forward != null && forward.deferParentInstances) {
+          throw DeferredForwardDependency(
+            e.className,
+            e.span,
+            isParentInstance: true,
+          );
+        }
+        rethrow;
+      }
       superclassInfos.add(implState.topEnv.classRegistry[entry.className]!);
     }
   }

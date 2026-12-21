@@ -159,6 +159,127 @@ val third : Bool := second
         directory.deleteSync(recursive: true);
       }
     });
+
+    test(
+      'editing a later parent class rechecks an earlier dependent class',
+      () {
+        const initial = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] {
+  fun child(x: A): Bool;
+}
+typeclass Parent[A: Type] {
+  fun parent(x: A): Bool;
+}
+impl Parent[Nat] {
+  fun parent(x: Nat): Bool := true_;
+}
+impl Child[Nat] {
+  fun child(x: Nat): Bool := true_;
+}
+''';
+        const changed = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] {
+  fun child(x: A): Bool;
+}
+typeclass Parent[A: Type] {
+  fun parent(x: A): Bool;
+  fun parentAgain(x: A): Bool := parent x;
+}
+impl Parent[Nat] {
+  fun parent(x: Nat): Bool := true_;
+}
+impl Child[Nat] {
+  fun child(x: Nat): Bool := true_;
+}
+''';
+        final session = IncrementalCheckSession(filename: 'forward.doxa');
+        expect(session.update(initial), isA<CheckSuccess>());
+        final output = session.update(changed);
+        expect(output, isA<CheckSuccess>());
+        expect(session.lastRecheckStart, 2);
+        expect(session.lastReusedDeclarationCount, 2);
+        expect(output.toJson(), checkSourceOutput(changed).toJson());
+      },
+    );
+
+    test(
+      'editing a later parent instance rechecks an earlier dependent impl',
+      () {
+        const initial = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+typeclass Ord[A: Type]: Eqb[A] {
+  fun cmp(x: A, y: A): Bool;
+}
+impl Ord[Nat] {
+  fun cmp(x: Nat, y: Nat): Bool := true_;
+}
+impl Eqb[Nat] {
+  fun equals(x: Nat, y: Nat): Bool := true_;
+}
+''';
+        const changed = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Eqb[A: Type] {
+  fun equals(x: A, y: A): Bool;
+}
+typeclass Ord[A: Type]: Eqb[A] {
+  fun cmp(x: A, y: A): Bool;
+}
+impl Ord[Nat] {
+  fun cmp(x: Nat, y: Nat): Bool := true_;
+}
+impl Eqb[Nat] {
+  fun equals(x: Nat, y: Nat): Bool := false_;
+}
+''';
+        final session = IncrementalCheckSession(filename: 'forward-impl.doxa');
+        expect(session.update(initial), isA<CheckSuccess>());
+        final output = session.update(changed);
+        expect(output, isA<CheckSuccess>());
+        expect(session.lastRecheckStart, 4);
+        expect(session.lastReusedDeclarationCount, 4);
+        expect(output.toJson(), checkSourceOutput(changed).toJson());
+      },
+    );
+
+    test(
+      'appending a missing later parent rechecks an earlier failed class',
+      () {
+        const initial = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] {
+  fun child(x: A): Bool;
+}
+''';
+        const added = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Bool : Type { true_ : Bool; false_ : Bool; }
+typeclass Child[A: Type]: Parent[A] {
+  fun child(x: A): Bool;
+}
+typeclass Parent[A: Type] {
+  fun parent(x: A): Bool;
+}
+''';
+        final session = IncrementalCheckSession(filename: 'forward-added.doxa');
+        expect(session.update(initial), isA<CheckFailure>());
+        final output = session.update(added);
+        expect(output, isA<CheckSuccess>());
+        expect(session.lastRecheckStart, 2);
+        expect(session.lastReusedDeclarationCount, 2);
+        expect(output.toJson(), checkSourceOutput(added).toJson());
+      },
+    );
   });
 
   group('IncrementalCheckSession partial semantics', () {

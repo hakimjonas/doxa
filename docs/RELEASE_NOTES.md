@@ -300,9 +300,10 @@ against the strict-subterm rule, and definitions with null core recursion,
 including encoded well-founded recursion, stay on the ordinary typing and
 conversion path. The agreed typeclass-system direction is item 10; pattern
 target matching, specificity-based overlap resolution, cycle-aware search,
-general parent instantiation, and multiple superclasses are implemented, and
-the remaining item 10 work
-is listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
+general parent instantiation, multiple superclasses, postponed typeclass
+obligations, and dependency-order resolution are implemented, and the
+remaining item 10 work (recursive instance methods and explicit priority syntax
+or ordered fallback) is listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## What Doxa does not include
 
@@ -416,8 +417,18 @@ agreed dispositions and the proposed priority map are in
   that parent's type parameter names, with bound value binders shadowing
   same-named parent type parameters and capturing binders renamed. An `impl`
   of a subclass evaluates every parent's argument terms under its target class
-  argument values and resolves each parent dictionary in declaration order at
-  registration, reporting the first missing parent in order. Derived search
+  argument values and resolves each parent dictionary in declaration order,
+  reporting the first missing parent in order. Dependency-order resolution is
+  delivered: a typeclass parent class, an impl class, and direct parent
+  instances may be declared later in the same declaration list, within one
+  list and never across files; pending declarations resolve to a fixpoint in
+  source order while ordinary declarations stay sequential; parent instances
+  retry with fresh search contexts and embed the same parent dictionary in
+  declaration order; unresolved declarations report `UnknownTypeclass` or
+  `NoInstanceFound` at their original spans; a superclass cycle reports
+  `TypeclassUnsupported` at the closing parent reference with the cycle names;
+  and CLI, web, export, import, and incremental checking share the same
+  ordering and diagnostics. Derived search
   iterates each direct subclass's parent entries for the requested class,
   matches that entry's parent argument patterns against the requested parent
   goal's class arguments over one substitution map, and projects that entry's
@@ -435,8 +446,8 @@ agreed dispositions and the proposed priority map are in
   tactic boundary, and rethrows the stored search error when retry fails after
   the goal becomes meta-free; a failed tactic alternative restores the root
   snapshot and discards the constraint and placeholder meta. The remaining
-  typeclass limits are explicit priority syntax or ordered fallback,
-  dependency-order resolution, and recursive instance methods.
+  typeclass limits are explicit priority syntax or ordered fallback and
+  recursive instance methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
@@ -453,12 +464,12 @@ agreed dispositions and the proposed priority map are in
   body does not see the instance being defined; recursion is expressed through
   a top-level `fun`, which is subject to the structural-recursion rule. The
   agreed typeclass-system direction (explicit priority syntax or ordered
-  fallback, dependency-order resolution, and recursive instance methods) is in
+  fallback, and recursive instance methods) is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
   item 10; target pattern matching, specificity-based overlap resolution,
   cycle-aware search with a configurable backstop, general parent
-  instantiation, multiple superclasses, and postponed typeclass obligations
-  are implemented as described above.
+  instantiation, multiple superclasses, postponed typeclass obligations, and
+  dependency-order resolution are implemented as described above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement
