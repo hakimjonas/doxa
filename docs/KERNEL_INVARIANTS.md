@@ -87,13 +87,26 @@ of the constraint store are deterministic.
 ## Postponed constraints
 
 `MetaContext` owns a constraint store with stable allocation ids and a
-sealed `PostponedConstraint` hierarchy. The initial kinds are
-`DeferredUnificationEquation` and `DeferredPatternProblem`; the hierarchy
-leaves room for typeclass obligations without changing the store API. Each
-record carries its quoted left and right terms, their values, conversion
-level, local context, origin span, reason, unsolved metavariable ids, and a
-pending/solved/failed state. A constraint's retry callback re-runs the
-recorded conversion.
+sealed `PostponedConstraint` hierarchy. The kinds are
+`DeferredUnificationEquation`, `DeferredPatternProblem`,
+`DeferredLevelConstraint` (equation or inequality), and
+`DeferredTypeclassObligation`. Each unification or pattern record carries its
+quoted left and right terms, their values, conversion level, local context,
+origin span, reason, unsolved metavariable ids, and a pending/solved/failed
+state; its retry callback re-runs the recorded conversion. A level constraint
+carries its two levels, relation, and unsolved level metavariable ids. A
+`DeferredTypeclassObligation` carries the class name, quoted goal term and
+level, recorded local context, placeholder dictionary metavariable id, origin
+span, unsolved metavariable ids, and a mutable opaque failure field for a
+definite search error; its retry materializes the goal with solved
+metavariables visible, stays pending while any unsolved term metavariable
+remains, and otherwise runs instance search with a fresh search context and
+the configured backstop at the recorded local context and origin span. On
+success it closes the found dictionary over that context with
+`closeTermOverCtx`, solves the placeholder metavariable, and removes the
+constraint. A placeholder meta is allocated with the implicit-meta closure
+discipline, used in the elaborated term, and inlined to the actual dictionary
+term before the declaration is stored.
 
 `conv` and `subtype` return `ConvPostponed` for an undecided equation
 instead of `ConvOk`. Conversion frames propagate a postponed sub-result
@@ -116,19 +129,30 @@ captures the entry length, solved solutions, the constraint list, each
 constraint's state, the next constraint id, and the solve epoch; `restore`
 truncates entries and constraints, restores states and ids, and is used by
 tactic alternatives and speculative probes so a failed attempt rolls back
-both metas and constraints.
+both metas and constraints. Restoring a typeclass constraint returns it to
+pending and clears its recorded failure state; placeholder metas follow the
+same journaled meta snapshot and restore rules as other term metas.
 
 At `checkDeclResult`, `_finishDeclBindings` drains the store and rejects the
 first unresolved constraint by allocation id before bindings are finalized
-or installed: a failed constraint becomes a normal `TypeMismatch` with its
-origin span, and a pending constraint becomes
+or installed: a failed unification or pattern constraint becomes a normal
+`TypeMismatch` with its origin span, and a pending one becomes
 `UnsolvedPostponedConstraint` with its kind, rendered left and right terms,
-unsolved meta ids, and origin span. `_checkExpr` and `_inferExpr` publish the
+unsolved meta ids, and origin span. A failed level constraint becomes
+`LevelConstraintFailed` or `UnsolvedLevelMeta`; a pending one becomes
+`UnsolvedLevelConstraint`. A pending `DeferredTypeclassObligation` becomes
+`UnsolvedTypeclassObligation` with its class name, rendered materialized
+target, currently unsolved metavariable ids, and origin span; a failed one
+rethrows its stored search error (`NoInstanceFound`, `OverlappingInstances`,
+`InstanceSearchCycle`, or `InstanceSearchDepthExceeded`) with the materialized
+target and origin span. `_checkExpr` and `_inferExpr` publish the
 innermost expression span on the meta context so a constraint's origin is
 the source site that created it; `withSpan` preserves an existing non-synthetic
-span. The tactic block checks unresolved constraints after a successful
-alternative in the same way it checks unsolved metas, and restores the root
-snapshot after a failed alternative. The meta-solution audit and
+span. The tactic block checks unresolved typeclass obligations and other
+postponed constraints after a successful alternative before reporting the
+placeholder metavariable as a generic unsolved meta, and restores the root
+snapshot after a failed alternative, discarding the constraint and placeholder
+meta. The meta-solution audit and
 `InvalidMetaSolution` path stay separate: an unsolved constraint is not
 reported as an invalid solved meta.
 

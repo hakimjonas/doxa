@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:doxa/src/source.dart';
 import 'package:doxa_tooling/src/export.dart';
+import 'package:doxa_tooling/src/output.dart' show CheckFailure, CheckSuccess;
+import 'package:doxa_tooling/src/web_check.dart' show checkSourceOutput;
 import 'package:test/test.dart';
 
 import '../bin/doxa.dart' show checkSource;
@@ -253,6 +255,27 @@ impl Default[Nat] {
       expect(r.code, 1);
       expect(r.stderr, contains('unknown typeclass'));
       expect(r.stderr, contains('"Default"'));
+    });
+
+    test('an unsolved typeclass obligation maps to its web error kind', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+typeclass Tag[A: Type] {
+  fun tag(): Nat;
+}
+impl Tag[Nat] {
+  fun tag(): Nat := succ zero;
+}
+val bad : Nat := Tag.tag
+''';
+      final output = checkSourceOutput(src, filename: 'test.doxa');
+      final errors = switch (output) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a check failure'),
+      };
+      expect(errors, hasLength(1));
+      expect(errors.single.kind, 'unsolved_typeclass_obligation');
+      expect(errors.single.message, contains('unsolved typeclass obligation'));
     });
   });
 }

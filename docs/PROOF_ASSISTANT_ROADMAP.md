@@ -25,15 +25,15 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-20)
+## Current position (2026-12-21)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1173 | `cd doxa && dart test` |
-| Tooling tests | 1117 | `cd doxa_tooling && dart test` |
+| Kernel tests | 1187 | `cd doxa && dart test` |
+| Tooling tests | 1118 | `cd doxa_tooling && dart test` |
 | Checker tests | 154 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
@@ -167,7 +167,8 @@ Remaining audit boundary:
 
 - General pattern unification is implemented for the Miller pattern fragment
   (arbitrary distinct-variable spines, flex-flex intersection and pruning,
-  postponed constraints), with declaration and tactic boundary diagnostics
+  postponed constraints, and deferred typeclass obligations), with declaration
+  and tactic boundary diagnostics
   (`docs/KERNEL_INVARIANTS.md`). Full higher-order unification outside the
   pattern fragment remains a principled undecidable boundary.
 
@@ -211,6 +212,7 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 | camelCase naming pass | **Done** |
 | Default method bodies | **Done** (`doxa/test/typeclass_elab_test.dart:615`) |
 | Multi-parameter classes | **Done** |
+| Postponed typeclass obligations | **Done** (shared postponed-constraint store, placeholder dictionary metas, retry after metavariable resolution, `UnsolvedTypeclassObligation` boundary diagnostic, snapshot/restore) |
 
 ---
 

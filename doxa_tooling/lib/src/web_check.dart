@@ -925,6 +925,7 @@ String _elabErrorKind(ElabError error) => switch (error) {
   UnsolvedLevelConstraint _ => 'unsolved_level_constraint',
   UnsolvedLevelMeta _ => 'unsolved_level_meta',
   UnsolvedPostponedConstraint _ => 'unsolved_postponed_constraint',
+  UnsolvedTypeclassObligation _ => 'unsolved_typeclass_obligation',
   TacticIncomplete _ => 'tactic_incomplete',
   NoInstanceFound _ => 'no_instance_found',
   OverlappingInstances _ => 'overlapping_instances',

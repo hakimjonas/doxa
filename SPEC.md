@@ -250,7 +250,7 @@ The number-theory layer is in the rational fragment in
 `rational.doxa` imports `natTheory.doxa`, `caseStudy.doxa`, and
 `numberTheory.doxa`.
 
-Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments. A constructor application in argument position solves its data parameters from the enclosing Pi domain when that domain is a data type whose parameter prefix contains no unsolved metavariables, before the constructor's explicit arguments are checked.
+Function declarations accept explicit type parameters in `[...]`, implicit type parameters in `{...}`, and value parameters in `(...)`. An explicit group may state `&`-separated constraints. Value parameters are comma-separated and have type annotations. At a call site, elaboration inserts metavariables for omitted implicit arguments. A constructor application in argument position solves its data parameters from the enclosing Pi domain when that domain is a data type whose parameter prefix contains no unsolved metavariables, before the constructor's explicit arguments are checked. A class dictionary implicit whose class target still contains an unsolved term metavariable is recorded in the postponed-constraint store and retried when metavariables are solved, as described under Typeclasses.
 
 ```doxa
 fun id[A: Type](x: A): A := x
@@ -862,20 +862,36 @@ applies the dictionary field to the explicit arguments.
 A class projection with no explicit method binders after the class parameters
 checks against a known expected type before the dictionary is resolved. The
 expected type determines the class parameters from the projection's result
-type. A local dictionary or constrained parameter can determine an undetermined
-class parameter before the search fails; otherwise the dictionary comes from
-instance search on the solved target, with the local dictionary first. Where
-implicit insertion runs and a class parameter is not determined by the expected
-type or a local dictionary, the search reports `NoInstanceFound` instead of
-choosing an instance. A class with several parameters solves the parameters
-the expected type determines and does not guess the rest. An unannotated
-projection reference such as `val ref := Monoid.one` keeps the projection's
-implicit Pi type and runs no search. A method declared with an arrow result
-type, such as `fun id(): A -> A`, has its leading arrow read as an explicit
-method binder, so its projection has an explicit method binder and the existing
+type. A local dictionary or constrained parameter keeps precedence and can
+determine an undetermined class parameter before search. When no local
+dictionary supplies the dictionary and the class target still contains an
+unsolved term metavariable anywhere in its class arguments, elaboration does
+not search yet: it allocates a placeholder dictionary metavariable for the
+class dictionary type, uses it in the elaborated term, and records a
+`DeferredTypeclassObligation` in the postponed-constraint store. A later
+argument, expected type, or conversion that solves the metavariables
+materializes the goal and retries the search. A goal that is already
+meta-free keeps the existing immediate search and diagnostics. A pending
+obligation at a declaration or successful tactic boundary reports
+`UnsolvedTypeclassObligation` naming the class, the rendered target, the
+currently unsolved metavariable ids, and the obligation's origin span; a retry
+that fails after the goal becomes meta-free reports the stored search error
+(`NoInstanceFound`, `OverlappingInstances`, `InstanceSearchCycle`, or
+`InstanceSearchDepthExceeded`) with the materialized target and origin span.
+On success the found dictionary is closed over the recorded local context,
+solved into the placeholder, and inlined to the dictionary term before the
+declaration is stored. A class with several parameters solves the parameters
+the expected type determines and defers or reports only what remains; it does
+not guess. An unannotated projection reference such as
+`val ref := Monoid.one` keeps the projection's implicit Pi type and runs no
+search. A method declared with an arrow result type, such as
+`fun id(): A -> A`, has its leading arrow read as an explicit method binder,
+so its projection has an explicit method binder and the existing
 `TypeMismatch` remains. A projection with explicit method binders keeps the
 application rule: the explicit arguments solve the class parameters first, and
-the dictionary follows.
+the dictionary follows; when that trailing dictionary is inserted while its
+class target still contains unsolved metavariables, it is deferred the same
+way.
 
 ### Projection names
 
@@ -1252,8 +1268,20 @@ names the class and the target type; a failed inner constraint names the inner
 class and inner type. A non-cyclic chain that exhausts the configured
 `ImportState.instanceSearchBackstop`, which defaults to
 `defaultInstanceSearchBackstop = 64`, reports `InstanceSearchDepthExceeded`
-with the configured backstop value. The elaborator does not defer the
-dictionary through an unsolved metavariable.
+with the configured backstop value. At a top-level dictionary-resolution site,
+after checking local dictionaries, a class target that still contains an
+unsolved term metavariable anywhere in its class arguments is not searched:
+the elaborator allocates a placeholder dictionary metavariable for the class
+dictionary type, records a `DeferredTypeclassObligation` in the
+postponed-constraint store, and retries when metavariables are solved. Once the
+goal is meta-free, ordinary instance search runs with a fresh search context
+and the configured backstop, at the recorded local context and origin span; a
+missing direct or derived instance becomes `NoInstanceFound` with the
+materialized target, and overlapping, cycle, and backstop failures keep their
+named diagnostics. A pending obligation at a boundary is
+`UnsolvedTypeclassObligation`; a failed obligation becomes the stored search
+error. The same deferral applies to implicit insertion and expected-type
+projection checks.
 
 An `impl` may declare its own type parameters between `impl` and the class
 reference, using the same group syntax as `fun`. A parameter group is
