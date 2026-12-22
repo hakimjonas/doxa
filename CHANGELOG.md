@@ -45,6 +45,18 @@ project is ready.
   `doxa/test/infix_test.dart` comment. The checked-in `rational-v1` and
   `stdlib` export hashes, core hashes, trust manifests, statement lock, audit
   results, and independent-checker results are unchanged.
+- Follow-up correctness fixes: lowered helpers carry the instance level
+  parameters and their references supply level arguments; helper overlay
+  entries are replaced with actual guarded entries after lowering, and
+  `checkDeclResult` evaluates helper entries so later field types and laws see
+  the guarded value; implicit insertion and expected-type projection matching
+  solve goal class metavariables against the current instance target before
+  deferral; qualified later-method references let local dictionaries select
+  before rejecting; instance `decreases` validates that named measure
+  parameters have type `Nat`; documentation records that the current method's
+  bare name defers to a top-level binding while `Class.method` forces
+  self-recursion. `AGENTS.md` records the `doxa_checker` dependency install
+  needed by the tooling suite.
 
 **Dependency-order typeclass resolution (item 10, increment 7)**
 

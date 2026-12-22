@@ -435,6 +435,150 @@ val r : Bool := pick (cons zero nil)
       expect(_helpersFor(env, 'pick'), isEmpty);
     });
 
+    test('a local dictionary resolves a qualified later-method name first', () {
+      final env = _check('''
+typeclass Box[A: Type] {
+  fun pick(x: A): Bool;
+  fun later(x: A): Bool;
+}
+impl Box[Nat] {
+  fun pick(x: Nat): Bool := false_;
+  fun later(x: Nat): Bool := true_;
+}
+impl [A: Box] Box[List A] {
+  fun pick(xs: List A): Bool := match xs {
+    case nil => false_
+    case cons h _ => Box.later h
+  };
+  fun later(xs: List A): Bool := false_;
+}
+val r : Bool := pick (cons zero nil)
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      expect(_helpersFor(env, 'pick'), isEmpty);
+    });
+
+    test('a class law after a recursive method and a later method field '
+        'type see the guarded helper value', () {
+      final env = _check('''
+data Eq[A: Type] : A -> A -> Prop {
+  refl : (x: A) -> Eq A x x;
+}
+typeclass C[A: Type] {
+  fun f(x: Nat): Nat;
+  fun law(): Eq Nat (f zero) zero;
+  fun later(): Eq Nat (f (succ zero)) zero;
+}
+impl C[Nat] {
+  fun f(x: Nat): Nat {struct x} := match x {
+    case zero => zero
+    case succ k => f k
+  };
+  fun law(): Eq Nat (f zero) zero := refl zero;
+  fun later(): Eq Nat (f (succ zero)) zero := refl zero;
+}
+''');
+
+      expect(_helpersFor(env, 'f'), hasLength(1));
+      expect(_helpersFor(env, 'law'), isEmpty);
+      expect(_helpersFor(env, 'later'), isEmpty);
+    });
+
+    test('a recursive method whose class parameter is independent of its '
+        'arguments solves the class parameter from the current instance', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(n: Nat): Bool;
+}
+impl C[Nat] {
+  fun f(n: Nat): Bool {struct n} := match n {
+    case zero => true_
+    case succ k => f k
+  };
+}
+fun via[A: C](n: Nat): Bool := f n
+val r : Bool := via Nat (succ (succ zero))
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      final helper = _helpersFor(env, 'f').single;
+      expect(helper.recDecreasingArg, 0);
+      expect(helper.recArity, 1);
+    });
+
+    test('a decreases recursive method with an independent class parameter '
+        'passes termination and reduces', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(n: Nat): Bool;
+}
+impl C[Nat] {
+  fun f(n: Nat): Bool decreases (n) := match n {
+    case zero => true_
+    case succ k => f k
+  };
+}
+fun via[A: C](n: Nat): Bool := f n
+val r : Bool := via Nat (succ (succ zero))
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      expect(_helpersFor(env, 'f').single.recDecreasingArg, 0);
+    });
+
+    test('a multi-parameter class with an unfixed target parameter selects the '
+        'current instance for a recursive call', () {
+      final env = _check('''
+typeclass P[A: Type, B: Type] {
+  fun f(n: Nat): Bool;
+}
+impl P[Nat, Bool] {
+  fun f(n: Nat): Bool {struct n} := match n {
+    case zero => true_
+    case succ k => f k
+  };
+}
+fun use(d: P Nat Bool, n: Nat): Bool := f n
+val r : Bool := use _impl_P_Nat_Bool (succ (succ zero))
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'true_');
+      expect(_helpersFor(env, 'f'), hasLength(1));
+    });
+
+    test('a non-loop current-method bare name defers to a top-level binding '
+        'while Class.method forces recursion', () {
+      final shadowed = _check('''
+fun f(x: Nat): Nat := succ zero
+typeclass C[A: Type] {
+  fun f(x: A): A;
+}
+impl C[Nat] {
+  fun f(x: Nat): Nat := f x;
+}
+val r : Nat := C.f zero
+''');
+      expect(_ctorName(_evalBinding(shadowed, 'r')), 'succ');
+      expect(_helpersFor(shadowed, 'f'), isEmpty);
+
+      final forced = _check('''
+fun f(x: Nat): Nat := succ zero
+typeclass D[A: Type] {
+  fun f(x: A): A;
+}
+impl D[Nat] {
+  fun f(x: Nat): Nat {struct x} := match x {
+    case zero => zero
+    case succ k => D.f k
+  };
+}
+val r : Nat := D.f (succ (succ zero))
+''');
+      expect(_ctorName(_evalBinding(forced, 'r')), 'zero');
+      expect(_helpersFor(forced, 'f'), hasLength(1));
+    });
+
     test('a non-structural self-call reports NonStructuralRecursion at the '
         'call span', () {
       const source = '''
@@ -615,6 +759,33 @@ impl C[Nat] {
           isA<DecreasesUnsupportedMeasure>()
               .having((e) => e.funName, 'funName', 'f')
               .having((e) => e.reason, 'reason', contains('decreasing_by')),
+        ),
+      );
+    });
+
+    test('a non-Nat decreases parameter reports '
+        'DecreasesUnsupportedMeasure', () {
+      expect(
+        () => _check('''
+data Tree : Type { leaf : Tree; node : Tree -> Tree; }
+typeclass C[A: Type] {
+  fun f(x: A): Nat;
+}
+impl C[Tree] {
+  fun f(t: Tree): Nat decreases (t) := match t {
+    case leaf => zero
+    case node child => f child
+  };
+}
+'''),
+        throwsA(
+          isA<DecreasesUnsupportedMeasure>()
+              .having((e) => e.funName, 'funName', 'f')
+              .having(
+                (e) => e.reason,
+                'reason',
+                contains('measure parameter `t` must have type Nat'),
+              ),
         ),
       );
     });

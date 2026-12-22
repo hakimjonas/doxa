@@ -25,15 +25,15 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-21)
+## Current position (2026-12-22)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1245 | `cd doxa && dart test` |
-| Tooling tests | 1140 | `cd doxa_tooling && dart test` |
+| Kernel tests | 1252 | `cd doxa && dart test` |
+| Tooling tests | 1141 | `cd doxa_tooling && dart test` |
 | Checker tests | 154 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |

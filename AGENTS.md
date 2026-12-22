@@ -25,6 +25,10 @@ dart run doxa_tooling/bin/doxa.dart check <file>    # check a single .doxa file
 dart analyze                  # static analysis (the package you are in)
 ```
 
+The tooling suite invokes the independent checker from
+`doxa_tooling/test/recursive_instance_test.dart`, so run `dart pub get` in
+`doxa_checker/` before the tooling tests, matching the CI `doxa-core` job.
+
 ### Eldarator eliminators — reference
 
 `Bool.ind` takes 4 positional arguments: `motive, trueCase, falseCase, scrutinee`.
@@ -196,7 +200,9 @@ done
 # 5. Kernel tests
 (cd doxa && dart test)
 
-# 6. Tooling tests
+# 6. Tooling tests (install doxa_checker deps first: the tooling suite invokes
+# the independent checker)
+(cd doxa_checker && dart pub get)
 (cd doxa_tooling && dart test)
 
 # 7. Standard-library package tests

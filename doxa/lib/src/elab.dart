@@ -2408,6 +2408,29 @@ final class _InstanceMethodScope {
   /// Deterministic top-level helper name reserved for this method.
   final String helperName;
 
+  /// Level arguments for references to the helper binding.
+  final List<Level> helperLevels;
+
+  /// Pending source spans for class-qualified references to later methods
+  /// of the current class, recorded at name resolution and consumed when the
+  /// implicit dictionary is selected. Local dictionary selection discards
+  /// the span; current-instance selection uses it for the diagnostic.
+  final Map<String, List<DoxaSpan>> _qualifiedLaterSpans = {};
+
+  /// Record a qualified later-method reference span for [methodName].
+  void pushQualifiedLaterSpan(String methodName, DoxaSpan span) {
+    (_qualifiedLaterSpans[methodName] ??= <DoxaSpan>[]).add(span);
+  }
+
+  /// Remove and return the most recent qualified later-method span.
+  DoxaSpan? popQualifiedLaterSpan(String methodName) {
+    final spans = _qualifiedLaterSpans[methodName];
+    if (spans == null || spans.isEmpty) return null;
+    final span = spans.removeLast();
+    if (spans.isEmpty) _qualifiedLaterSpans.remove(methodName);
+    return span;
+  }
+
   /// Whether any reference in the body resolved through the current
   /// instance (self recursion or an earlier method).
   bool usedCurrentInstance = false;
@@ -2433,6 +2456,7 @@ final class _InstanceMethodScope {
     required this.earlierFieldTypes,
     required this.currentFieldType,
     required this.helperName,
+    required this.helperLevels,
   });
 }
 
@@ -3123,28 +3147,19 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
   );
   if (group == null) {
     if (hasInstanceHelpers) {
-      // Instance methods with lowered helpers: install a stub for every
-      // helper binding before checking the instance binding and the
-      // non-recursive helpers, so a dictionary field or a helper body
-      // resolves its helper references with the declared type.
+      // Non-recursive helpers: evaluate their actual guarded entries and
+      // install them before checking the instance binding and helpers, so
+      // a later field type or body sees the helper's value, not a neutral.
       final baseCtx = _ctxWithMetas(topEnv.toCtx(), metas);
-      final stubs = <String, TopBindingEntry>{};
-      for (final b in result.bindings) {
-        if (b.instanceHelperMethod == null) continue;
-        final typeV = eval(b.type, baseCtx.env);
-        stubs[b.name] = TopBindingEntry(
-          typeV,
-          VNeutral(NTop(b.name)),
-          isOpaque: b.isOpaque,
-          levelParamCount: b.levelParams.length,
-          declaredType: b.type,
-          declaredTerm: b.term,
-        );
-      }
-      final ctx = _ctxWithTopBindings(baseCtx, stubs, metas: metas);
+      final entries = _instanceHelperEntries(topEnv, result.bindings, metas);
+      final ctx = _ctxWithTopBindings(baseCtx, entries, metas: metas);
       for (final binding in result.bindings) {
+        final term =
+            metas != null
+                ? inlineSolvedMetas(binding.term, metas)
+                : binding.term;
         final expectedV = eval(binding.type, ctx.env);
-        check(ctx, binding.term, expectedV);
+        check(ctx, term, expectedV);
       }
       return _finishDeclBindings(result.bindings, metas);
     }
@@ -3223,38 +3238,41 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
   // body resolve consistently.
   if (hasInstanceHelpers) {
     final baseCtx = topEnv.toCtx();
-    final stubs = <String, TopBindingEntry>{};
-    for (final m in group.members) {
-      final binding = result.bindings[m.bindingIndex];
-      final typeV = eval(binding.type, baseCtx.env);
-      stubs[binding.name] = TopBindingEntry(
-        typeV,
-        VNeutral(NTop(binding.name)),
-        isOpaque: binding.isOpaque,
-        levelParamCount: binding.levelParams.length,
-        declaredType: binding.type,
-        declaredTerm: binding.term,
-      );
-    }
-    for (final binding in result.bindings) {
-      if (binding.instanceHelperMethod == null) continue;
-      if (stubs.containsKey(binding.name)) continue;
-      final typeV = eval(binding.type, baseCtx.env);
-      stubs[binding.name] = TopBindingEntry(
-        typeV,
-        VNeutral(NTop(binding.name)),
-        isOpaque: binding.isOpaque,
-        levelParamCount: binding.levelParams.length,
-        declaredType: binding.type,
-        declaredTerm: binding.term,
-      );
-    }
+    final actualEntries = _instanceHelperEntries(
+      topEnv,
+      result.bindings,
+      metas,
+    );
+    final groupIndices = {for (final m in group.members) m.bindingIndex};
+    final stubs = <String, TopBindingEntry>{
+      ...actualEntries,
+      for (final m in group.members)
+        result.bindings[m.bindingIndex].name: TopBindingEntry(
+          eval(result.bindings[m.bindingIndex].type, baseCtx.env),
+          VNeutral(NTop(result.bindings[m.bindingIndex].name)),
+          isOpaque: result.bindings[m.bindingIndex].isOpaque,
+          levelParamCount: result.bindings[m.bindingIndex].levelParams.length,
+          declaredType: result.bindings[m.bindingIndex].type,
+          declaredTerm: result.bindings[m.bindingIndex].term,
+        ),
+    };
     final groupCtx = _ctxWithTopBindings(baseCtx, stubs, metas: metas);
-    for (final binding in result.bindings) {
+    for (var i = 0; i < result.bindings.length; i++) {
+      if (!groupIndices.contains(i)) continue;
+      final binding = result.bindings[i];
       final term =
           metas != null ? inlineSolvedMetas(binding.term, metas) : binding.term;
       final expectedV = eval(binding.type, groupCtx.env);
       check(groupCtx, term, expectedV);
+    }
+    final actualCtx = _ctxWithTopBindings(baseCtx, actualEntries, metas: metas);
+    for (var i = 0; i < result.bindings.length; i++) {
+      if (groupIndices.contains(i)) continue;
+      final binding = result.bindings[i];
+      final term =
+          metas != null ? inlineSolvedMetas(binding.term, metas) : binding.term;
+      final expectedV = eval(binding.type, actualCtx.env);
+      check(actualCtx, term, expectedV);
     }
     return _finishDeclBindings(result.bindings, metas);
   }
@@ -3290,7 +3308,47 @@ List<TopBinding> checkDeclResult(TopEnv topEnv, DeclResult result) {
   return _finishDeclBindings(result.bindings, metas);
 }
 
-/// Audit every solved term-meta's solution against the type recorded
+/// Evaluate the actual guarded entries for instance helper bindings in
+/// binding order, installing each into the mutable top-binding map its
+/// closures capture so self recursion sees the guarded helper and later
+/// helpers see earlier ones.
+Map<String, TopBindingEntry> _instanceHelperEntries(
+  TopEnv topEnv,
+  List<TopBinding> bindings,
+  MetaContext? metas,
+) {
+  final baseEntries = topEnv._evaluatedEntries();
+  final result = <String, TopBindingEntry>{};
+  for (final binding in bindings) {
+    if (binding.instanceHelperMethod == null) continue;
+    final entries = <String, TopBindingEntry>{...baseEntries, ...result};
+    final env = ENil.withRegistries(
+      dataDecls: topEnv.dataDecls,
+      topBindings: entries,
+      metas: metas,
+    );
+    final term =
+        metas != null ? inlineSolvedMetas(binding.term, metas) : binding.term;
+    final typeTerm =
+        metas != null ? inlineSolvedMetas(binding.type, metas) : binding.type;
+    final valueV = eval(term, env);
+    final typeV = eval(typeTerm, env);
+    final entry = TopBindingEntry(
+      typeV,
+      valueV,
+      recDecreasingArg: binding.recDecreasingArg,
+      recArity: binding.recArity,
+      isOpaque: binding.isOpaque,
+      levelParamCount: binding.levelParams.length,
+      declaredType: typeTerm,
+      declaredTerm: term,
+    );
+    entries[binding.name] = entry;
+    result[binding.name] = entry;
+  }
+  return result;
+}
+
 /// when the meta was created, then inline the solutions and return the
 /// finalized bindings.
 ///
@@ -4968,7 +5026,6 @@ Value _instantiateTopType(
       // shadowed. A method inherited from a parent resolves to the
       // parent's projection, which is where the dictionary field lives.
       if (qualName != null) {
-        _rejectQualifiedLaterInstanceMethod(state, qualName, name, expr.span);
         final declaredClasses = _declaringClasses(
           state.topEnv.classRegistry,
           qualName,
@@ -4983,6 +5040,13 @@ Value _instantiateTopType(
           final qualified = '${declaredClasses.single}.$name';
           final entry = state.ctx.env.lookupTop(qualified);
           if (entry != null) {
+            final scope = state.instanceScope;
+            if (scope != null && qualName == scope.className) {
+              final index = scope.methodIndex[name];
+              if (index != null && index > scope.currentIndex) {
+                scope.pushQualifiedLaterSpan(name, expr.span);
+              }
+            }
             final binding = _elabTopBindingByName(state.topEnv, qualified);
             final levels = _referenceLevels(
               state,
@@ -5916,7 +5980,6 @@ _ProjectionRef? _resolveProjectionRef(_ElabState state, SExpr expr) {
         qualifierName = qualName;
       }
     }
-    _rejectQualifiedLaterInstanceMethod(state, qualName, kind.name, expr.span);
     final declared = _declaringClasses(
       state.topEnv.classRegistry,
       qualName,
@@ -6045,11 +6108,8 @@ Term? _checkClassProjection(_ElabState state, SExpr expr, Value expected) {
   if (localIndex != null) {
     dictionary = TBound(localIndex);
   } else if (state.instanceScope != null &&
-      !solvedParams.any(
-        (value) => _containsUnsolvedMetaPrecise(state, value),
-      ) &&
-      _currentInstanceMatchesGoal(state, target) &&
-      state.instanceScope!.methodIndex.containsKey(ref.methodName)) {
+      state.instanceScope!.methodIndex.containsKey(ref.methodName) &&
+      _currentInstanceMatchesGoal(state, target)) {
     direct = _selectCurrentInstanceMethod(state, ref.methodName, expr.span);
     dictionary = const TUnknown();
   } else if (solvedParams.any(
@@ -7270,6 +7330,26 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
       // This is checked before the global table so `[A: Eqb]` resolves
       // to its own implicit dictionary even when a concrete instance
       // exists for the type that the local parameter later stands for.
+      final (head, args) = _termAppSpine(curT);
+      String? projectionMethod;
+      if (head is TTop) {
+        final dot = head.name.indexOf('.');
+        if (dot > 0 && head.name.substring(0, dot) == className) {
+          final methodName = head.name.substring(dot + 1);
+          if (state.instanceScope?.className == className &&
+              state.instanceScope!.methodIndex.containsKey(methodName)) {
+            projectionMethod = methodName;
+          }
+        }
+      }
+      DoxaSpan? qualifiedLaterSpan;
+      if (projectionMethod != null && state.instanceScope != null) {
+        final scope = state.instanceScope!;
+        final methodIndex = scope.methodIndex[projectionMethod]!;
+        if (methodIndex > scope.currentIndex) {
+          qualifiedLaterSpan = scope.popQualifiedLaterSpan(projectionMethod);
+        }
+      }
       final localIndex = _localDictionaryIndex(state, className, domain);
       final Term dictionary;
       if (localIndex != null) {
@@ -7278,6 +7358,35 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
         final target = VData(domain.name, [
           for (final arg in domain.args) _forceInstanceArg(state, arg),
         ], levels: domain.levels);
+        ({Term term, Value type})? direct;
+        if (projectionMethod != null &&
+            state.instanceScope != null &&
+            _currentInstanceMatchesGoal(state, target)) {
+          final selected = _selectCurrentInstanceMethod(
+            state,
+            projectionMethod,
+            qualifiedLaterSpan ?? span,
+          );
+          final typeArgCount = classInfo.typeParams.length;
+          if (selected != null && args.length >= typeArgCount) {
+            var t = selected.term;
+            var v = selected.type;
+            for (final arg in args.skip(typeArgCount)) {
+              t = TApp(t, arg);
+              if (v is VPi) {
+                v = _evalPiCodomain(state, v, eval(arg, state.ctx.env));
+              } else {
+                v = const VUnknown();
+              }
+            }
+            direct = (term: t, type: v);
+          }
+        }
+        if (direct != null) {
+          curT = direct.term;
+          curV = direct.type;
+          continue;
+        }
         if (target.args.any(
           (arg) => _containsUnsolvedMetaPrecise(state, arg),
         )) {
@@ -7296,43 +7405,6 @@ Term ctorSignatureTerm(DataDecl d, CtorDecl c) {
           );
           dictionary = placeholderTerm;
         } else {
-          ({Term term, Value type})? direct;
-          if (state.instanceScope != null &&
-              _currentInstanceMatchesGoal(state, target)) {
-            final (head, args) = _termAppSpine(curT);
-            if (head is TTop) {
-              final dot = head.name.indexOf('.');
-              if (dot > 0 && head.name.substring(0, dot) == className) {
-                final methodName = head.name.substring(dot + 1);
-                if (state.instanceScope!.methodIndex.containsKey(methodName)) {
-                  final selected = _selectCurrentInstanceMethod(
-                    state,
-                    methodName,
-                    span,
-                  );
-                  final typeArgCount = classInfo.typeParams.length;
-                  if (selected != null && args.length >= typeArgCount) {
-                    var t = selected.term;
-                    var v = selected.type;
-                    for (final arg in args.skip(typeArgCount)) {
-                      t = TApp(t, arg);
-                      if (v is VPi) {
-                        v = _evalPiCodomain(state, v, eval(arg, state.ctx.env));
-                      } else {
-                        v = const VUnknown();
-                      }
-                    }
-                    direct = (term: t, type: v);
-                  }
-                }
-              }
-            }
-          }
-          if (direct != null) {
-            curT = direct.term;
-            curV = direct.type;
-            continue;
-          }
           final found = _searchInstance(
             state,
             classInfo,
@@ -7812,8 +7884,13 @@ Term _shiftFreeBound(Term term, int amount) {
 
 /// Build the application of helper [helperName] to the [count] leading
 /// instance binders at context depth [level].
-Term _helperApplicationTerm(String helperName, int level, int count) {
-  Term result = TTop(helperName);
+Term _helperApplicationTerm(
+  String helperName,
+  int level,
+  int count, {
+  List<Level> levels = const <Level>[],
+}) {
+  Term result = TTop(helperName, levels: levels);
   for (var i = 0; i < count; i++) {
     result = TApp(result, TBound(level - 1 - i));
   }
@@ -7960,22 +8037,6 @@ String? _resolveBareClassMethod(
   return topIndex < 0 ? _resolveUniqueClassMethod(state, name, span) : null;
 }
 
-/// Reject a class-qualified reference to a later method of the current
-/// class inside an instance method body.
-void _rejectQualifiedLaterInstanceMethod(
-  _ElabState state,
-  String? qualifierName,
-  String methodName,
-  DoxaSpan span,
-) {
-  final scope = state.instanceScope;
-  if (scope == null || qualifierName != scope.className) return;
-  final index = scope.methodIndex[methodName];
-  if (index != null && index > scope.currentIndex) {
-    throw _laterInstanceMethodError(scope, methodName, span);
-  }
-}
-
 /// Whether [goal] names the class and target of the current instance.
 bool _currentInstanceMatchesGoal(_ElabState state, VData goal) {
   final scope = state.instanceScope;
@@ -7985,8 +8046,8 @@ bool _currentInstanceMatchesGoal(_ElabState state, VData goal) {
     return false;
   }
   final metas = state.ctx.metas;
+  final snapshot = metas?.snapshot();
   for (var i = 0; i < goal.args.length; i++) {
-    final snapshot = metas?.snapshot();
     final result = subtype(
       state.ctx.level,
       _forceInstanceArg(state, goal.args[i]),
@@ -8029,6 +8090,7 @@ List<Value>? _instanceArgValues(_ElabState state) =>
         scope.helperName,
         state.ctx.level,
         scope.implBinderCount,
+        levels: scope.helperLevels,
       ),
       type: scope.currentFieldType,
     );
@@ -12425,6 +12487,9 @@ DeclResult _elabImpl(
   final helperEntries = <String, TopBindingEntry>{};
   final helperSourceKinds = <String, SFunKind>{};
   final implBinderCount = implBinders.length;
+  final helperLevels = <Level>[
+    for (var i = 0; i < levelParams.length; i++) LVar(i),
+  ];
   final classMethodIndex = <String, int>{
     for (var i = 0; i < classMethodNames.length; i++) classMethodNames[i]: i,
   };
@@ -12464,7 +12529,13 @@ DeclResult _elabImpl(
     }
     Env fieldEnv = ENil.withRegistries(
       dataDecls: implState.topEnv.dataDecls,
-      topBindings: implState.ctx.env.topBindings,
+      topBindings:
+          helperEntries.isEmpty
+              ? implState.ctx.env.topBindings
+              : <String, TopBindingEntry>{
+                ...implState.ctx.env.topBindings,
+                ...helperEntries,
+              },
     );
     for (var i = 0; i < classInfo.typeParams.length; i++) {
       fieldEnv = fieldEnv.extend(argValues[i]);
@@ -12518,8 +12589,9 @@ DeclResult _elabImpl(
       );
       helperEntries[helperName] = TopBindingEntry(
         helperTypeValue,
-        VNeutral(NTop(helperName)),
+        VNeutral(NTop(helperName, levels: helperLevels)),
         isOpaque: true,
+        levelParamCount: levelParams.length,
         declaredType: helperType,
         declaredTerm: const TUnknown(),
       );
@@ -12536,6 +12608,7 @@ DeclResult _elabImpl(
         earlierFieldTypes: Map<String, Value>.of(methodFieldTypes),
         currentFieldType: fieldType,
         helperName: helperName,
+        helperLevels: helperLevels,
       );
       Term built;
       try {
@@ -12604,14 +12677,39 @@ DeclResult _elabImpl(
             span: span,
             recDecreasingArg: recDecreasingArg,
             recArity: recArity,
+            levelParams: levelParams,
             instanceHelperMethod: methodName,
           ),
         );
+        final helperEntryBindings = <String, TopBindingEntry>{
+          ...topEnv._evaluatedEntries(),
+          ...helperEntries,
+        };
+        final helperEvalEnv = ENil.withRegistries(
+          dataDecls: topEnv.dataDecls,
+          topBindings: helperEntryBindings,
+          metas: metas,
+        );
+        final helperValue = eval(helperTerm, helperEvalEnv);
+        final actualTypeValue = eval(helperType, helperEvalEnv);
+        final actualEntry = TopBindingEntry(
+          actualTypeValue,
+          helperValue,
+          recDecreasingArg: recDecreasingArg,
+          recArity: recArity,
+          isOpaque: false,
+          levelParamCount: levelParams.length,
+          declaredType: helperType,
+          declaredTerm: helperTerm,
+        );
+        helperEntryBindings[helperName] = actualEntry;
+        helperEntries[helperName] = actualEntry;
         helperSourceKinds[helperName] = method;
         term = _helperApplicationTerm(
           helperName,
           implBinderCount,
           implBinderCount,
+          levels: helperLevels,
         );
       } else {
         helperEntries.remove(helperName);
@@ -13638,6 +13736,17 @@ void _checkInstanceMethodTermination(
   }
   if (selfSpans.isEmpty) {
     throw DecreasesNonRecursive(method.name, methodSpan);
+  }
+  for (final name in names) {
+    final parameterIndex = method.params.indexWhere((p) => p.$1 == name);
+    final measureType = method.params[parameterIndex].$2.kind;
+    if (measureType is! SIdentKind || measureType.name != 'Nat') {
+      throw DecreasesUnsupportedMeasure(
+        method.name,
+        'the measure parameter `$name` must have type Nat',
+        methodSpan,
+      );
+    }
   }
   if (method.decreasingBy != null) {
     throw DecreasesUnsupportedMeasure(

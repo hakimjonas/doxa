@@ -209,7 +209,9 @@ checked programs outside the exported fragments and their trust manifests.
   their field values, the current method is recursion, a later own method is
   rejected with `TypeclassUnsupported` unless a local dictionary or top-level
   binding resolves the name first, parent methods remain visible when a later
-  own method shares the name, and class default ordering is unchanged. A
+  own method shares the name, and class default ordering is unchanged. The
+  current method's own bare name defers to an existing top-level binding of
+  that name, and `Class.method` forces self-recursion. A
   recursive method passes the structural-recursion check on the first value
   parameter or `{struct name}` and the guarded `decreases` path for parameter
   and lexicographic measures; a `decreasing_by` block on an instance method is
@@ -469,8 +471,10 @@ agreed dispositions and the proposed priority map are in
   values, the current method is recursion, a later own method is rejected with
   `TypeclassUnsupported` naming the class, the current method, and the later
   method unless a local dictionary or top-level binding resolves the name
-  first, parent methods remain visible when a later own method shares the name,
-  and class default ordering is unchanged. Recursive methods pass the standard
+  first. The current method's own bare name defers to an existing top-level
+  binding of that name, and `Class.method` forces self-recursion. Parent
+  methods remain visible when a later own method shares the name, and class
+  default ordering is unchanged. Recursive methods pass the standard
   structural-recursion check on the first value parameter or `{struct name}`
   and the guarded `decreases` path for parameter and lexicographic measures;
   termination checks inspect only self-resolving occurrences, so occurrences
@@ -503,10 +507,11 @@ agreed dispositions and the proposed priority map are in
   matching class and target keep precedence over the current instance, earlier
   methods use their field values, the current method is recursion, and a later
   own method is rejected with `TypeclassUnsupported` unless an earlier local
-  dictionary or top-level binding resolves the name first; parent methods
-  remain visible when a later own method shares the name, the current instance
-  participates only in direct selection for its own class, and class default
-  ordering is unchanged. Recursive methods use the structural-recursion check
+  dictionary or top-level binding resolves the name first; the current
+  method's own bare name defers to an existing top-level binding of that name,
+  and `Class.method` forces self-recursion; parent methods remain visible when
+  a later own method shares the name, the current instance participates only in
+  direct selection for its own class, and class default ordering is unchanged. Recursive methods use the structural-recursion check
   on the first value parameter or `{struct name}` and the guarded `decreases`
   path for parameter and lexicographic measures; a `decreasing_by` block on an
   instance method is rejected with `DecreasesUnsupportedMeasure`, and only

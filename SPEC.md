@@ -1360,14 +1360,18 @@ resolved to an earlier method uses that method's field value; a reference
 resolved to the current method is recursion; a reference resolved to a later
 method of the current class is rejected with `TypeclassUnsupported` naming the
 class, the current method, and the later method at the reference span unless an
-earlier local dictionary or top-level binding resolves the name first. A parent
-method remains visible when a later own method shares its name. The bare-name
-precedence stays local dictionary/current class, then top-level binding, then
-unique declaring class, and the current instance participates only in direct
-instance selection for its own class, not as a derived parent provider for
-another class goal. Class default ordering is unchanged: direct superclass
-methods in parent order and methods declared earlier in the class, with self
-and later own references rejected.
+earlier local dictionary or top-level binding resolves the name first. The
+current method's own bare name defers to an existing top-level binding of that
+name, keeping existing library bodies such as `Monoid.multiply` on the
+`x * y` top-level function; write `Class.method` to force self-recursion. A
+parent method remains visible when a later own method shares its name. The
+bare-name precedence stays local dictionary/current class, then top-level
+binding, then unique declaring class, with the current-method top-level
+exception above, and the current instance participates only in direct instance
+selection for its own class, not as a derived parent provider for another
+class goal. Class default ordering is unchanged: direct superclass methods in
+parent order and methods declared earlier in the class, with self and later
+own references rejected.
 
 A recursive instance method passes the same termination checks as a top-level
 `fun` where they apply: structural recursion on the default first value
@@ -1375,11 +1379,11 @@ parameter or a `{struct name}` parameter, with `NonStructuralRecursion` for a
 non-structural self-call or unapplied self-reference and
 `RecursionInTacticBlock` for recursion in a tactic block, and `decreases`
 parameter or lexicographic-tuple measures with the existing parameter,
-non-decreasing, non-recursive, and unsupported-measure diagnostics. The
-guarded recursive path is used for instance `decreases` measures; a
-`decreasing_by` block is rejected with `DecreasesUnsupportedMeasure` naming the
-method and reason because the automated proof encoder does not apply to the
-instance helper context. Termination checks inspect only self-resolving
+non-decreasing, non-recursive, unsupported-measure, and `Nat`-parameter
+diagnostics. The guarded recursive path is used for instance `decreases`
+measures; a `decreasing_by` block is rejected with
+`DecreasesUnsupportedMeasure` naming the method and reason because the
+automated proof encoder does not apply to the instance helper context. Termination checks inspect only self-resolving
 occurrences: an occurrence that resolves to a local dictionary, top-level
 binding, or another instance is not a recursive call.
 

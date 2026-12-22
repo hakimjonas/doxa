@@ -1253,7 +1253,10 @@ matching class and target keep precedence over the current instance, earlier
 methods resolve to their field values, the current method is recursion, and a
 later own method is rejected with `TypeclassUnsupported` naming the class, the
 current method, and the later method unless a local dictionary or top-level
-binding resolves the name first. The recursive call passes the standard
+binding resolves the name first. The current method's own bare name defers to
+an existing top-level binding of that name, as existing library bodies such as
+`Monoid.multiply` rely on `x * y`; write `Class.method` to force
+self-recursion. The recursive call passes the standard
 structural-recursion check on the designated value parameter, or a `decreases`
 measure; an unapplied self-reference or non-structural self-call reports
 `NonStructuralRecursion` (or the measure diagnostic), and recursion in a tactic

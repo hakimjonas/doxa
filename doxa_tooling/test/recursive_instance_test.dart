@@ -352,6 +352,74 @@ impl C[Nat] {
       expect(checked.stdout as String, contains('doxa_checker: OK'));
     });
 
+    test('a level-polymorphic recursive instance method exports a valid '
+        'helper and checks', () async {
+      const program = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data L.{u}[A: Type (u)] : Type (u) {
+  nil : L A;
+  cons : A -> L A -> L A;
+}
+typeclass C.{u}[A: Type (u)] {
+  fun f(x: A): Nat;
+}
+impl.{u} [A: Type (u)] C[L A] {
+  fun f(x: L A): Nat := match x {
+    case nil => zero
+    case cons _ t => f t
+  };
+}
+''';
+      final dir = Directory.systemTemp.createTempSync('doxa-rec-level-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/level_rec.doxa')
+        ..writeAsStringSync(program);
+      final result = exportFragment(
+        root: SourceFile(filename: file.path, text: program),
+        allowedModules: {'level_rec', preludeModuleId},
+        fragmentName: 'level-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result.text);
+      const helperId = 'level_rec/_impl_C_L__f';
+      const groupId = 'level_rec/group/_impl_C_L__f';
+      final core = artifact['core']! as Map<String, Object?>;
+      final resolver = CoreSubterms(core['subterms']);
+      final declarations =
+          (core['declarations'] as List)
+              .cast<Map<String, Object?>>()
+              .map((d) => resolveCoreDeclaration(d, resolver))
+              .toList();
+      final helper = declarations.firstWhere((d) => d['id'] == helperId);
+      expect(helper['levelParamCount'], 1);
+      expect(helper['recursion'], {
+        'group': groupId,
+        'decreasingArg': 1,
+        'arity': 2,
+      });
+      final semantic =
+          (artifact['semantic']! as Map<String, Object?>)['declarations']
+              as List;
+      final helperSemantic = semantic.cast<Map<String, Object?>>().firstWhere(
+        (d) => d['id'] == helperId,
+      );
+      expect(helperSemantic['levelParams'], ['u']);
+      final manifest = artifact['manifest']! as Map<String, Object?>;
+      expect(manifest['capabilities'], contains('universe-polymorphism'));
+
+      final exportPath = '${dir.path}/export.json';
+      File(exportPath).writeAsStringSync(result.text);
+      final checked = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa_checker.dart',
+        '--export',
+        exportPath,
+      ], workingDirectory: '../doxa_checker');
+      expect(checked.exitCode, 0, reason: '${checked.stderr}');
+      expect(checked.stdout as String, contains('doxa_checker: OK'));
+    });
+
     test('REPL declares a recursive instance method and evaluates a call', () {
       var session = ReplSession();
       for (final input in [

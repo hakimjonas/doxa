@@ -461,7 +461,9 @@ dictionaries of the matching class and target keep precedence over the current
 instance, earlier methods use their field values, the current method is
 recursion, and a later own method is rejected with `TypeclassUnsupported`
 naming the class, the current method, and the later method unless an earlier
-local dictionary or top-level binding resolves the name first. Parent methods
+local dictionary or top-level binding resolves the name first. The current
+method's own bare name defers to an existing top-level binding of that name,
+and `Class.method` forces self-recursion. Parent methods
 remain visible when a later own method shares the name, the current instance
 participates only in direct selection for its own class and never as a derived
 parent provider, and class default ordering is unchanged. Recursive instance
