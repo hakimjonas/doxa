@@ -32,7 +32,7 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1252 | `cd doxa && dart test` |
+| Kernel tests | 1257 | `cd doxa && dart test` |
 | Tooling tests | 1141 | `cd doxa_tooling && dart test` |
 | Checker tests | 154 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |

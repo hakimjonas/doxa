@@ -9385,7 +9385,16 @@ Ctx substNVarInCtx(
 
 Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
   final match = expr.kind as SMatchKind;
-  final (scrutineeT, scrutineeV) = _inferExpr(state, match.scrutinee);
+  final (rawScrutineeT, rawScrutineeV) = _inferExpr(state, match.scrutinee);
+  // Finish trailing implicit arguments (a class method projection's
+  // dictionary, for example) the same way the check-mode fallback and
+  // unannotated val inference do, before inspecting the scrutinee type.
+  final (scrutineeT, scrutineeV) = _insertImplicits(
+    state,
+    rawScrutineeT,
+    rawScrutineeV,
+    match.scrutinee.span,
+  );
 
   // A family motive is a `returning` lambda: `(k: T) => P k`. The
   // constant type and Pi forms keep the TMatch path. The family form is

@@ -857,6 +857,118 @@ impl C[Nat] {
       );
     });
 
+    test('matching on a recursive instance method Nat result reduces', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(n: Nat): Nat;
+}
+impl C[Nat] {
+  fun f(n: Nat): Nat {struct n} := match n {
+    case zero => zero
+    case succ k => succ (f k)
+  };
+}
+fun via[A: C](n: Nat): Nat := match f n {
+  case zero => zero
+  case succ j => j
+}
+val r : Nat := via Nat (succ (succ zero))
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'succ');
+    });
+
+    test('matching on a recursive instance method Bool result reduces', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(n: Nat): Bool;
+}
+impl C[Nat] {
+  fun f(n: Nat): Bool {struct n} := match n {
+    case zero => true_
+    case succ k => f k
+  };
+}
+fun via[A: C](n: Nat): Bool := match f n {
+  case true_ => false_
+  case false_ => true_
+}
+val r : Bool := via Nat (succ zero)
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'false_');
+    });
+
+    test('matching on an earlier instance method result reduces', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(n: Nat): Nat;
+  fun g(n: Nat): Nat;
+}
+impl C[Nat] {
+  fun f(n: Nat): Nat {struct n} := match n {
+    case zero => zero
+    case succ k => succ (f k)
+  };
+  fun g(n: Nat): Nat := match f n {
+    case zero => zero
+    case succ j => j
+  };
+}
+fun via[A: C](n: Nat): Nat := g n
+val r : Nat := via Nat (succ (succ zero))
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'succ');
+    });
+
+    test('matching on a class projection result from a top-level function '
+        'reduces', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(n: Nat): Nat;
+}
+impl C[Nat] {
+  fun f(n: Nat): Nat := succ n;
+}
+fun top[A: C](n: Nat): Nat := match C.f n {
+  case zero => zero
+  case succ j => j
+}
+val r : Nat := top Nat (succ zero)
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'succ');
+    });
+
+    test('matching on a level-polymorphic recursive instance method result '
+        'reduces', () {
+      final env = _check('''
+data L.{u}[A: Type (u)] : Type (u) {
+  lnil : L A;
+  lcons : A -> L A -> L A;
+}
+typeclass C.{u}[A: Type (u)] {
+  fun f(x: A): Nat;
+}
+impl.{u} [A: Type (u)] C[L A] {
+  fun f(x: L A): Nat {struct x} := match x {
+    case lnil => zero
+    case lcons _ t => succ (f t)
+  };
+}
+fun viaLevel.{u}[A: Type (u)](inst: C.{u} A, x: A): Nat :=
+  match f x {
+    case zero => zero
+    case succ j => j
+  }
+val xs : L Nat := lcons zero (lcons zero lnil)
+val r : Nat := viaLevel (L Nat) (_impl_C_L Nat) xs
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'succ');
+    });
+
     test('elabProgram and checkProgram both accept a recursive instance '
         'method', () {
       const source =

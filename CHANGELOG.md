@@ -57,6 +57,10 @@ project is ready.
   bare name defers to a top-level binding while `Class.method` forces
   self-recursion. `AGENTS.md` records the `doxa_checker` dependency install
   needed by the tooling suite.
+- Match elaboration finishes trailing implicit arguments on the inferred
+  scrutinee with `_insertImplicits` before inspecting its type, so matching on
+  recursive instance method results, earlier method results, class projections
+  from top-level functions, and level-polymorphic recursive results works.
 
 **Dependency-order typeclass resolution (item 10, increment 7)**
 
