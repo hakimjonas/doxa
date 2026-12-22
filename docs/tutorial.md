@@ -1247,11 +1247,28 @@ method body runs with `A` and `inst` in scope. The call `equalsList A x y`
 passes `inst` as the helper's `Eqb A` dictionary, so `equals h h2` in the helper
 compares elements through `inst`.
 
-An instance method body does not see the instance being defined, so the
-recursive comparison is a top-level `fun`; the structural-recursion check
-applies to `equalsList`, whose tail call `equalsList A t t2` passes a strict
-sub-term. The checker counts the explicit type argument before comparing the
-designated value position.
+An instance method may call itself directly. Inside the method body the current
+class supplies the class-method resolution scope: local dictionaries of the
+matching class and target keep precedence over the current instance, earlier
+methods resolve to their field values, the current method is recursion, and a
+later own method is rejected with `TypeclassUnsupported` naming the class, the
+current method, and the later method unless a local dictionary or top-level
+binding resolves the name first. The current method's own bare name defers to
+an existing top-level binding of that name, as existing library bodies such as
+`Monoid.multiply` rely on `x * y`; write `Class.method` to force
+self-recursion. The recursive call passes the standard
+structural-recursion check on the designated value parameter, or a `decreases`
+measure; an unapplied self-reference or non-structural self-call reports
+`NonStructuralRecursion` (or the measure diagnostic), and recursion in a tactic
+block reports `RecursionInTacticBlock`. A `decreasing_by` block on an instance
+method is rejected with `DecreasesUnsupportedMeasure` because the automated
+proof encoder does not apply to the instance helper context. An instance method
+that needs recursive or current-instance access is lowered to an internal
+top-level helper carrying the guarded recursion metadata and group; the
+dictionary field references the helper, never the instance binding being
+defined. The standard library keeps its helper functions, and a body whose
+method-name occurrence resolves to a local dictionary or top-level binding
+keeps the existing path and emits no helper.
 
 The standard library ships the class and instances for `Nat`, `Bool`, and
 `List`. Importing the domain package brings them into scope:

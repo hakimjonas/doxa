@@ -1623,6 +1623,15 @@ Value apply(Value fn, Value arg, [List<DataDecl>? dataDecls]) =>
 Term quote(int level, Value value, {MetaContext? metas}) =>
     _drive(_Quote(value, level), <_Frame>[], null, metas: metas) as Term;
 
+/// Reify [value] at [level] with [dataDecls] threaded into the driver so a
+/// projection on a constructor value resolves during quoting.
+Term quoteWithDataDecls(
+  int level,
+  Value value,
+  List<DataDecl> dataDecls, {
+  MetaContext? metas,
+}) => _drive(_Quote(value, level), <_Frame>[], dataDecls, metas: metas) as Term;
+
 /// Reify [value] at [level] with a [metas] context threaded into the
 /// driver, so `quote(VMatch)`'s arm-body substitution takes the
 /// meta-spine-aware path. Exposed for the scope-faithfulness harness

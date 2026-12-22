@@ -202,8 +202,26 @@ checked programs outside the exported fragments and their trust manifests.
   `AddCommGroup`, and `AddCommMonoid` is
   separate from `AddCommGroup`. Default method bodies are supported; a default
   fills an omitted instance method and may reference methods of its direct
-  superclasses in parent order and methods declared earlier in the class. See
-  [`SPEC.md`](../SPEC.md#typeclasses).
+  superclasses in parent order and methods declared earlier in the class.
+  Recursive instance methods are supported: a method body sees the current
+  instance only for direct selection of its own class, local dictionaries of
+  the matching class and target keep precedence, earlier methods resolve to
+  their field values, the current method is recursion, a later own method is
+  rejected with `TypeclassUnsupported` unless a local dictionary or top-level
+  binding resolves the name first, parent methods remain visible when a later
+  own method shares the name, and class default ordering is unchanged. The
+  current method's own bare name defers to an existing top-level binding of
+  that name, and `Class.method` forces self-recursion. A
+  recursive method passes the structural-recursion check on the first value
+  parameter or `{struct name}` and the guarded `decreases` path for parameter
+  and lexicographic measures; a `decreasing_by` block on an instance method is
+  rejected with `DecreasesUnsupportedMeasure`, and only self-resolving
+  occurrences are checked. Methods needing recursive or current-instance access
+  lower to internal helper bindings with guarded recursion metadata and
+  separate groups; their dictionary fields never reference the instance
+  binding, and helpers export as ordinary `fun` definitions linked to the
+  class. Programs without recursive instance methods keep unchanged elaborated
+  terms and export bytes. See [`SPEC.md`](../SPEC.md#typeclasses).
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
   `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
@@ -301,9 +319,10 @@ including encoded well-founded recursion, stay on the ordinary typing and
 conversion path. The agreed typeclass-system direction is item 10; pattern
 target matching, specificity-based overlap resolution, cycle-aware search,
 general parent instantiation, multiple superclasses, postponed typeclass
-obligations, and dependency-order resolution are implemented, and the
-remaining item 10 work (recursive instance methods and explicit priority syntax
-or ordered fallback) is listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
+obligations, dependency-order resolution, and recursive instance methods are
+implemented, and the remaining item 10 limits (explicit priority syntax or
+ordered fallback, and the rejected `decreasing_by` form on instance methods)
+are listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## What Doxa does not include
 
@@ -445,9 +464,31 @@ agreed dispositions and the proposed priority map are in
   solved, reports `UnsolvedTypeclassObligation` at a declaration or successful
   tactic boundary, and rethrows the stored search error when retry fails after
   the goal becomes meta-free; a failed tactic alternative restores the root
-  snapshot and discards the constraint and placeholder meta. The remaining
-  typeclass limits are explicit priority syntax or ordered fallback and
-  recursive instance methods.
+  snapshot and discards the constraint and placeholder meta. Recursive
+  instance methods are delivered: a method body sees the current instance only
+  for direct selection of its own class, local dictionaries of the matching
+  class and target keep precedence, earlier methods resolve to their field
+  values, the current method is recursion, a later own method is rejected with
+  `TypeclassUnsupported` naming the class, the current method, and the later
+  method unless a local dictionary or top-level binding resolves the name
+  first. The current method's own bare name defers to an existing top-level
+  binding of that name, and `Class.method` forces self-recursion. Parent
+  methods remain visible when a later own method shares the name, and class
+  default ordering is unchanged. Recursive methods pass the standard
+  structural-recursion check on the first value parameter or `{struct name}`
+  and the guarded `decreases` path for parameter and lexicographic measures;
+  termination checks inspect only self-resolving occurrences, so occurrences
+  resolved to a local dictionary, top-level binding, or another instance are
+  not recursive calls. A `decreasing_by` block on an instance method is
+  rejected with `DecreasesUnsupportedMeasure` naming the method and reason
+  because the automated proof encoder does not apply to the instance helper
+  context. Methods needing recursive or current-instance access lower to
+  deterministic internal helper bindings with guarded recursion metadata and
+  separate groups; dictionary fields reference the helper or an earlier field,
+  never the instance binding, and helpers export as ordinary `fun` definitions
+  linked to the class. The remaining typeclass limits are explicit priority
+  syntax or ordered fallback and the rejected `decreasing_by` form on instance
+  methods.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
@@ -461,15 +502,31 @@ agreed dispositions and the proposed priority map are in
   superclasses and methods declared earlier in the class, and the
   forward-reference check scans
   `by` blocks (`doxa/test/typeclass_elab_test.dart:615`). An instance method
-  body does not see the instance being defined; recursion is expressed through
-  a top-level `fun`, which is subject to the structural-recursion rule. The
-  agreed typeclass-system direction (explicit priority syntax or ordered
-  fallback, and recursive instance methods) is in
+  body resolves method references through the current class scope: method
+  parameters and local binders shadow method names, local dictionaries of the
+  matching class and target keep precedence over the current instance, earlier
+  methods use their field values, the current method is recursion, and a later
+  own method is rejected with `TypeclassUnsupported` unless an earlier local
+  dictionary or top-level binding resolves the name first; the current
+  method's own bare name defers to an existing top-level binding of that name,
+  and `Class.method` forces self-recursion; parent methods remain visible when
+  a later own method shares the name, the current instance participates only in
+  direct selection for its own class, and class default ordering is unchanged. Recursive methods use the structural-recursion check
+  on the first value parameter or `{struct name}` and the guarded `decreases`
+  path for parameter and lexicographic measures; a `decreasing_by` block on an
+  instance method is rejected with `DecreasesUnsupportedMeasure`, and only
+  self-resolving occurrences are checked. Methods needing recursive or
+  current-instance access lower to internal helper bindings with guarded
+  recursion metadata and separate groups, and their dictionary fields never
+  reference the instance binding. The agreed typeclass-system direction
+  (explicit priority syntax or ordered fallback, and the rejected
+  `decreasing_by` form on instance methods) is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
   item 10; target pattern matching, specificity-based overlap resolution,
   cycle-aware search with a configurable backstop, general parent
-  instantiation, multiple superclasses, postponed typeclass obligations, and
-  dependency-order resolution are implemented as described above.
+  instantiation, multiple superclasses, postponed typeclass obligations,
+  dependency-order resolution, and recursive instance methods are implemented
+  as described above.
 - **Standard-library manifest scope**: the package-wide `stdlib` fragment
   covers all 38 canonical files under `doxa_stdlib/lib/stdlib`, including
   `option.doxa` and the 13 declaration-free facades. The statement

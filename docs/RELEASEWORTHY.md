@@ -125,7 +125,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-21)
 
-Verified on 2026-12-21: kernel 1214 tests, tooling 1132 tests, checker 154
+Verified on 2026-12-22: kernel 1257 tests, tooling 1141 tests, checker 154
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`
@@ -276,8 +276,13 @@ instance search, explicit type arguments, parameterised instances, one or more
 superclasses separated by `&` with general first-order parent argument
 patterns, `_super`, `_super2`, ... parent fields in declaration order, and the
 derived parent dictionary, local dictionaries, multi-parameter classes,
-default method bodies, postponed typeclass obligations, and dependency-order
-resolution for later parent classes, impl classes, and direct parent instances.
+default method bodies, postponed typeclass obligations, dependency-order
+resolution for later parent classes, impl classes, and direct parent instances,
+and recursive instance methods with class-scope method resolution, local
+dictionary precedence, standard structural and guarded `decreases` termination
+checks, internal helper lowering, and `decreasing_by` rejection on instance
+methods. The current method's own bare name defers to an existing top-level
+binding; `Class.method` forces self-recursion.
 A dictionary goal
 whose class target still contains an unsolved term metavariable waits in the
 postponed-constraint store with a placeholder dictionary meta, retries when

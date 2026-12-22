@@ -37,6 +37,10 @@ jobs:
         working-directory: ./doxa_stdlib
         run: dart pub get
 
+      - name: Install dependencies (doxa_checker)
+        working-directory: ./doxa_checker
+        run: dart pub get
+
       - name: Analyze (doxa kernel)
         working-directory: ./doxa
         run: dart analyze --no-fatal-warnings
