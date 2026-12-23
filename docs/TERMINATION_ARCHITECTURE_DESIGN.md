@@ -149,10 +149,13 @@ measure into an `Acc.rect` application. The generated term has the
 parameter-carrying motive
 
 ```text
-P q = (x1: T1) -> ... -> (xk: Tk) -> Eq Nat mu(x) q -> R
+P q (acc : Acc Nat ltRel q) =
+  (x1: T1) -> ... -> (xk: Tk) -> Eq Nat mu(x) q -> B
 ```
 
-and supplies the current parameters, an index equation, and the induction
+where `B` is the result type and `ltRel` is the relation. The accessibility
+binder is part of the motive, matching the `Acc.rect` signature. The encoder
+supplies the current parameters, an index equation, and the induction
 hypothesis at every smaller measure. Each recursive call passes the smaller
 parameters, transports the decrease proof across the index equation with
 `Eq.rec`, and supplies the reflexive equation. The encoder requires the
@@ -191,6 +194,19 @@ no core recursion metadata and exports `encoding: "lexicographic-tuple"`.
 Because the generated term is an ordinary `Acc.rect` application, it unfolds
 by ordinary reduction with no `VFun` constructor guard; the `natWf` proof
 argument can still be stuck when its recursive scrutinee is neutral.
+
+The current prelude declares `Acc[A: Type, R: A -> A -> Prop] : A -> Prop`
+(`doxa_stdlib/lib/stdlib/prelude.doxa` and the embedded prelude in
+`doxa/lib/src/prelude.dart`) with `A` at `Type 0`. The `.rect` eliminator's
+elimination baseline is also `Type 0`. A probe with a carrier declared at
+`Type 1` fails with `expected Type, found Type 1` at the `Acc` application,
+and a measured function returning a data type at `Type 1` fails encoding with
+a type mismatch because the motive's result type `B` does not fit the `Type 0`
+motive. The first implementation below is restricted to measure carriers and
+result types that fit these `Type 0` limits. Higher-universe carriers or
+result types are an owner-gated prelude change (universe-polymorphic `Acc` and
+eliminator) with export, core hash, trust manifest, statement lock, audit, and
+comparator consequences; they are not assumed by this design.
 
 ### `decreasing_by` and obligations
 
@@ -364,7 +380,7 @@ that is not attributable to a separately approved increment.
 | Lean 4 | Structural recursion by the equation compiler; non-structural recursion uses `termination_by` with a measure and `decreasing_by` to prove each recursive call; elaboration compiles to well-founded recursion over `WellFounded`/`Acc`-style terms, with combined domains for mutual blocks. | The `termination_by` plus `decreasing_by` shape, per-call decrease obligations, and the encoded well-founded recursion strategy. Doxa already has `decreases` plus `decreasing_by`. | Lean's `PSigma`/`PSum` and `WellFounded.fix` library surface are not assumed to exist in Doxa; the encoding must use Doxa forms or generated ordinary helpers. |
 | Agda | The termination checker analyzes recursive call graphs and size-change matrices directly, with structural subterm rules and mutual call matrices; the kernel does not receive a separate termination proof term for ordinary termination. | The call-graph view for mutual blocks and the value of a syntactic structural rule that both kernel and checker can verify. | Doxa's structural rule is a narrow syntactic guard, not full size-change termination, and Doxa does not trust an unchecked external checker pass. |
 
-### Option 1: encoded well-founded recursion terms for measured definitions
+### Option 1: encoded well-founded recursion terms (mechanism)
 
 Every measured definition elaborates to an ordinary typed term using the
 existing `Acc.rect` derived eliminator, the `Acc` inductive, `Eq` and
@@ -373,7 +389,10 @@ proof, and per-call decrease proofs are ordinary terms. The exported
 definition has no core recursion metadata and no self-reference; the
 independent checker verifies it through typing and conversion. The kernel
 and checker already use this path for the single Nat measure and the plain
-two-parameter lexicographic tuple.
+two-parameter lexicographic tuple. Option 1 is a mechanism for measured
+definitions; it is combined with the fixed structural guarded rule in the
+recommended full boundary below, not a separate rule for unmeasured
+structural recursion.
 
 Strengths: no new kernel term form and no new named checker rule are needed;
 the independent checker's proof obligation is exactly the existing typing and
@@ -412,11 +431,13 @@ check is not available for an arbitrary `R`. The existing checker does not
 implement a measured rule today, and its structural rule is sound only for
 the strict-subterm ordering.
 
-### Option 3: boundary between the two (recommended)
+### Option 3: recommended full boundary (Option 1 mechanism plus the structural guard)
 
-Recommendation: use Option 1 for measured definitions and keep the guarded
-recursive rule only for unmeasured structural recursion (and for explicit
-`{struct}` definitions). The boundary is:
+Recommendation: use the Option 1 mechanism for measured definitions and keep
+the guarded recursive rule only for unmeasured structural recursion (and for
+explicit `{struct}` definitions). Option 3 is not a third independent
+mechanism; it is the full boundary that places Option 1's encoded mechanism
+alongside the existing structural guard:
 
 - Structural recursion without a `decreases` annotation stays on the
   guarded `VFun` path with core recursion metadata, verified by the repaired
@@ -432,11 +453,14 @@ recursive rule only for unmeasured structural recursion (and for explicit
   for the block tag and domain family. The member wrappers and helpers are
   non-recursive terms checked by typing; no new named checker rule is added.
 
-This boundary keeps one trust-critical rule in the checker for structural
-recursion, which item 12 already implements and tests, and puts the measured
-case on the existing typing and conversion path. It also removes the current
-mismatch where the kernel accepts a guarded lexicographic fallback that the
-independent checker rejects.
+The choice for the owner is therefore between the Option 1 measured mechanism
+inside this full boundary and Option 2's checker-verified guarded measure
+rule; the structural guarded baseline is fixed in both. Option 3 keeps one
+trust-critical rule in the checker for structural recursion, which item 12
+already implements and tests, and puts the measured case on the existing
+typing and conversion path. It also removes the current mismatch where the
+kernel accepts a guarded lexicographic fallback that the independent checker
+rejects.
 
 ### Proven parts and bets
 
@@ -537,11 +561,14 @@ unchanged is the automatic case.
 
 - The relation `R_i` has type `A_i -> A_i -> Prop` and the well-foundedness
   proof `W_i` has type `(x: A_i) -> Acc A_i R_i x`, where `A_i` is the inferred
-  type of `e_i` and `Acc` may be at a universe level that the universe solver
-  determines. The proposal requires `R_i` and `W_i` to be closed over the
-  function's value parameters (they may mention type and level parameters),
-  because recursive calls change value arguments; the owner should confirm
-  this restriction.
+  type of `e_i`. Because the current `Acc` and `Acc.rect` are at `Type 0`,
+  `A_i` must inhabit `Type 0` and the function result type must fit the `Type
+  0` motive in the first implementation. Higher-universe carriers and result
+  types require the owner-gated prelude change described under "Current
+  surface and limits". The proposal requires `R_i` and `W_i` to be closed
+  over the function's value parameters (they may mention type and level
+  parameters), because recursive calls change value arguments; the owner
+  should confirm this restriction.
 - A measure expression may mention a library identifier only if that
   identifier is visible at the declaration and is not a member of the current
   recursive block. A measure expression may not mention a value parameter of
@@ -670,7 +697,8 @@ Diagnostics reuse the current error classes where they fit:
 
 A missing obligation proof, a failed tactic, a malformed relation, or an
 unsupported lowering fails the declaration; it is never replaced by a
-guarded fallback after the item 5 cleanup increment.
+guarded fallback after T2 for ordinary `fun` definitions, and after T5 only
+for the owner-gated instance-method measured helpers.
 
 ## Encoding and evaluation
 
@@ -679,20 +707,26 @@ guarded fallback after the item 5 cleanup increment.
 The recommended encoding uses existing core terms. It introduces no new
 kernel term constructor and no new type former for single measured
 definitions. The generated term is an `Acc.rect` application at a checked
-well-founded relation. For a general relation `R : A -> A -> Prop` and proof
-`wf : (x: A) -> Acc A R x`, the motive is the parameter-carrying family
+well-founded relation. For a general relation `R : A -> A -> Prop`, proof
+`wf : (x: A) -> Acc A R x`, and result type `B`, the motive is the
+parameter-carrying family
 
 ```text
-P q = (x1: T1) -> ... -> (xk: Tk) -> Eq A mu(x) q -> R
+P q (acc : Acc A R q) =
+  (x1: T1) -> ... -> (xk: Tk) -> Eq A mu(x) q -> B
 ```
 
-with the step receiving `q`, the accessibility value, the induction
+where the accessibility binder is explicit and `B` is distinct from the
+relation `R`. The step receives `q`, the accessibility value, the induction
 hypothesis at every `y` with `R y q`, the current parameters, and the current
 index equation. This is the direct generalization of `_encodeMeasuredFun`
 from `Nat`/`Lt`/`natWf` to an arbitrary carrier type, relation, and proof.
 The generated term requires `Acc`, `Acc.rect`, `Eq`, and `Eq.rec` (the
 derived recursor), plus the user-named relation and well-foundedness proof;
-the Nat default keeps the existing required bindings and emitted terms.
+the Nat default keeps the existing required bindings and emitted terms. The
+first implementation accepts only carriers `A` in `Type 0` and result types
+`B` that fit the `Type 0` motive; higher-universe carriers or result types
+are the owner-gated prelude change recorded above.
 
 ### General n-ary lexicographic products
 
@@ -720,15 +754,18 @@ does not change the obligation semantics.
 
 A non-Nat or non-lex measure is a single component with a user-supplied
 relation and well-foundedness proof. The motive and step above apply
-unchanged. No Nat-specific lemma (`ltSucc`, `ltTrans`, `plusLtSucc`, or
-`eqSelf`) is required for a non-Nat component; reflexivity is the `Eq.refl`
-constructor or a checked equality term. The Nat path keeps `eqSelf` and the
-existing proof construction so current exports stay byte-identical.
+unchanged, with the same `Type 0` carrier and result-type restriction in the
+first implementation; a carrier or result at `Type 1` requires the
+owner-gated prelude change recorded above. No Nat-specific lemma (`ltSucc`,
+`ltTrans`, `plusLtSucc`, or `eqSelf`) is required for a non-Nat component;
+reflexivity is the `Eq.refl` constructor or a checked equality term. The Nat
+path keeps `eqSelf` and the existing proof construction so current exports
+stay byte-identical.
 
 Nested matches on a measured parameter or on a local binder that the measure
 mentions lower to the inductive recursor with an equality-carrying motive.
 For Nat this is the existing `Nat.rec`/`Nat.ind` motive
-`(k) => Eq Nat scrutinee k -> R`; for a general inductive it is the
+`(k) => Eq Nat scrutinee k -> B`, where `B` is the result type; for a general inductive it is the
 data's own `rec`/`ind` motive carrying the scrutinee equation and, for
 indexed families, the index equations. Each arm receives the constructor's
 binders and the equation; the current measure is the header measure with the
@@ -769,8 +806,11 @@ when the accessibility proof is itself stuck, for example when `natWf m`
 cannot reduce because `m` is neutral. That is ordinary reduction of a
 checked recursive proof term, not a hidden guard on a named parameter. The
 first-named-parameter guard remains only on guarded measured definitions if
-any are retained; the design's cleanup increment removes measured guarded
-fallbacks so every accepted measured definition uses the encoded path.
+any are retained. T2 encodes `holdB` and every accepted plain measured
+definition and removes the ordinary `fun` guarded measured fallback, so every
+accepted ordinary measured definition uses the encoded path. T5, if the owner
+approves instance-helper migration, removes the remaining guarded measured
+path for recursive instance-method helpers.
 
 The guarded `VFun` rule remains for unmeasured structural definitions. It
 unfolds only when the application is saturated and the designated argument is
@@ -892,10 +932,23 @@ recursion term and type metadata, a new conversion rule, and a new export term
 tag; that is not recommended.
 
 The one kernel-side obligation is to reject any recursive member reference in
-a measure expression or proof block before it reaches the encoded term. The
-observed `decreasing_by` self-reference crash must become a named error; the
-encoded binding has no core recursion group, so a self-reference cannot be
-registered as an ordinary recursive term.
+a measure expression or proof block before it reaches the encoded term. T2
+adds the explicit proof-block self-reference rejection and regression test
+for the observed `decreasing_by` crash; T3 adds the generated-term scan for
+`auto` and `omega` in `by` and `decreasing_by` blocks. The encoded binding
+has no core recursion group, so a self-reference cannot be registered as an
+ordinary recursive term.
+
+Higher-universe measure carriers or result types are outside the current
+`Type 0` `Acc` and `Acc.rect` limits. Making `Acc` and its eliminator
+universe-polymorphic or level-parameterized would change
+`doxa_stdlib/lib/stdlib/prelude.doxa` and the embedded prelude in
+`doxa/lib/src/prelude.dart`; it would require regenerating the `rational-v1`
+and `stdlib` exports, updating both core hashes and trust-manifest
+`coreSha256` values, re-reviewing statement hashes, audit output, and
+comparator output, and extending independent-checker level support. The
+design records this as an owner-gated prelude change, not part of the first
+implementation of items 3-5.
 
 ### Export schema and capabilities
 
@@ -946,13 +999,15 @@ it). The existing `RecursionUnverified` rule for structural groups is not
 relaxed.
 
 The baseline mismatch where a guarded lexicographic fallback (`holdB`) is
-accepted by the kernel and rejected by the checker is resolved by routing
-accepted measured definitions through the encoder and removing the guarded
-measured fallback. Until that cleanup lands, the mismatch is a documented
-kernel/checker completeness gap, not an accepted unsound program. If the owner
-chooses to retain a guarded measured fallback, the checker must gain a named
-measure rule that matches the kernel rule; the design does not recommend that
-path.
+accepted by the kernel and rejected by the checker is resolved in T2 by
+encoding `holdB` and every accepted plain measured definition and removing
+the ordinary `fun` guarded measured fallback. T2 updates the `holdB` kernel
+test (`doxa/test/wf_lex_test.dart`) and the `holdB` export expectations
+(`doxa_tooling/test/export_test.dart`) to the encoded expectations. Until T2
+lands, the mismatch is a documented kernel/checker completeness gap, not an
+accepted unsound program. If the owner chooses to retain a guarded measured
+fallback, the checker must gain a named measure rule that matches the kernel
+rule; the design does not recommend that path.
 
 ### Checked-in fragments and owner decisions
 
@@ -1019,10 +1074,13 @@ term (including proof arguments, binders, recursors, and matches) for
 references to a block member. If no reference occurs, the tactic is allowed
 in a recursive block. If a reference occurs, or if an opaque tactic step
 cannot guarantee the absence of one, the step is rejected with
-`RecursionInTacticBlock` naming the declaration and the block span. The same
-generated-term scan applies to `decreasing_by` proof blocks and to every
-explicit expression inside a `by` block; the existing `RecursionInTacticBlock`
-message remains the named reason.
+`RecursionInTacticBlock` naming the declaration and the block span. T3 applies
+this generated-term scan to `auto` and `omega` in `by` and `decreasing_by`
+blocks and keeps the existing explicit-expression checks inside a `by` block.
+T2 separately rejects direct block-member references in a `decreasing_by`
+proof block with `RecursionInTacticBlock`; the generated-term scan covers
+opaque tactic steps. The existing `RecursionInTacticBlock` message remains
+the named reason.
 
 Concretely:
 
@@ -1038,8 +1096,9 @@ Concretely:
   requires a recursive member is rejected with the same named reason.
 - `decreasing_by` blocks may use `auto` or `omega` under the same condition:
   allowed when the generated proof term contains no block member, rejected
-  with `RecursionInTacticBlock` otherwise. This preserves the measured
-  obligation discipline and replaces the current crash with a named error.
+  with `RecursionInTacticBlock` otherwise. Together with T2's direct
+  proof-block reference rejection, this preserves the measured obligation
+  discipline and replaces the current crash with a named error.
 - Non-recursive functions keep the existing unconditional allowance for
   `auto` and `omega`.
 
@@ -1062,17 +1121,21 @@ implicit:
 
 1. For accepted measured definitions, evaluation no longer uses a
    first-named-parameter constructor guard; the definition is an encoded
-   `Acc.rect` term and unfolds by ordinary reduction. A measured definition
-   whose previous shape stayed on the guarded fallback is either encoded by
-   the general encoder or rejected with a named diagnostic once the fallback
-   is removed.
+   `Acc.rect` term and unfolds by ordinary reduction. T2 encodes `holdB`
+   explicitly (including its reordered two-parameter tuple) and every
+   accepted plain measured definition, removes the ordinary `fun` guarded
+   measured fallback, and rejects truly unencodable shapes with a named
+   diagnostic. T5, if approved, migrates recursive instance-method measured
+   helpers to the same encoded path.
 2. `auto` and `omega` become allowed in recursive `by` blocks when their
    generated proof term has no block-member reference; the two
    blanket-rejection tests change accordingly, while rejection keeps the
    existing `RecursionInTacticBlock` name.
 3. A `decreasing_by` block that references the enclosing recursive member is
-   rejected with `RecursionInTacticBlock`; the current kernel invariant crash
-   is removed.
+   rejected with `RecursionInTacticBlock`; T2 adds the direct proof-block
+   reference rejection and regression test, and T3 adds generated-term
+   scanning for `auto` and `omega` in `decreasing_by` blocks. The current
+   kernel invariant crash is removed in T2.
 4. Measured mutual blocks become accepted under the shared well-founded
    measure criterion; structural mutual blocks keep the repaired rule and do
    not gain a measure exception.
@@ -1091,11 +1154,11 @@ increment explicitly lists an approved artifact change.
 
 | Increment | Items | Scope | Depends on | Tests and gates | Falsifier |
 |---|---|---|---|---|---|
-| T1: typed measure language and relation selection | Item 5 | Parse and type the general measure expressions, multiple components, `using` relation/well-foundedness pairs with Nat defaults, header parameter scope, local-binder and index-equation obligation context, named errors for mismatched relation/wf types; do not yet change encoding or evaluation. Preserve existing `decreases` behavior and diagnostics. | None | New kernel parser/elab tests for typed measures, multi-component tuples, non-Nat components, library identifiers, shadowing, and diagnostics; existing `wf_*` tests unchanged; `dart analyze` and tests in all packages; pre-commit checklist; fragment hashes unchanged | A well-typed non-Nat or multi-component measure is rejected incorrectly, an ill-typed relation/wf is accepted, or an existing Nat program changes behavior. |
-| T2: general single-definition encoding and lowering | Items 3, 5 | Generalize the encoder and rewriter for n-ary lex products, general relations/wf proofs, nested matches, recursor step binders, dependent motives, multiple call sites, nested sub-measures, and equation transport. Freeze emitted `acc-rect` and `lexicographic-tuple` terms for existing shapes. Remove the first-named-parameter guard for encoded paths. Reject unsupported shapes with named diagnostics instead of a guarded measured fallback. Add the proof-block self-reference rejection and regression test. | T1 | Kernel tests for encoded terms (`Acc.rect` head, transport, evaluation on values and symbolic/stuck cases), existing `wf_lex_test`, `wf_decreasing_by_test`, `wf_nested_sub_test`, `wf_arithmetic_test`, `wf_automation_test`, `wf_encoding_test` plus new general cases; tooling CLI tests and export encoding tests; export/trust/statement/audit/compare unchanged; independent checker on new fixture artifacts; pre-commit checklist | An existing emitted shape changes, a wrong measure or missing proof type-checks, a call is silently left non-decreasing, or a test value diverges. |
-| T3: recursion-aware tactics | Item 5 | Make `auto` and `omega` scan generated proof terms for block-member references and allow them in recursive blocks when clean; reject otherwise with `RecursionInTacticBlock`; apply the same scan to `decreasing_by` proof blocks and existing explicit-expression checks. Split the blanket-rejection tests and update SPEC/Roadmap wording. | T1 (or parallel with T2 if diagnostics are stable) | Existing tactic-block recursion suite updated with accepted and rejected cases; new tests where `auto`/`omega` succeed without a block member and fail when they would use one; `decreasing_by` self-reference regression test; pre-commit checklist; fragment hashes unchanged | A generated proof term references a block member and is accepted, a recursion-free `auto`/`omega` proof is wrongly rejected, or a non-recursive block changes behavior. |
+| T1: typed measure language and relation selection | Item 5 | Parse and type the general measure expressions, multiple components, `using` relation/well-foundedness pairs with Nat defaults, header parameter scope, local-binder and index-equation obligation context, named errors for mismatched relation/wf types; restrict carriers and result types to the current `Type 0` `Acc` and `Acc.rect` limits, with higher-universe cases rejected and deferred to the owner-gated prelude change; do not yet change encoding or evaluation. Preserve existing `decreases` behavior and diagnostics. | None | New kernel parser/elab tests for typed measures, multi-component tuples, non-Nat components, library identifiers, shadowing, diagnostics, and the `Type 0` limit; existing `wf_*` tests unchanged; `dart analyze` and tests in all packages; pre-commit checklist; fragment hashes unchanged | A well-typed non-Nat or multi-component measure is rejected incorrectly, an ill-typed relation/wf or an out-of-limit carrier is accepted, or an existing Nat program changes behavior. |
+| T2: general single-definition encoding and lowering | Items 3, 5 | Generalize the encoder and rewriter for n-ary lex products, general relations/wf proofs, nested matches, recursor step binders, dependent motives, multiple call sites, nested sub-measures, and equation transport. Freeze emitted `acc-rect` and `lexicographic-tuple` terms for the existing shapes (`ack` and the existing single-measure fixtures). Encode `holdB` and every accepted plain named Nat tuple, including reordered and later-parameter tuples, with a new general encoding (proposed `well-founded`); remove the ordinary `fun` guarded measured fallback and reject truly unencodable shapes with named diagnostics. Remove the first-named-parameter guard for encoded paths. Add the direct proof-block self-reference rejection (`RecursionInTacticBlock`) for the baseline crash and its regression test; T3 does not duplicate this. | T1 | Kernel tests for encoded terms (`Acc.rect` head, transport, evaluation on values and symbolic/stuck cases), existing `wf_decreasing_by_test`, `wf_nested_sub_test`, `wf_arithmetic_test`, `wf_automation_test`, `wf_encoding_test`, plus `wf_lex_test` updated so `holdB` is encoded (no `recDecreasingArg`/`recArity`, `Acc.rect` head, computes) and a separate unsupported-shape rejection test; tooling CLI tests and `export_test.dart` `holdB` expectations updated (`encoding` non-null, proposed `"well-founded"`; `group`, `decreasingArg`, `arity` null; independent checker accepts the exported `holdB`); export/trust/statement/audit/compare unchanged for the canonical fragments; independent checker on new fixture artifacts; pre-commit checklist | An existing emitted shape changes, `holdB` remains guarded or is rejected instead of encoded, a wrong measure or missing proof type-checks, a call is silently left non-decreasing, or a test value diverges. |
+| T3: recursion-aware tactics | Item 5 | Make `auto` and `omega` scan generated proof terms for block-member references and allow them in recursive `by` and `decreasing_by` blocks when clean; reject otherwise with `RecursionInTacticBlock`; keep the existing explicit-expression checks. Split the blanket-rejection tests and update SPEC/Roadmap wording. | T1 (or parallel with T2 if diagnostics are stable) | Existing tactic-block recursion suite updated with accepted and rejected cases; new tests where `auto`/`omega` succeed without a block member and fail when they would use one, including in `decreasing_by`; T3 does not add a duplicate direct self-reference regression (T2 owns it); pre-commit checklist; fragment hashes unchanged | A generated proof term references a block member and is accepted, a recursion-free `auto`/`omega` proof is wrongly rejected, or a non-recursive block changes behavior. |
 | T4: measured mutual blocks | Item 4 | Add per-member `decreases` with a shared relation/wf and per-member measures; generate obligations for every cross-member call; encode with one shared `Acc.rect` recursion and generated ordinary tag/domain/block helpers; add export metadata and encoding value; independent checker checks generated ordinary declarations through typing/conversion; preserve the structural mutual rule and reject mixed blocks. | T1, T2 | New parser/elab tests for two- and three-member measured blocks, per-member measures, shared relation, cross-call obligations, shadowing and unapplied references; export tests for helpers and semantic recursion; independent checker fixture on a measured mutual block; existing structural mutual and mutual recursor tests unchanged; fragment hashes unchanged; pre-commit checklist | A cycle can be accepted without a strict measure drop, a helper contains a self-reference or unregistered name, the independent checker rejects a valid block, or an existing structural mutual program changes. |
-| T5: cleanup and instance-helper migration (owner-gated) | Items 3-5, coordination with item 10 | Remove any remaining guarded measured fallback for accepted definitions; align instance-method measured helpers with the shared encoder (or keep the documented limit if the owner declines); update SPEC, LIMIT_DECISIONS status, and export tests for the deliberate behavior changes. | T2, T4 | Full pre-commit checklist; all measured and structural suites; fragment byte-identity checks; independent checker on both canonical artifacts and new fixtures; behavior-change tests and docs updated | A formerly accepted measured definition is lost without an explicit owner decision, an instance helper changes unchecked, or a canonical fragment hash moves without an approved artifact update. |
+| T5: instance-helper migration and cleanup (owner-gated) | Items 3-5, coordination with item 10 | Align recursive instance-method measured helpers with the shared encoder (or keep the documented limit if the owner declines); remove the remaining guarded measured fallback only for those instance-helper paths; update SPEC, LIMIT_DECISIONS status, and export tests for the deliberate behavior changes. T2 already removes the ordinary `fun` guarded measured fallback and encodes `holdB`; T5 does not revisit them. | T2, T4 | Full pre-commit checklist; all measured and structural suites; fragment byte-identity checks; independent checker on both canonical artifacts and new fixtures; behavior-change tests and docs updated | A formerly accepted measured definition is lost without an explicit owner decision, an instance helper changes unchecked, or a canonical fragment hash moves without an approved artifact update. |
 
 T2 can be split internally into lower-risk slices if the owner prefers: first
 n-ary Nat lexicographic products and multiple call sites, then general
@@ -1108,12 +1171,14 @@ whether an existing emitted term or a required shape changes.
 The following decisions need owner approval. None is recorded as settled by
 this charter or by an existing decision record.
 
-1. **Encoded terms or a checker-verified guarded measure rule.** Choose
-   encoded well-founded recursion terms for all measured definitions and keep
-   the checker's named rule only for structural recursion (recommended), or
-   add a checker-verified guarded measure rule. Alternatives: Option 1
-   encoded, Option 2 named rule, Option 3 boundary. Recommendation: Option 3
-   with encoded terms for both single and mutual measured blocks.
+1. **Encoded terms or a checker-verified guarded measure rule.** Choose the
+   Option 1 encoded mechanism for all measured definitions inside the
+   recommended full boundary (Option 3), keeping the checker's named rule
+   only for structural recursion (recommended), or add Option 2's
+   checker-verified guarded measure rule for measured definitions. The
+   structural guarded baseline is fixed in both alternatives. Recommendation:
+   the recommended full boundary with encoded terms for both single and
+   mutual measured blocks.
 2. **Relation and well-foundedness surface syntax.** Choose the proposed
    optional `using (R, W)` pairs per component (recommended, Nat defaults
    unchanged), or a named relation over a product type with a single pair,
@@ -1139,12 +1204,14 @@ this charter or by an existing decision record.
    existing fragments because no canonical fragment has a measured mutual
    block.
 6. **Removing the guarded measured fallback and first-parameter guard.**
-   Approve removing the measured guarded fallback after the general encoder
-   covers the accepted plain measure shapes (recommended), with unencodable
-   shapes rejected by named diagnostics. Alternative: retain the fallback and
-   add a matching named checker rule; the current `holdB` mismatch shows the
-   cost of retaining it. This changes current behavior for guarded
-   lexicographic fallback tests and must be documented.
+   Approve T2 encoding `holdB` and every accepted plain measured definition,
+   removing the ordinary `fun` guarded measured fallback, and rejecting
+   truly unencodable shapes with named diagnostics (recommended). T2 updates
+   `doxa/test/wf_lex_test.dart` and `doxa_tooling/test/export_test.dart`
+   `holdB` expectations to the encoded form; T5 addresses only recursive
+   instance-method measured helpers under decision 9. Alternative: retain the
+   fallback and add a matching named checker rule; the current `holdB`
+   mismatch shows the cost of retaining it.
 7. **Multiple-call-site `decreasing_by` syntax.** Choose named obligation arms
    or per-call blocks that preserve the existing single-call declaration
    syntax (recommended), or keep the current single-call limit and reject
@@ -1167,7 +1234,11 @@ this charter or by an existing decision record.
     fixtures live in separate fixtures/fragments; any onboarding of a
     measured mutual or lexicographic declaration into the canonical fragments
     requires a separate owner decision and regeneration of export, trust
-    manifests, statement lock, audit, and comparator outputs.
+    manifests, statement lock, audit, and comparator outputs. Any owner-gated
+    change to the prelude for higher-universe `Acc` carriers or result types
+    carries the same export, core hash, trust manifest, statement lock,
+    audit, and comparator consequences and is outside the first
+    implementation's `Type 0` limits.
 11. **Per-arm measure expressions.** Confirm the recommended model that the
     header measure is a function of parameters and is refined by branch index
     equations, with local binders appearing in the refined measure and
