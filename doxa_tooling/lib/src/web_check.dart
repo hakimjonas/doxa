@@ -2,9 +2,6 @@
 library;
 
 import 'package:doxa/doxa.dart';
-// ignore: implementation_imports
-import 'package:doxa/src/elab.dart'
-    show DecreasesRelationTypeMismatch, DecreasesWellFoundedTypeMismatch;
 import 'package:rumil/rumil.dart';
 
 import 'cached_imports.dart';

@@ -14326,6 +14326,7 @@ TypedMeasure checkTypedMeasure(
       );
     }
     final (rawMeasureTerm, rawCarrier) = _inferExpr(decl.state, measureExpr);
+    final measureTerm = _measureTermValue(decl.state, rawMeasureTerm);
     final carrierValue = _forceMeasureValue(decl.state, rawCarrier);
     final carrierTerm = quote(decl.state.ctx.level, carrierValue);
     final rawCarrierSort = infer(decl.state.ctx, carrierTerm);
@@ -14415,7 +14416,7 @@ TypedMeasure checkTypedMeasure(
         TypedMeasureComponent(
           index: i,
           measureExpr: measureExpr,
-          measureTerm: rawMeasureTerm,
+          measureTerm: measureTerm,
           carrierType: carrierValue,
           carrierSort: carrierSort,
           natDefault: true,
@@ -14515,7 +14516,7 @@ TypedMeasure checkTypedMeasure(
       TypedMeasureComponent(
         index: i,
         measureExpr: measureExpr,
-        measureTerm: rawMeasureTerm,
+        measureTerm: measureTerm,
         carrierType: carrierValue,
         carrierSort: carrierSort,
         natDefault: false,
@@ -14545,6 +14546,14 @@ TypedMeasure checkTypedMeasure(
 }
 
 /// Shared clause-shape preconditions for a measured declaration.
+///
+/// In T1 a bare identifier measure component is a value-parameter name,
+/// matching the existing parameter-name prechecks. A visible top-level
+/// constant or constructor used bare (for example `zero`) is rejected
+/// here with [DecreasesBadParams] instead of reaching the guarded
+/// encoder, which interprets identifier components as parameter names.
+/// General expression measures use an application form such as `size t`
+/// or `plus m n`.
 void _checkMeasureClausePreconditions(
   SFunKind fun,
   DoxaSpan span, {
@@ -15587,6 +15596,10 @@ int _findParamIndex(SFunKind fun, String name) {
 
 /// The parameter names of a lexicographic measure, or null when a
 /// component is not a bare identifier (the single-expression form).
+///
+/// Bare identifier components are parameter-only in T1, including names
+/// that resolve to top-level constants or constructors. Expression
+/// measures over visible library declarations use application form.
 List<String>? _plainMeasureNames(List<SExpr> measure) {
   final names = <String>[];
   for (final expr in measure) {

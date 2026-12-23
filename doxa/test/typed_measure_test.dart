@@ -7,9 +7,41 @@ import 'package:doxa/src/elab.dart';
 import 'package:doxa/src/parse.dart';
 import 'package:doxa/src/prelude.dart' show preludeSource;
 import 'package:doxa/src/surface.dart';
+import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
 import 'package:rumil/rumil.dart';
 import 'package:test/test.dart';
+
+bool _hasMeta(Term term) => switch (term) {
+  TMeta() => true,
+  TType() ||
+  TProp() ||
+  TSProp() ||
+  TUnknown() ||
+  TBound() ||
+  TFree() ||
+  TTop() ||
+  TRec() ||
+  TMutualRec() => false,
+  TApp(:final fn, :final arg) => _hasMeta(fn) || _hasMeta(arg),
+  TProj(:final expr) => _hasMeta(expr),
+  TLam(:final domain, :final body) => _hasMeta(domain) || _hasMeta(body),
+  TLet(:final domain, :final bound, :final body) =>
+    _hasMeta(domain) || _hasMeta(bound) || _hasMeta(body),
+  TPi(:final domain, :final codomain) => _hasMeta(domain) || _hasMeta(codomain),
+  TData(:final args) || TConstr(:final args) => args.any(_hasMeta),
+  TMatch(:final scrutinee, :final motive, :final cases) =>
+    _hasMeta(scrutinee) ||
+        (motive != null && _hasMeta(motive)) ||
+        cases.any((c) => _hasMeta(c.body)),
+  TQuot(:final carrier, :final relation, :final sort) =>
+    _hasMeta(carrier) || _hasMeta(relation) || _hasMeta(sort),
+  TQuotMk(:final arg, :final sort) => _hasMeta(arg) || _hasMeta(sort),
+  TQuotLift(:final fn, :final proof) => _hasMeta(fn) || _hasMeta(proof),
+  TQuotSound(:final lhs, :final rhs, :final proof) =>
+    _hasMeta(lhs) || _hasMeta(rhs) || _hasMeta(proof),
+  TQuotInd(:final motive, :final proof) => _hasMeta(motive) || _hasMeta(proof),
+};
 
 SProgram _pp(String input) {
   final r = parseProgram(input);
@@ -96,6 +128,17 @@ fun f(t: Tree): Nat
       expect((c.carrierType as VData).name, 'Nat');
       expect(c.relationExpr, isNull);
       expect(c.proofExpr, isNull);
+    });
+
+    test('finalizes solved metavariables in a polymorphic measure term', () {
+      final idEnv = _env('fun idA{A: Type}(x: A): A := x');
+      final kind = _fun('''
+fun f(n: Nat): Nat decreases (idA n) := f n
+''');
+      final typed = checkTypedMeasure(idEnv, kind);
+      final component = typed.components.single;
+      expect((component.carrierType as VData).name, 'Nat');
+      expect(_hasMeta(component.measureTerm), isFalse);
     });
 
     test('accepts a non-Nat carrier with a checked relation and proof', () {
@@ -486,6 +529,48 @@ fun f(n: Nat): Type decreases (n) := Nat
       );
     });
 
+    test('bare identifier measure components remain parameter-only in T1', () {
+      final single = _fun('''
+fun f(n: Nat): Nat decreases (zero) := f n
+''');
+      expect(
+        () => checkTypedMeasure(env, single),
+        throwsA(
+          isA<DecreasesBadParams>().having(
+            (e) => e.reason,
+            'reason',
+            contains('`zero` is not a value parameter of `f`'),
+          ),
+        ),
+      );
+      final multi = _fun('''
+fun f(n: Nat, m: Nat): Nat decreases (n, zero) := f n m
+''');
+      expect(
+        () => checkTypedMeasure(env, multi),
+        throwsA(
+          isA<DecreasesBadParams>().having(
+            (e) => e.reason,
+            'reason',
+            contains('`zero` is not a value parameter of `f`'),
+          ),
+        ),
+      );
+      final unknown = _fun('''
+fun f(n: Nat): Nat decreases (y) := f n
+''');
+      expect(
+        () => checkTypedMeasure(env, unknown),
+        throwsA(
+          isA<DecreasesBadParams>().having(
+            (e) => e.reason,
+            'reason',
+            contains('`y` is not a value parameter of `f`'),
+          ),
+        ),
+      );
+    });
+
     test('a block-member reference in a measure is rejected', () {
       final kind = _fun('''
 fun f(n: Nat): Nat decreases (f n) := f n
@@ -560,6 +645,27 @@ fun down(n: Nat): Nat
         );
       },
     );
+
+    test('a non-Nat guarded lexicographic tuple now requires using pairs', () {
+      const source = '''
+$preludeSource
+data T: Type { base: T; step: T -> T; }
+fun f(a: T, b: T): T decreases (a, b) := match a {
+  case base => base
+  case step k => f k b
+}
+''';
+      expect(
+        () => checkProgram(_pp(source)),
+        throwsA(
+          isA<DecreasesUnsupportedMeasure>().having(
+            (e) => e.reason,
+            'reason',
+            contains('non-Nat component needs a `using (R, W)` pair'),
+          ),
+        ),
+      );
+    });
 
     test('a multi-component non-name measure is rejected cleanly', () {
       const source = '''
