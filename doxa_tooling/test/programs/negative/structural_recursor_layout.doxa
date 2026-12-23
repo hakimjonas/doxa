@@ -1,0 +1,10 @@
+// Rejected (NonStructuralRecursion): the actual scrutinee is `d1 n`, not
+// the later method argument `n`, so the `d1` method binder `k` is not a
+// strict sub-term and `f k` is rejected.
+data D: Type {
+  d0: D;
+  d1: D -> D;
+  d2: D;
+}
+
+fun f(n: D): D := D.rec ((x: D) => D) d0 ((k: D) => (ih: D) => f k) n (d1 n)

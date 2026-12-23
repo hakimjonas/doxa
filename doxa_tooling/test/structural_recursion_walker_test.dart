@@ -205,12 +205,30 @@ and g(A: Type): Type := A -> f A
       checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
     });
 
-    test('ref inside a let body accepted (no cycle)', () {
-      final fun = _parseFun('''
+    test('ref inside a let body must pass the designated parameter', () {
+      final rejected = _parseFun('''
 fun f(A: Type): Type := A
 and g(A: Type): Type := { val x: Type := A; f x }
 ''', memberName: 'g');
-      checkStructuralRecursion(fun, {'f', 'g'}, <String, int>{});
+      expect(
+        () => checkStructuralRecursion(
+          rejected,
+          {'f', 'g'},
+          <String, int>{},
+          const <SFunKind>[],
+        ),
+        throwsA(isA<NonStructuralRecursion>()),
+      );
+      final accepted = _parseFun('''
+fun f(A: Type): Type := A
+and g(A: Type): Type := { val x: Type := A; f A }
+''', memberName: 'g');
+      checkStructuralRecursion(
+        accepted,
+        {'f', 'g'},
+        <String, int>{},
+        const <SFunKind>[],
+      );
     });
 
     test('zero-arg function with a recursive call rejected', () {

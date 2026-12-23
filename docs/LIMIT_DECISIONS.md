@@ -105,7 +105,8 @@ Decision: allow measured mutual blocks under a sound mutual termination
 criterion in the shared termination design. Settle the cross-member order,
 surface annotation shape, per-call obligations, encoding or checker
 verification, and evaluation guard before implementation. Structural mutual
-recursion remains unchanged.
+recursion keeps the sound strict-subterm rule with the unchanged-parameter
+cross-member exception.
 
 Anchors: [`SPEC.md`](../SPEC.md) structural and lexicographic recursion
 sections; `doxa_tooling/test/wf_recursion_test.dart`.
@@ -236,14 +237,14 @@ added as a root while scanning `doxa_stdlib/lib/stdlib`. The package-wide
 `stdlib` export covers all 38 `.doxa` files under `doxa_stdlib/lib/stdlib`
 (25 top-level files including `prelude.doxa`, and 13 `package.doxa` facades)
 and produces 641 declarations (28 inductives, 613 definitions) in 38 module
-records and 35 groups, including `option.doxa` (`Option`, `optionMap`,
+records and 36 groups, including `option.doxa` (`Option`, `optionMap`,
 `getOrElse`) and 13 declaration-free facade module records; its core hash is
-`305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9` and its
+`47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0` and its
 checked-in trust manifest is `docs/trust/stdlib.json` with 641 records and
 fragment `stdlib`. Package-wide audit has 15 entries and no findings; the
 independent checker accepts 641 declarations (28 inductives, 613 definitions,
-35 groups). `rational-v1` remains checked in beside the package-wide manifest:
-638 declarations, 24 modules, 35 groups, and
+36 groups). `rational-v1` remains checked in beside the package-wide manifest:
+638 declarations, 24 modules, 36 groups, and
 `docs/trust/rational-v1.json`; item 6b updated both fragments' core hashes
 and trust manifest `coreSha256` values. Facades are declaration-free module records;
 `doxa_stdlib/lib/spec/statements.doxa` is comparator input exported through
@@ -529,8 +530,10 @@ metadata shape, lambda arity, and the unfolding guard; it did not verify
 strict-subterm decrease or the mutual-block unguarded-edge graph and did not
 implement `RecursionUnverified`. The documentation correction merged in
 PR #150 (`90f3fc5`). Status: the hybrid contract is implemented in
-`doxa_checker/lib/src/recursion.dart`; the checker verifies the strict-subterm
-guard rule for guarded recursive definitions and rejects failures with
+`doxa_checker/lib/src/recursion.dart`; the checker verifies the structural
+guard rule for guarded recursive definitions (a strict subterm of the
+caller's designated parameter, or for a cross-member call that parameter
+unchanged with cycles in those edges rejected) and rejects failures with
 `RecursionUnverified`, while definitions with null core recursion, including
 encoded well-founded terms, remain ordinary terms checked by typing and
 conversion.

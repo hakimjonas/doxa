@@ -1459,6 +1459,13 @@ val divAddSelf: (n: Nat) -> (m: Nat) -> Lt zero n -> Eq Nat (div (n + m) n) (suc
 
 fun ltRel(a: Nat, b: Nat): Prop := Lt a b
 
+fun natWfHelp(k: Nat, ih: Acc Nat ltRel k, y: Nat, h: Lt y (succ k)): Acc Nat ltRel y {struct h} := match h {
+  case ltSucc y_ => ih
+  case ltTrans y_ m _ p1 p2 => match natWfHelp k ih m p2 {
+    case accIntro _ f => f y_ p1
+  }
+}
+
 fun natWf(n: Nat): Acc Nat ltRel n := match n {
   case zero => accIntro
     zero
@@ -1473,12 +1480,7 @@ fun natWf(n: Nat): Acc Nat ltRel n := match n {
         -> False) => (ih2: Eq Nat k zero -> False) => (eq: Eq Nat k zero) => ih2 eq)
         h
         (refl zero)))
-  case succ k => accIntro (succ k) ((y: Nat) => (h: Lt y (succ k)) => natWfHelp k y h)
-} and natWfHelp(k: Nat, y: Nat, h: Lt y (succ k)): Acc Nat ltRel y {struct h} := match h {
-  case ltSucc y_ => natWf y_
-  case ltTrans y_ m _ p1 p2 => match natWfHelp k m p2 {
-    case accIntro _ f => f y_ p1
-  }
+  case succ k => accIntro (succ k) ((y: Nat) => (h: Lt y (succ k)) => natWfHelp k (natWf k) y h)
 }
 // --- Theorems about an indexed family -----------------------------------
 //

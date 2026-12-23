@@ -1,0 +1,15 @@
+// Rejected (NonStructuralRecursion): the let binder shadows `n`; the match
+// scrutinee `n` is no longer the designated parameter, so its successor
+// binder `k` is not a strict sub-term and `f k` is rejected.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat): Nat {
+  val n: Nat := succ n;
+  match n {
+    case zero => zero
+    case succ k => f k
+  }
+}

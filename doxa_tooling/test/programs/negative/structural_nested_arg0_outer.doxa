@@ -1,0 +1,12 @@
+// Rejected (NonStructuralRecursion): the outer call to `h` passes the
+// designated parameter `n` unchanged, but its argument zero contains the
+// non-decreasing self-call `f n`.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat): Nat := match n {
+  case zero => h (f n) n
+  case succ k => k
+} and h(a: Nat, b: Nat): Nat {struct b} := b

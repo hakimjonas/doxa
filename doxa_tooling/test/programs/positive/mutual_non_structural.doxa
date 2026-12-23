@@ -1,7 +1,7 @@
 // Accepted: in a mutual block, `isEven` calls `isOdd n` passing the
-// original `n` (unguarded), but `isOdd` calls `isEven m` passing the
-// sub-term `m` (guarded). The cycle has a guarded edge, so the block
-// is structurally sound under SPEC §8.6 cycle-aware analysis.
+// caller's designated parameter `n` unchanged (an unguarded cross-member
+// edge), and `isOdd` calls `isEven m` on the strict sub-term `m`. The
+// unchanged-edge graph is acyclic, so the block terminates.
 data Nat: Type {
   zero: Nat;
   succ: Nat -> Nat;

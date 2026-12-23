@@ -30,6 +30,11 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
 
 **Inductive types**
 - Data declarations with parameters and indices
+- Structural recursion accepts a cross-member call only when the callee's
+  designated value argument is a strict subterm of the caller's designated
+  parameter or is that parameter unchanged, rejecting cycles in the
+  unchanged-parameter edges, non-guarded self-calls, mask-unaware shadowing,
+  skipped call arguments, and wrong recursor layouts
 - Mutual `data` and mutual `fun` blocks. A mutual-data header may reference a
   sibling declared later; headers elaborate in dependency order, and a
   dependency cycle is rejected with `MutualHeaderCycle`
@@ -143,7 +148,7 @@ checked programs outside the exported fragments and their trust manifests.
   export manifest has 38 module records, including 13 declaration-free
   facades; the export covers all 38 `.doxa` files under
   `doxa_stdlib/lib/stdlib`, including `option.doxa`, with 641 declarations
-  (28 inductives, 613 definitions), 35 groups, and 15 audit entries with no
+  (28 inductives, 613 definitions), 36 groups, and 15 audit entries with no
   findings. `doxa
   export --out DIR --fragment NAME PATH [PATH ...]` accepts any non-empty
   fragment name and file or directory roots; directories expand recursively in
@@ -314,9 +319,10 @@ typed measures, and recursion-aware tactics is in
 [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; that work remains the
 planned direction. The independent checker verifies the structural recursion
 guard under the hybrid contract: guarded recursive definitions are checked
-against the strict-subterm rule, and definitions with null core recursion,
-including encoded well-founded recursion, stay on the ordinary typing and
-conversion path. The agreed typeclass-system direction is item 10; pattern
+against the strict-subterm rule and the unchanged-parameter cross-member
+exception, cycles in unchanged edges are rejected, and definitions with null
+core recursion, including encoded well-founded recursion, stay on the ordinary
+typing and conversion path. The agreed typeclass-system direction is item 10; pattern
 target matching, specificity-based overlap resolution, cycle-aware search,
 general parent instantiation, multiple superclasses, postponed typeclass
 obligations, dependency-order resolution, and recursive instance methods are

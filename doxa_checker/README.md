@@ -26,11 +26,12 @@ telescopes, result shape, argument sorts, positivity, the derived eliminator,
 conversion, and typing. For guarded recursion, `checkGroups` validates the
 recursion group and metadata shape and the lambda arity, and
 `doxa_checker/lib/src/recursion.dart` verifies the structural guard for every
-guarded group
-member. A failing group member is rejected with `RecursionUnverified`; the
-checker also rejects cycles in the unguarded cross-member graph and
-null-recursion self-references, and leaves encoded well-founded recursion on
-the ordinary typing and conversion path. See section 8.4 of
+guarded group member: a call is guarded when its callee designated argument is
+a strict subterm of the caller's designated parameter, and a cross-member call
+may instead pass that parameter unchanged, with cycles in those unchanged
+edges rejected. A failing group member is rejected with `RecursionUnverified`;
+the checker also rejects null-recursion self-references, and leaves encoded
+well-founded recursion on the ordinary typing and conversion path. See section 8.4 of
 [`docs/CORE.md`](../docs/CORE.md) and the item 12 status in
 [`docs/LIMIT_DECISIONS.md`](../docs/LIMIT_DECISIONS.md). It has its own term
 and value representation, environment, conversion, and diagnostics.
@@ -65,9 +66,9 @@ are decoded and checked with the kernel's typing, conversion, and reduction
 rules; `doxa_checker/test/fixtures/quotient_pair.export.json` is the positive
 artifact and `quotient_bad_sort.export.json` is the negative fixture.
 
-The rational-v1 fragment passes all 638 declarations with all 35 recursion
+The rational-v1 fragment passes all 638 declarations with all 36 recursion
 groups verified. The package-wide `stdlib` fragment passes all 641
-declarations (28 inductives, 613 definitions) with all 35 recursion groups
+declarations (28 inductives, 613 definitions) with all 36 recursion groups
 verified; its 38 module records include the 13 declaration-free facade modules
 and `option.doxa`.
 Iota fires under a branch equation: a stuck match, recursor application, or
@@ -140,5 +141,5 @@ The `checker` job in `.github/workflows/ci.yml` runs the tests, analysis, and
 format check in this package, builds the CLI, exports `rational.doxa`, and
 requires `doxa_checker: OK` with `declarations: 638`. It also exports the
 package-wide `stdlib` fragment and requires `doxa_checker: OK` with
-`declarations: 641` and `groups: 35`. The job is part of the `test` aggregate,
+`declarations: 641` and `groups: 36`. The job is part of the `test` aggregate,
 so a checker failure fails the build.

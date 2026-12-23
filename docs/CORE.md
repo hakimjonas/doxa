@@ -1123,21 +1123,31 @@ fails the guard rule is rejected with `RecursionUnverified` (CORE 8.4). The
 checker sets `def.verified = true` only after the whole group passes.
 
 A call is a fully applied application spine whose head is a `name` node for a
-member of the same group. The callee's argument at its `decreasingArg` must be
-a strict subterm of the caller's designated parameter. The designated
-parameter is not a strict subterm of itself. An unapplied group reference, an
-under-applied or over-applied call, and an unguarded self-call are rejected
-with `RecursionUnverified`. The checker tracks strict subterms by absolute de
-Bruijn binder level. Pattern binders introduced by matching on the designated
-parameter or a strict subterm are strict subterms in that arm. For a recursor
-application, the method binders for the constructor arguments are strict
-subterms when the scrutinee is the designated parameter or a strict subterm,
-and induction-hypothesis binders are not. The checker walks match, lambda, Pi,
-application, projection, and recursor forms. A recursive body shape that it
+member of the same group. The caller's designated parameter is the binder at
+its `decreasingArg`; the callee's designated argument is selected at the
+callee's own `decreasingArg`. The call is guarded when that argument is a
+strict subterm of the caller's designated parameter. The designated parameter
+is not a strict subterm of itself. A non-guarded call to a different group
+member is allowed only when its designated argument is the caller's
+designated parameter itself, unchanged. Every other non-guarded call, and every
+non-guarded self-call including one that passes the designated parameter
+unchanged, is rejected with `RecursionUnverified`. An unapplied group
+reference, an under-applied or over-applied call, and a non-structural call
+are rejected with `RecursionUnverified`.
+
+The checker tracks strict subterms by absolute de Bruijn binder level, so a
+shadowing binder has a distinct level and cannot promote a reference to the
+designated parameter or to a strict subterm. Pattern binders introduced by
+matching on the designated parameter or a strict subterm are strict subterms
+in that arm. For a recursor application, the method binders for the
+constructor arguments are strict subterms when the scrutinee is the designated
+parameter or a strict subterm, and induction-hypothesis binders are not. The
+checker walks match, lambda, Pi, application, projection, recursor, and
+quotient forms, including every call argument. A recursive body shape that it
 cannot interpret fails closed with `RecursionUnverified`, naming the
-declaration and the shape. Unguarded cross-member calls form a directed graph;
-a cycle in that graph is rejected with `RecursionUnverified` naming the
-participating caller and callee, and an acyclic graph is accepted.
+declaration and the shape. Unchanged-parameter cross-member calls form a
+directed graph; a cycle in that graph is rejected with `RecursionUnverified`
+naming the participating caller and callee, and an acyclic graph is accepted.
 
 Definitions whose core `recursion` field is null are ordinary terms checked by
 typing and conversion, with no guard-rule special case. This includes encoded
@@ -1146,12 +1156,16 @@ definition with null core recursion whose body contains a `name` node for its
 own declaration id is rejected with `RecursionUnverified`; a reference from one
 definition to a different recursive definition is not rejected on that ground.
 
-The first fragment's `natWf` and `natWfHelp` are the worked example. `natWf`
-calls `natWfHelp k y h`; the callee's decreasing argument is `h`, a lambda
-binder, not a subterm of `natWf`'s decreasing parameter `n`, so the edge is
-unguarded. `natWfHelp` calls `natWf y_` on the `ltSucc y_` pattern; `y_` is a
-strict subterm of `h`, so that edge is guarded. The unguarded graph has no
-cycle.
+The `natTheory` mutual block `evenImpliesDouble`/`go` is the remaining mutual
+worked example. `evenImpliesDouble n h` calls `go n h`, passing its designated
+parameter `n` unchanged, which records the unchanged edge
+`evenImpliesDouble -> go`. Inside `go`, the outer `Nat.ind` step binder `k` is
+a strict subterm of `n`, the inner `Nat.ind` step binder `m` is a strict
+subterm of `k`, and `go m evenMTrue` is guarded on `m`. The unchanged edge
+graph has no cycle. `natWf` and `natWfHelp` are separate recursive definitions:
+`natWfHelp k ih y h` recurses on `h` and returns `ih` in the `ltSucc` case,
+and `natWf n` recurses on `n` and calls `natWfHelp k (natWf k) y h` in the
+`succ` branch. Each has its own recursion group.
 
 Conversion unfolds a recursive definition only when the application is
 saturated to the definition's arity and the argument at `decreasingArg` is a
@@ -1276,7 +1290,7 @@ allowlist:
 The `rational-v1` slice contains no quotients and no `SProp`. A module in its
 import graph that is not in the allowlist is skipped and recorded with
 `module-outside-fragment`. The slice exports 638 declarations in 24 module
-records and 35 groups; its checked-in trust manifest is
+records and 36 groups; its checked-in trust manifest is
 `docs/trust/rational-v1.json` with 638 records. The single-file command
 `doxa export --out DIR FILE` keeps this slice and its output unchanged. The
 `-v1` suffixes on existing names such as `rational-v1` and `toy-v1` are legacy
@@ -1286,7 +1300,7 @@ The package-wide `stdlib` fragment extends visible trust to all 38 `.doxa`
 files under `doxa_stdlib/lib/stdlib`: 25 top-level files, including
 `prelude.doxa`, and 13 `package.doxa` facades. The export command is
 `doxa export --out DIR --fragment stdlib doxa_stdlib/lib/stdlib`. It exports
-641 declarations (28 inductives, 613 definitions) in 38 module records and 35
+641 declarations (28 inductives, 613 definitions) in 38 module records and 36
 groups. `option.doxa` contributes `Option`, `optionMap`, and `getOrElse`. The
 13 package facades (`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`,
 `Option`, `Proofs`, `Prop`, `Rational`, `Sigma`, and `Vec`) appear as
