@@ -37,7 +37,7 @@ loaded module in the root import closure is included without an allowlist.
 The standard-library prelude source is not added as a root while scanning
 `doxa_stdlib/lib/stdlib`; the embedded prelude is the prelude module record.
 The package-wide `stdlib` export covers 38 modules and 641 declarations
-(28 inductives, 613 definitions, 35 recursion groups), including `option.doxa`
+(28 inductives, 613 definitions, 36 recursion groups), including `option.doxa`
 and 13 declaration-free facade module records.
 
 `doxa trust` derives the checked-in per-declaration trust manifests from the

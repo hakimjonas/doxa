@@ -71,15 +71,15 @@ dart run doxa_tooling/bin/doxa.dart export --out /tmp/doxa-stdlib \
 
 The directory scan covers all 38 `.doxa` files under `lib/stdlib` (25 top-level
 files including `prelude.doxa`, and 13 `package.doxa` facades) and yields 641
-declarations in 38 module records and 35 recursion groups. `option.doxa`
+declarations in 38 module records and 36 recursion groups. `option.doxa`
 contributes `Option`, `optionMap`, and `getOrElse`. The 13 facades are
 declaration-free module records; the embedded prelude is the prelude record,
 so `prelude.doxa` is not added as a root during the scan. The checked-in
 per-declaration manifest is
 [`../docs/trust/stdlib.json`](../docs/trust/stdlib.json) (641 records, fragment
 `stdlib`). The `rational-v1` slice and its manifest
-`../docs/trust/rational-v1.json` remain checked in and unchanged; `-v1`
-suffixes on existing names are legacy labels.
+`../docs/trust/rational-v1.json` remain checked in; `-v1` suffixes on
+existing names are legacy labels.
 
 ## Examples
 

@@ -21,7 +21,7 @@ void main() {
     'structural_nested_arg0.doxa': 'g (f n',
     'structural_nested_arg0_outer.doxa': 'f n',
     'structural_caller_index_fallback.doxa': 'g k (succ k',
-    'structural_shadow_param.doxa': 'f n',
+    'structural_shadow_param.doxa': 'f k',
     'structural_shadow_subterm.doxa': 'f m',
     'structural_recursor_layout.doxa': 'f k',
   };

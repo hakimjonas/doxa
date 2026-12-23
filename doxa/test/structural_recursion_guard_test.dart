@@ -122,6 +122,21 @@ and g(a: Nat, h: Nat): Nat {struct h} := h
         () => checkProgram(
           pp('''
 data Nat: Type { zero: Nat; succ: Nat -> Nat; }
+fun f(n: Nat): Nat := {
+  val n: Nat := succ n;
+  match n {
+    case zero => zero
+    case succ k => f k
+  }
+}
+'''),
+        ),
+        throwsA(isA<NonStructuralRecursion>()),
+      );
+      expect(
+        () => checkProgram(
+          pp('''
+data Nat: Type { zero: Nat; succ: Nat -> Nat; }
 fun f(n: Nat): Nat := match n {
   case zero => zero
   case succ k => { val n: Nat := succ n; f n }
@@ -149,14 +164,25 @@ fun f(n: Nat): Nat := match n {
 
     test('a three-constructor recursor does not promote an earlier method '
         'binder from a later argument spelling', () {
+      checkProgram(
+        pp('''
+data D: Type { d0: D; d1: D -> D; d2: D; }
+fun f(n: D): D := D.rec ((x: D) => D)
+  d0
+  ((k: D) => (ih: D) => n)
+  n
+  (d1 n)
+'''),
+      );
       expect(
         () => checkProgram(
           pp('''
-data D: Type { d0: D; d1: D -> D; d2: D -> D; }
-fun f(n: D): D := match n {
-  case d0 => D.ind ((x: D) => D) ((x: D) => x) ((k: D) => f k) n d0
-  case d1 n_ => n_
-}
+data D: Type { d0: D; d1: D -> D; d2: D; }
+fun f(n: D): D := D.rec ((x: D) => D)
+  d0
+  ((k: D) => (ih: D) => f k)
+  n
+  (d1 n)
 '''),
         ),
         throwsA(isA<NonStructuralRecursion>()),

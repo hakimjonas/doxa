@@ -60,9 +60,10 @@ fragment `stdlib`, core hash
 independent checker accepts the package-wide artifact with 641 declarations
 (28 inductives, 613 definitions, 36 groups). The stable `rational-v1` slice
 remains checked in: 638 declarations in 24 modules and 36 groups, manifest
-`docs/trust/rational-v1.json` (only its `coreSha256` changed with item 6b),
-the 59-statement lock (42 hashes changed and 17 unchanged), and 638
-checked declarations. The statement specification
+`docs/trust/rational-v1.json` (its `coreSha256` changed with item 6b, and its
+`natWf`/`natWfHelp` groups changed with the structural-recursion repair), the
+59-statement lock (42 hashes changed and 17 unchanged), and 638 checked
+declarations. The statement specification
 `doxa_stdlib/lib/spec/statements.doxa` is comparator input, and the examples
 are standalone checked programs; neither is part of the package-wide manifest.
 
