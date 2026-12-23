@@ -789,6 +789,51 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       );
       sb.writeln('  the displayed Lt obligation; a wrong type or an open');
       sb.writeln('  subgoal fails the block.');
+    case DecreasesRelationTypeMismatch(
+      :final funName,
+      :final component,
+      :final expectedType,
+      :final actualType,
+      :final componentSpan,
+      :final span,
+    ):
+      sb.writeln("${c.error('error')}: decreases relation has the wrong type");
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  fun "$funName", measure component ${component + 1}'
+        '${componentSpan.isSynthetic ? '' : ' (measure at '
+                '${source.formatStart(componentSpan)})'}:',
+      );
+      sb.writeln('    expected: $expectedType');
+      sb.writeln('    actual:   $actualType');
+      sb.writeln(
+        '  A component with carrier type A needs a relation of type '
+        'A -> A -> Prop.',
+      );
+    case DecreasesWellFoundedTypeMismatch(
+      :final funName,
+      :final component,
+      :final expectedType,
+      :final actualType,
+      :final componentSpan,
+      :final span,
+    ):
+      sb.writeln(
+        "${c.error('error')}: decreases well-foundedness proof has the "
+        'wrong type',
+      );
+      sb.write(source.formatContext(span, color: c));
+      sb.writeln(
+        '  fun "$funName", measure component ${component + 1}'
+        '${componentSpan.isSynthetic ? '' : ' (measure at '
+                '${source.formatStart(componentSpan)})'}:',
+      );
+      sb.writeln('    expected: $expectedType');
+      sb.writeln('    actual:   $actualType');
+      sb.writeln(
+        '  A component with carrier type A and relation R needs a proof '
+        'of type (x: A) -> Acc A R x.',
+      );
     case DecreasesWithStruct(:final funName, :final span):
       sb.writeln(
         "${c.error('error')}: decreases cannot be combined with {struct}",
