@@ -131,7 +131,7 @@ doxa export --out /tmp/doxa-stdlib --fragment stdlib doxa_stdlib/lib/stdlib
 A directory expands recursively to `.doxa` files in sorted canonical order,
 and every loaded module in the root import closure is included. The
 package-wide standard-library export covers 38 modules and 641 declarations
-(28 inductives, 613 definitions, 35 recursion groups), including `option.doxa`
+(28 inductives, 613 definitions, 36 recursion groups), including `option.doxa`
 and 13 declaration-free facade module records. Its checked-in per-declaration
 manifest is [`docs/trust/stdlib.json`](docs/trust/stdlib.json) (641 records,
 fragment `stdlib`), beside the unchanged

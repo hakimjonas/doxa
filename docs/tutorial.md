@@ -1904,8 +1904,11 @@ A constructor like `bad : (Tree -> Tree) -> Tree` would be rejected because
 
 Every recursive function must pass a strict sub-term of a designated
 decreasing argument. The check runs at elaboration time. For mutual
-recursion, every member of a `fun ... and ...` block must decrease on the
-same argument across all mutual calls.
+recursion, a call to another member may pass a strict sub-term of the
+caller's designated parameter in the callee's designated position, or pass
+that same parameter unchanged; the unchanged-parameter calls must be acyclic,
+and a self-call must decrease. The check is scope-aware for shadowing and
+scans every call argument.
 
 ### Measured recursion and side conditions
 

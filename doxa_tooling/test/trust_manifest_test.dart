@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 
 const _manifestPath = '../docs/trust/rational-v1.json';
 const _rationalCoreSha256 =
-    '0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b';
+    '34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f';
 
 Map<String, Object?> _declaration(Map<String, Object?> manifest, String id) {
   final declarations = manifest['declarations']! as List<Object?>;
@@ -183,6 +183,23 @@ void main() {
         'group': 'doxa_stdlib/stdlib/proofs/group/natWf',
         'decreasingArg': 0,
         'arity': 1,
+      },
+    );
+    expect(
+      _declaration(
+        checkedIn,
+        'doxa_stdlib/stdlib/proofs/natWfHelp',
+      )['recursion'],
+      {
+        'form': 'struct',
+        'argument': 'h',
+        'explicit': true,
+        'measure': null,
+        'decreasingBy': null,
+        'encoding': null,
+        'group': 'doxa_stdlib/stdlib/proofs/group/natWfHelp',
+        'decreasingArg': 3,
+        'arity': 4,
       },
     );
     expect(

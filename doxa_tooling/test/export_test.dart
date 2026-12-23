@@ -671,11 +671,11 @@ typeclass Both[A: Type]: P[A] & Q[A] { fun both(x: A): Nat; }
     expect(first.coreSha256, again.coreSha256);
     expect(
       sha256.convert(utf8.encode(first.text)).toString(),
-      '8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91',
+      'a8b9528b53fb1a57146ee85f4f2d5765460b922ef8d642fd6235f2e904519a71',
     );
     expect(
       first.coreSha256,
-      '0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b',
+      '34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f',
     );
     final json = _json(first);
     final rationalCore = json['core'] as Map<String, Object?>;
@@ -726,8 +726,16 @@ typeclass Both[A: Type]: P[A] & Q[A] { fun both(x: A): Nat; }
                   (g as Map)['id'] == 'doxa_stdlib/stdlib/proofs/group/natWf',
             )
             as Map;
-    expect(natWfGroup['members'], ['natWf', 'natWfHelp']);
-    expect((manifest['groups'] as List<dynamic>), hasLength(35));
+    expect(natWfGroup['members'], ['natWf']);
+    final natWfHelpGroup =
+        (manifest['groups'] as List<dynamic>).firstWhere(
+              (g) =>
+                  (g as Map)['id'] ==
+                  'doxa_stdlib/stdlib/proofs/group/natWfHelp',
+            )
+            as Map;
+    expect(natWfHelpGroup['members'], ['natWfHelp']);
+    expect((manifest['groups'] as List<dynamic>), hasLength(36));
 
     final core = json['core'] as Map<String, Object?>;
     final coreDecls =
@@ -742,9 +750,9 @@ typeclass Both[A: Type]: P[A] & Q[A] { fun both(x: A): Nat; }
       'arity': 1,
     });
     expect(byId(natWfHelp)['recursion'], {
-      'group': 'doxa_stdlib/stdlib/proofs/group/natWf',
-      'decreasingArg': 2,
-      'arity': 3,
+      'group': 'doxa_stdlib/stdlib/proofs/group/natWfHelp',
+      'decreasingArg': 3,
+      'arity': 4,
     });
     expect(byId('doxa_stdlib/stdlib/algebra/sum')['recursion'], {
       'group': 'doxa_stdlib/stdlib/algebra/group/sum',
@@ -752,7 +760,8 @@ typeclass Both[A: Type]: P[A] & Q[A] { fun both(x: A): Nat; }
       'arity': 3,
     });
     expect(edges[natWf], contains(natWfHelp));
-    expect(edges[natWfHelp], contains(natWf));
+    expect(edges[natWfHelp], contains(natWfHelp));
+    expect(edges[natWfHelp], isNot(contains(natWf)));
 
     final even0 = _semantic(json, 'doxa_stdlib/stdlib/natTheory/even0');
     final even0Blocks =
@@ -828,6 +837,20 @@ typeclass Both[A: Type]: P[A] & Q[A] { fun both(x: A): Nat; }
       'decreasingArg': 0,
       'arity': 1,
     });
+    expect(
+      _semantic(json, 'doxa_stdlib/stdlib/proofs/natWfHelp')['recursion'],
+      {
+        'form': 'struct',
+        'argument': 'h',
+        'explicit': true,
+        'measure': null,
+        'decreasingBy': null,
+        'encoding': null,
+        'group': 'doxa_stdlib/stdlib/proofs/group/natWfHelp',
+        'decreasingArg': 3,
+        'arity': 4,
+      },
+    );
     expect(
       _semantic(
         json,

@@ -118,16 +118,18 @@ data Lt : Nat -> Nat -> Prop {
 }
 ```
 
-The `natWf` and `natWfHelp` definitions in `proofs.doxa` use
-mutual structural recursion. `natWf n` returns `Acc Nat ltRel n`,
+The `natWf` and `natWfHelp` definitions in `proofs.doxa` are
+separate recursive functions. `natWf n` returns `Acc Nat ltRel n`,
 where `ltRel a b = Lt a b`; the relation is a data parameter, and
 `accIntro` takes the value and the accessibility function. Its zero
-case eliminates `Lt y zero`; its successor case delegates to
-`natWfHelp`.
+case eliminates `Lt y zero`; its successor case calls
+`natWfHelp k (natWf k) y h`, supplying the accessibility proof for the
+predecessor as an explicit argument.
 
-`natWfHelp k y h` recurses structurally on `h`. In the `ltSucc` case
-it calls `natWf`; in the `ltTrans` case it extracts the accessibility
-continuation from the recursive result and applies it to the first
+`natWfHelp k ih y h` recurses structurally on `h`, where `ih` is
+`Acc Nat ltRel k`. In the `ltSucc` case it returns `ih`; in the
+`ltTrans` case it extracts the accessibility continuation from the
+recursive result `natWfHelp k ih m p2` and applies it to the first
 ordering proof.
 
 The final theorem uses `strongInd` from `proofs.doxa`.

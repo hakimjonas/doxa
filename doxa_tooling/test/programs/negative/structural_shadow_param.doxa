@@ -1,0 +1,14 @@
+// Rejected (NonStructuralRecursion): the let binder shadows `n`, so the
+// later identifier `n` is not the designated parameter.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat): Nat := match n {
+  case zero => zero
+  case succ k => {
+    val n: Nat := succ n;
+    f n
+    }
+}

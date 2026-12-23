@@ -12640,6 +12640,7 @@ DeclResult _elabImpl(
             span,
             selfSpans: scope.selfSpans,
             className: className,
+            dataDecls: implState.topEnv.dataDecls,
           );
         }
         rethrow;
@@ -12650,6 +12651,7 @@ DeclResult _elabImpl(
             span,
             selfSpans: scope.selfSpans,
             className: className,
+            dataDecls: implState.topEnv.dataDecls,
           );
         }
         rethrow;
@@ -12659,6 +12661,7 @@ DeclResult _elabImpl(
         span,
         selfSpans: scope.selfSpans,
         className: className,
+        dataDecls: implState.topEnv.dataDecls,
       );
       if (scope.usedCurrentInstance) {
         final helperTerm = _wrapLambdas(implDomains, implBinders, built);
@@ -13297,6 +13300,7 @@ TopBinding _elabFun(
         memberValueParamCounts: memberValueParamCounts,
         callerName: m.fun.name,
         unguardedCrossCalls: unguardedCrossCalls,
+        dataDecls: topEnv.dataDecls,
       );
     }
     // Validate {struct name} annotation even for non-recursive members.
@@ -13654,6 +13658,7 @@ void _checkInstanceMethodTermination(
   DoxaSpan methodSpan, {
   required Set<DoxaSpan> selfSpans,
   required String className,
+  List<DataDecl> dataDecls = const <DataDecl>[],
 }) {
   final normalized = _normalizeInstanceMethodKind(
     method,
@@ -13682,6 +13687,7 @@ void _checkInstanceMethodTermination(
         memberValueParamCounts: {method.name: normalized.params.length},
         callerName: method.name,
         unguardedCrossCalls: const <_CrossCall>[],
+        dataDecls: dataDecls,
       );
     }
     return;
@@ -13926,34 +13932,47 @@ void _checkDuplicate(TopEnv topEnv, SDecl decl) {
 /// Walks [kind]'s body, return type, and parameter types looking for
 /// references to names in [blockMembers], the set of functions in
 /// the same mutual block as [kind], including [kind.name] itself.
-/// Each such reference must appear in applied form where the
-/// designated-arg-position argument is a syntactic strict sub-term of
-/// [kind]'s own designated decreasing argument. Anything else raises
+///
+/// Each reference must be an applied call to a block member. A call is
+/// guarded when the callee's designated value argument (after accounting
+/// for the callee's explicit type arguments) is a simple identifier bound
+/// to a strict syntactic subterm of the caller's unshadowed designated
+/// parameter. A non-guarded call to a different block member is allowed
+/// only when its designated argument is the caller's unshadowed designated
+/// parameter itself, unchanged; such calls are recorded as unguarded
+/// cross-member edges and their graph must be acyclic. A non-guarded
+/// self-call is always rejected, including a call that passes the
+/// designated parameter unchanged. Every other call raises
 /// [NonStructuralRecursion].
 ///
 /// The designated argument convention: the first explicit value-level
-/// `fun` parameter. Type-parameter binders ([SFunKind.typeParams])
-/// don't count. A function with no value parameters has no designated
-/// argument, so any reference to a block member from its body is
-/// non-structural by definition.
+/// `fun` parameter, or the `{struct name}` parameter. Type-parameter
+/// binders ([SFunKind.typeParams]) do not count. A function with no value
+/// parameters has no designated argument, so any reference to a block
+/// member from its body is non-structural by definition.
 ///
 /// A call may supply the callee's explicit type arguments before its value
 /// arguments. The walker offsets the designated value position by that
 /// count; implicit type parameters never appear in an argument list.
 ///
-/// Strict sub-term relation (syntactic):
+/// Strict sub-term relation (syntactic and scope-aware):
 ///   * A pattern binder introduced by `match`ing on the designated
-///     argument (or any strict sub-term of it) is itself a strict
-///     sub-term.
+///     parameter or a tracked strict subterm is itself a strict subterm.
+///   * Constructor-argument binders of a recursor method are strict
+///     subterms when the recursor's scrutinee is the designated parameter
+///     or a tracked strict subterm. Induction-hypothesis binders are not.
+///   * Ordinary lambda, `let`, and Pi binders are never strict subterms.
 ///   * No other identifier qualifies, in particular, the designated
-///     argument itself is NOT a strict sub-term of itself (that
-///     would admit non-terminating self-recursion).
+///     parameter itself is not a strict subterm of itself.
 ///
-/// The walker tracks shadowing: lambda params, `let` binders, inner
-/// `match` binders, and Pi binders that mask a block-member name
-/// suppress the check for that occurrence. Dotted references
-/// (`Foo.bar`) whose qualifier is a bare ident also walk into the
-/// qualifier for shadowing purposes.
+/// Shadowing is mask-aware: lambda, Pi, `let`, match, and recursor binders
+/// that reuse a designated-parameter, tracked-subterm, or block-member name
+/// replace the earlier referent in scope. A match or recursor scrutinee is
+/// a tracked source only when its identifier resolves to the designated
+/// parameter or a tracked strict subterm in the current scope.
+///
+/// Every argument expression of every call is walked, including argument
+/// zero, so nested recursive calls cannot escape the check.
 ///
 /// Exposed as a stand-alone, directly testable entry point; the
 /// elaboration pipeline invokes it from [_elabDecl]'s `fun` paths.
@@ -13962,6 +13981,7 @@ void checkStructuralRecursion(
   Set<String> blockMembers, [
   Map<String, int> memberDeclIdxs = const <String, int>{},
   List<SFunKind> blockKinds = const <SFunKind>[],
+  List<DataDecl> dataDecls = const <DataDecl>[],
 ]) {
   final calls = <_CrossCall>[];
   final allKinds = [kind, ...blockKinds];
@@ -13970,6 +13990,10 @@ void checkStructuralRecursion(
   };
   final valueParamCounts = <String, int>{
     for (final k in allKinds) k.name: k.params.length,
+  };
+  final declIdxs = <String, int>{
+    for (final k in allKinds)
+      k.name: memberDeclIdxs[k.name] ?? _designatedArgIndex(k) ?? 0,
   };
   final blockIsRecursive = allKinds.any(
     (k) =>
@@ -13980,12 +14004,13 @@ void checkStructuralRecursion(
     _checkStructuralRecursion(
       k,
       blockMembers,
-      memberDeclIdxs,
+      declIdxs,
       blockIsRecursive: blockIsRecursive,
       memberTypeParamCounts: typeParamCounts,
       memberValueParamCounts: valueParamCounts,
       callerName: k.name,
       unguardedCrossCalls: calls,
+      dataDecls: dataDecls,
     );
   }
   _analyzeCrossCallCycles(calls, blockMembers);
@@ -16578,86 +16603,23 @@ void _checkStructuralRecursion(
   required Map<String, int> memberValueParamCounts,
   required String callerName,
   required List<_CrossCall> unguardedCrossCalls,
+  List<DataDecl> dataDecls = const <DataDecl>[],
 }) {
-  // Shadow set: type-params and all value-params start in scope
-  // (they mask any block-member name that coincides with them).
-  final shadowed = <String>{
-    for (final tp in kind.typeParams) tp.name,
-    for (final p in kind.params) p.$1,
-  };
-  // Designated argument: the `{struct <name>}` annotation, or the
-  // first explicit value param if no annotation is given.
-  final String? designated =
+  final designated =
       kind.structAnn ?? (kind.params.isNotEmpty ? kind.params.first.$1 : null);
-  final int? designatedIdx = _designatedArgIndex(kind);
-
-  // Walk the body and the return type, both are in the function's
-  // scope, so both can mention block members. Param types and
-  // type-param bounds walk with an empty scope (no designated arg),
-  // so any block-member reference there is non-structural (they
-  // execute before any pattern match could introduce sub-terms).
-  _walkForRecursion(
-    expr: kind.body,
-    blockIsRecursive: blockIsRecursive,
+  final walker = _StructuralRecursionWalker(
+    kind: kind,
     blockMembers: blockMembers,
-    designated: designated,
-    designatedIdx: designatedIdx,
-    subTerms: const <String>{},
-    shadowed: shadowed,
     memberDeclIdxs: memberDeclIdxs,
     memberTypeParamCounts: memberTypeParamCounts,
     memberValueParamCounts: memberValueParamCounts,
-    callerName: callerName,
-    unguardedCrossCalls: unguardedCrossCalls,
-  );
-  _walkForRecursion(
-    expr: kind.returnType,
     blockIsRecursive: blockIsRecursive,
-    blockMembers: blockMembers,
-    designated: designated,
-    designatedIdx: designatedIdx,
-    subTerms: const <String>{},
-    shadowed: shadowed,
-    memberDeclIdxs: memberDeclIdxs,
-    memberTypeParamCounts: memberTypeParamCounts,
-    memberValueParamCounts: memberValueParamCounts,
     callerName: callerName,
     unguardedCrossCalls: unguardedCrossCalls,
+    dataDecls: dataDecls,
+    designated: designated,
   );
-  for (final p in kind.params) {
-    _walkForRecursion(
-      expr: p.$2,
-      blockIsRecursive: blockIsRecursive,
-      blockMembers: blockMembers,
-      designated: null,
-      designatedIdx: null,
-      subTerms: const <String>{},
-      shadowed: const <String>{},
-      memberDeclIdxs: memberDeclIdxs,
-      memberTypeParamCounts: memberTypeParamCounts,
-      memberValueParamCounts: memberValueParamCounts,
-      callerName: callerName,
-      unguardedCrossCalls: unguardedCrossCalls,
-    );
-  }
-  for (final tp in kind.typeParams) {
-    if (tp.kind != null) {
-      _walkForRecursion(
-        expr: tp.kind!,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: null,
-        designatedIdx: null,
-        subTerms: const <String>{},
-        shadowed: const <String>{},
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    }
-  }
+  walker.run();
 }
 
 /// Run a DFS on the unguarded-cross-call graph. If a cycle exists, throw
@@ -17040,671 +17002,345 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
   }
 }
 
-/// Walk the step lambda of an induction principle call (e.g. `Nat.ind`).
-/// The step function has shape `(k: Nat) => (ih: ...) => body`.  The
-/// predecessor parameter `k` is added to [subTerms] when walking the
-/// body, since `k` is a strict sub-term of the induction scrutinee.
-void _walkStepForInd(
-  SExpr step, {
-  required Set<String> blockMembers,
-  required bool blockIsRecursive,
-  required String? designated,
-  required int? designatedIdx,
-  required Set<String> subTerms,
-  required Set<String> shadowed,
-  required Map<String, int> memberDeclIdxs,
-  required Map<String, int> memberTypeParamCounts,
-  required Map<String, int> memberValueParamCounts,
-  required String callerName,
-  required List<_CrossCall> unguardedCrossCalls,
-}) {
-  if (step.kind is! SLamKind) return;
-  final lam = step.kind as SLamKind;
-  // Walk domain.
-  if (lam.domain != null) {
-    _walkForRecursion(
-      expr: lam.domain!,
-      blockIsRecursive: blockIsRecursive,
-      blockMembers: blockMembers,
-      designated: designated,
-      designatedIdx: designatedIdx,
-      subTerms: subTerms,
-      shadowed: shadowed,
-      memberDeclIdxs: memberDeclIdxs,
-      memberTypeParamCounts: memberTypeParamCounts,
-      memberValueParamCounts: memberValueParamCounts,
-      callerName: callerName,
-      unguardedCrossCalls: unguardedCrossCalls,
-    );
-  }
-  // Walk the body with the predecessor parameter (k) in subTerms.
-  _walkForRecursion(
-    expr: lam.body,
-    blockIsRecursive: blockIsRecursive,
-    blockMembers: blockMembers,
-    designated: designated,
-    designatedIdx: designatedIdx,
-    subTerms: {...subTerms, lam.param},
-    shadowed: {...shadowed, lam.param},
-    memberDeclIdxs: memberDeclIdxs,
-    memberTypeParamCounts: memberTypeParamCounts,
-    memberValueParamCounts: memberValueParamCounts,
-    callerName: callerName,
-    unguardedCrossCalls: unguardedCrossCalls,
-  );
+/// What a local identifier currently resolves to in the structural walker.
+enum _StructuralRef {
+  /// The caller's unshadowed designated parameter.
+  designated,
+
+  /// A strict syntactic subterm of the designated parameter.
+  subterm,
+
+  /// Any other local binding (ordinary lambda, let, Pi, IH, or non-source
+  /// match or recursor binder).
+  other,
 }
 
-/// Core walker for [_checkStructuralRecursion]. Descends into the
-/// surface AST, tracking shadowed names and sub-term bindings. Every
-/// reference to a block member is checked for structurality.
-void _walkForRecursion({
-  required SExpr expr,
-  required Set<String> blockMembers,
-  required bool blockIsRecursive,
-  required String? designated,
-  int? designatedIdx,
-  required Set<String> subTerms,
-  required Set<String> shadowed,
-  Map<String, int> memberDeclIdxs = const <String, int>{},
-  required Map<String, int> memberTypeParamCounts,
-  required Map<String, int> memberValueParamCounts,
-  String callerName = '',
-  List<_CrossCall> unguardedCrossCalls = const <_CrossCall>[],
-}) {
-  switch (expr.kind) {
-    case SIdentKind(:final name):
-      if (blockMembers.contains(name) && !shadowed.contains(name)) {
-        // Unapplied block-member reference, e.g. `f` used as a
-        // value. Reject: we can't verify the eventual call site.
-        throw NonStructuralRecursion(name, expr.span);
+/// Scope-aware walker for the structural-recursion rule.
+final class _StructuralRecursionWalker {
+  final SFunKind kind;
+  final Set<String> blockMembers;
+  final Map<String, int> memberDeclIdxs;
+  final Map<String, int> memberTypeParamCounts;
+  final Map<String, int> memberValueParamCounts;
+  final bool blockIsRecursive;
+  final String callerName;
+  final List<_CrossCall> unguardedCrossCalls;
+  final Map<String, DataDecl> dataByName;
+  final String? designated;
+
+  _StructuralRecursionWalker({
+    required this.kind,
+    required this.blockMembers,
+    required this.memberDeclIdxs,
+    required this.memberTypeParamCounts,
+    required this.memberValueParamCounts,
+    required this.blockIsRecursive,
+    required this.callerName,
+    required this.unguardedCrossCalls,
+    required List<DataDecl> dataDecls,
+    required this.designated,
+  }) : dataByName = {for (final d in dataDecls) d.name: d};
+
+  void run() {
+    final initial = <String, _StructuralRef>{
+      for (final tp in kind.typeParams) tp.name: _StructuralRef.other,
+      for (final p in kind.params) p.$1: _StructuralRef.other,
+    };
+    final designatedName = designated;
+    if (designatedName != null) {
+      initial[designatedName] = _StructuralRef.designated;
+    }
+    walk(kind.body, initial);
+    walk(kind.returnType, initial);
+
+    var typeScope = <String, _StructuralRef>{};
+    for (final tp in kind.typeParams) {
+      final bound = tp.kind;
+      if (bound != null) walk(bound, typeScope);
+      typeScope = _bind(typeScope, tp.name, _StructuralRef.other);
+    }
+    var paramScope = typeScope;
+    for (final p in kind.params) {
+      walk(p.$2, paramScope);
+      paramScope = _bind(paramScope, p.$1, _StructuralRef.other);
+    }
+  }
+
+  Map<String, _StructuralRef> _bind(
+    Map<String, _StructuralRef> scope,
+    String name,
+    _StructuralRef ref,
+  ) {
+    if (name == '_') return scope;
+    return {...scope, name: ref};
+  }
+
+  _StructuralRef? _refOfIdent(SExpr expr, Map<String, _StructuralRef> scope) {
+    final k = expr.kind;
+    if (k is! SIdentKind) return null;
+    return scope[k.name];
+  }
+
+  bool _isSourceIdent(SExpr expr, Map<String, _StructuralRef> scope) {
+    final ref = _refOfIdent(expr, scope);
+    return ref == _StructuralRef.designated || ref == _StructuralRef.subterm;
+  }
+
+  void _checkBlockCall(
+    String calleeName,
+    List<SExpr> args,
+    DoxaSpan callSpan,
+    Map<String, _StructuralRef> scope,
+  ) {
+    final typeArgs = memberTypeParamCounts[calleeName];
+    final valueArgs = memberValueParamCounts[calleeName];
+    var offset = 0;
+    if (typeArgs != null && valueArgs != null) {
+      if (typeArgs > 0 && args.length == typeArgs + valueArgs) {
+        offset = typeArgs;
+      } else if (args.length != valueArgs) {
+        throw NonStructuralRecursion(calleeName, callSpan);
       }
-    case SLevelAppKind(:final target):
-      _walkForRecursion(
-        expr: target,
-        blockMembers: blockMembers,
-        blockIsRecursive: blockIsRecursive,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
+    }
+    if (args.isEmpty) {
+      throw NonStructuralRecursion(calleeName, callSpan);
+    }
+    final calleeIdx = memberDeclIdxs[calleeName] ?? 0;
+    if (valueArgs != null && calleeIdx >= valueArgs) {
+      throw NonStructuralRecursion(calleeName, callSpan);
+    }
+    final argIndex = offset + calleeIdx;
+    if (argIndex < 0 || argIndex >= args.length) {
+      throw NonStructuralRecursion(calleeName, callSpan);
+    }
+    final designatedArg = args[argIndex];
+    final ref = _refOfIdent(designatedArg, scope);
+    if (ref == _StructuralRef.subterm) return;
+    if (ref == _StructuralRef.designated) {
+      if (calleeName == callerName || callerName.isEmpty) {
+        throw NonStructuralRecursion(calleeName, callSpan);
+      }
+      unguardedCrossCalls.add(_CrossCall(callerName, calleeName, callSpan));
       return;
-    case STypeKind():
-    case SPropKind():
-    case SSPropKind():
-      return;
-    case SDotKind(:final qualifier):
-      // Walk the qualifier for shadowing purposes, but DON'T flag a
-      // bare dotted reference like `Foo.bar` against block names
-      // (block names are plain, not dotted, we'd match `Foo.bar`
-      // as a whole only if the mutual block literally declared a
-      // name `Foo.bar`, which it can't without a dotted lhs on a
-      // `fun`, which is unsupported).
-      _walkForRecursion(
-        expr: qualifier,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
+    }
+    throw NonStructuralRecursion(calleeName, callSpan);
+  }
+
+  void _walkRecursorMethod(
+    SExpr method,
+    Map<String, _StructuralRef> scope,
+    int ctorArgCount,
+    bool source,
+  ) {
+    var probe = method;
+    for (var i = 0; i < ctorArgCount; i++) {
+      final k = probe.kind;
+      if (k is! SLamKind) {
+        // The method does not bind all constructor arguments; walk it with
+        // no added subterms.
+        walk(method, scope);
+        return;
+      }
+      probe = k.body;
+    }
+    var current = method;
+    var currentScope = scope;
+    for (var i = 0; i < ctorArgCount; i++) {
+      final lam = current.kind as SLamKind;
+      final domain = lam.domain;
+      if (domain != null) walk(domain, currentScope);
+      currentScope = _bind(
+        currentScope,
+        lam.param,
+        source ? _StructuralRef.subterm : _StructuralRef.other,
       );
-    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
-      for (final side in [lhs, rhs]) {
-        _walkForRecursion(
-          expr: side,
-          blockIsRecursive: blockIsRecursive,
-          blockMembers: blockMembers,
-          designated: designated,
-          designatedIdx: designatedIdx,
-          subTerms: subTerms,
-          shadowed: shadowed,
-          memberDeclIdxs: memberDeclIdxs,
-          memberTypeParamCounts: memberTypeParamCounts,
-          memberValueParamCounts: memberValueParamCounts,
-          callerName: callerName,
-          unguardedCrossCalls: unguardedCrossCalls,
+      current = lam.body;
+    }
+    // Remaining binders (induction hypotheses and other lambdas) are
+    // ordinary binders and are not strict subterms.
+    walk(current, currentScope);
+  }
+
+  bool _walkRecursorApp(
+    String headName,
+    List<SExpr> args,
+    Map<String, _StructuralRef> scope,
+  ) {
+    final dot = headName.lastIndexOf('.');
+    if (dot <= 0) return false;
+    final dataName = headName.substring(0, dot);
+    final data = dataByName[dataName];
+    if (data == null) return false;
+    final paramCount = data.params.length;
+    final motiveIndex = paramCount;
+    final indexStart = motiveIndex + 1;
+    final indexCount = data.indices.length;
+    final methodStart = indexStart + indexCount;
+    final methodCount = data.ctors.length;
+    final scrutineeIndex = methodStart + methodCount;
+    final required = scrutineeIndex + 1;
+    if (args.length < required) return false;
+
+    for (var i = 0; i < methodStart; i++) {
+      walk(args[i], scope);
+    }
+    final scrutinee = args[scrutineeIndex];
+    final source = _isSourceIdent(scrutinee, scope);
+    for (var i = 0; i < methodCount; i++) {
+      _walkRecursorMethod(
+        args[methodStart + i],
+        scope,
+        data.ctors[i].args.length,
+        source,
+      );
+    }
+    walk(scrutinee, scope);
+    for (var i = scrutineeIndex + 1; i < args.length; i++) {
+      walk(args[i], scope);
+    }
+    return true;
+  }
+
+  void walk(SExpr expr, Map<String, _StructuralRef> scope) {
+    switch (expr.kind) {
+      case SIdentKind(:final name):
+        if (blockMembers.contains(name) && !scope.containsKey(name)) {
+          // Unapplied block-member reference, e.g. `f` used as a value.
+          // Reject: we can't verify the eventual call site.
+          throw NonStructuralRecursion(name, expr.span);
+        }
+        return;
+      case SLevelAppKind(:final target):
+        walk(target, scope);
+        return;
+      case STypeKind() || SPropKind() || SSPropKind() || SCalcHoleKind():
+        return;
+      case SDotKind(:final qualifier):
+        // Walk the qualifier for shadowing purposes, but don't flag a bare
+        // dotted reference like `Foo.bar` against block names.
+        walk(qualifier, scope);
+        return;
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
+        walk(lhs, scope);
+        walk(rhs, scope);
+        return;
+      case SAppKind():
+        final (head, args) = _flattenApp(expr);
+        final headName = _plainIdentName(head);
+        if (headName != null &&
+            blockMembers.contains(headName) &&
+            !scope.containsKey(headName)) {
+          _checkBlockCall(headName, args, expr.span, scope);
+          // Walk every argument, including argument zero, so nested
+          // recursive calls cannot escape the check.
+          for (final arg in args) {
+            walk(arg, scope);
+          }
+          return;
+        }
+        final flatHeadName = _flattenDottedIdent(head);
+        if (flatHeadName != null &&
+            _isInductiveRecursor(flatHeadName) &&
+            _walkRecursorApp(flatHeadName, args, scope)) {
+          return;
+        }
+        walk(head, scope);
+        for (final arg in args) {
+          walk(arg, scope);
+        }
+        return;
+      case SLamKind(:final param, :final domain, :final body):
+        if (domain != null) walk(domain, scope);
+        walk(body, _bind(scope, param, _StructuralRef.other));
+        return;
+      case SPiKind(:final param, :final domain, :final codomain):
+        walk(domain, scope);
+        walk(
+          codomain,
+          param == null ? scope : _bind(scope, param, _StructuralRef.other),
         );
-      }
-    case SAppKind():
-      // Application chain. Flatten left-to-right so we can inspect
-      // the head and the positional arg list. If the head is a
-      // block member, check the designated-arg-position argument.
-      final (head, args) = _flattenApp(expr);
-      final headName = _plainIdentName(head);
-      if (headName != null &&
-          blockMembers.contains(headName) &&
-          !shadowed.contains(headName)) {
-        // A call may supply the callee's explicit type arguments before
-        // its value arguments. `memberDeclIdxs` is value-relative, so the
-        // offset is applied here: with `f A t`, the designated value
-        // position 0 is `args[1]`.
-        final calleeTypeArgs = memberTypeParamCounts[headName];
-        final calleeValueArgs = memberValueParamCounts[headName];
-        var offset = 0;
-        if (calleeTypeArgs != null && calleeValueArgs != null) {
-          if (calleeTypeArgs > 0 &&
-              args.length == calleeTypeArgs + calleeValueArgs) {
-            // The call supplies its type arguments.
-            offset = calleeTypeArgs;
-          } else if (args.length != calleeValueArgs) {
-            // Neither a full type-and-value call nor a call with the type
-            // arguments elided.
-            throw NonStructuralRecursion(headName, expr.span);
+        return;
+      case SLetKind(:final param, :final domain, :final bound, :final body):
+        if (domain != null) walk(domain, scope);
+        walk(bound, scope);
+        walk(body, _bind(scope, param, _StructuralRef.other));
+        return;
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        walk(scrutinee, scope);
+        if (motive != null) walk(motive, scope);
+        final source = _isSourceIdent(scrutinee, scope);
+        for (final arm in cases) {
+          switch (arm) {
+            case SMatchCase(:final binders, :final body):
+              var armScope = scope;
+              for (final binder in binders) {
+                armScope = _bind(
+                  armScope,
+                  binder,
+                  source ? _StructuralRef.subterm : _StructuralRef.other,
+                );
+              }
+              walk(body, armScope);
+            case SWildcardCase(:final body):
+              walk(body, scope);
           }
         }
-        if (args.isEmpty) {
-          throw NonStructuralRecursion(headName, head.span);
+        return;
+      case SQuotKind(:final carrier, :final relation):
+        walk(carrier, scope);
+        walk(relation, scope);
+        return;
+      case SQuotMkKind(:final arg):
+        walk(arg, scope);
+        return;
+      case SQuotLiftKind(:final fn, :final proof):
+        walk(fn, scope);
+        walk(proof, scope);
+        return;
+      case SQuotSoundKind(:final proof):
+        walk(proof, scope);
+        return;
+      case SQuotIndKind(:final proof):
+        walk(proof, scope);
+        return;
+      case SCalcKind(:final steps):
+        for (final step in steps) {
+          walk(step.lhs, scope);
+          walk(step.rhs, scope);
+          walk(step.proof, scope);
         }
-        // Try the CALLEE's designated arg index (from memberDeclIdxs)
-        // first.  If the argument at that position is a valid sub-term,
-        // use it.  Otherwise fall back to the caller's designatedIdx.
-        // This allows both directions of a mutual block to pass: e.g.
-        // natWf → natWfHelp k y h uses the caller's index (k is a
-        // sub-term of n), while natWfHelp → natWf y_ uses the
-        // callee's index (y_ is a sub-term of h).
-        int daIdx;
-        final calleeIdx = memberDeclIdxs[headName];
-        if (calleeIdx != null && offset + calleeIdx < args.length) {
-          final calleeArg = args[offset + calleeIdx];
-          final calleeIdent = calleeArg.kind;
-          final calleeName =
-              calleeIdent is SIdentKind ? calleeIdent.name : null;
-          if (calleeName != null && subTerms.contains(calleeName)) {
-            daIdx = offset + calleeIdx;
-          } else {
-            daIdx = offset + (designatedIdx ?? 0);
-          }
-        } else {
-          daIdx = offset + (designatedIdx ?? 0);
+        return;
+      case SIntersectionKind(:final constraints):
+        for (final constraint in constraints) {
+          walk(constraint, scope);
         }
-        if (daIdx >= args.length) {
-          throw NonStructuralRecursion(headName, expr.span);
-        }
-        final designatedArg = args[daIdx];
-        final argIdent = designatedArg.kind;
-        final argName = argIdent is SIdentKind ? argIdent.name : null;
-        if (argName == null || !subTerms.contains(argName)) {
-          if (headName == callerName) {
-            // Self-call unguarded: always a cycle, reject immediately.
-            throw NonStructuralRecursion(headName, expr.span);
-          }
-          // Cross-call unguarded: collect for cycle analysis,
-          // but only when we have a real caller (not from a
-          // recursive descent within the same function body).
-          if (callerName.isNotEmpty) {
-            unguardedCrossCalls.add(
-              _CrossCall(callerName, headName, expr.span),
-            );
-          } else {
-            throw NonStructuralRecursion(headName, expr.span);
-          }
-        }
-        // Walk the other args normally (they may contain more block
-        // references).
-        for (var i = 1; i < args.length; i++) {
-          _walkForRecursion(
-            expr: args[i],
-            blockIsRecursive: blockIsRecursive,
-            blockMembers: blockMembers,
-            designated: designated,
-            designatedIdx: designatedIdx,
-            subTerms: subTerms,
-            shadowed: shadowed,
-            memberDeclIdxs: memberDeclIdxs,
-            memberTypeParamCounts: memberTypeParamCounts,
-            memberValueParamCounts: memberValueParamCounts,
-            callerName: callerName,
-            unguardedCrossCalls: unguardedCrossCalls,
-          );
-        }
-      } else {
-        // Non-block-member head: walk fn + arg normally.
-        // Special case: induction principles like `Nat.ind(motive, base,
-        // step, scrutinee)`.  If the scrutinee (4th arg) is a sub-term,
-        // then the predecessor parameter of the step lambda is also a
-        // sub-term.
-        final (flatHead, flatArgs) = _flattenApp(expr);
-        final headName = _flattenDottedIdent(flatHead);
-        final isInd = headName != null && _isInductiveRecursor(headName);
-        if (isInd && flatArgs.length >= 4) {
-          // Argument layout: [motive, base, step, scrutinee].
-          final scrutinee = flatArgs[3];
-          final scrName =
-              scrutinee.kind is SIdentKind
-                  ? (scrutinee.kind as SIdentKind).name
-                  : null;
-          final scrIsSubTerm =
-              (scrName != null && subTerms.contains(scrName)) ||
-              (scrName != null && scrName == designated);
-          // Walk mot, base, step, scrutinee normally.
-          for (var i = 0; i < flatArgs.length; i++) {
-            if (i == 2 && scrIsSubTerm) {
-              // Step lambda: (k: Nat) => (ih: ...) => body.
-              // k is a sub-term of scrutinee via induction.
-              final step = flatArgs[2];
-              _walkStepForInd(
-                step,
-                blockMembers: blockMembers,
-                blockIsRecursive: blockIsRecursive,
-                designated: designated,
-                designatedIdx: designatedIdx,
-                subTerms: subTerms,
-                shadowed: shadowed,
-                memberDeclIdxs: memberDeclIdxs,
-                memberTypeParamCounts: memberTypeParamCounts,
-                memberValueParamCounts: memberValueParamCounts,
-                callerName: callerName,
-                unguardedCrossCalls: unguardedCrossCalls,
-              );
-            } else {
-              _walkForRecursion(
-                expr: flatArgs[i],
-                blockIsRecursive: blockIsRecursive,
-                blockMembers: blockMembers,
-                designated: designated,
-                designatedIdx: designatedIdx,
-                subTerms: subTerms,
-                shadowed: shadowed,
-                memberDeclIdxs: memberDeclIdxs,
-                memberTypeParamCounts: memberTypeParamCounts,
-                memberValueParamCounts: memberValueParamCounts,
-                callerName: callerName,
-                unguardedCrossCalls: unguardedCrossCalls,
-              );
+        return;
+      case SByKind(:final steps):
+        var found = false;
+        _visitTacticExpressions(
+          steps,
+          shadowed: scope.keys.toSet(),
+          onExpr: (expr, shadowedScope) {
+            if (!found &&
+                _hasRecursiveReferenceAt(expr, blockMembers, shadowedScope)) {
+              found = true;
             }
-          }
-        } else {
-          // Default: walk fn + arg from the original SAppKind.
-          final app = expr.kind as SAppKind;
-          _walkForRecursion(
-            expr: app.fn,
-            blockIsRecursive: blockIsRecursive,
-            blockMembers: blockMembers,
-            designated: designated,
-            designatedIdx: designatedIdx,
-            subTerms: subTerms,
-            shadowed: shadowed,
-            memberDeclIdxs: memberDeclIdxs,
-            memberTypeParamCounts: memberTypeParamCounts,
-            memberValueParamCounts: memberValueParamCounts,
-            callerName: callerName,
-            unguardedCrossCalls: unguardedCrossCalls,
-          );
-          _walkForRecursion(
-            expr: app.arg,
-            blockIsRecursive: blockIsRecursive,
-            blockMembers: blockMembers,
-            designated: designated,
-            designatedIdx: designatedIdx,
-            subTerms: subTerms,
-            shadowed: shadowed,
-            memberDeclIdxs: memberDeclIdxs,
-            memberTypeParamCounts: memberTypeParamCounts,
-            memberValueParamCounts: memberValueParamCounts,
-            callerName: callerName,
-            unguardedCrossCalls: unguardedCrossCalls,
-          );
+          },
+          // In a recursive block the members are pre-bound, so `auto` and
+          // `omega` can apply one without an expression to scan.
+          onOpaque:
+              blockIsRecursive
+                  ? () {
+                    found = true;
+                  }
+                  : null,
+        );
+        if (found) {
+          throw RecursionInTacticBlock(callerName, expr.span);
         }
-      }
-    case SLamKind(:final param, :final domain, :final body):
-      if (domain != null) {
-        _walkForRecursion(
-          expr: domain,
-          blockIsRecursive: blockIsRecursive,
-          blockMembers: blockMembers,
-          designated: designated,
-          designatedIdx: designatedIdx,
-          subTerms: subTerms,
-          shadowed: shadowed,
-          memberDeclIdxs: memberDeclIdxs,
-          memberTypeParamCounts: memberTypeParamCounts,
-          memberValueParamCounts: memberValueParamCounts,
-          callerName: callerName,
-          unguardedCrossCalls: unguardedCrossCalls,
-        );
-      }
-      _walkForRecursion(
-        expr: body,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: {...shadowed, param},
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SPiKind(:final param, :final domain, :final codomain):
-      _walkForRecursion(
-        expr: domain,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-      _walkForRecursion(
-        expr: codomain,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: param == null ? shadowed : {...shadowed, param},
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SLetKind(:final param, :final domain, :final bound, :final body):
-      if (domain != null) {
-        _walkForRecursion(
-          expr: domain,
-          blockIsRecursive: blockIsRecursive,
-          blockMembers: blockMembers,
-          designated: designated,
-          designatedIdx: designatedIdx,
-          subTerms: subTerms,
-          shadowed: shadowed,
-          memberDeclIdxs: memberDeclIdxs,
-          memberTypeParamCounts: memberTypeParamCounts,
-          memberValueParamCounts: memberValueParamCounts,
-          callerName: callerName,
-          unguardedCrossCalls: unguardedCrossCalls,
-        );
-      }
-      _walkForRecursion(
-        expr: bound,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-      _walkForRecursion(
-        expr: body,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: {...shadowed, param},
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SMatchKind(:final scrutinee, :final motive, :final cases):
-      _walkForRecursion(
-        expr: scrutinee,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-      if (motive != null) {
-        _walkForRecursion(
-          expr: motive,
-          blockIsRecursive: blockIsRecursive,
-          blockMembers: blockMembers,
-          designated: designated,
-          designatedIdx: designatedIdx,
-          subTerms: subTerms,
-          shadowed: shadowed,
-          memberDeclIdxs: memberDeclIdxs,
-          memberTypeParamCounts: memberTypeParamCounts,
-          memberValueParamCounts: memberValueParamCounts,
-          callerName: callerName,
-          unguardedCrossCalls: unguardedCrossCalls,
-        );
-      }
-      // Determine whether the scrutinee names a known sub-term, if
-      // so, pattern binders in each arm are themselves sub-terms.
-      final scrutKind = scrutinee.kind;
-      final scrutName = scrutKind is SIdentKind ? scrutKind.name : null;
-      final scrutIsSubTerm =
-          scrutName != null &&
-          (scrutName == designated || subTerms.contains(scrutName));
-      for (final arm in cases) {
-        switch (arm) {
-          case SMatchCase(:final binders, :final body):
-            final extendedShadow = <String>{...shadowed};
-            final extendedSubTerms = <String>{...subTerms};
-            for (final b in binders) {
-              if (b == '_') continue;
-              extendedShadow.add(b);
-              if (scrutIsSubTerm) extendedSubTerms.add(b);
-            }
-            _walkForRecursion(
-              expr: body,
-              blockIsRecursive: blockIsRecursive,
-              blockMembers: blockMembers,
-              designated: designated,
-              designatedIdx: designatedIdx,
-              subTerms: extendedSubTerms,
-              shadowed: extendedShadow,
-              memberDeclIdxs: memberDeclIdxs,
-              memberTypeParamCounts: memberTypeParamCounts,
-              memberValueParamCounts: memberValueParamCounts,
-              callerName: callerName,
-              unguardedCrossCalls: unguardedCrossCalls,
-            );
-          case SWildcardCase(:final body):
-            _walkForRecursion(
-              expr: body,
-              blockIsRecursive: blockIsRecursive,
-              blockMembers: blockMembers,
-              designated: designated,
-              designatedIdx: designatedIdx,
-              subTerms: subTerms,
-              shadowed: shadowed,
-              memberDeclIdxs: memberDeclIdxs,
-              memberTypeParamCounts: memberTypeParamCounts,
-              memberValueParamCounts: memberValueParamCounts,
-              callerName: callerName,
-              unguardedCrossCalls: unguardedCrossCalls,
-            );
-        }
-      }
-    case SQuotKind(:final carrier, :final relation):
-      _walkForRecursion(
-        expr: carrier,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-      _walkForRecursion(
-        expr: relation,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SQuotMkKind(:final arg):
-      _walkForRecursion(
-        expr: arg,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SQuotLiftKind(:final fn, :final proof):
-      _walkForRecursion(
-        expr: fn,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-      _walkForRecursion(
-        expr: proof,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SQuotSoundKind(:final proof):
-      _walkForRecursion(
-        expr: proof,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SQuotIndKind(:final proof):
-      _walkForRecursion(
-        expr: proof,
-        blockIsRecursive: blockIsRecursive,
-        blockMembers: blockMembers,
-        designated: designated,
-        designatedIdx: designatedIdx,
-        subTerms: subTerms,
-        shadowed: shadowed,
-        memberDeclIdxs: memberDeclIdxs,
-        memberTypeParamCounts: memberTypeParamCounts,
-        memberValueParamCounts: memberValueParamCounts,
-        callerName: callerName,
-        unguardedCrossCalls: unguardedCrossCalls,
-      );
-    case SCalcHoleKind():
-      break;
-    case SCalcKind(:final steps):
-      for (final step in steps) {
-        for (final part in [step.lhs, step.rhs, step.proof]) {
-          _walkForRecursion(
-            expr: part,
-            blockIsRecursive: blockIsRecursive,
-            blockMembers: blockMembers,
-            designated: designated,
-            designatedIdx: designatedIdx,
-            subTerms: subTerms,
-            shadowed: shadowed,
-            memberDeclIdxs: memberDeclIdxs,
-            memberTypeParamCounts: memberTypeParamCounts,
-            memberValueParamCounts: memberValueParamCounts,
-            callerName: callerName,
-            unguardedCrossCalls: unguardedCrossCalls,
-          );
-        }
-      }
-    case SIntersectionKind(:final constraints):
-      for (final constraint in constraints) {
-        _walkForRecursion(
-          expr: constraint,
-          blockIsRecursive: blockIsRecursive,
-          blockMembers: blockMembers,
-          designated: designated,
-          designatedIdx: designatedIdx,
-          subTerms: subTerms,
-          shadowed: shadowed,
-          memberDeclIdxs: memberDeclIdxs,
-          memberTypeParamCounts: memberTypeParamCounts,
-          memberValueParamCounts: memberValueParamCounts,
-          callerName: callerName,
-          unguardedCrossCalls: unguardedCrossCalls,
-        );
-      }
-    case SByKind(:final steps):
-      var found = false;
-      _visitTacticExpressions(
-        steps,
-        shadowed: shadowed,
-        onExpr: (expr, scope) {
-          if (!found && _hasRecursiveReferenceAt(expr, blockMembers, scope)) {
-            found = true;
-          }
-        },
-        // In a recursive block the members are pre-bound, so `auto` and
-        // `omega` can apply one without an expression to scan.
-        onOpaque:
-            blockIsRecursive
-                ? () {
-                  found = true;
-                }
-                : null,
-      );
-      if (found) {
-        throw RecursionInTacticBlock(callerName, expr.span);
-      }
-      return;
+        return;
+    }
   }
 }
 

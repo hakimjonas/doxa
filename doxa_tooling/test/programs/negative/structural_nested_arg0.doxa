@@ -1,0 +1,12 @@
+// Rejected (NonStructuralRecursion): the outer `g (f n)` contains a
+// nested recursive call in argument zero; scanning every argument catches
+// `f n` even though the outer call could pass the rules.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat): Nat := match n {
+  case zero => g (f n)
+  case succ k => k
+} and g(x: Nat): Nat := x

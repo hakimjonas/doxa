@@ -1,5 +1,5 @@
 {
-  "coreSha256": "0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b",
+  "coreSha256": "34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f",
   "declarations": [
     {"id":"doxa_stdlib/stdlib/algebra/AddCommGroup","kind":"typeclass","module":"doxa_stdlib/stdlib/algebra","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/algebra/AddCommGroup.addComm","kind":"fun","module":"doxa_stdlib/stdlib/algebra","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
@@ -520,7 +520,7 @@
     {"id":"doxa_stdlib/stdlib/proofs/multiplySuccRight","kind":"val","module":"doxa_stdlib/stdlib/proofs","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/proofs/multiplyZero","kind":"val","module":"doxa_stdlib/stdlib/proofs","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/proofs/natWf","kind":"fun","module":"doxa_stdlib/stdlib/proofs","recursion":{"argument":"n","arity":1,"decreasingArg":0,"decreasingBy":null,"encoding":null,"explicit":false,"form":"struct","group":"doxa_stdlib/stdlib/proofs/group/natWf","measure":null},"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
-    {"id":"doxa_stdlib/stdlib/proofs/natWfHelp","kind":"fun","module":"doxa_stdlib/stdlib/proofs","recursion":{"argument":"h","arity":3,"decreasingArg":2,"decreasingBy":null,"encoding":null,"explicit":true,"form":"struct","group":"doxa_stdlib/stdlib/proofs/group/natWf","measure":null},"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
+    {"id":"doxa_stdlib/stdlib/proofs/natWfHelp","kind":"fun","module":"doxa_stdlib/stdlib/proofs","recursion":{"argument":"h","arity":4,"decreasingArg":3,"decreasingBy":null,"encoding":null,"explicit":true,"form":"struct","group":"doxa_stdlib/stdlib/proofs/group/natWfHelp","measure":null},"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/proofs/plusAssoc","kind":"val","module":"doxa_stdlib/stdlib/proofs","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/proofs/plusComm","kind":"val","module":"doxa_stdlib/stdlib/proofs","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},
     {"id":"doxa_stdlib/stdlib/proofs/plusSubSwap","kind":"val","module":"doxa_stdlib/stdlib/proofs","recursion":null,"restsOn":[],"tacticBlocks":[],"trust":{"opaque":false,"quotient":false,"sprop":false}},

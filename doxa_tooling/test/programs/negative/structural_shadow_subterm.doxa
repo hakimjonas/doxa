@@ -1,0 +1,14 @@
+// Rejected (NonStructuralRecursion): the let binder shadows the match
+// binder `m`, replacing the tracked strict sub-term with a larger value.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat): Nat := match n {
+  case zero => zero
+  case succ m => {
+    val m: Nat := succ m;
+    f m
+    }
+}

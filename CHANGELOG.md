@@ -6,6 +6,56 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Sound structural recursion repair**
+
+- `doxa/lib/src/elab.dart` replaces the structural mutual-recursion check.
+  The walker resolves the callee's designated value argument using the
+  callee's actual designated parameter, accepts a strict syntactic subterm of
+  the caller's unshadowed designated parameter as guarded, and allows a
+  non-guarded cross-member call only when it passes that parameter unchanged.
+  Unchanged-parameter cross-member edges are recorded and a directed cycle is
+  rejected. A non-guarded self-call is rejected, including a call that passes
+  the designated parameter unchanged. The caller-designated-index fallback is
+  removed, all call arguments including argument zero are walked, shadowing
+  is tracked by scoped referents for lambda, Pi, `let`, match, and recursor
+  binders, and recursor layouts use the resolved data declaration's parameter
+  count, index count, method order, and constructor argument counts.
+- `doxa_checker/lib/src/recursion.dart` applies the same cross-member rule:
+  strict subterms and unchanged designated parameters are accepted, other
+  cross-calls fail with `RecursionUnverified`, and cycles in the
+  unchanged-parameter edges are rejected. Shadowing remains checked by de
+  Bruijn binder level.
+- `doxa_stdlib/lib/stdlib/proofs.doxa` rewrites `natWfHelp` and `natWf` as
+  separate recursive functions. `natWfHelp(k, ih, y, h)` recurses on `h` and
+  returns `ih` in the `ltSucc` case; `natWf(n)` recurses on `n` and calls
+  `natWfHelp k (natWf k) y h`. `strongInd` and its statement are unchanged.
+- Tests: `doxa/test/structural_recursion_guard_test.dart`,
+  `doxa_tooling/test/structural_recursion_guard_test.dart`, the checker cases
+  in `doxa_checker/test/recursion_test.dart`, the new negative programs
+  `structural_mutual_succ.doxa`, `structural_nested_arg0.doxa`,
+  `structural_nested_arg0_outer.doxa`,
+  `structural_caller_index_fallback.doxa`, `structural_shadow_param.doxa`,
+  `structural_shadow_subterm.doxa`, and `structural_recursor_layout.doxa`.
+  Documentation: `SPEC.md`, `docs/CORE.md`, `docs/SPEC_COVERAGE.md`,
+  `docs/proof-guide.md`, `docs/RELEASEWORTHY.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/RELEASE_NOTES.md`,
+  `docs/LIMIT_DECISIONS.md`, `README.md`, and this changelog.
+- The `rational-v1` and `stdlib` exports and trust manifests are regenerated:
+  the fragment groups rise from 35 to 36 because `natWf` and `natWfHelp`
+  become separate groups. The rational-v1 export file SHA-256 is
+  `a8b9528b53fb1a57146ee85f4f2d5765460b922ef8d642fd6235f2e904519a71`, its
+  core hash is `34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f`,
+  and its trust manifest SHA-256 is
+  `ca394a75c78531503022f481724de0882550b0eab84f27ecf37723699c956169`. The
+  stdlib export file SHA-256 is
+  `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`, its
+  core hash is `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`,
+  and its trust manifest SHA-256 is
+  `02b8a57f8c2378c59db84d1b7e50e9dd4e3fa8218e09382e772eef0e0ee34295`.
+  `doxa_checker/test/fixtures/rational.export.json` matches the new export.
+  The statement lock remains 59/59 and `docs/statement-hashes.json` is
+  unchanged. `VERSION` remains 0.8.4 and the publishing hold stands.
+
 **Recursive instance methods (item 10, increment 8)**
 
 - `doxa/lib/src/elab.dart` adds the instance method resolution scope

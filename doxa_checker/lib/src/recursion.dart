@@ -14,9 +14,11 @@ import 'value.dart';
 
 /// Verifies every definition's recursion contract in [globals].
 ///
-/// Guarded groups are verified member by member, then their unguarded
-/// cross-call graph must be acyclic. Each member's `verified` flag is set
-/// only after its whole group passes.
+/// Guarded groups are verified member by member. A cross-member call that
+/// passes the caller's designated parameter unchanged is recorded as an
+/// unguarded edge; those edges must be acyclic. Every other call must pass
+/// a strict subterm of the caller's designated parameter. Each member's
+/// `verified` flag is set only after its whole group passes.
 void verifyRecursion(Globals globals) {
   for (final def in globals.defs.values) {
     if (!def.recursive) {
@@ -160,7 +162,8 @@ void _rejectCrossCallCycle(
         _fail(
           edge.caller.id,
           'unguarded cross-call cycle in group "${group.id}": '
-          '"${edge.caller.id}" calls "${edge.callee.id}" unguarded',
+          '"${edge.caller.id}" calls "${edge.callee.id}" with the '
+          'designated parameter unchanged',
         );
       }
       if (white.contains(edge.callee.id)) {
@@ -394,6 +397,7 @@ final class _GuardVerifier {
     final level = _boundLevel(designatedArg, depth);
     final guarded = level != null && strict.contains(level);
     if (guarded) return;
+    final unchanged = level != null && level == designatedLevel;
     if (callee.id == caller.id) {
       _fail(
         caller.id,
@@ -403,7 +407,17 @@ final class _GuardVerifier {
         left: designatedArg,
       );
     }
-    edges.add(_CrossEdge(caller, callee));
+    if (unchanged) {
+      edges.add(_CrossEdge(caller, callee));
+      return;
+    }
+    _fail(
+      caller.id,
+      'call to "${callee.id}" is not guarded: argument '
+      '${decreasing + 1} is not a strict subterm of the designated '
+      'parameter and does not pass it unchanged',
+      left: designatedArg,
+    );
   }
 
   void _walkRecursorApp(

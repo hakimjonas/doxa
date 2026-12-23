@@ -1,6 +1,7 @@
-// Accepted: in a mutual block, `isEven (succ m)` calls `isOdd (succ m)`
-// with the same argument, but `isOdd (succ m)` decreases to `isEven m`.
-// The cycle decreases as a whole, so the block terminates (SPEC §8.6).
+// Accepted: in a mutual block, `isEven` calls `isOdd n` passing the
+// caller's designated parameter `n` unchanged (an unguarded cross-member
+// edge), and `isOdd` calls `isEven m` on the strict sub-term `m`. The
+// unchanged-edge graph is acyclic, so the block terminates.
 data Nat: Type {
   zero: Nat;
   succ: Nat -> Nat;

@@ -344,6 +344,225 @@ Map<String, Object?> _mutualCycle() {
   );
 }
 
+Map<String, Object?> _fallbackFailure() {
+  final f = TLam(
+    _nat(),
+    TLam(
+      _nat(),
+      TMatch(const TBound(1), null, [
+        const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+        MatchCase(
+          'succ',
+          1,
+          _apply(_top('g'), [const TBound(0), _succ(const TBound(0))]),
+        ),
+      ]),
+    ),
+  );
+  final g = TLam(_nat(), TLam(_nat(), const TBound(0)));
+  const group = {
+    'id': 'test/group/fallback',
+    'members': <String>['f', 'g'],
+  };
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'f',
+        type: TPi(_nat(), TPi(_nat(), _nat())),
+        body: f,
+        group: 'test/group/fallback',
+        decreasingArg: 0,
+        arity: 2,
+      ),
+      _defDecl(
+        'g',
+        type: TPi(_nat(), TPi(_nat(), _nat())),
+        body: g,
+        group: 'test/group/fallback',
+        decreasingArg: 1,
+        arity: 2,
+      ),
+    ],
+    [group],
+  );
+}
+
+Map<String, Object?> _reportedMutualLoop() {
+  final fLoop = TLam(
+    _nat(),
+    TMatch(const TBound(0), null, [
+      MatchCase('zero', 0, _app(_top('g'), _succ(const TBound(0)))),
+      MatchCase('succ', 1, _zero()),
+    ]),
+  );
+  final g = TLam(
+    _nat(),
+    TMatch(const TBound(0), null, [
+      const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+      MatchCase('succ', 1, _app(_top('f'), const TBound(0))),
+    ]),
+  );
+  const group = {
+    'id': 'test/group/loop',
+    'members': <String>['f', 'g'],
+  };
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'f',
+        type: _natFun(),
+        body: fLoop,
+        group: 'test/group/loop',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+      _defDecl(
+        'g',
+        type: _natFun(),
+        body: g,
+        group: 'test/group/loop',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [group],
+  );
+}
+
+Map<String, Object?> _shadowedParameter() {
+  final body = TLam(
+    _nat(),
+    TMatch(const TBound(0), null, [
+      const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+      MatchCase(
+        'succ',
+        1,
+        TApp(TLam(_nat(), _app(_top('f'), const TBound(0))), const TBound(0)),
+      ),
+    ]),
+  );
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'f',
+        type: _natFun(),
+        body: body,
+        group: 'test/group/shadow',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [
+      {
+        'id': 'test/group/shadow',
+        'members': <String>['f'],
+      },
+    ],
+  );
+}
+
+Map<String, Object?> _shadowedSubterm() {
+  final body = TLam(
+    _nat(),
+    TMatch(const TBound(0), null, [
+      const MatchCase('zero', 0, TConstr('test/Nat', 'zero', <Term>[])),
+      MatchCase(
+        'succ',
+        1,
+        TApp(
+          TLam(_nat(), _app(_top('f'), const TBound(0))),
+          _succ(const TBound(0)),
+        ),
+      ),
+    ]),
+  );
+  return _artifact(
+    [
+      _natDecl(),
+      _defDecl(
+        'f',
+        type: _natFun(),
+        body: body,
+        group: 'test/group/shadow-subterm',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [
+      {
+        'id': 'test/group/shadow-subterm',
+        'members': <String>['f'],
+      },
+    ],
+  );
+}
+
+Map<String, Object?> _dataDeclWithThreeConstructors() => {
+  'id': 'test/D',
+  'kind': 'inductive',
+  'params': <Object?>[],
+  'indices': <Object?>[],
+  'sort': _term(const TType(LConst(0))),
+  'paramsCovariant': <Object?>[],
+  'constructors': [
+    {
+      'name': 'd0',
+      'type': _term(const TData('test/D', <Term>[])),
+      'resultParams': <Object?>[],
+    },
+    {
+      'name': 'd1',
+      'type': _term(
+        const TPi(TData('test/D', <Term>[]), TData('test/D', <Term>[])),
+      ),
+      'resultParams': <Object?>[],
+    },
+    {
+      'name': 'd2',
+      'type': _term(const TData('test/D', <Term>[])),
+      'resultParams': <Object?>[],
+    },
+  ],
+};
+
+Map<String, Object?> _recursorLayout() {
+  const dataTerm = TData('test/D', <Term>[]);
+  const motive = TLam(TData('test/D', <Term>[]), TData('test/D', <Term>[]));
+  const m0 = TConstr('test/D', 'd0', <Term>[]);
+  final m1 = TLam(dataTerm, _app(_top('f'), const TBound(0)));
+  const scrutinee = TConstr('test/D', 'd0', <Term>[]);
+  // Three-constructor recursor layout: [motive, d0 method, d1 method,
+  // d2 method, scrutinee]. A later method argument is the simple bound
+  // variable `n` (TBound(0)), while the actual scrutinee is not derived
+  // from `n`; the earlier d1 method binder is therefore not a subterm.
+  final recursor = _apply(
+    const TRec('test/D', branches: <String>['d0', 'd1', 'd2']),
+    [motive, m0, m1, const TBound(0), scrutinee],
+  );
+  return _artifact(
+    [
+      _dataDeclWithThreeConstructors(),
+      _defDecl(
+        'f',
+        type: const TPi(TData('test/D', <Term>[]), TData('test/D', <Term>[])),
+        body: TLam(dataTerm, recursor),
+        group: 'test/group/layout',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [
+      {
+        'id': 'test/group/layout',
+        'members': <String>['f'],
+      },
+    ],
+  );
+}
+
 Map<String, Object?> _recursorDefinition({required bool passConstructor}) {
   final motive = _lamNat(_nat());
   final base = _zero();
@@ -386,7 +605,7 @@ void main() {
     expect(summary.declarations, 638);
     expect(summary.inductives, 27);
     expect(summary.definitions, 611);
-    expect(summary.groups, 35);
+    expect(summary.groups, 36);
     var recursive = 0;
     for (final def in artifact.globals.defs.values) {
       if (!def.recursive) continue;
@@ -513,7 +732,7 @@ void main() {
     );
   });
 
-  test('an acyclic unguarded mutual graph is accepted', () {
+  test('an acyclic unchanged-parameter mutual graph is accepted', () {
     final artifact = _mutualAcyclic();
     _run(artifact);
     // Reload to inspect the verified flags set by the check.
@@ -534,6 +753,47 @@ void main() {
       _mutualCycle(),
       declaration: 'test/g',
       messageContains: 'test/f',
+    );
+  });
+
+  test('the reported cross-call on succ n is rejected', () {
+    _expectUnverified(
+      _reportedMutualLoop(),
+      declaration: 'test/f',
+      messageContains: 'not guarded',
+    );
+  });
+
+  test('a callee designated argument on a changed parameter is rejected', () {
+    _expectUnverified(
+      _fallbackFailure(),
+      declaration: 'test/f',
+      messageContains: 'not guarded',
+    );
+  });
+
+  test('lambda shadowing of the designated parameter is not a subterm', () {
+    _expectUnverified(
+      _shadowedParameter(),
+      declaration: 'test/f',
+      messageContains: 'not guarded',
+    );
+  });
+
+  test('lambda shadowing of a match subterm is not a subterm', () {
+    _expectUnverified(
+      _shadowedSubterm(),
+      declaration: 'test/f',
+      messageContains: 'not guarded',
+    );
+  });
+
+  test('a later recursor method argument does not make an earlier method '
+      'binder a subterm', () {
+    _expectUnverified(
+      _recursorLayout(),
+      declaration: 'test/f',
+      messageContains: 'not guarded',
     );
   });
 

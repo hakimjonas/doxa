@@ -49,17 +49,17 @@ separate usability items. `doxa export --out DIR --fragment stdlib
 doxa_stdlib/lib/stdlib` covers all 38 `.doxa` files under
 `doxa_stdlib/lib/stdlib` (25 top-level files including `prelude.doxa`, and 13
 `package.doxa` facades). It exports 641 declarations (28 inductives, 613
-definitions) in 38 module records and 35 groups, with 15 audit entries and no
+definitions) in 38 module records and 36 groups, with 15 audit entries and no
 findings. `option.doxa` contributes `Option`, `optionMap`, and `getOrElse`.
 The 13 facades (`Algebra`, `Bool`, `Eq`, `Eqb`, `Int`, `List`, `Nat`,
 `Option`, `Proofs`, `Prop`, `Rational`, `Sigma`, and `Vec`) are
 declaration-free module records; the embedded prelude remains the prelude
 record. `docs/trust/stdlib.json` is the checked-in manifest: 641 records,
 fragment `stdlib`, core hash
-`305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`. The
+`47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`. The
 independent checker accepts the package-wide artifact with 641 declarations
-(28 inductives, 613 definitions, 35 groups). The stable `rational-v1` slice
-remains checked in: 638 declarations in 24 modules and 35 groups, manifest
+(28 inductives, 613 definitions, 36 groups). The stable `rational-v1` slice
+remains checked in: 638 declarations in 24 modules and 36 groups, manifest
 `docs/trust/rational-v1.json` (only its `coreSha256` changed with item 6b),
 the 59-statement lock (42 hashes changed and 17 unchanged), and 638
 checked declarations. The statement specification
@@ -123,28 +123,28 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-21)
+## Current position (2026-12-23)
 
-Verified on 2026-12-22: kernel 1257 tests, tooling 1141 tests, checker 154
+Verified on 2026-12-23: kernel 1267 tests, tooling 1149 tests, checker 159
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
-`dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476`
-(641 declarations, 28 inductives, 613 definitions, 38 modules, 35 groups; core
-hash `305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9`;
+`6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
+(641 declarations, 28 inductives, 613 definitions, 38 modules, 36 groups; core
+hash `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`;
 trust manifest `docs/trust/stdlib.json` SHA-256
-`4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7`). The
+`02b8a57f8c2378c59db84d1b7e50e9dd4e3fa8218e09382e772eef0e0ee34295`). The
 stable `rational-v1` slice exports as file
-`8f2967a7f3163ef15050312eeb798c48188917cd0a84fa4f97369abafe049d91`
-(638 declarations, 24 modules, and 35 groups; core hash
-`0a28380eacff18836549265311cba72a75e5b12ed5cbf1b715ce8c11476ee26b`; trust
-manifest `06c54bb10ad1d18f592d3c55bb4dd9dfd8065d61554df8495e2ad4ed97834bff`).
+`a8b9528b53fb1a57146ee85f4f2d5765460b922ef8d642fd6235f2e904519a71`
+(638 declarations, 24 modules, and 36 groups; core hash
+`34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f`; trust
+manifest `ca394a75c78531503022f481724de0882550b0eab84f27ecf37723699c956169`).
 Both fragments audit with 15 entries and no findings, `doxa compare --strict`
 matches 59/59 statements with the 59-entry lock, and the independent checker
 accepts 638 declarations for `rational-v1` and 641 declarations
-(28 inductives, 613 definitions, 35 groups) for `stdlib`; a reported rational
+(28 inductives, 613 definitions, 36 groups) for `stdlib`; a reported rational
 run took 1.36 s. The statement lock was regenerated for the
 universe-polymorphic prelude `Eq`: 42 of 59 statement hashes changed and 17
-stayed. The checker verifies the structural guard rule for all 35
+stayed. The checker verifies the structural guard rule for all 36
 recursion groups (37 recursive definitions); encoded well-founded recursion
 stays on the ordinary typing and conversion path.
 `Quot.ind` is implemented and tested (`doxa/test/quotient_test.dart`).
@@ -442,10 +442,11 @@ export, the audit trust manifest, the reviewed statement specification and
 lock, the comparator, and the independent checker. Default method bodies and
 `Quot.ind` are in. The independent checker verifies the recursion guard:
 `checkGroups` checks recursion group and metadata shape and lambda arity, and
-`doxa_checker/lib/src/recursion.dart` verifies strict-subterm decrease and the
-mutual-block unguarded-edge graph, rejects failures with `RecursionUnverified`,
-and leaves encoded well-founded recursion on the ordinary typing and
-conversion path (`docs/CORE.md` section 8.4;
+`doxa_checker/lib/src/recursion.dart` verifies strict-subterm decrease, allows
+a cross-member call only when it passes the caller's designated parameter
+unchanged, rejects cycles in those unchanged edges and every other
+non-guarded call with `RecursionUnverified`, and leaves encoded well-founded
+recursion on the ordinary typing and conversion path (`docs/CORE.md` section 8.4;
 `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps").
 
 The agreed dispositions for the documented limits and the proposed priority map

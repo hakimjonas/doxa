@@ -1,0 +1,12 @@
+// Rejected (NonStructuralRecursion): the caller's designated position
+// does not rescue a call whose callee designated argument is not a strict
+// sub-term of the caller's parameter.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat, m: Nat): Nat {struct n} := match n {
+  case zero => zero
+  case succ k => g k (succ k)
+} and g(a: Nat, h: Nat): Nat {struct h} := h

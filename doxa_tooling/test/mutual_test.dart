@@ -133,11 +133,20 @@ void main() {
       expect(env.bindings[1].name, 'g');
     });
 
-    test('ref inside a let body accepted (no cycle)', () {
+    test('ref inside a let body must pass the designated parameter', () {
+      expect(
+        () => elabProgram(
+          pp('''
+          fun f(A: Type): Type := A
+          and g(A: Type): Type := { val x: Type := A; f x }
+        '''),
+        ),
+        throwsA(isA<NonStructuralRecursion>()),
+      );
       final env = elabProgram(
         pp('''
         fun f(A: Type): Type := A
-        and g(A: Type): Type := { val x: Type := A; f x }
+        and g(A: Type): Type := { val x: Type := A; f A }
       '''),
       );
       expect(env.bindings, hasLength(2));

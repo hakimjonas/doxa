@@ -277,17 +277,48 @@ Mutual declarations join members with `and fun` or `and data`. The members of a 
 
 A recursive `fun` must be structurally recursive. Its designated argument is
 the first explicit value parameter, or the parameter named in a `{struct name}`
-annotation on the declaration. Every call to the function, including a call to
-a sibling in a `fun ... and ...` block, must pass a strict sub-term of the
-caller's designated argument in the callee's designated position. A strict
-sub-term is a pattern binder introduced by matching on the designated
-argument, or a pattern binder of a match on such a binder. An unapplied
-reference to a recursive function is rejected, because the eventual call
-cannot be checked.
+annotation on the declaration. The rule is checked for every call to a member
+of the same `fun` block, including a self-call, using the call's designated
+argument for the callee.
+
+For a call to a block member, the callee's designated value argument is
+located after accounting for the callee's explicit type arguments and using
+the callee's actual designated parameter. The call is guarded when that
+argument is a simple identifier bound in the current scope to a strict
+syntactic subterm of the caller's unshadowed designated parameter `p`. Strict
+subterms are pattern binders introduced by matching on `p` or a tracked strict
+subterm, and constructor-argument binders of a recursor method when the
+recursor scrutinee is `p` or a tracked strict subterm. Induction-hypothesis
+binders and ordinary lambda, `let`, and Pi binders are not strict subterms.
+
+A non-guarded call to a different block member is allowed only when the
+callee's designated argument is a simple identifier bound to `p` itself,
+unshadowed and unchanged. Such a call is recorded as an unguarded
+cross-member edge, and the block is rejected when those edges contain a
+directed cycle. A non-guarded self-call is rejected immediately, including a
+self-call that passes `p` unchanged. Every other call is rejected with
+`NonStructuralRecursion` at the call span. There is no fallback to the caller's
+designated index: an argument in the caller's designated position does not
+guard a call whose callee designated argument is not a strict subterm or the
+unchanged `p`.
+
+Shadowing is mask-aware. A lambda, Pi, `let`, match, or recursor binder that
+reuses a designated-parameter, tracked-subterm, or block-member name removes
+the earlier referent from scope. A match or recursor scrutinee is a tracked
+source only when its identifier resolves to `p` or a tracked strict subterm in
+the current scope, not merely when its spelling matches. Every argument
+expression of every call is walked, including argument zero, so nested
+recursive calls cannot escape the check. An unapplied reference to a recursive
+function is rejected, because the eventual call cannot be checked.
+
+A recursor application is read with its data declaration's actual parameter
+count, index count, method order, and constructor argument counts. When the
+data declaration is unavailable, the walker conservatively adds no strict
+subterms for its method binders.
 
 A call that supplies explicit type arguments passes them before its value
 arguments. The check counts those type arguments when it locates the
-designated value position. Implicit type parameters are supplied by
+callee's designated value position. Implicit type parameters are supplied by
 elaboration, not by the call, and do not shift the position.
 
 The exported recursion metadata records the designated argument in the

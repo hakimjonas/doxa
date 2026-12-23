@@ -1,0 +1,15 @@
+// Rejected (NonStructuralRecursion): `f` calls `g` on `succ n`, which is
+// not a strict sub-term of `f`'s designated parameter `n` and does not
+// pass `n` unchanged.
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+fun f(n: Nat): Nat := match n {
+  case zero => g (succ n)
+  case succ n_ => n
+} and g(x: Nat): Nat := match x {
+  case zero => zero
+  case succ x_ => f x_
+}

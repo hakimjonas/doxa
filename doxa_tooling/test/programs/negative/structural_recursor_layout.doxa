@@ -1,0 +1,13 @@
+// Rejected (NonStructuralRecursion): for a three-constructor recursor the
+// later method argument `n` is not the scrutinee; the earlier `d1` method
+// binder `k` is not a strict sub-term, so `f k` is rejected.
+data D: Type {
+  d0: D;
+  d1: D -> D;
+  d2: D -> D;
+}
+
+fun f(n: D): D := match n {
+  case d0 => D.ind ((x: D) => D) ((x: D) => x) ((k: D) => f k) n d0
+  case d1 n_ => n_
+}

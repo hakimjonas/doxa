@@ -200,6 +200,13 @@ data AccP[A: Type, R: A -> A -> Prop]: A -> Prop {
     ((y: A) -> R y x -> AccP A R y) -> AccP A R x;
 }
 fun ltP(a: Nat, b: Nat): Prop := Lt a b
+fun nat_wfP_help(k: Nat, ih: AccP Nat ltP k, y: Nat, h: Lt y (succ k)):
+    AccP Nat ltP y {struct h} := match h {
+  case ltSucc y_ => ih
+  case ltTrans y_ m _ p1 p2 => match nat_wfP_help k ih m p2 {
+    case acc_introP _ f => f y_ p1
+  }
+}
 fun nat_wfP(n: Nat): AccP Nat ltP n := match n {
   case zero => acc_introP zero
     ((y: Nat) => (h: Lt y zero) => False.rec
@@ -215,13 +222,7 @@ fun nat_wfP(n: Nat): AccP Nat ltP n := match n {
         h
         (refl zero)))
   case succ k => acc_introP (succ k)
-    ((y: Nat) => (h: Lt y (succ k)) => nat_wfP_help k y h)
-} and nat_wfP_help(k: Nat, y: Nat, h: Lt y (succ k)):
-    AccP Nat ltP y {struct h} := match h {
-  case ltSucc y_ => nat_wfP y_
-  case ltTrans y_ m _ p1 p2 => match nat_wfP_help k m p2 {
-    case acc_introP _ f => f y_ p1
-  }
+    ((y: Nat) => (h: Lt y (succ k)) => nat_wfP_help k (nat_wfP k) y h)
 }
 fun strong_ind_implP(
   n: Nat,

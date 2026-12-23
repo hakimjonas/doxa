@@ -12,11 +12,11 @@ import 'package:doxa_tooling/src/trust.dart';
 import 'package:test/test.dart';
 
 const _stdlibCoreSha256 =
-    '305eba2f64f8a96476e5e77438a92347936f0cf634012210c6f3b81503e2c0d9';
+    '47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0';
 const _stdlibExportSha256 =
-    'dd89587a9fc8ae8e9d631ea4c0e7ce047704fad7967571a21c3fa976b34bb476';
+    '6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1';
 const _stdlibManifestSha256 =
-    '4dbeb194f5164e1753caa99c9ec12f2478d81caf39cba433d4b537c03b67cea7';
+    '02b8a57f8c2378c59db84d1b7e50e9dd4e3fa8218e09382e772eef0e0ee34295';
 
 const _facadeIds = [
   'doxa_stdlib/stdlib/Algebra/package',
@@ -225,7 +225,7 @@ val made : First := first
         expect(exported.coreSha256, _stdlibCoreSha256);
         expect(_sha256Text(exported.text), _stdlibExportSha256);
         expect(manifest['modules'], hasLength(38));
-        expect(manifest['groups'], hasLength(35));
+        expect(manifest['groups'], hasLength(36));
         expect(
           _coreDeclarations(
             artifact,
@@ -369,13 +369,13 @@ val made : First := first
       expect(result.entryCount, 15);
       expect(result.surface['declarations'], 641);
       expect(result.surface['modules'], 38);
-      expect(result.surface['groups'], 35);
+      expect(result.surface['groups'], 36);
       expect(result.surface['derivedRecursors'], 53);
       expect(result.surface['opaque'], 0);
       expect(result.surface['quotient'], 0);
       expect(result.surface['sprop'], 0);
       expect(result.surface['maxClosureSize'], 294);
-      expect(result.manifest['groups'], hasLength(35));
+      expect(result.manifest['groups'], hasLength(36));
     });
   });
 }
