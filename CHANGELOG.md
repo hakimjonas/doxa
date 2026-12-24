@@ -6,6 +6,42 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Typed measure language and relation selection (T1)**
+
+- Parse an optional contextual `using (R, W), ...` clause after `decreases`
+  and before `decreasing_by`. Each pair supplies the relation and
+  well-foundedness proof for its measure component in component order; Nat
+  components without an explicit pair keep the `(ltRel, natWf)` defaults.
+- Add `checkTypedMeasure` for typed validation: carrier sorts must inhabit
+  `Type 0`, result sorts must fit the current `Type 0` `Acc.rect` limit,
+  relation expressions must have type `A -> A -> Prop`, proof expressions
+  must have type `(x: A) -> Acc A R x`, and relation/proof expressions are
+  closed over value parameters. Match and recursor branch scopes record
+  constructor binders, induction-hypothesis binders, index equations, and
+  value-parameter masking. Measure terms are finalized with solved
+  metavariables inlined before being returned.
+- Add `DecreasesRelationTypeMismatch` and `DecreasesWellFoundedTypeMismatch`
+  with component, expected type, actual type, and spans; render both in the
+  report and classify them in `web_check.dart` as
+  `decreases_relation_type_mismatch` and
+  `decreases_well_founded_type_mismatch`.
+- T1 keeps bare identifier measure components parameter-only, matching the
+  existing parameter-name precheck and diagnostics. A visible top-level
+  constant or constructor written bare (for example `zero`) is rejected with
+  `DecreasesBadParams`; expression measures over library declarations use an
+  application form such as `size t`.
+- T1 rejects a non-Nat lexicographic tuple on the guarded fallback unless
+  each non-Nat component has an explicit `using` pair. A previously accepted
+  structurally decreasing tuple over a non-Nat data type now fails typed
+  validation with `DecreasesUnsupportedMeasure` because a non-Nat component
+  without `using` has no default well-founded relation; this matches the T1
+  component rule, and T2 owns general lowering.
+- Explicit `using` clauses and new multi-component non-name measures are
+  rejected after typed validation with named unsupported diagnostics and are
+  never passed to the old encoder. Instance-method `using` clauses are
+  rejected as unsupported. Existing Nat measures, encoding, evaluation, and
+  guarded fallback behavior are unchanged.
+
 **Sound structural recursion repair**
 
 - `doxa/lib/src/elab.dart` replaces the structural mutual-recursion check.

@@ -531,6 +531,82 @@ final class DecreasesProofFailed extends ElabError {
       'binders: ${binders.join(', ')})';
 }
 
+/// A relation in a `using` pair does not have type `A -> A -> Prop` for
+/// the carrier type `A` of its measure component.
+final class DecreasesRelationTypeMismatch extends ElabError {
+  /// The function name.
+  final String funName;
+
+  /// Zero-based index of the measure component.
+  final int component;
+
+  /// The expected relation type, rendered for diagnostics.
+  final String expectedType;
+
+  /// The inferred relation type, rendered for diagnostics.
+  final String actualType;
+
+  /// The source span of the measure component expression.
+  final DoxaSpan componentSpan;
+
+  /// The source span of the offending relation expression.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a relation-type mismatch.
+  const DecreasesRelationTypeMismatch(
+    this.funName,
+    this.component,
+    this.expectedType,
+    this.actualType, {
+    this.componentSpan = DoxaSpan.synthetic,
+    required this.span,
+  });
+
+  @override
+  String toString() =>
+      'DecreasesRelationTypeMismatch: fun $funName component '
+      '${component + 1} expects $expectedType, got $actualType';
+}
+
+/// A well-foundedness proof in a `using` pair does not have type
+/// `(x: A) -> Acc A R x` for its component carrier and relation.
+final class DecreasesWellFoundedTypeMismatch extends ElabError {
+  /// The function name.
+  final String funName;
+
+  /// Zero-based index of the measure component.
+  final int component;
+
+  /// The expected well-foundedness type, rendered for diagnostics.
+  final String expectedType;
+
+  /// The inferred well-foundedness type, rendered for diagnostics.
+  final String actualType;
+
+  /// The source span of the measure component expression.
+  final DoxaSpan componentSpan;
+
+  /// The source span of the offending proof expression.
+  @override
+  final DoxaSpan span;
+
+  /// Creates a well-foundedness-type mismatch.
+  const DecreasesWellFoundedTypeMismatch(
+    this.funName,
+    this.component,
+    this.expectedType,
+    this.actualType, {
+    this.componentSpan = DoxaSpan.synthetic,
+    required this.span,
+  });
+
+  @override
+  String toString() =>
+      'DecreasesWellFoundedTypeMismatch: fun $funName component '
+      '${component + 1} expects $expectedType, got $actualType';
+}
+
 /// A recursive call in a single measured function cannot be expressed by
 /// the automated encoding. Internal control flow: the caller retains the
 /// guarded recursive path when the measure is a named parameter.
@@ -13152,11 +13228,12 @@ TopBinding _elabFun(
     seen[f.name] = m.span;
   }
 
-  // A measure is a lexicographic tuple of named value parameters. Its
-  // recursion check replaces the structural walker for the annotated
-  // member; non-annotated members keep the structural rule unchanged.
-  // Validation runs before any body is elaborated, so a malformed
-  // annotation fails with a surface-level error and no partial state.
+  // A measure is a lexicographic tuple of value parameters or typed
+  // measure expressions. Its recursion check replaces the structural
+  // walker for the annotated member; non-annotated members keep the
+  // structural rule unchanged. Validation runs before any body is
+  // elaborated, so a malformed annotation fails with a surface-level
+  // error and no partial state.
   if (members.length > 1) {
     for (final m in members) {
       if (m.fun.decreases != null) {
@@ -13164,64 +13241,35 @@ TopBinding _elabFun(
       }
     }
   }
+  final memberNames = {for (final m in members) m.fun.name};
   for (final m in members) {
-    final tby = m.fun.decreases;
-    if (tby == null) continue;
     final fun = m.fun;
-    if (fun.structAnn != null) {
-      throw DecreasesWithStruct(fun.name, m.span);
-    }
-    if (fun.decreasingBy != null && tby.length != 1) {
+    _checkMeasureClausePreconditions(fun, m.span, checkRecursive: true);
+    final tby = fun.decreases;
+    if (tby == null) continue;
+    // Typed validation runs for every measure; unsupported end-to-end
+    // shapes are rejected below instead of reaching an old encoder that
+    // ignores or crashes on them.
+    checkTypedMeasure(
+      topEnv,
+      fun,
+      blockMembers: memberNames,
+      declarationSpan: m.span,
+    );
+    if (fun.usingPairs != null) {
       throw DecreasesUnsupportedMeasure(
         fun.name,
-        'a decreasing_by block needs a single measure component',
-        m.span,
+        'a `using` clause is not yet supported by the automated encoder',
+        fun.usingSpan ?? m.span,
       );
     }
-    if (tby.isEmpty) {
-      throw DecreasesBadParams(fun.name, 'the measure is empty', m.span);
-    }
-    if (fun.params.isEmpty) {
-      throw DecreasesBadParams(
+    if (tby.length > 1 && _plainMeasureNames(tby) == null) {
+      throw DecreasesUnsupportedMeasure(
         fun.name,
-        '`${fun.name}` has no value parameters',
+        'the automated encoding supports parameter-name lexicographic '
+        'measures; this measure needs the general encoder',
         m.span,
       );
-    }
-    final seen = <String>{};
-    final names = _plainMeasureNames(tby);
-    if (names == null) {
-      if (tby.length > 1) {
-        throw DecreasesBadParams(
-          fun.name,
-          'a lexicographic measure accepts parameter names only',
-          m.span,
-        );
-      }
-      // A single compound expression is classified by the encoder. It
-      // supports a sum of two Nat parameters; other shapes raise
-      // DecreasesUnsupportedMeasure there.
-    } else {
-      for (final name in names) {
-        if (!seen.add(name)) {
-          throw DecreasesBadParams(
-            fun.name,
-            '`$name` appears more than once in the measure',
-            m.span,
-          );
-        }
-        if (_findParamIndex(fun, name) < 0) {
-          throw DecreasesBadParams(
-            fun.name,
-            '`$name` is not a value parameter of `${fun.name}`',
-            m.span,
-          );
-        }
-      }
-    }
-    if (!_hasRecursiveReference(fun.body, {fun.name}) &&
-        !_hasRecursiveReference(fun.returnType, {fun.name})) {
-      throw DecreasesNonRecursive(fun.name, m.span);
     }
   }
 
@@ -13263,8 +13311,7 @@ TopBinding _elabFun(
 
   // Recursion check. Runs on every member BEFORE we elaborate any
   // body, so an unsound program fails early with a clean surface-level
-  // error and no half-elaborated state.
-  final memberNames = {for (final m in members) m.fun.name};
+  // error and no incomplete state.
   final memberDeclIdxs = <String, int>{
     for (final m in members) m.fun.name: _designatedArgIndex(m.fun) ?? 0,
   };
@@ -13462,7 +13509,16 @@ TopBinding _elabFun(
       // lexicographic call always descends that position or keeps it
       // equal, so a canonical first parameter is the point at which
       // unfolding can proceed.
-      final measureName = _plainMeasureNames(fun.decreases!)!.first;
+      final names = _plainMeasureNames(fun.decreases!);
+      if (names == null) {
+        throw DecreasesUnsupportedMeasure(
+          fun.name,
+          'the guarded recursive path supports parameter-name measures '
+          'only',
+          members.firstWhere((m) => m.fun.name == b.name).span,
+        );
+      }
+      final measureName = names.first;
       decreasing = _findParamIndex(fun, measureName);
       designatedName = measureName;
     } else {
@@ -13660,6 +13716,13 @@ void _checkInstanceMethodTermination(
   required String className,
   List<DataDecl> dataDecls = const <DataDecl>[],
 }) {
+  if (method.usingPairs != null) {
+    throw DecreasesUnsupportedMeasure(
+      method.name,
+      'a `using` clause is not supported on an instance method',
+      method.usingSpan ?? methodSpan,
+    );
+  }
   final normalized = _normalizeInstanceMethodKind(
     method,
     className: className,
@@ -13926,6 +13989,1502 @@ void _checkDuplicate(TopEnv topEnv, SDecl decl) {
 }
 
 // ---------------------------------------------------------------------------
+// Typed measure model and validation
+// ---------------------------------------------------------------------------
+
+/// The role of a binder in a typed-measure scope.
+enum MeasureBinderKind {
+  /// A declaration type parameter.
+  typeParam,
+
+  /// A declaration value parameter.
+  valueParam,
+
+  /// An implicit typeclass-constraint dictionary binder.
+  constraint,
+
+  /// A constructor-argument binder from a match or recursor arm.
+  constructorArg,
+
+  /// An induction-hypothesis binder from a recursor or family match arm.
+  inductionHypothesis,
+
+  /// A branch index equation binder for an indexed match or recursor.
+  indexEquation,
+
+  /// An ordinary lambda, let, or Pi binder.
+  localBinder,
+}
+
+/// One typed binder in a measure scope.
+final class MeasureBinder {
+  /// The source name.
+  final String name;
+
+  /// The binder's type.
+  final Value type;
+
+  /// The binder's role.
+  final MeasureBinderKind kind;
+
+  /// The binder's source span.
+  final DoxaSpan span;
+
+  /// Creates a measure binder.
+  const MeasureBinder(this.name, this.type, this.kind, this.span);
+}
+
+/// A lexical scope for typed measure checking.
+///
+/// Binders are stored outermost-first. Lookup returns the innermost
+/// matching binder, so shadowing is mask-aware; [isValueParameterMasked]
+/// reports whether a value parameter is shadowed by a later binder.
+final class MeasureScope {
+  /// Ordered declaration level-parameter names.
+  final List<String> levelParams;
+
+  /// Local binders, outermost-first.
+  final List<MeasureBinder> binders;
+
+  /// Creates a measure scope.
+  const MeasureScope({
+    this.levelParams = const <String>[],
+    this.binders = const <MeasureBinder>[],
+  });
+
+  /// Look up [name], innermost binder first, or null when absent.
+  MeasureBinder? lookup(String name) {
+    for (var i = binders.length - 1; i >= 0; i--) {
+      if (binders[i].name == name) return binders[i];
+    }
+    return null;
+  }
+
+  /// Whether this scope omits value parameters (the relation/proof scope).
+  bool get isClosedOverValueParams =>
+      !binders.any((b) => b.kind == MeasureBinderKind.valueParam);
+
+  /// The unshadowed declaration value parameters in order.
+  List<MeasureBinder> get valueParameters {
+    final last = <String, int>{};
+    for (var i = 0; i < binders.length; i++) {
+      last[binders[i].name] = i;
+    }
+    return [
+      for (var i = 0; i < binders.length; i++)
+        if (binders[i].kind == MeasureBinderKind.valueParam &&
+            last[binders[i].name] == i)
+          binders[i],
+    ];
+  }
+
+  /// Whether the value parameter [name] is shadowed by a later binder.
+  bool isValueParameterMasked(String name) {
+    var seenValue = false;
+    for (final binder in binders) {
+      if (binder.name == name) {
+        if (binder.kind == MeasureBinderKind.valueParam) {
+          seenValue = true;
+        } else if (seenValue) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Extend the scope with [binder].
+  MeasureScope push(MeasureBinder binder) =>
+      MeasureScope(levelParams: levelParams, binders: [...binders, binder]);
+}
+
+/// A refined branch scope built from a match or recursor arm.
+final class MeasureBranchScope {
+  /// The branch kind, `match` or `recursor`.
+  final String kind;
+
+  /// The scrutinee name when the scrutinee is a simple identifier.
+  final String? scrutinee;
+
+  /// The arm constructor name, when known.
+  final String? constructor;
+
+  /// The refined scope for the arm body.
+  final MeasureScope scope;
+
+  /// Binders introduced by this branch.
+  final List<MeasureBinder> introduced;
+
+  /// Declaration value-parameter names shadowed by this branch.
+  final List<String> maskedValueParameters;
+
+  /// Creates a branch-refinement record.
+  const MeasureBranchScope({
+    required this.kind,
+    required this.scope,
+    required this.introduced,
+    required this.maskedValueParameters,
+    this.scrutinee,
+    this.constructor,
+  });
+}
+
+/// One typed measure component with its carrier and relation pair.
+final class TypedMeasureComponent {
+  /// Zero-based component index.
+  final int index;
+
+  /// The source component expression.
+  final SExpr measureExpr;
+
+  /// The elaborated measure term in the declaration context.
+  final Term measureTerm;
+
+  /// The inferred carrier type of the component.
+  final Value carrierType;
+
+  /// The sort of [carrierType].
+  final Value carrierSort;
+
+  /// Whether the component uses the Nat default `(ltRel, natWf)`.
+  final bool natDefault;
+
+  /// The relation name for a Nat default, or null for an explicit pair.
+  final String? relationName;
+
+  /// The well-foundedness proof name for a Nat default, or null.
+  final String? proofName;
+
+  /// The explicit relation expression, when present.
+  final SExpr? relationExpr;
+
+  /// The explicit well-foundedness proof expression, when present.
+  final SExpr? proofExpr;
+
+  /// The elaborated relation term, when present.
+  final Term? relationTerm;
+
+  /// The elaborated well-foundedness proof term, when present.
+  final Term? proofTerm;
+
+  /// Creates a typed measure component.
+  const TypedMeasureComponent({
+    required this.index,
+    required this.measureExpr,
+    required this.measureTerm,
+    required this.carrierType,
+    required this.carrierSort,
+    required this.natDefault,
+    this.relationName,
+    this.proofName,
+    this.relationExpr,
+    this.proofExpr,
+    this.relationTerm,
+    this.proofTerm,
+  });
+}
+
+/// The typed measure model for one declaration.
+final class TypedMeasure {
+  /// The declaration name.
+  final String funName;
+
+  /// The typed measure components in declaration order.
+  final List<TypedMeasureComponent> components;
+
+  /// The declaration parameter scope (type, value, and constraint binders).
+  final MeasureScope declarationScope;
+
+  /// The closed scope for relation and well-foundedness expressions.
+  final MeasureScope relationScope;
+
+  /// The refined match and recursor branch scopes found in the body.
+  final List<MeasureBranchScope> branchScopes;
+
+  /// The sort of the declaration's result type.
+  final Value resultSort;
+
+  /// Creates a typed measure.
+  const TypedMeasure({
+    required this.funName,
+    required this.components,
+    required this.declarationScope,
+    required this.relationScope,
+    required this.branchScopes,
+    required this.resultSort,
+  });
+}
+
+/// Validate a declaration's `decreases`/`using` clause in the typing layer.
+///
+/// This is the directly testable entry point paralleling
+/// [checkStructuralRecursion]. It elaborates each measure component in
+/// the declaration parameter context, checks the carrier/result sorts
+/// against the current `Type 0` `Acc`/`Acc.rect` limit, resolves Nat
+/// defaults or checks explicit `(R, W)` pairs, enforces value-parameter
+/// closure for relation and well-foundedness expressions, and builds the
+/// declaration, closed relation, and match/recursor branch scopes.
+/// It does not generate obligations or change the encoder.
+TypedMeasure checkTypedMeasure(
+  TopEnv topEnv,
+  SFunKind kind, {
+  Set<String> blockMembers = const <String>{},
+  DoxaSpan? declarationSpan,
+}) {
+  final span = declarationSpan ?? kind.returnType.span;
+  _checkMeasureClausePreconditions(kind, span, checkRecursive: false);
+  final decreases = kind.decreases;
+  if (decreases == null) {
+    throw DecreasesBadParams(
+      kind.name,
+      'the declaration has no decreases clause',
+      span,
+    );
+  }
+  final members = <String>{...blockMembers, kind.name};
+  final metas = MetaContext();
+  metas.levelParams = List<String>.unmodifiable(kind.levelParams);
+
+  final decl = _buildMeasureScopeState(
+    topEnv,
+    metas,
+    kind,
+    includeValueParams: true,
+  );
+  final closed = _buildMeasureScopeState(
+    topEnv,
+    metas,
+    kind,
+    includeValueParams: false,
+  );
+  final declarationScope = MeasureScope(
+    levelParams: List<String>.unmodifiable(kind.levelParams),
+    binders: List<MeasureBinder>.unmodifiable(decl.binders),
+  );
+  final relationScope = MeasureScope(
+    levelParams: List<String>.unmodifiable(kind.levelParams),
+    binders: List<MeasureBinder>.unmodifiable(closed.binders),
+  );
+
+  // Check the result type fits the Type 0 Acc.rect motive limit. A
+  // return type that references a block member (for example a recursive
+  // call in the type) is left to the existing recursion check so its
+  // established diagnostic is preserved.
+  Value resultSort = const VType(LLevel(0));
+  try {
+    final (_, rawResultSort) = _inferExpr(decl.state, kind.returnType);
+    resultSort = _forceMeasureValue(decl.state, rawResultSort);
+    final resultFits =
+        (resultSort is VType &&
+            levelEq(normalizeLevel(resultSort.level), lZero)) ||
+        resultSort is VProp ||
+        resultSort is VSProp;
+    if (!resultFits) {
+      final sortText = _prettyMeasureValue(decl.state, resultSort);
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the result type does not fit the Type 0 Acc.rect motive '
+        '(sort $sortText)',
+        kind.returnType.span,
+      );
+    }
+  } on UnresolvedName catch (e) {
+    if (!members.contains(e.name)) rethrow;
+  }
+
+  final using = kind.usingPairs;
+  if (using != null && using.length != decreases.length) {
+    final DoxaSpan pairSpan;
+    if (using.length > decreases.length) {
+      pairSpan = using[decreases.length].span;
+    } else {
+      pairSpan = kind.usingSpan ?? decreases.last.span;
+    }
+    throw DecreasesBadParams(
+      kind.name,
+      'using needs ${decreases.length} pair(s), one per measure '
+      'component, but has ${using.length}',
+      pairSpan,
+    );
+  }
+
+  final valueParamBoundIndices = _valueParamBoundIndices(
+    kind,
+    decl.state.ctx.level,
+  );
+
+  final components = <TypedMeasureComponent>[];
+  for (var i = 0; i < decreases.length; i++) {
+    final measureExpr = decreases[i];
+    final blockRef = _findFreeSurfaceReference(measureExpr, members);
+    if (blockRef != null) {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'measure component ${i + 1} references block member '
+        '`${blockRef.name}`',
+        blockRef.span,
+      );
+    }
+    final (rawMeasureTerm, rawCarrier) = _inferExpr(decl.state, measureExpr);
+    final measureTerm = _measureTermValue(decl.state, rawMeasureTerm);
+    final carrierValue = _forceMeasureValue(decl.state, rawCarrier);
+    final carrierTerm = quote(decl.state.ctx.level, carrierValue);
+    final rawCarrierSort = infer(decl.state.ctx, carrierTerm);
+    final carrierSort = _forceMeasureValue(decl.state, rawCarrierSort);
+    if (!(carrierSort is VType &&
+        levelEq(normalizeLevel(carrierSort.level), lZero))) {
+      final carrierText = _prettyMeasureValue(decl.state, carrierValue);
+      final sortText = _prettyMeasureValue(decl.state, carrierSort);
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the carrier type of measure component ${i + 1} '
+        '($carrierText) does not inhabit Type 0 (sort $sortText)',
+        measureExpr.span,
+      );
+    }
+    final carrierText = _prettyMeasureValue(decl.state, carrierValue);
+
+    if (using == null) {
+      if (!_isMeasureNatCarrier(decl.state, carrierValue)) {
+        throw DecreasesUnsupportedMeasure(
+          kind.name,
+          'measure component ${i + 1} has carrier type $carrierText; '
+          'a non-Nat component needs a `using (R, W)` pair',
+          measureExpr.span,
+        );
+      }
+      Term? defaultRelationTerm;
+      Term? defaultProofTerm;
+      Value? defaultRelationValue;
+      if (topEnv.spanOf('ltRel') != null) {
+        final relExpr = SExpr(const SIdentKind('ltRel'), measureExpr.span);
+        final expectedRelation = _measurePiValue(
+          closed.state,
+          carrierValue,
+          _measurePiValue(closed.state, carrierValue, const VProp()),
+        );
+        final relationCheck = _checkMeasureExpressionAgainst(
+          closed.state,
+          relExpr,
+          expectedRelation,
+          mismatch:
+              (actual) => DecreasesRelationTypeMismatch(
+                kind.name,
+                i,
+                '$carrierText -> $carrierText -> Prop',
+                actual,
+                componentSpan: measureExpr.span,
+                span: measureExpr.span,
+              ),
+        );
+        defaultRelationTerm = relationCheck.term;
+        defaultRelationValue = relationCheck.value;
+      }
+      if (defaultRelationValue != null && topEnv.spanOf('natWf') != null) {
+        final proofExpr = SExpr(const SIdentKind('natWf'), measureExpr.span);
+        final accType = VData('Acc', [
+          carrierValue,
+          defaultRelationValue,
+          VNeutral(NVar(closed.state.ctx.level)),
+        ]);
+        final expectedProof = _measurePiValue(
+          closed.state,
+          carrierValue,
+          accType,
+        );
+        final relationText = _prettyMeasureTerm(
+          closed.state,
+          defaultRelationTerm!,
+        );
+        final proofCheck = _checkMeasureExpressionAgainst(
+          closed.state,
+          proofExpr,
+          expectedProof,
+          mismatch:
+              (actual) => DecreasesWellFoundedTypeMismatch(
+                kind.name,
+                i,
+                '(x: $carrierText) -> Acc $carrierText $relationText x',
+                actual,
+                componentSpan: measureExpr.span,
+                span: measureExpr.span,
+              ),
+        );
+        defaultProofTerm = proofCheck.term;
+      }
+      components.add(
+        TypedMeasureComponent(
+          index: i,
+          measureExpr: measureExpr,
+          measureTerm: measureTerm,
+          carrierType: carrierValue,
+          carrierSort: carrierSort,
+          natDefault: true,
+          relationName: 'ltRel',
+          proofName: 'natWf',
+          relationTerm: defaultRelationTerm,
+          proofTerm: defaultProofTerm,
+        ),
+      );
+      continue;
+    }
+
+    final pair = using[i];
+    _checkClosedOverValueParameters(
+      kind,
+      pair.relation,
+      component: i,
+      role: 'relation',
+    );
+    _checkClosedOverValueParameters(
+      kind,
+      pair.proof,
+      component: i,
+      role: 'well-foundedness proof',
+    );
+    final relationBlockRef = _findFreeSurfaceReference(pair.relation, members);
+    if (relationBlockRef != null) {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the relation for measure component ${i + 1} references block '
+        'member `${relationBlockRef.name}`',
+        relationBlockRef.span,
+      );
+    }
+    final proofBlockRef = _findFreeSurfaceReference(pair.proof, members);
+    if (proofBlockRef != null) {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the well-foundedness proof for measure component ${i + 1} '
+        'references block member `${proofBlockRef.name}`',
+        proofBlockRef.span,
+      );
+    }
+    if (_termHasBoundIndex(carrierTerm, valueParamBoundIndices)) {
+      throw DecreasesUnsupportedMeasure(
+        kind.name,
+        'the carrier type of measure component ${i + 1} depends on a '
+        'value parameter; a closed relation cannot have type '
+        '$carrierText -> $carrierText -> Prop',
+        measureExpr.span,
+      );
+    }
+
+    final relationExpected = _measurePiValue(
+      closed.state,
+      carrierValue,
+      _measurePiValue(closed.state, carrierValue, const VProp()),
+    );
+    final relationCheck = _checkMeasureExpressionAgainst(
+      closed.state,
+      pair.relation,
+      relationExpected,
+      mismatch:
+          (actual) => DecreasesRelationTypeMismatch(
+            kind.name,
+            i,
+            '$carrierText -> $carrierText -> Prop',
+            actual,
+            componentSpan: measureExpr.span,
+            span: pair.relation.span,
+          ),
+    );
+    final relationValue = relationCheck.value;
+    final relationText = _prettyMeasureTerm(closed.state, relationCheck.term);
+    final xLevel = closed.state.ctx.level;
+    final accType = VData('Acc', [
+      carrierValue,
+      relationValue,
+      VNeutral(NVar(xLevel)),
+    ]);
+    final proofExpected = _measurePiValue(closed.state, carrierValue, accType);
+    final proofCheck = _checkMeasureExpressionAgainst(
+      closed.state,
+      pair.proof,
+      proofExpected,
+      mismatch:
+          (actual) => DecreasesWellFoundedTypeMismatch(
+            kind.name,
+            i,
+            '(x: $carrierText) -> Acc $carrierText $relationText x',
+            actual,
+            componentSpan: measureExpr.span,
+            span: pair.proof.span,
+          ),
+    );
+    components.add(
+      TypedMeasureComponent(
+        index: i,
+        measureExpr: measureExpr,
+        measureTerm: measureTerm,
+        carrierType: carrierValue,
+        carrierSort: carrierSort,
+        natDefault: false,
+        relationExpr: pair.relation,
+        proofExpr: pair.proof,
+        relationTerm: relationCheck.term,
+        proofTerm: proofCheck.term,
+      ),
+    );
+  }
+
+  final branchScopes = _collectMeasureBranchScopes(
+    topEnv,
+    kind,
+    declarationScope,
+    decl.state,
+  );
+
+  return TypedMeasure(
+    funName: kind.name,
+    components: List<TypedMeasureComponent>.unmodifiable(components),
+    declarationScope: declarationScope,
+    relationScope: relationScope,
+    branchScopes: List<MeasureBranchScope>.unmodifiable(branchScopes),
+    resultSort: resultSort,
+  );
+}
+
+/// Shared clause-shape preconditions for a measured declaration.
+///
+/// In T1 a bare identifier measure component is a value-parameter name,
+/// matching the existing parameter-name prechecks. A visible top-level
+/// constant or constructor used bare (for example `zero`) is rejected
+/// here with [DecreasesBadParams] instead of reaching the guarded
+/// encoder, which interprets identifier components as parameter names.
+/// General expression measures use an application form such as `size t`
+/// or `plus m n`.
+void _checkMeasureClausePreconditions(
+  SFunKind fun,
+  DoxaSpan span, {
+  required bool checkRecursive,
+}) {
+  if (fun.usingPairs != null && fun.decreases == null) {
+    throw DecreasesBadParams(
+      fun.name,
+      'a `using` clause requires a `decreases` clause',
+      fun.usingSpan ?? span,
+    );
+  }
+  final tby = fun.decreases;
+  if (tby == null) return;
+  if (fun.structAnn != null) {
+    throw DecreasesWithStruct(fun.name, span);
+  }
+  if (fun.decreasingBy != null && tby.length != 1) {
+    throw DecreasesUnsupportedMeasure(
+      fun.name,
+      'a decreasing_by block needs a single measure component',
+      span,
+    );
+  }
+  if (tby.isEmpty) {
+    throw DecreasesBadParams(fun.name, 'the measure is empty', span);
+  }
+  if (fun.params.isEmpty) {
+    throw DecreasesBadParams(
+      fun.name,
+      '`${fun.name}` has no value parameters',
+      span,
+    );
+  }
+  final names = _plainMeasureNames(tby);
+  if (names != null) {
+    final seen = <String>{};
+    for (final name in names) {
+      if (!seen.add(name)) {
+        throw DecreasesBadParams(
+          fun.name,
+          '`$name` appears more than once in the measure',
+          span,
+        );
+      }
+      if (_findParamIndex(fun, name) < 0) {
+        throw DecreasesBadParams(
+          fun.name,
+          '`$name` is not a value parameter of `${fun.name}`',
+          span,
+        );
+      }
+    }
+  }
+  if (checkRecursive &&
+      !_hasRecursiveReference(fun.body, {fun.name}) &&
+      !_hasRecursiveReference(fun.returnType, {fun.name})) {
+    throw DecreasesNonRecursive(fun.name, span);
+  }
+}
+
+({_ElabState state, List<MeasureBinder> binders}) _buildMeasureScopeState(
+  TopEnv topEnv,
+  MetaContext metas,
+  SFunKind kind, {
+  required bool includeValueParams,
+}) {
+  var state = _shimState(topEnv, const _LocalNil(), metas: metas);
+  final binders = <MeasureBinder>[];
+  final specs = <(String, SExpr, DoxaSpan, MeasureBinderKind)>[
+    for (final tp in kind.typeParams)
+      (
+        tp.name,
+        tp.kind ?? const SExpr(STypeKind(null), DoxaSpan.synthetic),
+        tp.span,
+        MeasureBinderKind.typeParam,
+      ),
+    if (includeValueParams)
+      for (var i = 0; i < kind.params.length; i++)
+        (
+          kind.params[i].$1,
+          kind.params[i].$2,
+          i < kind.paramSpans.length ? kind.paramSpans[i] : DoxaSpan.synthetic,
+          MeasureBinderKind.valueParam,
+        ),
+    for (final tp in kind.typeParams)
+      for (final c in tp.constraints)
+        (
+          'inst_${tp.name}_${c.hashCode}',
+          _constraintApp(c, tp.name),
+          tp.span,
+          MeasureBinderKind.constraint,
+        ),
+  ];
+  for (final spec in specs) {
+    final (domT, _) = _inferExpr(state, spec.$2);
+    final domV = eval(domT, state.ctx.env);
+    state = state.push(spec.$1, domV, spec.$3);
+    binders.add(MeasureBinder(spec.$1, domV, spec.$4, spec.$3));
+  }
+  return (state: state, binders: binders);
+}
+
+Set<int> _valueParamBoundIndices(SFunKind kind, int totalDepth) {
+  final start = kind.typeParams.length;
+  return {
+    for (var i = 0; i < kind.params.length; i++) totalDepth - 1 - (start + i),
+  };
+}
+
+Value _forceMeasureValue(_ElabState state, Value value) {
+  var current = forceHeadMeta(state.ctx, value);
+  if (current is VDelayed) {
+    try {
+      current = forceHeadMeta(
+        state.ctx,
+        eval(quote(state.ctx.level, current), state.ctx.env),
+      );
+    } catch (_) {
+      return current;
+    }
+  }
+  return current;
+}
+
+Term _measureTermValue(_ElabState state, Term term) {
+  final metas = state.ctx.metas;
+  if (metas == null) return term;
+  return inlineSolvedMetas(term, metas, outerDepth: state.ctx.level);
+}
+
+bool _isMeasureNatCarrier(_ElabState state, Value carrier) {
+  final result = conv(
+    state.ctx.level,
+    carrier,
+    const VData('Nat', <Value>[]),
+    dataDecls: state.ctx.dataDecls,
+    metas: state.ctx.metas,
+    topBindings: state.ctx.env.topBindings,
+  );
+  return result.isOk;
+}
+
+Value _measurePiValue(_ElabState state, Value domain, Value codomain) =>
+    VPi(domain, Closure(state.ctx.env, quote(state.ctx.level + 1, codomain)));
+
+({Term term, Value value}) _checkMeasureExpressionAgainst(
+  _ElabState state,
+  SExpr expr,
+  Value expected, {
+  required ElabError Function(String actual) mismatch,
+}) {
+  final metas = state.ctx.metas;
+  String? actualText;
+  final snapshot = metas?.snapshot();
+  try {
+    final (rawTerm, rawType) = _inferExpr(state, expr);
+    final (_, insertedType) = _insertImplicits(
+      state,
+      rawTerm,
+      rawType,
+      expr.span,
+    );
+    actualText = _prettyMeasureValue(state, insertedType);
+  } catch (_) {
+    actualText = null;
+  } finally {
+    if (metas != null && snapshot != null) metas.restore(snapshot);
+  }
+  try {
+    final term = _checkExpr(state, expr, expected);
+    final value = _measureTermValue(state, term);
+    return (term: value, value: eval(value, state.ctx.env));
+  } on TypeMismatch catch (e) {
+    throw mismatch(actualText ?? _prettyMeasureValue(state, e.got));
+  }
+}
+
+List<String?> _measureOuterNames(_LocalScope names) {
+  final innermostFirst = <String?>[];
+  var scope = names;
+  while (scope is _LocalCons) {
+    innermostFirst.add(scope.name_);
+    scope = scope.rest;
+  }
+  return innermostFirst.reversed.toList(growable: false);
+}
+
+String _prettyMeasureValue(_ElabState state, Value value) {
+  final level = state.ctx.level;
+  return prettyTerm(
+    quote(level, value),
+    outerDepth: level,
+    outerNames: _measureOuterNames(state.names),
+  );
+}
+
+String _prettyMeasureTerm(_ElabState state, Term term) {
+  final level = state.ctx.level;
+  return prettyTerm(
+    term,
+    outerDepth: level,
+    outerNames: _measureOuterNames(state.names),
+  );
+}
+
+void _checkClosedOverValueParameters(
+  SFunKind kind,
+  SExpr expr, {
+  required int component,
+  required String role,
+}) {
+  final names = <String>{
+    for (final p in kind.params)
+      if (p.$1 != '_') p.$1,
+  };
+  if (names.isEmpty) return;
+  final found = _findFreeSurfaceReference(expr, names);
+  if (found != null) {
+    throw DecreasesUnsupportedMeasure(
+      kind.name,
+      'the $role for measure component ${component + 1} references value '
+      'parameter `${found.name}`; relation and well-foundedness '
+      'expressions must be closed over value parameters',
+      found.span,
+    );
+  }
+}
+
+({String name, DoxaSpan span})? _findFreeSurfaceReference(
+  SExpr expr,
+  Set<String> targets,
+) => _findFreeSurfaceReferenceAt(expr, targets, const <String>{});
+
+({String name, DoxaSpan span})? _findFreeSurfaceReferenceAt(
+  SExpr expr,
+  Set<String> targets,
+  Set<String> bound,
+) {
+  switch (expr.kind) {
+    case SIdentKind(:final name):
+      return targets.contains(name) && !bound.contains(name)
+          ? (name: name, span: expr.span)
+          : null;
+    case SLevelAppKind(:final target):
+      return _findFreeSurfaceReferenceAt(target, targets, bound);
+    case STypeKind():
+    case SPropKind():
+    case SSPropKind():
+    case SCalcHoleKind():
+      return null;
+    case SDotKind(:final qualifier):
+      return _findFreeSurfaceReferenceAt(qualifier, targets, bound);
+    case SAppKind(:final fn, :final arg):
+      return _findFreeSurfaceReferenceAt(fn, targets, bound) ??
+          _findFreeSurfaceReferenceAt(arg, targets, bound);
+    case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
+      return _findFreeSurfaceReferenceAt(lhs, targets, bound) ??
+          _findFreeSurfaceReferenceAt(rhs, targets, bound);
+    case SLamKind(:final param, :final domain, :final body):
+      return (domain == null
+              ? null
+              : _findFreeSurfaceReferenceAt(domain, targets, bound)) ??
+          _findFreeSurfaceReferenceAt(body, targets, {...bound, param});
+    case SPiKind(:final param, :final domain, :final codomain):
+      return _findFreeSurfaceReferenceAt(domain, targets, bound) ??
+          _findFreeSurfaceReferenceAt(
+            codomain,
+            targets,
+            param == null ? bound : {...bound, param},
+          );
+    case SLetKind(
+      param: final letParam,
+      domain: final letDomain,
+      bound: final letBound,
+      body: final letBody,
+      isRec: final letIsRec,
+    ):
+      final domainHit =
+          letDomain == null
+              ? null
+              : _findFreeSurfaceReferenceAt(letDomain, targets, bound);
+      if (domainHit != null) return domainHit;
+      final boundHit = _findFreeSurfaceReferenceAt(
+        letBound,
+        targets,
+        letIsRec ? {...bound, letParam} : bound,
+      );
+      if (boundHit != null) return boundHit;
+      return _findFreeSurfaceReferenceAt(letBody, targets, {
+        ...bound,
+        letParam,
+      });
+    case SMatchKind(:final scrutinee, :final motive, :final cases):
+      final scrutineeHit = _findFreeSurfaceReferenceAt(
+        scrutinee,
+        targets,
+        bound,
+      );
+      if (scrutineeHit != null) return scrutineeHit;
+      if (motive != null) {
+        final motiveHit = _findFreeSurfaceReferenceAt(motive, targets, bound);
+        if (motiveHit != null) return motiveHit;
+      }
+      for (final arm in cases) {
+        switch (arm) {
+          case SMatchCase(:final binders, :final body):
+            final armBound = {...bound, ...binders};
+            final hit = _findFreeSurfaceReferenceAt(body, targets, armBound);
+            if (hit != null) return hit;
+          case SWildcardCase(:final body):
+            final hit = _findFreeSurfaceReferenceAt(body, targets, bound);
+            if (hit != null) return hit;
+        }
+      }
+      return null;
+    case SQuotKind(:final carrier, :final relation):
+      return _findFreeSurfaceReferenceAt(carrier, targets, bound) ??
+          _findFreeSurfaceReferenceAt(relation, targets, bound);
+    case SQuotMkKind(:final arg):
+      return _findFreeSurfaceReferenceAt(arg, targets, bound);
+    case SQuotLiftKind(:final fn, :final proof):
+      return _findFreeSurfaceReferenceAt(fn, targets, bound) ??
+          _findFreeSurfaceReferenceAt(proof, targets, bound);
+    case SQuotSoundKind(:final proof):
+      return _findFreeSurfaceReferenceAt(proof, targets, bound);
+    case SQuotIndKind(:final proof):
+      return _findFreeSurfaceReferenceAt(proof, targets, bound);
+    case SCalcKind(:final steps):
+      for (final step in steps) {
+        final hit =
+            _findFreeSurfaceReferenceAt(step.lhs, targets, bound) ??
+            _findFreeSurfaceReferenceAt(step.rhs, targets, bound) ??
+            _findFreeSurfaceReferenceAt(step.proof, targets, bound);
+        if (hit != null) return hit;
+      }
+      return null;
+    case SIntersectionKind(:final constraints):
+      for (final constraint in constraints) {
+        final hit = _findFreeSurfaceReferenceAt(constraint, targets, bound);
+        if (hit != null) return hit;
+      }
+      return null;
+    case SByKind(:final steps):
+      ({String name, DoxaSpan span})? found;
+      _visitTacticExpressions(
+        steps,
+        shadowed: bound,
+        onExpr: (e, scope) {
+          found ??= _findFreeSurfaceReferenceAt(e, targets, scope);
+        },
+      );
+      return found;
+  }
+}
+
+bool _termHasBoundIndex(Term term, Set<int> indices) {
+  if (indices.isEmpty) return false;
+  bool walk(Term term, int depth) {
+    switch (term) {
+      case TBound(:final index):
+        return index >= depth && indices.contains(index - depth);
+      case TType():
+      case TProp():
+      case TSProp():
+      case TUnknown():
+      case TFree():
+      case TTop():
+      case TMeta():
+        return false;
+      case TApp(:final fn, :final arg):
+        return walk(fn, depth) || walk(arg, depth);
+      case TProj(:final expr):
+        return walk(expr, depth);
+      case TLam(:final domain, :final body):
+        return walk(domain, depth) || walk(body, depth + 1);
+      case TLet(:final domain, :final bound, :final body):
+        return walk(domain, depth) ||
+            walk(bound, depth) ||
+            walk(body, depth + 1);
+      case TPi(:final domain, :final codomain):
+        return walk(domain, depth) || walk(codomain, depth + 1);
+      case TData(:final args):
+        return args.any((arg) => walk(arg, depth));
+      case TConstr(:final args):
+        return args.any((arg) => walk(arg, depth));
+      case TRec(:final motiveSort):
+        return motiveSort != null && walk(motiveSort, depth);
+      case TMutualRec(:final motiveSorts):
+        return motiveSorts.any((sort) => sort != null && walk(sort, depth));
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        return walk(scrutinee, depth) ||
+            (motive != null && walk(motive, depth)) ||
+            cases.any((c) => walk(c.body, depth + c.nBinders));
+      case TQuot(:final carrier, :final relation, :final sort):
+        return walk(carrier, depth) ||
+            walk(relation, depth) ||
+            walk(sort, depth);
+      case TQuotMk(:final arg, :final sort):
+        return walk(arg, depth) || walk(sort, depth);
+      case TQuotLift(:final fn, :final proof):
+        return walk(fn, depth) || walk(proof, depth);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        return walk(lhs, depth) || walk(rhs, depth) || walk(proof, depth);
+      case TQuotInd(:final motive, :final proof):
+        return walk(motive, depth) || walk(proof, depth);
+    }
+  }
+
+  return walk(term, 0);
+}
+
+/// Build match and recursor branch scopes for a typed measure.
+List<MeasureBranchScope> _collectMeasureBranchScopes(
+  TopEnv topEnv,
+  SFunKind kind,
+  MeasureScope declarationScope,
+  _ElabState declarationState,
+) {
+  final collector = _MeasureBranchCollector(kind, declarationScope);
+  try {
+    collector.walk(declarationState, declarationScope, kind.body);
+  } catch (_) {
+    // Branch-scope collection is a model for later obligation work. A
+    // body that fails elaboration keeps its ordinary diagnostic.
+  }
+  return collector.branches;
+}
+
+final class _MeasureBranchCollector {
+  final SFunKind kind;
+  final List<MeasureBranchScope> branches = <MeasureBranchScope>[];
+  final Set<String> valueParamNames;
+
+  _MeasureBranchCollector(this.kind, MeasureScope declarationScope)
+    : valueParamNames = {
+        for (final p in kind.params)
+          if (p.$1 != '_') p.$1,
+      };
+
+  void walk(_ElabState state, MeasureScope scope, SExpr expr) {
+    switch (expr.kind) {
+      case SIdentKind():
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+      case SCalcHoleKind():
+        return;
+      case SLevelAppKind(:final target):
+        walk(state, scope, target);
+        return;
+      case SDotKind(:final qualifier):
+        walk(state, scope, qualifier);
+        return;
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
+        walk(state, scope, lhs);
+        walk(state, scope, rhs);
+        return;
+      case SAppKind():
+        final (head, args) = _flattenApp(expr);
+        final flatHead = _flattenDottedIdent(head);
+        if (flatHead != null && _isInductiveRecursor(flatHead)) {
+          final dot = flatHead.lastIndexOf('.');
+          final dataName = flatHead.substring(0, dot);
+          final data = state.topEnv.lookupData(dataName);
+          if (data != null && _walkRecursor(state, scope, data, args)) {
+            return;
+          }
+        }
+        walk(state, scope, head);
+        for (final arg in args) {
+          walk(state, scope, arg);
+        }
+        return;
+      case SLamKind(:final param, :final domain, :final body):
+        if (domain != null) {
+          walk(state, scope, domain);
+        }
+        final typeV =
+            domain == null
+                ? const VUnknown()
+                : _tryMeasureType(state, domain) ?? const VUnknown();
+        final binder = MeasureBinder(
+          param,
+          typeV,
+          MeasureBinderKind.localBinder,
+          expr.span,
+        );
+        walk(state.push(param, typeV, expr.span), scope.push(binder), body);
+        return;
+      case SPiKind(:final param, :final domain, :final codomain):
+        walk(state, scope, domain);
+        final typeV = _tryMeasureType(state, domain) ?? const VUnknown();
+        if (param == null) {
+          walk(state, scope, codomain);
+        } else {
+          final binder = MeasureBinder(
+            param,
+            typeV,
+            MeasureBinderKind.localBinder,
+            expr.span,
+          );
+          walk(
+            state.push(param, typeV, expr.span),
+            scope.push(binder),
+            codomain,
+          );
+        }
+        return;
+      case SLetKind(
+        param: final letParam,
+        domain: final letDomain,
+        bound: final letBound,
+        body: final letBody,
+        isRec: final isRec,
+      ):
+        if (letDomain != null) walk(state, scope, letDomain);
+        walk(state, scope, letBound);
+        final typeV =
+            (letDomain == null ? null : _tryMeasureType(state, letDomain)) ??
+            _tryMeasureExprType(state, letBound) ??
+            const VUnknown();
+        var boundState = state;
+        var boundScope = scope;
+        if (isRec) {
+          final recBinder = MeasureBinder(
+            letParam,
+            typeV,
+            MeasureBinderKind.localBinder,
+            expr.span,
+          );
+          boundState = boundState.push(letParam, typeV, expr.span);
+          boundScope = boundScope.push(recBinder);
+        }
+        final binder = MeasureBinder(
+          letParam,
+          typeV,
+          MeasureBinderKind.localBinder,
+          expr.span,
+        );
+        walk(
+          boundState.push(letParam, typeV, expr.span),
+          boundScope.push(binder),
+          letBody,
+        );
+        return;
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        walk(state, scope, scrutinee);
+        if (motive != null) walk(state, scope, motive);
+        _walkMatch(state, scope, scrutinee, cases);
+        return;
+      case SQuotKind(:final carrier, :final relation):
+        walk(state, scope, carrier);
+        walk(state, scope, relation);
+        return;
+      case SQuotMkKind(:final arg):
+        walk(state, scope, arg);
+        return;
+      case SQuotLiftKind(:final fn, :final proof):
+        walk(state, scope, fn);
+        walk(state, scope, proof);
+        return;
+      case SQuotSoundKind(:final proof):
+        walk(state, scope, proof);
+        return;
+      case SQuotIndKind(:final proof):
+        walk(state, scope, proof);
+        return;
+      case SCalcKind(:final steps):
+        for (final step in steps) {
+          walk(state, scope, step.lhs);
+          walk(state, scope, step.rhs);
+          walk(state, scope, step.proof);
+        }
+        return;
+      case SIntersectionKind(:final constraints):
+        for (final constraint in constraints) {
+          walk(state, scope, constraint);
+        }
+        return;
+      case SByKind():
+        return;
+    }
+  }
+
+  void _walkMatch(
+    _ElabState state,
+    MeasureScope scope,
+    SExpr scrutinee,
+    List<SMatchCaseArm> cases,
+  ) {
+    final scrutineeName =
+        scrutinee.kind is SIdentKind
+            ? (scrutinee.kind as SIdentKind).name
+            : null;
+    final scrutineeType = _tryMeasureExprType(state, scrutinee);
+    final data =
+        scrutineeType is VData
+            ? state.topEnv.lookupData(scrutineeType.name)
+            : null;
+    if (scrutineeType is! VData || data == null) {
+      for (final arm in cases) {
+        walk(state, scope, arm.body);
+      }
+      return;
+    }
+    final paramCount = data.params.length;
+    final paramsV = <Value>[
+      for (var i = 0; i < paramCount; i++)
+        i < scrutineeType.args.length
+            ? scrutineeType.args[i]
+            : const VUnknown(),
+    ];
+    final indicesV = <Value>[
+      for (var i = paramCount; i < scrutineeType.args.length; i++)
+        scrutineeType.args[i],
+    ];
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(:final ctor, :final binders, :final body):
+          final CtorDecl? ctorDecl = () {
+            for (final c in data.ctors) {
+              if (c.name == ctor) return c;
+            }
+            return null;
+          }();
+          if (ctorDecl == null) {
+            walk(state, scope, body);
+            continue;
+          }
+          var armState = state;
+          var armScope = scope;
+          final introduced = <MeasureBinder>[];
+          final masked = <String>[];
+          Env paramsEnv = ENil.withRegistries(
+            dataDecls: state.ctx.dataDecls,
+            topBindings: state.ctx.env.topBindings,
+          );
+          for (final param in paramsV) {
+            paramsEnv = paramsEnv.extend(param);
+          }
+          var teleEnv = paramsEnv;
+          for (var j = 0; j < ctorDecl.args.length; j++) {
+            Value argType;
+            try {
+              argType = _forceMeasureValue(
+                state,
+                eval(ctorDecl.args[j].type, teleEnv),
+              );
+            } catch (_) {
+              argType = const VUnknown();
+            }
+            final name =
+                j < binders.length
+                    ? binders[j]
+                    : (ctorDecl.args[j].name ?? '_');
+            final binder = MeasureBinder(
+              name,
+              argType,
+              MeasureBinderKind.constructorArg,
+              arm.span,
+            );
+            if (name != '_') {
+              introduced.add(binder);
+              if (valueParamNames.contains(name)) masked.add(name);
+            }
+            armState = armState.push(name, argType, arm.span);
+            armScope = armScope.push(binder);
+            final neutral = VNeutral(NVar(armState.ctx.level - 1));
+            teleEnv = teleEnv.extend(neutral);
+          }
+          // A family match arm may name induction hypotheses after the
+          // constructor-argument binders.
+          for (var j = ctorDecl.args.length; j < binders.length; j++) {
+            final name = binders[j];
+            final binder = MeasureBinder(
+              name,
+              const VUnknown(),
+              MeasureBinderKind.inductionHypothesis,
+              arm.span,
+            );
+            if (name != '_') {
+              introduced.add(binder);
+              if (valueParamNames.contains(name)) masked.add(name);
+            }
+            armState = armState.push(name, const VUnknown(), arm.span);
+            armScope = armScope.push(binder);
+          }
+          if (data.indices.isNotEmpty) {
+            for (var k = 0; k < data.indices.length; k++) {
+              Value eqType = const VUnknown();
+              try {
+                final indexTypeV = eval(data.indices[k].type, paramsEnv);
+                final lhs =
+                    k < indicesV.length ? indicesV[k] : const VUnknown();
+                final rhs =
+                    k < ctorDecl.resultIndices.length
+                        ? eval(ctorDecl.resultIndices[k], teleEnv)
+                        : lhs;
+                if (state.topEnv.lookupData('Eq') != null) {
+                  eqType = VData(
+                    'Eq',
+                    [indexTypeV, lhs, rhs],
+                    levels: const [LLevel(0)],
+                  );
+                }
+              } catch (_) {
+                eqType = const VUnknown();
+              }
+              final eqName =
+                  '__index_eq_${scrutineeName ?? 'scrutinee'}'
+                  '_${ctorDecl.name}_$k';
+              final eqBinder = MeasureBinder(
+                eqName,
+                eqType,
+                MeasureBinderKind.indexEquation,
+                arm.span,
+              );
+              introduced.add(eqBinder);
+              armState = armState.push(eqName, eqType, arm.span);
+              armScope = armScope.push(eqBinder);
+            }
+          }
+          branches.add(
+            MeasureBranchScope(
+              kind: 'match',
+              scrutinee: scrutineeName,
+              constructor: ctorDecl.name,
+              scope: armScope,
+              introduced: List<MeasureBinder>.unmodifiable(introduced),
+              maskedValueParameters: List<String>.unmodifiable(masked.toSet()),
+            ),
+          );
+          walk(armState, armScope, body);
+        case SWildcardCase(:final body):
+          walk(state, scope, body);
+      }
+    }
+  }
+
+  bool _walkRecursor(
+    _ElabState state,
+    MeasureScope scope,
+    DataDecl data,
+    List<SExpr> args,
+  ) {
+    final paramCount = data.params.length;
+    final motiveIndex = paramCount;
+    final indexStart = motiveIndex + 1;
+    final indexCount = data.indices.length;
+    final methodStart = indexStart + indexCount;
+    final methodCount = data.ctors.length;
+    final scrutineeIndex = methodStart + methodCount;
+    final required = scrutineeIndex + 1;
+    if (args.length < required) return false;
+
+    // Walk the non-method arguments for nested refinements.
+    for (var i = 0; i < methodStart; i++) {
+      walk(state, scope, args[i]);
+    }
+    walk(state, scope, args[scrutineeIndex]);
+    for (var i = scrutineeIndex + 1; i < args.length; i++) {
+      walk(state, scope, args[i]);
+    }
+
+    final paramsV = <Value>[
+      for (var i = 0; i < paramCount; i++)
+        _tryMeasureExprValue(state, args[i]) ?? const VUnknown(),
+    ];
+    final indexValues = <Value>[
+      for (var k = 0; k < indexCount; k++)
+        _tryMeasureExprValue(state, args[indexStart + k]) ?? const VUnknown(),
+    ];
+    Env paramsEnv = ENil.withRegistries(
+      dataDecls: state.ctx.dataDecls,
+      topBindings: state.ctx.env.topBindings,
+    );
+    for (final param in paramsV) {
+      paramsEnv = paramsEnv.extend(param);
+    }
+
+    for (var methodIdx = 0; methodIdx < methodCount; methodIdx++) {
+      final ctorDecl = data.ctors[methodIdx];
+      final methodExpr = args[methodStart + methodIdx];
+      var armState = state;
+      var armScope = scope;
+      final introduced = <MeasureBinder>[];
+      final masked = <String>[];
+      var current = methodExpr;
+      var teleArgsEnv = paramsEnv;
+      // Constructor-argument binders: the first ctor.args.length lambdas.
+      for (var j = 0; j < ctorDecl.args.length; j++) {
+        final kind = current.kind;
+        if (kind is! SLamKind) break;
+        if (kind.domain != null) {
+          walk(armState, armScope, kind.domain!);
+        }
+        final typeV =
+            kind.domain == null
+                ? const VUnknown()
+                : _tryMeasureType(armState, kind.domain!) ?? const VUnknown();
+        final name = kind.param;
+        final binder = MeasureBinder(
+          name,
+          typeV,
+          MeasureBinderKind.constructorArg,
+          methodExpr.span,
+        );
+        if (name != '_') {
+          introduced.add(binder);
+          if (valueParamNames.contains(name)) masked.add(name);
+        }
+        armState = armState.push(name, typeV, methodExpr.span);
+        armScope = armScope.push(binder);
+        final neutral = VNeutral(NVar(armState.ctx.level - 1));
+        teleArgsEnv = teleArgsEnv.extend(neutral);
+        current = kind.body;
+      }
+      // The recursor method's remaining IH binders follow the
+      // constructor-argument binders. Consume exactly one lambda per
+      // recursive constructor argument.
+      final ihCount =
+          ctorDecl.args
+              .where((arg) => _isRecursiveCtorArg(data.name, arg.type))
+              .length;
+      for (var ihIdx = 0; ihIdx < ihCount; ihIdx++) {
+        final kind = current.kind;
+        if (kind is! SLamKind) break;
+        if (kind.domain != null) {
+          walk(armState, armScope, kind.domain!);
+        }
+        final typeV =
+            kind.domain == null
+                ? const VUnknown()
+                : _tryMeasureType(armState, kind.domain!) ?? const VUnknown();
+        final name = kind.param;
+        final binder = MeasureBinder(
+          name,
+          typeV,
+          MeasureBinderKind.inductionHypothesis,
+          methodExpr.span,
+        );
+        if (name != '_') {
+          introduced.add(binder);
+          if (valueParamNames.contains(name)) masked.add(name);
+        }
+        armState = armState.push(name, typeV, methodExpr.span);
+        armScope = armScope.push(binder);
+        current = kind.body;
+      }
+      if (data.indices.isNotEmpty) {
+        for (var k = 0; k < data.indices.length; k++) {
+          Value eqType = const VUnknown();
+          try {
+            final indexTypeV = eval(data.indices[k].type, paramsEnv);
+            final lhs =
+                k < indexValues.length ? indexValues[k] : const VUnknown();
+            final rhs =
+                k < ctorDecl.resultIndices.length
+                    ? eval(ctorDecl.resultIndices[k], teleArgsEnv)
+                    : lhs;
+            if (state.topEnv.lookupData('Eq') != null) {
+              eqType = VData(
+                'Eq',
+                [indexTypeV, lhs, rhs],
+                levels: const [LLevel(0)],
+              );
+            }
+          } catch (_) {
+            eqType = const VUnknown();
+          }
+          final eqName = '__index_eq_${data.name}_${ctorDecl.name}_$k';
+          final eqBinder = MeasureBinder(
+            eqName,
+            eqType,
+            MeasureBinderKind.indexEquation,
+            methodExpr.span,
+          );
+          introduced.add(eqBinder);
+          armState = armState.push(eqName, eqType, methodExpr.span);
+          armScope = armScope.push(eqBinder);
+        }
+      }
+      branches.add(
+        MeasureBranchScope(
+          kind: 'recursor',
+          scrutinee:
+              args[scrutineeIndex].kind is SIdentKind
+                  ? (args[scrutineeIndex].kind as SIdentKind).name
+                  : null,
+          constructor: ctorDecl.name,
+          scope: armScope,
+          introduced: List<MeasureBinder>.unmodifiable(introduced),
+          maskedValueParameters: List<String>.unmodifiable(masked.toSet()),
+        ),
+      );
+      walk(armState, armScope, current);
+    }
+    return true;
+  }
+}
+
+Value? _tryMeasureType(_ElabState state, SExpr typeExpr) {
+  try {
+    final (term, _) = _inferExpr(state, typeExpr);
+    return _forceMeasureValue(state, eval(term, state.ctx.env));
+  } catch (_) {
+    return null;
+  }
+}
+
+Value? _tryMeasureExprType(_ElabState state, SExpr expr) {
+  try {
+    final (_, type) = _inferExpr(state, expr);
+    return _forceMeasureValue(state, type);
+  } catch (_) {
+    return null;
+  }
+}
+
+Value? _tryMeasureExprValue(_ElabState state, SExpr expr) {
+  try {
+    final (term, _) = _inferExpr(state, expr);
+    return eval(term, state.ctx.env);
+  } catch (_) {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Structural-recursion checker
 // ---------------------------------------------------------------------------
 
@@ -14037,6 +15596,10 @@ int _findParamIndex(SFunKind fun, String name) {
 
 /// The parameter names of a lexicographic measure, or null when a
 /// component is not a bare identifier (the single-expression form).
+///
+/// Bare identifier components are parameter-only in T1, including names
+/// that resolve to top-level constants or constructors. Expression
+/// measures over visible library declarations use application form.
 List<String>? _plainMeasureNames(List<SExpr> measure) {
   final names = <String>[];
   for (final expr in measure) {
@@ -16588,6 +18151,8 @@ SFunKind _normalizeInstanceMethodKind(
     isOpaque: kind.isOpaque,
     structAnn: kind.structAnn,
     decreases: kind.decreases,
+    usingPairs: kind.usingPairs,
+    usingSpan: kind.usingSpan,
     decreasingBy: kind.decreasingBy,
     paramSpans: kind.paramSpans,
     levelParams: kind.levelParams,

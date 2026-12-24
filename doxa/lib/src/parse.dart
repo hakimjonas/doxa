@@ -1497,6 +1497,55 @@ final Parser<ParseError, List<SExpr>?> _decreases = _keyword(
           : _sym('(').skipThen(_expr.sepBy(_sym(','))).thenSkip(_sym(')')),
 );
 
+/// One `(R, W)` pair in an optional `using` clause after `decreases`.
+final Parser<ParseError, SUsingPair> _usingPair = position<ParseError>()
+    .flatMap(
+      (start) => _sym('(')
+          .skipThen(_expr)
+          .flatMap(
+            (relation) => _sym(',')
+                .skipThen(_expr)
+                .flatMap(
+                  (proof) => string(')')
+                      .zip(position<ParseError>())
+                      .thenSkip(_ws)
+                      .map(
+                        (pair) => SUsingPair(
+                          relation,
+                          proof,
+                          DoxaSpan(start, pair.$2),
+                        ),
+                      ),
+                ),
+          ),
+    );
+
+/// Optional `using (R1, W1), (R2, W2), ...` clause after `decreases`.
+///
+/// `using` is contextual in this clause position and is not added to the
+/// global reserved-word set. Once the keyword is matched, pairs are
+/// required and separated by commas.
+final Parser<ParseError, ({List<SUsingPair>? pairs, DoxaSpan? span})>
+_usingClause = position<ParseError>().flatMap(
+  (start) => _keyword('using').optional.flatMap(
+    (kw) =>
+        kw == null
+            ? succeed<ParseError, ({List<SUsingPair>? pairs, DoxaSpan? span})>((
+              pairs: null,
+              span: null,
+            ))
+            : _usingPair
+                .sepBy1(_sym(','))
+                .zip(position<ParseError>())
+                .map(
+                  (parsed) => (
+                    pairs: parsed.$1,
+                    span: DoxaSpan(start, parsed.$2),
+                  ),
+                ),
+  ),
+);
+
 /// Optional `decreasing_by { ... }` block after a `decreases` annotation.
 /// The block is a tactic sequence; the generator places it in the step's
 /// local context as the proof of the decrease obligation.
@@ -1518,7 +1567,7 @@ final Parser<ParseError, SExpr?> _decreasingBy = position<ParseError>().flatMap(
 /// Build a `fun` body parser with the given [isOpaque] flag.
 ///
 /// The parser chain is: name typeParams? valueParams ':' expr structAnn?
-/// decreases? ':=' (expr | blockExpr).
+/// decreases? using? decreasingBy? ':=' (expr | blockExpr).
 Parser<ParseError, SFunKind> _mkFunBody(bool isOpaque) => _ident.flatMap(
   (name) => _levelParamList.flatMap(
     (levelParams) => _funTypeParams.flatMap(
@@ -1528,25 +1577,43 @@ Parser<ParseError, SFunKind> _mkFunBody(bool isOpaque) => _ident.flatMap(
             .flatMap(
               (ret) => _structAnn.flatMap(
                 (structAnn) => _decreases.flatMap(
-                  (tby) => _decreasingBy.flatMap(
-                    (dby) => (_defSep().skipThen(_expr) | _blockExpr).map((
-                      body,
-                    ) {
-                      final params = ps ?? const <(String, SExpr, DoxaSpan)>[];
-                      return SFunKind(
-                        name,
-                        tps,
-                        [for (final param in params) (param.$1, param.$2)],
-                        ret,
-                        body,
-                        isOpaque: isOpaque,
-                        structAnn: structAnn,
-                        decreases: tby,
-                        decreasingBy: dby,
-                        paramSpans: [for (final param in params) param.$3],
-                        levelParams: levelParams,
-                      );
-                    }),
+                  (tby) => _usingClause.flatMap(
+                    (using) =>
+                        using.pairs != null && tby == null
+                            ? failure<ParseError, SFunKind>(
+                              CustomError(
+                                'using requires a decreases clause',
+                                Location.zero,
+                              ),
+                            )
+                            : _decreasingBy.flatMap(
+                              (dby) => (_defSep().skipThen(_expr) | _blockExpr)
+                                  .map((body) {
+                                    final params =
+                                        ps ??
+                                        const <(String, SExpr, DoxaSpan)>[];
+                                    return SFunKind(
+                                      name,
+                                      tps,
+                                      [
+                                        for (final param in params)
+                                          (param.$1, param.$2),
+                                      ],
+                                      ret,
+                                      body,
+                                      isOpaque: isOpaque,
+                                      structAnn: structAnn,
+                                      decreases: tby,
+                                      usingPairs: using.pairs,
+                                      usingSpan: using.span,
+                                      decreasingBy: dby,
+                                      paramSpans: [
+                                        for (final param in params) param.$3,
+                                      ],
+                                      levelParams: levelParams,
+                                    );
+                                  }),
+                            ),
                   ),
                 ),
               ),

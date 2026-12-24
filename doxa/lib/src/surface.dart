@@ -1032,6 +1032,38 @@ final class SFunBlockKind extends SDeclKind {
       'SFunBlockKind([${members.map((m) => m.fun.name).join(', ')}])';
 }
 
+/// One `(R, W)` relation and well-foundedness pair in a `using` clause.
+///
+/// [relation] has type `A -> A -> Prop` and [proof] has type
+/// `(x: A) -> Acc A R x` for the corresponding measure component's
+/// carrier type `A`. [span] covers the parenthesized pair.
+final class SUsingPair {
+  /// The relation expression.
+  final SExpr relation;
+
+  /// The well-foundedness proof expression.
+  final SExpr proof;
+
+  /// The span of `(relation, proof)`.
+  final DoxaSpan span;
+
+  /// Creates a using pair.
+  const SUsingPair(this.relation, this.proof, this.span);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SUsingPair &&
+      other.relation == relation &&
+      other.proof == proof &&
+      other.span == span;
+
+  @override
+  int get hashCode => Object.hash('SUsingPair', relation, proof, span);
+
+  @override
+  String toString() => 'SUsingPair($relation, $proof @ $span)';
+}
+
 /// A function declaration: `fun f[A: Type](x: A): A := x`.
 ///
 /// Desugars during elaboration to an `SValKind` whose type is the
@@ -1075,6 +1107,15 @@ final class SFunKind extends SDeclKind {
   /// checker replaces the structural-recursion check for this member.
   final List<SExpr>? decreases;
 
+  /// Optional `using (R, W), ...` relation/well-foundedness pairs after
+  /// a `decreases` clause. One pair per measure component in component
+  /// order; null when the clause is absent.
+  final List<SUsingPair>? usingPairs;
+
+  /// The source span of the `using` clause (keyword through last pair),
+  /// or null when absent.
+  final DoxaSpan? usingSpan;
+
   /// Optional `decreasing_by { ... }` block. The block is a tactic block
   /// that proves the decrease obligation at a recursive call site. It is
   /// only valid with a single measure component.
@@ -1093,6 +1134,8 @@ final class SFunKind extends SDeclKind {
     this.isOpaque = false,
     this.structAnn,
     this.decreases,
+    this.usingPairs,
+    this.usingSpan,
     this.decreasingBy,
     this.paramSpans = const [],
     this.levelParams = const <String>[],
@@ -1109,9 +1152,11 @@ final class SFunKind extends SDeclKind {
       other.body == body &&
       other.isOpaque == isOpaque &&
       other.structAnn == structAnn &&
+      other.usingSpan == usingSpan &&
       other.decreasingBy == decreasingBy &&
       _listEq(other.levelParams, levelParams) &&
-      _listEq(other.decreases ?? const [], decreases ?? const []);
+      _listEq(other.decreases ?? const [], decreases ?? const []) &&
+      _listEq(other.usingPairs ?? const [], usingPairs ?? const []);
 
   @override
   int get hashCode => Object.hash(
@@ -1124,9 +1169,11 @@ final class SFunKind extends SDeclKind {
     body,
     isOpaque,
     structAnn,
+    usingSpan,
     decreasingBy,
     Object.hashAll(levelParams),
     Object.hashAll(decreases ?? const []),
+    Object.hashAll(usingPairs ?? const []),
   );
 
   @override
@@ -1135,6 +1182,7 @@ final class SFunKind extends SDeclKind {
       'returnType: $returnType, body: $body, isOpaque: $isOpaque'
       '${structAnn != null ? ", structAnn: $structAnn" : ""}'
       '${decreases != null ? ", decreases: $decreases" : ""}'
+      '${usingPairs != null ? ", usingPairs: $usingPairs" : ""}'
       '${decreasingBy != null ? ", decreasingBy: $decreasingBy" : ""})';
 }
 

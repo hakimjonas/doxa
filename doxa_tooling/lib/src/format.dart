@@ -549,6 +549,21 @@ class _Formatter {
       _write(')');
     }
 
+    final usingPairs = k.usingPairs;
+    if (usingPairs != null) {
+      _space();
+      _write('using ');
+      for (var i = 0; i < usingPairs.length; i++) {
+        if (i > 0) _write(', ');
+        final pair = usingPairs[i];
+        _write('(');
+        _writeDoc(_visit(pair.relation));
+        _write(', ');
+        _writeDoc(_visit(pair.proof));
+        _write(')');
+      }
+    }
+
     final dby = k.decreasingBy;
     if (dby != null) {
       _space();

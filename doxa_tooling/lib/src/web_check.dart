@@ -857,10 +857,20 @@ CheckError _elabCheckError(
   ElabError e,
 ) {
   final pos = positionSource.positionAt(e.span.start);
+  final types = switch (e) {
+    DecreasesRelationTypeMismatch(:final expectedType, :final actualType) ||
+    DecreasesWellFoundedTypeMismatch(
+      :final expectedType,
+      :final actualType,
+    ) => (expectedType, actualType),
+    _ => (null, null),
+  };
   return CheckError(
     kind: _elabErrorKind(e),
     line: pos.line,
     column: pos.column,
+    expected: types.$1,
+    actual: types.$2,
     message: reportElabError(reportSource, e),
     span: e.span.isSynthetic ? null : e.span,
   );
@@ -1086,6 +1096,8 @@ String _elabErrorKind(ElabError error) => switch (error) {
   DecreasesUnsupportedMeasure _ => 'decreases_unsupported_measure',
   DecreasesLibraryMissing _ => 'decreases_library_missing',
   DecreasesProofFailed _ => 'decreases_proof_failed',
+  DecreasesRelationTypeMismatch _ => 'decreases_relation_type_mismatch',
+  DecreasesWellFoundedTypeMismatch _ => 'decreases_well_founded_type_mismatch',
   QuotientNeedsExpectedType _ => 'quotient_needs_expected_type',
   CalcEndpointUnresolved _ => 'calc_endpoint_unresolved',
   TypeclassUnsupported _ => 'typeclass_unsupported',

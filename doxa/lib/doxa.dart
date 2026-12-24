@@ -90,6 +90,8 @@ export 'src/elab.dart'
         DecreasesUnsupportedMeasure,
         DecreasesLibraryMissing,
         DecreasesProofFailed,
+        DecreasesRelationTypeMismatch,
+        DecreasesWellFoundedTypeMismatch,
         QuotientNeedsExpectedType,
         TypeclassUnsupported,
         SuperclassUnsupported,
