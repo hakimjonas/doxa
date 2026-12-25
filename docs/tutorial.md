@@ -1995,10 +1995,14 @@ val remainder: Eq Nat (modGuard five two) (succ zero) := refl (succ zero)
 
 ### Lexicographic measures
 
-A plain two-parameter tuple `decreases (m, n)` is encoded automatically into
-the nested `Acc.rect` scheme when `m` and `n` are the first two Nat value
-parameters in that order. The outer recursor is over `m`; an inner recursor
-over `n` handles a call that keeps `m` and decreases `n`:
+A plain named Nat tuple `decreases (p1, ..., pn)` of distinct Nat value
+parameters is encoded automatically, including reordered, later-parameter, and
+subset tuples. The in-order two-parameter tuple `decreases (m, n)` over the
+first two Nat value parameters keeps the nested `Acc.rect` scheme and export
+encoding `lexicographic-tuple`; the outer recursor is over `m`, and an inner
+recursor over `n` handles a call that keeps `m` and decreases `n`. Every other
+plain named Nat tuple uses the general n-ary encoder and export encoding
+`well-founded`:
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
@@ -2019,14 +2023,18 @@ val ack22: Eq Nat (ack two two) seven := refl seven
 
 The generated term is a non-recursive `Acc.rect` application, so it unfolds
 normally. The source imports `proofs.doxa` for `Acc`, `natWf`, `ltRel`,
-`ltSucc`, and `ltTrans`. A tuple with a `decreasing_by` block, a compound
-measure, a measure that does not name the two parameters in order, a non-Nat
-parameter, a dependent return type, a `by` block in the body, and a call shape
-the builder cannot classify keep the guarded path. These limits describe
-current behavior. The agreed direction for general lexicographic encoding,
-measured mutual blocks, general typed measures, and recursion-aware tactics is
-in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; independent-checker
-recursion verification is item 12.
+`ltSucc`, and `ltTrans`. A multi-component tuple with a `decreasing_by` block
+is rejected because a block needs a single measure component. A non-Nat
+measure component requires a `using (R, W)` pair; without one it is rejected
+with `DecreasesUnsupportedMeasure`, and explicit `using` clauses are not yet
+accepted end to end, so non-Nat components are rejected rather than guarded
+until the general relation encoder lands. A Prop- or SProp-sorted result
+tuple, a dependent return type or parameter type, a `by` block in the body,
+and a call shape the general Nat lexicographic encoder cannot classify keep
+the guarded path. These limits describe current behavior. General non-Nat
+relations, dependent motives, measured mutual blocks, and recursion-aware
+tactics remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5;
+independent-checker recursion verification is item 12.
 
 ---
 
@@ -2102,8 +2110,9 @@ directory scan. Each record has `id`, `kind`,
 byte `span`), `recursion` (the source form and measure, the core recursion
 group, decreasing argument, and arity when core recursion exists, and the
 source `encoding`: `acc-rect` for the single-measure measured encoder,
-`lexicographic-tuple` for the two-parameter lexicographic encoder, or null on
-the guarded recursive path; `nestedMeasuredMatch: true` records a nested
+`lexicographic-tuple` for the in-order two-parameter lexicographic encoder,
+`well-founded` for the general n-ary Nat lexicographic encoder, or null on the
+guarded recursive path; `nestedMeasuredMatch: true` records a nested
 measured match lowered to `Nat.rec` or `Nat.ind`), and `restsOn` (the
 transitive trust-bearing declaration ids reachable from the declaration, each
 with the kinds that make it trust-bearing). A tactic block or a

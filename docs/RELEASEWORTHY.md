@@ -124,9 +124,9 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-23)
+## Current position (2026-12-25)
 
-Verified on 2026-12-23: kernel 1267 tests, tooling 1149 tests, checker 159
+Verified on 2026-12-25: kernel 1303 tests, tooling 1172 tests, checker 159
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
@@ -177,12 +177,15 @@ quotients, where `Eq` cannot take the quotient as a `Type`-sorted carrier.
 The quotient tests are `doxa/test/quotient_test.dart` and
 `doxa_tooling/test/quotient_surface_test.dart`.
 The termination surface covers structural recursion, a parameter measure, a
-sum measure, a `decreasing_by` block, a proof-parameter side condition for a
-general `sub m n` measure, a guard match on a Type-sorted decision, an
-automated plain two-parameter lexicographic tuple, and the nested measured
-match lowered to
+sum measure, a `decreasing_by` block (including named multiple-call-site
+arms), a proof-parameter side condition for a general `sub m n` measure, a
+guard match on a Type-sorted decision, automated plain named Nat
+lexicographic tuples of any arity (including `holdB` through the general
+`well-founded` path), and the nested measured match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
-`doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`). The
+`doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`,
+`doxa/test/general_lex_test.dart`,
+`doxa_tooling/test/wf_named_arms_test.dart`). The
 unifier implements the Miller pattern fragment: arbitrary distinct-variable
 spines over a metavariable's real telescope, flex-flex intersection with
 projection pruning, same-meta aligned projection, and postponed constraints
@@ -306,23 +309,29 @@ named `mk` is rejected with `ReservedDeclarationName`, because `mk` in
 application position is the quotient injection; constructors and class methods
 named `mk` stay legal and are reached qualified. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
-`decreasing_by` block, a proof-parameter side condition for a general
-`sub m n` measure, a guard match on a Type-sorted decision, and a nested
-measured match lowered to `Nat.rec`. A
-general `sub m n` measure without a block is rejected with
+`decreasing_by` block (including named multiple-call-site arms), a
+proof-parameter side condition for a general `sub m n` measure, a guard match
+on a Type-sorted decision, and a nested measured match lowered to `Nat.rec`.
+A general `sub m n` measure without a block is rejected with
 `DecreasesUnsupportedMeasure`; with a block and a `Lt zero n` proof
 parameter, `subSuccLt` from `descent.doxa` supplies the obligation. The
 guarded unfolding forces a lazy value in the decreasing slot to weak head
 normal form before the canonical test, so the `divBySub` decrease proof,
 whose head is `ltTrans`, computes. A neutral or stuck decreasing argument
 still keeps the function stuck. A
-`decreasing_by` block on a lexicographic tuple is rejected because the block
-supports one measure component
-(`doxa_tooling/test/wf_recursion_test.dart`). A plain two-parameter tuple
-`decreases (m, n)` over the first two Nat value parameters in order is encoded
-automatically into the nested `Acc.rect` scheme
-(`doxa/test/wf_lex_test.dart`); a tuple the builder does not express keeps the
-guarded recursive path. The guard form is `LtDecision`, a Type-sorted
+`decreasing_by` block on a multi-component lexicographic tuple is rejected
+because the block supports one measure component
+(`doxa_tooling/test/wf_recursion_test.dart`). Plain named Nat lexicographic
+tuples of any arity are encoded automatically: the in-order two-parameter
+shape `decreases (m, n)` keeps `lexicographic-tuple`, and reordered,
+later-parameter, and subset tuples use `well-founded`
+(`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`); a tuple
+the general Nat lex encoder does not express keeps the guarded recursive path
+(Prop- or SProp-sorted result tuples, dependent return or parameter types, a
+body `by` block, or an unclassified call shape). A non-Nat measure component
+requires `using` and is rejected rather than guarded until the general
+relation encoder lands. Direct proof-block self-references are rejected with
+`RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
 decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
 a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
@@ -457,13 +466,15 @@ delivered.
 
 The currently delivered termination surface covers the items below.
 Structural recursion, the parameter measure, the sum measure, the
-`decreasing_by` block, a proof-parameter side condition for a general
-`sub m n` measure, a guard match on a Type-sorted decision, an automated plain
-two-parameter lexicographic tuple, and the nested measured match lowered to
-`Nat.rec` are delivered. The broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (general lexicographic
-encoding, measured mutual blocks, general typed measures, and recursion-aware
-tactics) is planned work, not delivered.
+`decreasing_by` block (including named multiple-call-site arms), a
+proof-parameter side condition for a general `sub m n` measure, a guard match
+on a Type-sorted decision, automated plain named Nat lexicographic tuples of
+any arity (including `holdB` through the general `well-founded` path), and the
+nested measured match lowered to `Nat.rec` are delivered. The remaining
+broader termination direction agreed in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (general non-Nat
+relations, dependent motives, the final guarded-fallback removal, measured
+mutual blocks, and recursion-aware tactics) is planned work, not delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review

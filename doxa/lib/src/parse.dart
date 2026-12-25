@@ -1546,21 +1546,85 @@ _usingClause = position<ParseError>().flatMap(
   ),
 );
 
+/// One arm of a `decreasing_by` block, optionally labelled with a
+/// call-site name (`call_1 => ...`).
+typedef _DecreasingByArm =
+    ({
+      String? label,
+      DoxaSpan labelSpan,
+      DoxaSpan span,
+      List<STacticStep> steps,
+    });
+
+/// `ident '=>'` at the start of a labelled `decreasing_by` arm. The label
+/// is contextual: `=>` does not start a tactic step, so no new reserved
+/// word is introduced.
+final Parser<ParseError, ({String name, DoxaSpan span})> _decreasingArmLabel =
+    _identWithSpan.flatMap(
+      (id) => _sym('=>').map((_) => (name: id.$1, span: id.$2)),
+    );
+
+/// Zero-width probe for an arm label. Using [lookAhead] keeps the parse
+/// backtracking-free: an unlabelled arm starts directly with a tactic.
+final Parser<ParseError, ({String name, DoxaSpan span})?>
+_decreasingArmLabelProbe = _decreasingArmLabel.lookAhead.optional;
+
+/// Parse one `decreasing_by` arm. An unlabelled arm has no label; a
+/// labelled arm consumes its label and `=>` before the tactic sequence.
+final Parser<ParseError, _DecreasingByArm> _decreasingByArm =
+    position<ParseError>().flatMap(
+      (armStart) => _decreasingArmLabelProbe.flatMap((probe) {
+        final labelParser =
+            probe == null
+                ? succeed<ParseError, ({String name, DoxaSpan span})?>(null)
+                : _decreasingArmLabel.map<({String name, DoxaSpan span})?>(
+                  (label) => label,
+                );
+        return labelParser.flatMap(
+          (label) => _tacticAlternative
+              .zip(position<ParseError>())
+              .map(
+                (pair) => (
+                  label: label?.name,
+                  labelSpan: label?.span ?? DoxaSpan.synthetic,
+                  span: DoxaSpan(armStart, pair.$2),
+                  steps: pair.$1,
+                ),
+              ),
+        );
+      }),
+    );
+
 /// Optional `decreasing_by { ... }` block after a `decreases` annotation.
-/// The block is a tactic sequence; the generator places it in the step's
-/// local context as the proof of the decrease obligation.
+/// The block is a tactic sequence, or a sequence of labelled call-site
+/// arms separated by `|`. The generator places each arm in the step's
+/// local context as the proof of its decrease obligation.
 final Parser<ParseError, SExpr?> _decreasingBy = position<ParseError>().flatMap(
   (start) => _keyword('decreasing_by').optional.flatMap(
     (kw) =>
         kw == null
             ? succeed<ParseError, SExpr?>(null)
             : _sym('{')
-                .skipThen(_tacticAlternative.sepBy1(_sym('|')))
+                .skipThen(_decreasingByArm.sepBy1(_sym('|')))
                 .thenSkip(_sym('}'))
                 .zip(position<ParseError>())
-                .map(
-                  (pair) => SExpr(SByKind(pair.$1), DoxaSpan(start, pair.$2)),
-                ),
+                .map((parsed) {
+                  final arms = parsed.$1;
+                  final steps = [for (final arm in arms) arm.steps];
+                  final labelled = arms.any((arm) => arm.label != null);
+                  final block =
+                      labelled
+                          ? SByKind(
+                            steps,
+                            armLabels: [for (final arm in arms) arm.label],
+                            armLabelSpans: [
+                              for (final arm in arms) arm.labelSpan,
+                            ],
+                            armSpans: [for (final arm in arms) arm.span],
+                          )
+                          : SByKind(steps);
+                  return SExpr(block, DoxaSpan(start, parsed.$2));
+                }),
   ),
 );
 

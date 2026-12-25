@@ -1734,24 +1734,57 @@ final class SByKind extends SExprKind {
   /// The tactic steps (may include `|` for alternatives at each position).
   final List<List<STacticStep>> steps;
 
+  /// Parallel call-site labels for a labelled `decreasing_by` block.
+  ///
+  /// Null for an ordinary unlabelled block. For a labelled block each entry
+  /// is the source label, or null for an arm that omitted one (the elaborator
+  /// rejects a mixed block). The list has the same length as [steps].
+  final List<String?>? armLabels;
+
+  /// Source span of each label, parallel to [steps] and [armLabels].
+  final List<DoxaSpan>? armLabelSpans;
+
+  /// Source span of each whole arm (label through last tactic step),
+  /// parallel to [steps]. Null for an unlabelled block.
+  final List<DoxaSpan>? armSpans;
+
   /// Creates a by-block expression.
   ///
   /// [steps] is a list of alternatives: each element is a list of
   /// sequentially-composed steps. The first alternative that succeeds
   /// is used. For simple sequences without alternatives, wrap in a
   /// single-element list.
-  const SByKind(this.steps);
+  const SByKind(
+    this.steps, {
+    this.armLabels,
+    this.armLabelSpans,
+    this.armSpans,
+  });
+
+  /// Whether this block carries named call-site arms.
+  bool get hasArmLabels => armLabels != null;
 
   @override
   bool operator ==(Object other) =>
-      other is SByKind && _listEq(other.steps, steps);
+      other is SByKind &&
+      _listEq(other.steps, steps) &&
+      _listEq(
+        other.armLabels ?? const <String?>[],
+        armLabels ?? const <String?>[],
+      );
 
   @override
-  int get hashCode =>
-      Object.hash('SByKind', Object.hashAll(steps.map(Object.hashAll)));
+  int get hashCode => Object.hash(
+    'SByKind',
+    Object.hashAll(steps.map(Object.hashAll)),
+    Object.hashAll(armLabels ?? const <String?>[]),
+  );
 
   @override
-  String toString() => 'SByKind($steps)';
+  String toString() =>
+      armLabels == null
+          ? 'SByKind($steps)'
+          : 'SByKind($steps, armLabels: $armLabels)';
 }
 
 /// A `calc` endpoint hole: the underscore in `_ = rhs := proof`.

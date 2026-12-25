@@ -340,6 +340,7 @@ val ack01: Eq Nat (ack zeroN one) two := refl two
       // zero branch holds a and decreases b.
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun holdB(a: Nat, b: Nat): Nat decreases (b, a) := match a {
   case zero => match b {
     case zero => zero

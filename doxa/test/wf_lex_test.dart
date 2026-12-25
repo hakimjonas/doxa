@@ -144,13 +144,17 @@ void main() {
     }
   });
 
-  test('an unexpressible measure keeps the guarded path', () {
-    expect(holdB.recDecreasingArg, isNotNull);
-    expect(holdB.recArity, isNotNull);
-    expect(_termHead(holdB.term), isNot(const TTop('Acc.rect')));
-    expect(
-      quote(0, eval(_apply('holdB', [_nat(1), _nat(1)]), env.toCtx().env)),
-      _nat(0),
-    );
-  });
+  test(
+    'the reordered two-measure tuple is encoded through the general path',
+    () {
+      expect(holdB.recDecreasingArg, isNull);
+      expect(holdB.recArity, isNull);
+      expect(_termHead(holdB.term), const TTop('Acc.rect'));
+      expect(holdB.terminationEncoding, 'well-founded');
+      expect(
+        quote(0, eval(_apply('holdB', [_nat(1), _nat(1)]), env.toCtx().env)),
+        _nat(0),
+      );
+    },
+  );
 }
