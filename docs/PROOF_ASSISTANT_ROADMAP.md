@@ -32,8 +32,8 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1267 | `cd doxa && dart test` |
-| Tooling tests | 1149 | `cd doxa_tooling && dart test` |
+| Kernel tests | 1302 | `cd doxa && dart test` |
+| Tooling tests | 1171 | `cd doxa_tooling && dart test` |
 | Checker tests | 159 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
@@ -62,12 +62,15 @@ though the fragment contains no `SProp`.
 ### Termination surface
 
 Structural recursion, the parameter measure, the sum measure, a `decreasing_by`
-block, a proof-parameter side condition for a general `sub m n` measure, a
-guard match on a Type-sorted decision, and the nested pure `sub` measure
-lowered to the recursor are delivered. A plain two-parameter lexicographic
-tuple is encoded automatically into the nested `Acc.rect` scheme; a tuple the
-builder does not express keeps the guarded recursive path. The guarded
-unfolding forces a lazy value
+block (including named multiple-call-site arms), a proof-parameter side
+condition for a general `sub m n` measure, a guard match on a Type-sorted
+decision, and the nested pure `sub` measure lowered to the recursor are
+delivered. Plain named Nat lexicographic tuples of any arity are encoded
+automatically: the in-order two-parameter shape keeps `lexicographic-tuple` and
+the other shapes use the general `well-founded` path, including `holdB`; a
+tuple the general Nat lex encoder does not express keeps the guarded recursive
+path. Direct proof-block self-references are rejected with
+`RecursionInTacticBlock`. The guarded unfolding forces a lazy value
 in the decreasing slot to weak head normal form before the canonical test, so
 the `divBySub` decrease proof, whose head is `ltTrans`, computes; a neutral or
 stuck argument still keeps the function stuck. The guard match uses
@@ -157,8 +160,9 @@ checker.
 `decreases` checks structural recursion, a parameter measure, a sum
 measure, a `decreasing_by` block, a proof-parameter side condition for a
 general `sub m n` measure, a guard match on a Type-sorted decision, and a
-nested measured match lowered to `Nat.rec`; a plain two-parameter
-lexicographic tuple is encoded automatically, and a tuple the builder does not
+nested measured match lowered to `Nat.rec`; plain named Nat lexicographic
+tuples of any arity are encoded automatically, including `holdB` through the
+general `well-founded` path, and a tuple the general Nat lex encoder does not
 express keeps the guarded recursive path.
 Typeclasses were implemented after the audit (#14, #15, #19); Phase 29.5 is
 complete.
@@ -390,9 +394,9 @@ of `docs/SPEC_COVERAGE.md`.
 |---|---|---|
 | Different mutual-block parameter telescopes: a block whose members do not share one parameter telescope gets no combined heads; a per-member parameter form is an owner decision. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `doxa_tooling/test/mutual_data_test.dart` |
 | Full higher-order unification outside the Miller pattern fragment. | Principled undecidable boundary | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md`; [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2 |
-| Automated lexicographic tuple encoding beyond the plain two-parameter form: a tuple with a block, a compound or reordered measure, or a call shape the builder does not express keeps the guarded path. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`); `doxa/test/wf_lex_test.dart` |
+| Automated lexicographic tuple encoding beyond plain named Nat parameters: general non-Nat relations, dependent motives, a tuple with a multi-component `decreasing_by` block, and call shapes the general Nat lex encoder does not classify remain limits. Plain named Nat tuples of any arity, including reordered, later-parameter, and subset tuples, encode automatically (`well-founded`), with the in-order two-parameter shape keeping `lexicographic-tuple`; `holdB` is encoded without core recursion metadata. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`, `_encodeGeneralLexFun`); `doxa/test/wf_lex_test.dart`; `doxa/test/general_lex_test.dart` |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:353-354`; `doxa_tooling/test/wf_recursion_test.dart` |
-| Measure automation boundaries: without a block the encoder synthesizes only a value parameter or a sum `p + q` of two Nat parameters; a compound `sub m n` measure needs a `decreasing_by` block; with a block, one call site and a nested match lowered to a two-arm Nat recursor are supported; no non-Nat or dependent lexicographic encoding exists; guarded evaluation unfolds only when the first measured parameter is a constructor and stays stuck on a neutral parameter. | Documented limit | `SPEC.md:337-367`, `SPEC.md:382-388`, `SPEC.md:544-557`; `doxa_tooling/test/wf_recursion_test.dart`; `doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_lex_test.dart`; `doxa/test/wf_nested_sub_test.dart`; `doxa/test/vfun_lazy_dec_test.dart` |
+| Measure automation boundaries: without a block the encoder synthesizes only a value parameter or a sum `p + q` of two Nat parameters; a compound `sub m n` measure needs a `decreasing_by` block; the single-measure Nat encoder supports multiple call sites through labelled `call_1`..`call_N` arms (an unlabelled block supports one call site) and a nested match lowered to a two-arm Nat recursor; direct proof-block self-references are rejected with `RecursionInTacticBlock`; `auto` and `omega` are not yet recursion-aware; guarded evaluation unfolds only when the first measured parameter is a constructor and stays stuck on a neutral parameter. | Documented limit | `SPEC.md:337-367`, `SPEC.md:382-388`, `SPEC.md:544-557`; `doxa_tooling/test/wf_recursion_test.dart`; `doxa_tooling/test/wf_named_arms_test.dart`; `doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_lex_test.dart`; `doxa/test/wf_nested_sub_test.dart`; `doxa/test/vfun_lazy_dec_test.dart` |
 | Quotient and Eq universe boundaries: delivered as item 6b. The prelude declares `Eq.{u}[A: Type (u)] : A -> A -> Prop`; `Eq` works at each carrier sort and the derived `Eq.rec`/`Eq.rect` carry the level parameter. `Quot(A, R)` preserves the carrier's sort over `Type n`, `Prop`, and `SProp`; `mk` works at each sort; `lift` requires a `Type`-sorted result at any level and uses `Eq` at the result sort's level; `Quot.sound` works on `Type`-sorted quotients at every level and has no statement on `Prop`- or `SProp`-sorted quotients; `Quot.ind` eliminates into `Prop` and accepts `Prop` and `SProp` carriers. The `quot` and `quotMk` tags carry the quotient's sort. | Delivered | `doxa_stdlib/lib/stdlib/prelude.doxa`; `doxa/test/quotient_test.dart`; `doxa_tooling/test/quotient_surface_test.dart`; `doxa_tooling/test/prelude_sync_test.dart`; `doxa_checker/test/checker_test.dart`; `docs/CORE.md` section 2.4; `docs/RELEASE_NOTES.md` "Known limitations"; the quotient row in `docs/SPEC_COVERAGE.md` |
 | Quotient export and checker gap: delivered. The exporter carries all five quotient forms in compact tags 12, 13, 14, 15, and 18 (including `[18,<motive>,<proof>]` for `Quot.ind`) and their inline forms without a reserved-term gate; `allowReservedTerms` controls only `sprop`, and the manifest sets `quotients`, `quotient-elim`, and `sprop` from the tags actually emitted. Trust, audit, review, and `restsOn` recognize `quotInd`. The independent checker decodes all five forms, implements the kernel typing, conversion, and reduction rules with the named errors, accepts `quotients` and `quotient-elim`, and checks `doxa_checker/test/fixtures/quotient_pair.export.json` (213 declarations) while rejecting `quotient_bad_sort.export.json` with `TypeMismatch`. The `sprop` capability remains unsupported because the checker does not enforce the full `SProp` elimination boundary; an artifact declares `sprop` only when `SProp` is present, so the rejection is explicit with `UnsupportedCapability`. Core `fieldNames` metadata for projected single-constructor, index-free records lets the independent checker check the restored `quotient_pair` fixture with its `p.a` and `p.b` projections; `rational-v1` and `stdlib` omit the field and keep their hashes. The `rational-v1` and `stdlib` fragments and checked-in artifacts are unchanged. | Delivered | `docs/CORE.md` sections 2.4, 4.2, 5, 6, 7.2, 8.6, 9, and 11; `doxa_tooling/lib/src/export.dart`; `doxa_tooling/lib/src/core_term.dart`; `doxa_tooling/lib/src/trust.dart`; `doxa_checker/lib/src/term.dart`; `doxa_checker/lib/src/value.dart`; `doxa_checker/lib/src/checker.dart`; `doxa_checker/lib/src/artifact.dart`; `doxa_checker/test/quotient_test.dart`; `doxa_checker/test/fixtures/quotient_pair.export.json`; `doxa_checker/test/fixtures/quotient_bad_sort.export.json`; `doxa_tooling/test/export_test.dart`; `doxa_tooling/test/review_test.dart` |
 | Library carriers: delivered. Algebra instances cover `Nat`, `List A`, `Int`, `Rat`, `Bool`, and `Vec A n` (`AddMonoid` for all of them; `AddGroup` and `AddCommGroup` for `Int`, `Rat`, `Bool`, and `Vec A n`; `Monoid` and `CommMonoid` for `Nat`, `Bool`, `Int`, `Rat`, and `Vec A n`; `Ring` and `CommRing` for `Int`, `Rat`, `Bool`, and `Vec A n`). `Bool` is the first small extension carrier (`doxa_stdlib/lib/stdlib/algebraBool.doxa`), `Vec A n` is the first indexed carrier (`doxa_stdlib/lib/stdlib/algebraVec.doxa`, the pointwise additive, multiplicative, and ring instances with the length as a value parameter and the generic pointwise laws), `Int` takes its monoid dictionary from its ring operations in `doxa_stdlib/lib/stdlib/algebraInt.doxa`, which also holds the shared `product` fold, and `Rat` takes its monoid dictionary from its ring operations in `doxa_stdlib/lib/stdlib/rational.doxa`. The algebra facade `doxa_stdlib/lib/stdlib/Algebra/package.doxa` re-exports `algebra.doxa`, `algebraBool.doxa`, `algebraVec.doxa`, `algebraInt.doxa`, and `rational.doxa`, so one package import supplies the classes, the `Bool`, `Vec A n`, and `Int`/`Rat` instances, and `product`. The prime and divisibility layer is delivered in `doxa_stdlib/lib/stdlib/numberTheory.doxa` (divisibility transitivity, the prime/divides boundary, the Bezout-to-gcd bridge, the existential divisibility witness, and the small primality facts, with concrete evaluations). | Delivered | `doxa_stdlib/lib/stdlib/algebra.doxa`, `doxa_stdlib/lib/stdlib/algebraBool.doxa`, `doxa_stdlib/lib/stdlib/algebraVec.doxa`, `doxa_stdlib/lib/stdlib/algebraInt.doxa`, `doxa_stdlib/lib/stdlib/rational.doxa`, `doxa_stdlib/lib/stdlib/Algebra/package.doxa`, `doxa_stdlib/lib/stdlib/numberTheory.doxa`; `docs/RELEASEWORTHY.md` "Useful" |

@@ -6,6 +6,53 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**General n-ary Nat lexicographic encoding and named decreasing_by arms (T2.1)**
+
+- Add general k-ary (`k >= 2`) Nat lexicographic encoding for plain named Nat
+  value-parameter tuples, including reordered, later-parameter, and subset
+  tuples. The general encoder nests `Acc.rect` over each measure component,
+  handles multiple recursive call sites, nested matches on measured
+  parameters, calls that decrease any component, and calls that keep earlier
+  components unchanged, and emits `encoding: "well-founded"` with no core
+  recursion metadata or group. The existing in-order two-parameter `ack`
+  shape keeps its `lexicographic-tuple` term and encoding byte-for-byte, and
+  existing single Nat measures keep their `acc-rect` terms and encoding.
+- `holdB(a, b) decreases (b, a)` is encoded through the general path with
+  `encoding: "well-founded"`, no core recursion group or metadata, the same
+  evaluated values including `holdB one one == zero`, and the independent
+  checker accepts the exported definition. Unsupported tuple shapes such as a
+  body `by` block or a dependent return type keep the guarded recursive path.
+- Add the labelled multiple-call-site `decreasing_by` syntax
+  `call_1 => <tactic sequence> | call_2 => ...`. Call sites receive stable
+  names `call_1`, `call_2`, ... in source order over every fully applied
+  recursive call site, including calls nested in arguments. A labelled block
+  must label every arm with exactly the required names once each in any order;
+  wrong, missing, extra, duplicate, or mixed arms are rejected with
+  `DecreasesBadParams` at the offending arm or label span. An unlabelled block
+  remains valid only for one call site. Named-arm failures report
+  `DecreasesProofFailed` with the `call_N:` obligation prefix and call-site
+  binders; existing single-call failure text is unchanged. The formatter
+  round-trips labelled arms deterministically without changing existing
+  unlabelled formatting, and the parser keeps labels contextual without a new
+  reserved word.
+- Scan a measured function's `decreasing_by` tactic expressions before
+  encoding or running the block and reject a direct free reference to the
+  enclosing function or block member with `RecursionInTacticBlock` at the
+  reference span, respecting tactic-introduced names and local binders. This
+  fixes the baseline `sneaky` proof-block self-reference crash that reached a
+  `TTop` kernel invariant violation. Generated-term scanning for `auto` and
+  `omega` remains T3 work.
+- Tests: `doxa/test/general_lex_test.dart`,
+  `doxa_tooling/test/wf_named_arms_test.dart`, updated
+  `doxa/test/wf_lex_test.dart` and `doxa_tooling/test/export_test.dart`
+  expectations, and an independent-checker run on the exported `holdB`
+  artifact. Documentation: `SPEC.md`, `docs/CORE.md`, `docs/tutorial.md`,
+  `docs/LIMIT_DECISIONS.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`,
+  `docs/RELEASEWORTHY.md`, and this changelog. The canonical `rational-v1`
+  and `stdlib` export bytes, core hashes, trust manifests, statement lock
+  (59/59), audit (15 entries, no findings), and comparator results are
+  unchanged. `VERSION` remains 0.8.4 and the publishing hold stands.
+
 **Typed measure language and relation selection (T1)**
 
 - Parse an optional contextual `using (R, W), ...` clause after `decreases`

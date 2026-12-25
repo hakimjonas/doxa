@@ -96,8 +96,20 @@ descents and expose named proof obligations where the measure needs arithmetic
 or other reasoning. Full termination checking remains a principled undecidable
 boundary. This shares its architecture with items 4 and 5.
 
-Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`);
-`doxa/test/wf_lex_test.dart`.
+Status: the first slice (T2.1) implements general n-ary Nat encoding for plain
+named Nat parameter tuples, including reordered, later-parameter, and subset
+tuples, with export encoding `well-founded`. `holdB` uses that path and has no
+core recursion metadata or group. Named multiple-call-site `decreasing_by`
+arms (`call_1`, `call_2`, ...) are parsed, formatted, validated, and selected
+for the single-measure Nat encoder, and direct proof-block self-references are
+rejected with `RecursionInTacticBlock`. General non-Nat relations, dependent
+motives, the final removal of the ordinary guarded measured fallback, measured
+mutual blocks, and recursion-aware `auto`/`omega` remain open.
+
+Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
+`_encodeGeneralLexFun`, `_GeneralLexEncodingRewriter`);
+`doxa/test/wf_lex_test.dart`; `doxa/test/general_lex_test.dart`;
+`doxa_tooling/test/wf_named_arms_test.dart`.
 
 ### 4. Measured member in a mutual recursion block
 

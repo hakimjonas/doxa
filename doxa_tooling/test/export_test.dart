@@ -1036,10 +1036,10 @@ val plain: Nat := zero
             as Map<String, Object?>;
     expect(holdBRecursion['form'], 'decreases');
     expect(holdBRecursion['measure'], 'b, a');
-    expect(holdBRecursion['encoding'], isNull);
-    expect(holdBRecursion['group'], '$lexRoot/group/holdB');
-    expect(holdBRecursion['decreasingArg'], 1);
-    expect(holdBRecursion['arity'], 2);
+    expect(holdBRecursion['encoding'], 'well-founded');
+    expect(holdBRecursion['group'], isNull);
+    expect(holdBRecursion['decreasingArg'], isNull);
+    expect(holdBRecursion['arity'], isNull);
 
     const nestedPath = 'test/programs/positive/wf_nested_sub.doxa';
     final nestedRoot = moduleIdForPath(nestedPath);
@@ -1064,6 +1064,39 @@ val plain: Nat := zero
             .single;
     expect(block['kind'], 'decreasing_by');
     expect(block['span'], recursion['decreasingBy']);
+  });
+
+  test('the exported holdB checks with the independent checker', () async {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-holdb-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const lexPath = 'test/programs/positive/wf_lex.doxa';
+    final lexRoot = moduleIdForPath(lexPath);
+    final result = exportFragment(
+      root: _source(lexPath),
+      allowedModules: {...rationalModules, lexRoot},
+      fragmentName: 'toy-v1',
+      outDir: dir,
+      write: false,
+    );
+    final artifact = _json(result);
+    final holdB = _semantic(artifact, '$lexRoot/holdB');
+    final recursion = holdB['recursion']! as Map<String, Object?>;
+    expect(recursion['encoding'], 'well-founded');
+    expect(recursion['group'], isNull);
+    expect(recursion['decreasingArg'], isNull);
+    expect(recursion['arity'], isNull);
+    final coreHoldB = _decl(artifact, '$lexRoot/holdB');
+    expect(coreHoldB['recursion'], isNull);
+    final exportPath = '${dir.path}/export.json';
+    File(exportPath).writeAsStringSync(result.text);
+    final checked = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'bin/doxa_checker.dart',
+      '--export',
+      exportPath,
+    ], workingDirectory: '../doxa_checker');
+    expect(checked.exitCode, 0, reason: '${checked.stderr}');
+    expect(checked.stdout as String, contains('doxa_checker: OK'));
   });
 
   test(

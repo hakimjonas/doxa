@@ -567,11 +567,15 @@ class _Formatter {
     final dby = k.decreasingBy;
     if (dby != null) {
       _space();
-      final steps =
-          dby.kind is SByKind
-              ? (dby.kind as SByKind).steps
-              : const <List<STacticStep>>[];
-      _writeDoc(_visitBy(steps, keyword: 'decreasing_by'));
+      final byKind = dby.kind is SByKind ? dby.kind as SByKind : null;
+      const emptySteps = <List<STacticStep>>[];
+      _writeDoc(
+        _visitBy(
+          byKind?.steps ?? emptySteps,
+          keyword: 'decreasing_by',
+          armLabels: byKind?.armLabels,
+        ),
+      );
     }
 
     if (k.body.kind is SLetKind) {
@@ -1267,7 +1271,11 @@ class _Formatter {
     ]);
   }
 
-  _Doc _visitBy(List<List<STacticStep>> steps, {String keyword = 'by'}) {
+  _Doc _visitBy(
+    List<List<STacticStep>> steps, {
+    String keyword = 'by',
+    List<String?>? armLabels,
+  }) {
     final parts = <_Doc>[
       _Doc.txt('$keyword {'),
       _Doc.nst(
@@ -1276,6 +1284,9 @@ class _Formatter {
           _Doc.hardLine,
           for (var i = 0; i < steps.length; i++) ...[
             if (i > 0) ...[_Doc.txt(' |'), _Doc.hardLine],
+            if (armLabels != null && armLabels[i] != null) ...[
+              _Doc.txt('${armLabels[i]} => '),
+            ],
             for (var j = 0; j < steps[i].length; j++) ...[
               if (j > 0) _Doc.txt('; '),
               _visitTacticStep(steps[i][j]),

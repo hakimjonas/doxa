@@ -13242,6 +13242,14 @@ TopBinding _elabFun(
     }
   }
   final memberNames = {for (final m in members) m.fun.name};
+  // Reject a direct reference to the enclosing recursive function or a
+  // block member inside a decreasing_by proof block before encoding or
+  // running the block. The scan follows the tactic shadowing rules and
+  // only examines explicit tactic expressions; T3 owns the generated-term
+  // scan for auto and omega.
+  for (final m in members) {
+    _checkDecreasingBySelfReference(m.fun, memberNames);
+  }
   for (final m in members) {
     final fun = m.fun;
     _checkMeasureClausePreconditions(fun, m.span, checkRecursive: true);
@@ -13281,14 +13289,26 @@ TopBinding _elabFun(
   for (final m in members) {
     final tby = m.fun.decreases;
     if (tby == null) continue;
-    if (tby.length == 2) {
-      // A plain two-parameter lexicographic measure uses the nested
-      // Acc.rect scheme. A shape the builder cannot express keeps the
-      // guarded recursive path below.
-      try {
-        automated[m.fun.name] = _encodeLexFun(topEnv, m.fun);
-      } on _MeasureEncodingUnsupported {
-        // Fall through to the guarded path.
+    if (tby.length >= 2) {
+      // Keep the existing in-order two-parameter shape on the original
+      // lexicographic-tuple encoder. Every other plain k-ary Nat tuple,
+      // including reordered, later-parameter, and subset shapes, uses the
+      // general nested Acc.rect encoder and the `well-founded` encoding.
+      var encoded = false;
+      if (tby.length == 2) {
+        try {
+          automated[m.fun.name] = _encodeLexFun(topEnv, m.fun);
+          encoded = true;
+        } on _MeasureEncodingUnsupported {
+          // Try the general Nat lexicographic encoder below.
+        }
+      }
+      if (!encoded) {
+        try {
+          automated[m.fun.name] = _encodeGeneralLexFun(topEnv, m.fun);
+        } on _MeasureEncodingUnsupported {
+          // Fall through to the guarded path.
+        }
       }
       continue;
     }
@@ -13426,21 +13446,29 @@ TopBinding _elabFun(
             ),
       );
     } on TacticFailed catch (e) {
-      if (encoded != null && encoded.obligation != null) {
+      final obligation =
+          encoded == null
+              ? null
+              : _obligationForSpan(encoded.obligations, e.span);
+      if (obligation != null) {
         throw DecreasesProofFailed(
           m.fun.name,
-          encoded.obligation!,
-          encoded.binders,
+          obligation.obligation,
+          obligation.binders,
           e.span,
         );
       }
       rethrow;
     } on TacticIncomplete catch (e) {
-      if (encoded != null && encoded.obligation != null) {
+      final obligation =
+          encoded == null
+              ? null
+              : _obligationForSpan(encoded.obligations, e.span);
+      if (obligation != null) {
         throw DecreasesProofFailed(
           m.fun.name,
-          encoded.obligation!,
-          encoded.binders,
+          obligation.obligation,
+          obligation.binders,
           e.span,
         );
       }
@@ -14783,6 +14811,27 @@ void _checkClosedOverValueParameters(
   }
 }
 
+/// Reject a direct block-member reference in a `decreasing_by` proof
+/// block before the block is encoded or elaborated.
+///
+/// The scan uses the same tactic-expression shadowing rules as the other
+/// tactic-block checks: parameters and type parameters are in scope, and
+/// names introduced by `intro`, `cases`, `induction`, or `have` mask a
+/// same-named block member from that point on. Local binders inside an
+/// explicit expression are handled by [_findFreeSurfaceReferenceAt].
+void _checkDecreasingBySelfReference(SFunKind fun, Set<String> blockMembers) {
+  final block = fun.decreasingBy;
+  if (block == null) return;
+  final initialBound = <String>{
+    for (final tp in fun.typeParams) tp.name,
+    for (final p in fun.params) p.$1,
+  };
+  final hit = _findFreeSurfaceReferenceAt(block, blockMembers, initialBound);
+  if (hit != null) {
+    throw RecursionInTacticBlock(fun.name, hit.span);
+  }
+}
+
 ({String name, DoxaSpan span})? _findFreeSurfaceReference(
   SExpr expr,
   Set<String> targets,
@@ -15688,14 +15737,136 @@ void _validateArbitraryMeasure(SFunKind kind, SExpr measure) {
 /// for `_encodeMeasuredFun` and `lexicographic-tuple` for `_encodeLexFun`.
 /// [nestedMeasuredMatch] records whether the measured rewriter lowered a
 /// nested match on the measured parameter with `_recursorMatch`.
+final class _CallObligation {
+  final String obligation;
+  final List<String> binders;
+  final DoxaSpan span;
+
+  const _CallObligation(this.obligation, this.binders, this.span);
+}
+
+_CallObligation? _obligationForSpan(
+  List<_CallObligation> obligations,
+  DoxaSpan span,
+) {
+  for (final obligation in obligations) {
+    if (!obligation.span.isSynthetic &&
+        !span.isSynthetic &&
+        span.start >= obligation.span.start &&
+        span.end <= obligation.span.end) {
+      return obligation;
+    }
+  }
+  if (obligations.isEmpty) return null;
+  return obligations.last;
+}
+
 typedef _EncodedFun =
     ({
       SFunKind kind,
-      String? obligation,
-      List<String> binders,
+      List<_CallObligation> obligations,
       String encoding,
       bool nestedMeasuredMatch,
     });
+
+/// Parse a `decreasing_by` arm label of the form `call_N` with N >= 1.
+int? _callSiteLabelNumber(String label) {
+  final match = RegExp(r'^call_([1-9][0-9]*)$').firstMatch(label);
+  if (match == null) return null;
+  return int.tryParse(match.group(1)!);
+}
+
+/// Validate label shape, duplicate labels, and mixed labelled/unlabelled
+/// arms before encoding. Call-site count validation runs after the
+/// rewriter has counted every recursive call site.
+void _validateDecreasingByLabelsBasic(
+  String funName,
+  SByKind byKind,
+  SExpr proofBlock,
+) {
+  final labels = byKind.armLabels;
+  if (labels == null) return;
+  final labelSpans = byKind.armLabelSpans;
+  final armSpans = byKind.armSpans;
+  final seen = <int>{};
+  for (var i = 0; i < labels.length; i++) {
+    final label = labels[i];
+    final labelSpan =
+        labelSpans != null && i < labelSpans.length
+            ? labelSpans[i]
+            : (armSpans != null && i < armSpans.length
+                ? armSpans[i]
+                : proofBlock.span);
+    if (label == null) {
+      final armSpan =
+          armSpans != null && i < armSpans.length
+              ? armSpans[i]
+              : proofBlock.span;
+      throw DecreasesBadParams(
+        funName,
+        'a labelled decreasing_by block cannot mix labelled and '
+        'unlabelled arms; add a call_N label to this arm',
+        armSpan,
+      );
+    }
+    final number = _callSiteLabelNumber(label);
+    if (number == null) {
+      throw DecreasesBadParams(
+        funName,
+        'decreasing_by arm label `$label` is not a call-site name '
+        '(expected call_1, call_2, ...)',
+        labelSpan,
+      );
+    }
+    if (!seen.add(number)) {
+      throw DecreasesBadParams(
+        funName,
+        'decreasing_by arm label `$label` appears more than once',
+        labelSpan,
+      );
+    }
+  }
+}
+
+void _validateDecreasingByLabelsAgainstCount(
+  String funName,
+  SByKind byKind,
+  SExpr proofBlock,
+  int callSites,
+) {
+  final labels = byKind.armLabels;
+  if (labels == null) return;
+  final labelSpans = byKind.armLabelSpans;
+  final numbers = <int>[];
+  for (var i = 0; i < labels.length; i++) {
+    final label = labels[i]!;
+    final number = _callSiteLabelNumber(label)!;
+    final labelSpan =
+        labelSpans != null && i < labelSpans.length
+            ? labelSpans[i]
+            : proofBlock.span;
+    if (number > callSites) {
+      throw DecreasesBadParams(
+        funName,
+        'decreasing_by arm label `$label` does not match a recursive call '
+        'site; `$funName` has $callSites call site'
+        '${callSites == 1 ? '' : 's'}',
+        labelSpan,
+      );
+    }
+    numbers.add(number);
+  }
+  final present = numbers.toSet();
+  for (var i = 1; i <= callSites; i++) {
+    if (!present.contains(i)) {
+      throw DecreasesBadParams(
+        funName,
+        'decreasing_by block is missing an arm for call_$i',
+        proofBlock.span,
+      );
+    }
+  }
+}
 
 _EncodedFun _encodeMeasuredFun(
   TopEnv topEnv,
@@ -15703,6 +15874,13 @@ _EncodedFun _encodeMeasuredFun(
   SExpr measureExpr,
 ) {
   final proofBlock = kind.decreasingBy;
+  final proofByKind =
+      proofBlock != null && proofBlock.kind is SByKind
+          ? proofBlock.kind as SByKind
+          : null;
+  if (proofBlock != null && proofByKind != null && proofByKind.hasArmLabels) {
+    _validateDecreasingByLabelsBasic(kind.name, proofByKind, proofBlock);
+  }
   String? measureName;
   SExpr? plusSecond;
   int? measureParamIndex;
@@ -15831,11 +16009,20 @@ _EncodedFun _encodeMeasuredFun(
     eqName: eqName,
   );
   final rewrittenBody = rewriter.rewrite(kind.body);
-  if (proofBlock != null && rewriter.callSites != 1) {
-    throw _MeasureEncodingUnsupported(
-      'the decreasing_by block supports one recursive call site; '
-      '${rewriter.callSites} found',
-    );
+  if (proofBlock != null) {
+    if (proofByKind != null && proofByKind.hasArmLabels) {
+      _validateDecreasingByLabelsAgainstCount(
+        kind.name,
+        proofByKind,
+        proofBlock,
+        rewriter.callSites,
+      );
+    } else if (rewriter.callSites != 1) {
+      throw _MeasureEncodingUnsupported(
+        'the decreasing_by block supports one recursive call site; '
+        '${rewriter.callSites} found',
+      );
+    }
   }
 
   // The fallback path does not use the encoding, so the library check runs
@@ -15934,8 +16121,7 @@ _EncodedFun _encodeMeasuredFun(
       paramSpans: kind.paramSpans,
       levelParams: kind.levelParams,
     ),
-    obligation: rewriter.obligationText,
-    binders: rewriter.obligationBinders,
+    obligations: rewriter.callObligations,
     encoding: 'acc-rect',
     nestedMeasuredMatch: rewriter.nestedMeasuredMatch,
   );
@@ -16145,11 +16331,737 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
       paramSpans: kind.paramSpans,
       levelParams: kind.levelParams,
     ),
-    obligation: null,
-    binders: const <String>[],
+    obligations: const <_CallObligation>[],
     encoding: 'lexicographic-tuple',
     nestedMeasuredMatch: false,
   );
+}
+
+/// Elaborate a plain k-ary `Nat` lexicographic measure (`k >= 2`) into a
+/// static nesting of `Acc.rect` recursors.
+///
+/// Level `j` recurses on the `j`-th measure component. Its motive takes
+/// every value parameter except the fixed earlier components and the current
+/// index, so calls that keep earlier components unchanged and decrease a
+/// later component use that level's induction hypothesis. A call that
+/// decreases component `j` passes the call's argument for `j`, an `ltSucc`
+/// or `ltTrans` proof, and the call's values for the remaining parameters.
+///
+/// This path emits `encoding: "well-founded"` and leaves the old in-order
+/// two-parameter `_encodeLexFun` path untouched for its existing shapes.
+_EncodedFun _encodeGeneralLexFun(TopEnv topEnv, SFunKind kind) {
+  final decreases = kind.decreases;
+  if (decreases == null || decreases.length < 2 || kind.decreasingBy != null) {
+    throw const _MeasureEncodingUnsupported(
+      'the general lexicographic encoder supports a plain k-ary measure',
+    );
+  }
+  final names = _plainMeasureNames(decreases);
+  if (names == null) {
+    throw const _MeasureEncodingUnsupported(
+      'the general lexicographic encoder supports named parameters',
+    );
+  }
+  if (names.toSet().length != names.length) {
+    throw const _MeasureEncodingUnsupported(
+      'the general lexicographic encoder needs distinct measure parameters',
+    );
+  }
+  final paramTypes = {for (final p in kind.params) p.$1: p.$2};
+  final componentLevel = {for (var j = 0; j < names.length; j++) names[j]: j};
+  for (final name in names) {
+    final type = paramTypes[name];
+    if (type == null) {
+      throw _MeasureEncodingUnsupported(
+        'the lexicographic encoder could not find measure parameter `$name`',
+      );
+    }
+    final typeKind = type.kind;
+    if (typeKind is! SIdentKind || typeKind.name != 'Nat') {
+      throw const _MeasureEncodingUnsupported(
+        'the lexicographic encoder supports Nat measure parameters',
+      );
+    }
+  }
+  for (final p in kind.params) {
+    final typeNames = _surfaceNames(p.$2);
+    if (typeNames.any(paramTypes.containsKey)) {
+      throw const _MeasureEncodingUnsupported(
+        'the lexicographic encoder supports parameter types that do not '
+        'mention value parameters',
+      );
+    }
+  }
+  final returnNames = _surfaceNames(kind.returnType);
+  if (returnNames.any(paramTypes.containsKey) ||
+      _hasRecursiveReference(kind.returnType, {kind.name})) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports a return type that does not '
+      'mention the value parameters',
+    );
+  }
+  _checkMeasuredRecursion(kind, names);
+
+  final k = names.length;
+  final argParams = <List<(String, SExpr)>>[];
+  final excluded = <String>{};
+  for (var j = 0; j < k; j++) {
+    excluded.add(names[j]);
+    argParams.add([
+      for (final p in kind.params)
+        if (!excluded.contains(p.$1)) p,
+    ]);
+  }
+
+  final used = <String>{
+    ..._surfaceNames(kind.body),
+    ...returnNames,
+    for (final p in kind.params) ..._surfaceNames(p.$2),
+    for (final p in kind.params) p.$1,
+    for (final tp in kind.typeParams) tp.name,
+    ...names,
+  };
+  String fresh(String base) {
+    final generated = _freshSurfaceName(base, used);
+    used.add(generated);
+    return generated;
+  }
+
+  final xNames = [for (var j = 0; j < k; j++) fresh('__wf_x')];
+  final accNames = [for (var j = 0; j < k; j++) fresh('__wf_acc')];
+  final ihNames = [for (var j = 0; j < k; j++) fresh('__wf_ih')];
+  final qNames = [for (var j = 0; j < k; j++) fresh('__wf_q')];
+  final accMotiveNames = [for (var j = 0; j < k; j++) fresh('__wf_v')];
+  final yNames = [for (var j = 0; j < k; j++) fresh('__wf_y')];
+  final argBinderNames = <Map<String, String>>[
+    for (var j = 0; j < k; j++)
+      {for (final p in argParams[j]) p.$1: fresh('__wf_${p.$1}')},
+  ];
+
+  final initialCurrent = <String, SExpr>{
+    for (final p in kind.params)
+      p.$1:
+          componentLevel.containsKey(p.$1)
+              ? _encId(xNames[componentLevel[p.$1]!])
+              : _encId(argBinderNames[k - 1][p.$1]!),
+  };
+  final rewriter = _GeneralLexEncodingRewriter(
+    kind: kind,
+    componentNames: names,
+    componentLevel: componentLevel,
+    levelArgParamNames: [
+      for (final params in argParams) [for (final p in params) p.$1],
+    ],
+    ihNames: ihNames,
+    initialBound: {for (final tp in kind.typeParams) tp.name},
+  );
+  final rewrittenBody = rewriter.rewrite(kind.body, initialCurrent);
+
+  const required = <String>[
+    'Acc',
+    'Nat',
+    'ltRel',
+    'natWf',
+    'eqSelf',
+    'Lt',
+    'ltSucc',
+    'ltTrans',
+  ];
+  for (final name in required) {
+    if (topEnv.spanOf(name) == null) {
+      throw DecreasesLibraryMissing(kind.name, name, kind.params[0].$2.span);
+    }
+  }
+
+  SExpr piArgs(int level, SExpr result) {
+    var term = result;
+    final params = argParams[level];
+    for (var i = params.length - 1; i >= 0; i--) {
+      final p = params[i];
+      term = _encPi(argBinderNames[level][p.$1]!, p.$2, term);
+    }
+    return term;
+  }
+
+  SExpr buildLevel(int level, SExpr index, List<SExpr> args) {
+    final motive = _encLam(
+      qNames[level],
+      _encId('Nat'),
+      _encLam(
+        accMotiveNames[level],
+        _encApply(_encId('Acc'), [
+          _encId('Nat'),
+          _encId('ltRel'),
+          _encId(qNames[level]),
+        ]),
+        piArgs(level, kind.returnType),
+      ),
+    );
+    final accessorType = _encPi(
+      yNames[level],
+      _encId('Nat'),
+      _encArrow(
+        _encLt(_encId(yNames[level]), _encId(xNames[level])),
+        _encApply(_encId('Acc'), [
+          _encId('Nat'),
+          _encId('ltRel'),
+          _encId(yNames[level]),
+        ]),
+      ),
+    );
+    final ihType = _encPi(
+      yNames[level],
+      _encId('Nat'),
+      _encArrow(
+        _encLt(_encId(yNames[level]), _encId(xNames[level])),
+        piArgs(level, kind.returnType),
+      ),
+    );
+    SExpr stepBody;
+    if (level == k - 1) {
+      stepBody = rewrittenBody;
+    } else {
+      final innerIndexName = argBinderNames[level][names[level + 1]]!;
+      final innerIndex = _encId(innerIndexName);
+      final innerArgs = [
+        for (final p in argParams[level + 1])
+          _encId(argBinderNames[level][p.$1]!),
+      ];
+      stepBody = buildLevel(level + 1, innerIndex, innerArgs);
+    }
+    var step = stepBody;
+    for (var i = argParams[level].length - 1; i >= 0; i--) {
+      final p = argParams[level][i];
+      step = _encLam(argBinderNames[level][p.$1]!, p.$2, step);
+    }
+    step = _encLam(ihNames[level], ihType, step);
+    step = _encLam(accNames[level], accessorType, step);
+    step = _encLam(xNames[level], _encId('Nat'), step);
+    return _encApply(_encDot('Acc', 'rect'), [
+      _encId('Nat'),
+      _encId('ltRel'),
+      motive,
+      index,
+      step,
+      _encApply(_encId('natWf'), [index]),
+      ...args,
+    ]);
+  }
+
+  final wrapper = buildLevel(0, _encId(names[0]), [
+    for (final p in argParams[0]) _encId(p.$1),
+  ]);
+
+  return (
+    kind: SFunKind(
+      kind.name,
+      kind.typeParams,
+      kind.params,
+      kind.returnType,
+      wrapper,
+      isOpaque: kind.isOpaque,
+      paramSpans: kind.paramSpans,
+      levelParams: kind.levelParams,
+    ),
+    obligations: const <_CallObligation>[],
+    encoding: 'well-founded',
+    nestedMeasuredMatch: false,
+  );
+}
+
+final class _GeneralLexState {
+  final Map<String, SExpr> current;
+  final Map<String, List<String>> ancestors;
+  final Map<String, String> binderComponent;
+  final Set<String> bound;
+
+  const _GeneralLexState({
+    required this.current,
+    required this.ancestors,
+    required this.binderComponent,
+    required this.bound,
+  });
+
+  _GeneralLexState copyWith({
+    Map<String, SExpr>? current,
+    Map<String, List<String>>? ancestors,
+    Map<String, String>? binderComponent,
+    Set<String>? bound,
+  }) => _GeneralLexState(
+    current: current ?? this.current,
+    ancestors: ancestors ?? this.ancestors,
+    binderComponent: binderComponent ?? this.binderComponent,
+    bound: bound ?? this.bound,
+  );
+}
+
+/// Rewrites a plain k-ary `Nat` lexicographic body for the static nested
+/// `Acc.rect` encoding. Recursive calls select the induction hypothesis for
+/// the first component whose argument is a strict sub-term of the current
+/// component; earlier components must be passed unchanged.
+final class _GeneralLexEncodingRewriter {
+  final SFunKind kind;
+  final List<String> componentNames;
+  final Map<String, int> componentLevel;
+  final List<List<String>> levelArgParamNames;
+  final List<String> ihNames;
+  final Set<String> initialBound;
+
+  _GeneralLexEncodingRewriter({
+    required this.kind,
+    required this.componentNames,
+    required this.componentLevel,
+    required this.levelArgParamNames,
+    required this.ihNames,
+    required this.initialBound,
+  });
+
+  SExpr rewrite(SExpr body, Map<String, SExpr> initialCurrent) => _walk(
+    body,
+    _GeneralLexState(
+      current: initialCurrent,
+      ancestors: const <String, List<String>>{},
+      binderComponent: const <String, String>{},
+      bound: initialBound,
+    ),
+  );
+
+  _GeneralLexState _bind(_GeneralLexState state, String name) {
+    if (name == '_') return state;
+    final ancestors = <String, List<String>>{
+      for (final entry in state.ancestors.entries)
+        entry.key: [
+          for (final b in entry.value)
+            if (b != name) b,
+        ],
+    };
+    final binderComponent = {...state.binderComponent}..remove(name);
+    return state.copyWith(
+      ancestors: ancestors,
+      binderComponent: binderComponent,
+      bound: {...state.bound, name},
+    );
+  }
+
+  SExpr _walk(SExpr expr, _GeneralLexState state) {
+    switch (expr.kind) {
+      case SIdentKind(:final name):
+        if (state.bound.contains(name)) return expr;
+        return state.current[name] ?? expr;
+      case SLevelAppKind(:final target, :final levels):
+        return SExpr(SLevelAppKind(_walk(target, state), levels), expr.span);
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+        return expr;
+      case SDotKind(:final qualifier, :final name):
+        return SExpr(SDotKind(_walk(qualifier, state), name), expr.span);
+      case SAppKind():
+        final (head, args) = _flattenApp(expr);
+        return _walkApp(head, args, state);
+      case SEqKind(:final lhs, :final rhs):
+        return SExpr(SEqKind(_walk(lhs, state), _walk(rhs, state)), expr.span);
+      case SAppendKind(:final lhs, :final rhs):
+        return SExpr(
+          SAppendKind(_walk(lhs, state), _walk(rhs, state)),
+          expr.span,
+        );
+      case SLamKind(
+        :final param,
+        :final domain,
+        :final body,
+        :final icit,
+        :final paramSpan,
+      ):
+        final newDomain = domain == null ? null : _walk(domain, state);
+        return SExpr(
+          SLamKind(
+            param,
+            newDomain,
+            _walk(body, _bind(state, param)),
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SPiKind(
+        :final param,
+        :final domain,
+        :final codomain,
+        :final icit,
+        :final paramSpan,
+      ):
+        final newDomain = _walk(domain, state);
+        final newCodomain =
+            param == null
+                ? _walk(codomain, state)
+                : _walk(codomain, _bind(state, param));
+        return SExpr(
+          SPiKind(
+            param,
+            newDomain,
+            newCodomain,
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SLetKind(
+        :final param,
+        :final domain,
+        :final bound,
+        :final body,
+        :final isRec,
+        :final paramSpan,
+      ):
+        final newDomain = domain == null ? null : _walk(domain, state);
+        final boundState = isRec ? _bind(state, param) : state;
+        final newBound = _walk(bound, boundState);
+        return SExpr(
+          SLetKind(
+            param,
+            newDomain,
+            newBound,
+            _walk(body, _bind(state, param)),
+            isRec: isRec,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        return _walkMatch(scrutinee, motive, cases, state, expr.span);
+      case SQuotKind(:final carrier, :final relation):
+        return SExpr(
+          SQuotKind(_walk(carrier, state), _walk(relation, state)),
+          expr.span,
+        );
+      case SQuotMkKind(:final arg):
+        return SExpr(SQuotMkKind(_walk(arg, state)), expr.span);
+      case SQuotLiftKind(:final fn, :final proof):
+        return SExpr(
+          SQuotLiftKind(_walk(fn, state), _walk(proof, state)),
+          expr.span,
+        );
+      case SQuotSoundKind(:final proof):
+        return SExpr(SQuotSoundKind(_walk(proof, state)), expr.span);
+      case SQuotIndKind(:final proof):
+        return SExpr(SQuotIndKind(_walk(proof, state)), expr.span);
+      case SCalcHoleKind():
+        return expr;
+      case SCalcKind(:final steps):
+        return SExpr(
+          SCalcKind([
+            for (final step in steps)
+              SCalcStep(
+                _walk(step.lhs, state),
+                _walk(step.rhs, state),
+                _walk(step.proof, state),
+                step.span,
+              ),
+          ]),
+          expr.span,
+        );
+      case SIntersectionKind(:final constraints):
+        return SExpr(
+          SIntersectionKind([
+            for (final constraint in constraints) _walk(constraint, state),
+          ]),
+          expr.span,
+        );
+      case SByKind():
+        throw const _MeasureEncodingUnsupported(
+          'the lexicographic encoder does not rewrite a `by` block',
+        );
+    }
+  }
+
+  SExpr _walkMatch(
+    SExpr scrutinee,
+    SExpr? motive,
+    List<SMatchCaseArm> cases,
+    _GeneralLexState state,
+    DoxaSpan span,
+  ) {
+    final sk = scrutinee.kind;
+    if (sk is SIdentKind) {
+      final name = sk.name;
+      if (!state.bound.contains(name) && componentLevel.containsKey(name)) {
+        return _walkComponentMatch(
+          name,
+          scrutineeName: name,
+          direct: true,
+          scrutinee: scrutinee,
+          motive: motive,
+          cases: cases,
+          state: state,
+          span: span,
+        );
+      }
+      final target = state.binderComponent[name];
+      if (target != null) {
+        return _walkComponentMatch(
+          target,
+          scrutineeName: name,
+          direct: false,
+          scrutinee: scrutinee,
+          motive: motive,
+          cases: cases,
+          state: state,
+          span: span,
+        );
+      }
+    }
+    final newScrutinee = _walk(scrutinee, state);
+    final newMotive = motive == null ? null : _walk(motive, state);
+    final newCases = <SMatchCaseArm>[];
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(
+          :final ctor,
+          :final binders,
+          :final body,
+          span: final armSpan,
+        ):
+          var armState = state;
+          for (final binder in binders) {
+            armState = _bind(armState, binder);
+          }
+          newCases.add(
+            SMatchCase(ctor, binders, _walk(body, armState), armSpan),
+          );
+        case SWildcardCase(:final body, span: final armSpan):
+          newCases.add(SWildcardCase(_walk(body, state), armSpan));
+      }
+    }
+    return SExpr(SMatchKind(newScrutinee, newMotive, newCases), span);
+  }
+
+  SExpr _walkComponentMatch(
+    String component, {
+    required String scrutineeName,
+    required bool direct,
+    required SExpr scrutinee,
+    required SExpr? motive,
+    required List<SMatchCaseArm> cases,
+    required _GeneralLexState state,
+    required DoxaSpan span,
+  }) {
+    final newScrutinee = direct ? state.current[component]! : scrutinee;
+    final newMotive = motive == null ? null : _walk(motive, state);
+    final newCases = <SMatchCaseArm>[];
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(
+          :final ctor,
+          :final binders,
+          :final body,
+          span: final armSpan,
+        ):
+          if (ctor == 'zero' && binders.isEmpty) {
+            final next = _refineZero(state, component, scrutineeName, direct);
+            newCases.add(SMatchCase(ctor, binders, _walk(body, next), armSpan));
+          } else if (ctor == 'succ' && binders.length == 1) {
+            final binder = binders.single;
+            if (binder == '_') {
+              newCases.add(
+                SMatchCase(ctor, binders, _walk(body, state), armSpan),
+              );
+            } else {
+              final next = _refineSucc(
+                state,
+                component,
+                scrutineeName,
+                binder,
+                direct,
+              );
+              newCases.add(
+                SMatchCase(ctor, binders, _walk(body, next), armSpan),
+              );
+            }
+          } else if (ctor == 'zero' || ctor == 'succ') {
+            throw _MeasureEncodingUnsupported(
+              'the lexicographic encoder cannot refine the `$ctor` arm of '
+              'component `$component`',
+            );
+          } else {
+            throw _MeasureEncodingUnsupported(
+              'the lexicographic encoder supports Nat matches on component '
+              '`$component`, not `$ctor`',
+            );
+          }
+        case SWildcardCase(:final body, span: final armSpan):
+          newCases.add(SWildcardCase(_walk(body, state), armSpan));
+      }
+    }
+    return SExpr(SMatchKind(newScrutinee, newMotive, newCases), span);
+  }
+
+  _GeneralLexState _refineZero(
+    _GeneralLexState state,
+    String component,
+    String scrutineeName,
+    bool direct,
+  ) {
+    final form = _encId('zero');
+    if (direct) {
+      final oldAncestors = state.ancestors[component] ?? const <String>[];
+      final binderComponent = {...state.binderComponent};
+      for (final binder in oldAncestors) {
+        binderComponent.remove(binder);
+      }
+      return state.copyWith(
+        current: {...state.current, component: form},
+        ancestors: {...state.ancestors, component: const <String>[]},
+        binderComponent: binderComponent,
+      );
+    }
+    return state.copyWith(
+      current: {
+        ...state.current,
+        component: _substSurfaceIdent(
+          state.current[component]!,
+          scrutineeName,
+          form,
+        ),
+      },
+    );
+  }
+
+  _GeneralLexState _refineSucc(
+    _GeneralLexState state,
+    String component,
+    String scrutineeName,
+    String binder,
+    bool direct,
+  ) {
+    final form = _encApply(_encId('succ'), [_encId(binder)]);
+    final next = _bind(state, binder);
+    if (direct) {
+      final oldAncestors = next.ancestors[component] ?? const <String>[];
+      final binderComponent = {...next.binderComponent};
+      for (final old in oldAncestors) {
+        binderComponent.remove(old);
+      }
+      binderComponent[binder] = component;
+      return next.copyWith(
+        current: {...next.current, component: form},
+        ancestors: {
+          ...next.ancestors,
+          component: [binder],
+        },
+        binderComponent: binderComponent,
+      );
+    }
+    final current = _substSurfaceIdent(
+      next.current[component]!,
+      scrutineeName,
+      form,
+    );
+    final ancestors = [
+      ...(next.ancestors[component] ?? const <String>[]),
+      binder,
+    ];
+    return next.copyWith(
+      current: {...next.current, component: current},
+      ancestors: {...next.ancestors, component: ancestors},
+      binderComponent: {...next.binderComponent, binder: component},
+    );
+  }
+
+  SExpr _walkApp(SExpr head, List<SExpr> args, _GeneralLexState state) {
+    final headKind = head.kind;
+    final isSelf =
+        headKind is SIdentKind &&
+        headKind.name == kind.name &&
+        !state.bound.contains(kind.name);
+    if (!isSelf) {
+      return _encApply(_walk(head, state), [
+        for (final arg in args) _walk(arg, state),
+      ]);
+    }
+    final explicitTypes = _explicitTypeParamCount(kind);
+    if (explicitTypes > 0 &&
+        args.length == explicitTypes + kind.params.length) {
+      throw const _MeasureEncodingUnsupported(
+        'explicit type arguments are not supported in a lexicographic measure',
+      );
+    }
+    if (args.length != kind.params.length) {
+      throw const _MeasureEncodingUnsupported(
+        'the recursive call does not pass every value parameter',
+      );
+    }
+    final paramArgs = <String, SExpr>{
+      for (var i = 0; i < kind.params.length; i++) kind.params[i].$1: args[i],
+    };
+    int? decreasedLevel;
+    for (var j = 0; j < componentNames.length; j++) {
+      final component = componentNames[j];
+      final arg = paramArgs[component]!;
+      final argKind = arg.kind;
+      if (argKind is SIdentKind) {
+        final name = argKind.name;
+        if (name == component && !state.bound.contains(component)) continue;
+        final ancestors = state.ancestors[component] ?? const <String>[];
+        if (ancestors.contains(name)) {
+          decreasedLevel = j;
+          break;
+        }
+      }
+      throw _MeasureEncodingUnsupported(
+        'the lexicographic encoder cannot classify the `$component` '
+        'argument of this recursive call',
+      );
+    }
+    if (decreasedLevel == null) {
+      throw const _MeasureEncodingUnsupported(
+        'the lexicographic encoder found no decreasing component',
+      );
+    }
+    final rewrittenArgs = [for (final arg in args) _walk(arg, state)];
+    final rewrittenByParam = <String, SExpr>{
+      for (var i = 0; i < kind.params.length; i++)
+        kind.params[i].$1: rewrittenArgs[i],
+    };
+    final component = componentNames[decreasedLevel];
+    final binder = (paramArgs[component]!.kind as SIdentKind).name;
+    final ancestors = state.ancestors[component]!;
+    final proof = _generalLtProof(binder, ancestors);
+    final indexArg = rewrittenByParam[component]!;
+    final remaining = [
+      for (final p in levelArgParamNames[decreasedLevel]) rewrittenByParam[p]!,
+    ];
+    return _encApply(_encId(ihNames[decreasedLevel]), [
+      indexArg,
+      proof,
+      ...remaining,
+    ]);
+  }
+
+  SExpr _generalLtProof(String binder, List<String> ancestors) {
+    final index = ancestors.indexOf(binder);
+    if (index < 0) {
+      throw _MeasureEncodingUnsupported(
+        'the lexicographic encoder cannot build a decrease proof for `$binder`',
+      );
+    }
+    final depth = index + 1;
+    final call = _encId(binder);
+    var proof = _encApply(_encId('ltSucc'), [call]);
+    var target = _encApply(_encId('succ'), [call]);
+    for (var k = 1; k < depth; k++) {
+      final next = _encApply(_encId('succ'), [target]);
+      proof = _encApply(_encId('ltTrans'), [
+        call,
+        target,
+        next,
+        proof,
+        _encApply(_encId('ltSucc'), [target]),
+      ]);
+      target = next;
+    }
+    return proof;
+  }
 }
 
 /// The motive and binder names of the inner recursor over the second measure.
@@ -16842,12 +17754,55 @@ final class _MeasureEncodingRewriter {
   /// The binders in scope at the block's call site.
   List<String> obligationBinders = const [];
 
+  /// One obligation per recursive call site, in source order.
+  final List<_CallObligation> callObligations = <_CallObligation>[];
+
   /// Whether `_recursorMatch` lowered a nested match on the measured
   /// parameter to a dependent `Nat.rec` or `Nat.ind`.
   bool nestedMeasuredMatch = false;
 
   /// The number of recursive call sites the rewriter lowered.
   int get callSites => _callSites;
+
+  SByKind? get _proofByKind =>
+      proofBlock != null && proofBlock!.kind is SByKind
+          ? proofBlock!.kind as SByKind
+          : null;
+
+  bool get _proofIsLabelled => _proofByKind?.hasArmLabels ?? false;
+
+  int? _armIndexForCall(int callIndex) {
+    if (!_proofIsLabelled) return null;
+    final labels = _proofByKind!.armLabels!;
+    for (var i = 0; i < labels.length; i++) {
+      if (labels[i] == 'call_$callIndex') return i;
+    }
+    return null;
+  }
+
+  DoxaSpan _proofSpanForCall(int callIndex) {
+    final armIndex = _armIndexForCall(callIndex);
+    final byKind = _proofByKind;
+    if (armIndex != null &&
+        byKind != null &&
+        byKind.armSpans != null &&
+        armIndex < byKind.armSpans!.length) {
+      return byKind.armSpans![armIndex];
+    }
+    return proofBlock!.span;
+  }
+
+  SExpr _proofExprForCall(int callIndex) {
+    if (!_proofIsLabelled) return proofBlock!;
+    final armIndex = _armIndexForCall(callIndex);
+    if (armIndex == null) return proofBlock!;
+    final byKind = _proofByKind!;
+    final armSpan =
+        byKind.armSpans != null && armIndex < byKind.armSpans!.length
+            ? byKind.armSpans![armIndex]
+            : proofBlock!.span;
+    return SExpr(SByKind([byKind.steps[armIndex]]), armSpan);
+  }
 
   _MeasureEncodingRewriter({
     required this.kind,
@@ -17420,6 +18375,7 @@ final class _MeasureEncodingRewriter {
     }
     if (proofBlock != null) {
       _callSites++;
+      final callIndex = _callSites;
       final paramSubst = {
         for (var i = 0; i < kind.params.length; i++) kind.params[i].$1: args[i],
       };
@@ -17428,13 +18384,24 @@ final class _MeasureEncodingRewriter {
         state.refinements,
       );
       final currentMeasure = _substSurfaceDeep(measureExpr, state.refinements);
-      obligationText =
+      final baseObligation =
           'Lt ${_measureText(callMeasure)} ${_measureText(currentMeasure)}';
+      obligationText = baseObligation;
       obligationBinders = state.bound.toList()..sort();
+      callObligations.add(
+        _CallObligation(
+          _proofIsLabelled
+              ? 'call_$callIndex: $baseObligation'
+              : baseObligation,
+          obligationBinders,
+          _proofSpanForCall(callIndex),
+        ),
+      );
+      final proofExpr = _proofExprForCall(callIndex);
       final rewrittenArgs = [for (final arg in args) _walk(arg, state)];
       final proof = _transport(
         callMeasure,
-        proofBlock!,
+        proofExpr,
         currentMeasure,
         eqExpr: _refinedEq(state),
       );
