@@ -21,7 +21,10 @@ project is ready.
   `encoding: "well-founded"`, no core recursion group or metadata, the same
   evaluated values including `holdB one one == zero`, and the independent
   checker accepts the exported definition. Unsupported tuple shapes such as a
-  body `by` block or a dependent return type keep the guarded recursive path.
+  Prop- or SProp-sorted result tuple, a dependent return or parameter type, a
+  body `by` block, or an unclassified call shape keep the guarded recursive
+  path. A non-Nat measure component requires a `using` pair and is rejected
+  rather than guarded until the general relation encoder lands.
 - Add the labelled multiple-call-site `decreasing_by` syntax
   `call_1 => <tactic sequence> | call_2 => ...`. Call sites receive stable
   names `call_1`, `call_2`, ... in source order over every fully applied

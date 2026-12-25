@@ -2025,12 +2025,16 @@ The generated term is a non-recursive `Acc.rect` application, so it unfolds
 normally. The source imports `proofs.doxa` for `Acc`, `natWf`, `ltRel`,
 `ltSucc`, and `ltTrans`. A multi-component tuple with a `decreasing_by` block
 is rejected because a block needs a single measure component. A non-Nat
-parameter, a dependent return type, a `by` block in the body, and a call shape
-the general Nat lexicographic encoder cannot classify keep the guarded path.
-These limits describe current behavior. General non-Nat relations, dependent
-motives, measured mutual blocks, and recursion-aware tactics remain open in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; independent-checker
-recursion verification is item 12.
+measure component requires a `using (R, W)` pair; without one it is rejected
+with `DecreasesUnsupportedMeasure`, and explicit `using` clauses are not yet
+accepted end to end, so non-Nat components are rejected rather than guarded
+until the general relation encoder lands. A Prop- or SProp-sorted result
+tuple, a dependent return type or parameter type, a `by` block in the body,
+and a call shape the general Nat lexicographic encoder cannot classify keep
+the guarded path. These limits describe current behavior. General non-Nat
+relations, dependent motives, measured mutual blocks, and recursion-aware
+tactics remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5;
+independent-checker recursion verification is item 12.
 
 ---
 

@@ -373,5 +373,29 @@ val nested_zero_two: Eq Nat (nested zero two) one := refl one
 ''');
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
+
+    test('Prop-sorted result tuples stay on the guarded path', () {
+      final r = _run('''
+$_proofImports
+fun propTuple(a: Nat, b: Nat, c: Nat): Eq Nat zero zero
+  decreases (a, b, c) := match a {
+  case zero => refl zero
+  case succ a_ => propTuple a_ b c
+}
+fun propReordered(a: Nat, b: Nat): Eq Nat zero zero
+  decreases (b, a) := match a {
+  case zero => match b {
+    case zero => refl zero
+    case succ b_ => propReordered a b_
+  }
+  case succ a_ => propReordered a_ b
+}
+fun propPair(m: Nat, n: Nat): Eq Nat zero zero decreases (m, n) := match m {
+  case zero => refl zero
+  case succ m_ => propPair m_ n
+}
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
   });
 }

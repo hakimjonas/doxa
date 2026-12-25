@@ -16184,6 +16184,12 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
       'mention the measured parameters',
     );
   }
+  if (!_resultFitsType0AccRectMotive(topEnv, kind)) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports result types that fit the '
+      'Type 0 Acc.rect motive',
+    );
+  }
   _checkMeasuredRecursion(kind, names);
 
   final used =
@@ -16337,6 +16343,32 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
   );
 }
 
+/// Whether the declaration's result type fits the `Type 0` motive of the
+/// current `Acc.rect` eliminator.
+///
+/// `Prop`- and `SProp`-sorted results, like higher-universe results, do not
+/// fit the current `Type 0` motive; the lexicographic encoders reject those
+/// shapes as unsupported so the guarded recursive path stays reachable.
+bool _resultFitsType0AccRectMotive(TopEnv topEnv, SFunKind kind) {
+  final metas = MetaContext();
+  metas.levelParams = List<String>.unmodifiable(kind.levelParams);
+  final decl = _buildMeasureScopeState(
+    topEnv,
+    metas,
+    kind,
+    includeValueParams: true,
+  );
+  try {
+    final (_, rawResultSort) = _inferExpr(decl.state, kind.returnType);
+    final resultSort = _forceMeasureValue(decl.state, rawResultSort);
+    return resultSort is VType &&
+        levelEq(normalizeLevel(resultSort.level), lZero);
+  } on UnresolvedName catch (e) {
+    if (e.name != kind.name) rethrow;
+    return false;
+  }
+}
+
 /// Elaborate a plain k-ary `Nat` lexicographic measure (`k >= 2`) into a
 /// static nesting of `Acc.rect` recursors.
 ///
@@ -16398,6 +16430,12 @@ _EncodedFun _encodeGeneralLexFun(TopEnv topEnv, SFunKind kind) {
     throw const _MeasureEncodingUnsupported(
       'the lexicographic encoder supports a return type that does not '
       'mention the value parameters',
+    );
+  }
+  if (!_resultFitsType0AccRectMotive(topEnv, kind)) {
+    throw const _MeasureEncodingUnsupported(
+      'the lexicographic encoder supports result types that fit the '
+      'Type 0 Acc.rect motive',
     );
   }
   _checkMeasuredRecursion(kind, names);

@@ -42,6 +42,26 @@ fun guardedBy(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case succ m_ => guardedBy m_ n
 }
 
+fun propTuple(a: Nat, b: Nat, c: Nat): Eq Nat zero zero
+  decreases (a, b, c) := match a {
+  case zero => refl zero
+  case succ a_ => propTuple a_ b c
+}
+
+fun propReordered(a: Nat, b: Nat): Eq Nat zero zero
+  decreases (b, a) := match a {
+  case zero => match b {
+    case zero => refl zero
+    case succ b_ => propReordered a b_
+  }
+  case succ a_ => propReordered a_ b
+}
+
+fun propPair(m: Nat, n: Nat): Eq Nat zero zero decreases (m, n) := match m {
+  case zero => refl zero
+  case succ m_ => propPair m_ n
+}
+
 val one: Nat := succ zero
 val two: Nat := succ one
 val five: Nat := succ (succ (succ two))
@@ -173,5 +193,19 @@ void main() {
     expect(guardedBy.recArity, isNotNull);
     expect(guardedBy.terminationEncoding, isNull);
     expect(_termHead(guardedBy.term), isNot(const TTop('Acc.rect')));
+  });
+
+  test('Prop-sorted result tuples stay on the guarded path', () {
+    for (final name in ['propTuple', 'propReordered', 'propPair']) {
+      final binding = env.bindings.firstWhere((b) => b.name == name);
+      expect(binding.recDecreasingArg, isNotNull, reason: name);
+      expect(binding.recArity, isNotNull, reason: name);
+      expect(binding.terminationEncoding, isNull, reason: name);
+      expect(
+        _termHead(binding.term),
+        isNot(const TTop('Acc.rect')),
+        reason: name,
+      );
+    }
   });
 }

@@ -102,9 +102,13 @@ tuples, with export encoding `well-founded`. `holdB` uses that path and has no
 core recursion metadata or group. Named multiple-call-site `decreasing_by`
 arms (`call_1`, `call_2`, ...) are parsed, formatted, validated, and selected
 for the single-measure Nat encoder, and direct proof-block self-references are
-rejected with `RecursionInTacticBlock`. General non-Nat relations, dependent
-motives, the final removal of the ordinary guarded measured fallback, measured
-mutual blocks, and recursion-aware `auto`/`omega` remain open.
+rejected with `RecursionInTacticBlock`. Prop/SProp-sorted result tuples,
+dependent return or parameter types, body `by` blocks, and unclassified call
+shapes stay on the guarded path; non-Nat measure components require `using`
+and are rejected until the general relation encoder lands. General non-Nat
+relations, dependent motives, the final removal of the ordinary guarded
+measured fallback, measured mutual blocks, and recursion-aware `auto`/`omega`
+remain open.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
 `_encodeGeneralLexFun`, `_GeneralLexEncodingRewriter`);

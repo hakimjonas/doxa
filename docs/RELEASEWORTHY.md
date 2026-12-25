@@ -126,7 +126,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-25)
 
-Verified on 2026-12-25: kernel 1302 tests, tooling 1171 tests, checker 159
+Verified on 2026-12-25: kernel 1303 tests, tooling 1172 tests, checker 159
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
@@ -326,8 +326,11 @@ tuples of any arity are encoded automatically: the in-order two-parameter
 shape `decreases (m, n)` keeps `lexicographic-tuple`, and reordered,
 later-parameter, and subset tuples use `well-founded`
 (`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`); a tuple
-the general Nat lex encoder does not express keeps the guarded recursive path.
-Direct proof-block self-references are rejected with
+the general Nat lex encoder does not express keeps the guarded recursive path
+(Prop- or SProp-sorted result tuples, dependent return or parameter types, a
+body `by` block, or an unclassified call shape). A non-Nat measure component
+requires `using` and is rejected rather than guarded until the general
+relation encoder lands. Direct proof-block self-references are rejected with
 `RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
 decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive

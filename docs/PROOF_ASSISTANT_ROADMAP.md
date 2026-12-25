@@ -32,8 +32,8 @@ roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1302 | `cd doxa && dart test` |
-| Tooling tests | 1171 | `cd doxa_tooling && dart test` |
+| Kernel tests | 1303 | `cd doxa && dart test` |
+| Tooling tests | 1172 | `cd doxa_tooling && dart test` |
 | Checker tests | 159 | `cd doxa_checker && dart test` |
 | Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
 | Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
@@ -68,8 +68,10 @@ decision, and the nested pure `sub` measure lowered to the recursor are
 delivered. Plain named Nat lexicographic tuples of any arity are encoded
 automatically: the in-order two-parameter shape keeps `lexicographic-tuple` and
 the other shapes use the general `well-founded` path, including `holdB`; a
-tuple the general Nat lex encoder does not express keeps the guarded recursive
-path. Direct proof-block self-references are rejected with
+tuple the general Nat lex encoder does not express (Prop/SProp-sorted result,
+dependent return or parameter type, body `by` block, or unclassified call
+shape) keeps the guarded recursive path. Direct proof-block self-references
+are rejected with
 `RecursionInTacticBlock`. The guarded unfolding forces a lazy value
 in the decreasing slot to weak head normal form before the canonical test, so
 the `divBySub` decrease proof, whose head is `ltTrans`, computes; a neutral or
@@ -394,7 +396,7 @@ of `docs/SPEC_COVERAGE.md`.
 |---|---|---|
 | Different mutual-block parameter telescopes: a block whose members do not share one parameter telescope gets no combined heads; a per-member parameter form is an owner decision. | Documented limit | `docs/SPEC_COVERAGE.md` "Gaps"; `doxa_tooling/test/mutual_data_test.dart` |
 | Full higher-order unification outside the Miller pattern fragment. | Principled undecidable boundary | `docs/KERNEL_AUDIT_2026-09-22.md` section 4.1; `docs/KERNEL_INVARIANTS.md`; [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 2 |
-| Automated lexicographic tuple encoding beyond plain named Nat parameters: general non-Nat relations, dependent motives, a tuple with a multi-component `decreasing_by` block, and call shapes the general Nat lex encoder does not classify remain limits. Plain named Nat tuples of any arity, including reordered, later-parameter, and subset tuples, encode automatically (`well-founded`), with the in-order two-parameter shape keeping `lexicographic-tuple`; `holdB` is encoded without core recursion metadata. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`, `_encodeGeneralLexFun`); `doxa/test/wf_lex_test.dart`; `doxa/test/general_lex_test.dart` |
+| Automated lexicographic tuple encoding beyond plain named Nat parameters: general non-Nat relations, dependent motives, a tuple with a multi-component `decreasing_by` block, and call shapes the general Nat lex encoder does not classify remain limits. Plain named Nat tuples of any arity, including reordered, later-parameter, and subset tuples, encode automatically (`well-founded`), with the in-order two-parameter shape keeping `lexicographic-tuple`; `holdB` is encoded without core recursion metadata. Prop/SProp-sorted result tuples, dependent return or parameter types, body `by` blocks, and unclassified call shapes stay on the guarded path; non-Nat measure components require `using` and are rejected rather than guarded until the general relation encoder lands. | Documented limit | `doxa/lib/src/elab.dart` (`_encodeLexFun`, `_encodeGeneralLexFun`); `doxa/test/wf_lex_test.dart`; `doxa/test/general_lex_test.dart` |
 | Mutual recursion blocks: a measured member may not join a mutual block. | Documented limit | `SPEC.md:353-354`; `doxa_tooling/test/wf_recursion_test.dart` |
 | Measure automation boundaries: without a block the encoder synthesizes only a value parameter or a sum `p + q` of two Nat parameters; a compound `sub m n` measure needs a `decreasing_by` block; the single-measure Nat encoder supports multiple call sites through labelled `call_1`..`call_N` arms (an unlabelled block supports one call site) and a nested match lowered to a two-arm Nat recursor; direct proof-block self-references are rejected with `RecursionInTacticBlock`; `auto` and `omega` are not yet recursion-aware; guarded evaluation unfolds only when the first measured parameter is a constructor and stays stuck on a neutral parameter. | Documented limit | `SPEC.md:337-367`, `SPEC.md:382-388`, `SPEC.md:544-557`; `doxa_tooling/test/wf_recursion_test.dart`; `doxa_tooling/test/wf_named_arms_test.dart`; `doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_lex_test.dart`; `doxa/test/wf_nested_sub_test.dart`; `doxa/test/vfun_lazy_dec_test.dart` |
 | Quotient and Eq universe boundaries: delivered as item 6b. The prelude declares `Eq.{u}[A: Type (u)] : A -> A -> Prop`; `Eq` works at each carrier sort and the derived `Eq.rec`/`Eq.rect` carry the level parameter. `Quot(A, R)` preserves the carrier's sort over `Type n`, `Prop`, and `SProp`; `mk` works at each sort; `lift` requires a `Type`-sorted result at any level and uses `Eq` at the result sort's level; `Quot.sound` works on `Type`-sorted quotients at every level and has no statement on `Prop`- or `SProp`-sorted quotients; `Quot.ind` eliminates into `Prop` and accepts `Prop` and `SProp` carriers. The `quot` and `quotMk` tags carry the quotient's sort. | Delivered | `doxa_stdlib/lib/stdlib/prelude.doxa`; `doxa/test/quotient_test.dart`; `doxa_tooling/test/quotient_surface_test.dart`; `doxa_tooling/test/prelude_sync_test.dart`; `doxa_checker/test/checker_test.dart`; `docs/CORE.md` section 2.4; `docs/RELEASE_NOTES.md` "Known limitations"; the quotient row in `docs/SPEC_COVERAGE.md` |

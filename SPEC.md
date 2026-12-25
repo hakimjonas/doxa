@@ -391,9 +391,13 @@ group. Both encoders check for `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`,
 binding is a diagnostic. The `ack` example above is encoded with
 `lexicographic-tuple`. A multi-component tuple with a `decreasing_by` block is
 rejected with `DecreasesUnsupportedMeasure` because a block needs a single
-measure component. A non-Nat parameter, a dependent return type, a `by` block
-in the body, and a call shape the general Nat lexicographic encoder cannot
-classify keep the guarded recursive path.
+measure component. A non-Nat measure component requires a `using (R, W)` pair;
+without one it is rejected with `DecreasesUnsupportedMeasure`, and explicit
+`using` clauses are not yet accepted end to end, so non-Nat components are
+rejected rather than guarded until the general relation encoder lands. A
+Prop- or SProp-sorted result tuple, a dependent return type or parameter type,
+a `by` block in the body, and a call shape the general Nat lexicographic
+encoder cannot classify keep the guarded recursive path.
 
 The measure names value parameters only. A call whose decreasing argument is an
 arithmetic term such as `sub m n` is rejected, because the checker tracks
