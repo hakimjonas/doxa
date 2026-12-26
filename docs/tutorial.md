@@ -2056,11 +2056,20 @@ indexed families. Constructor arms bind their constructor arguments and refine
 the measure from the constructor form and result indices; a wildcard arm
 expands from the data declaration's constructor set. Explicit recursor
 applications are read with the data declaration's parameter count, index count,
-method order, and constructor argument counts: constructor-argument method
-binders are refined strict subterms, induction-hypothesis binders are proof
-context without counting as strict subterms, and a recursive call in a recursor
-motive or function return type is rejected. A call through a method binder that
-automatic descent cannot prove gets a named obligation.
+method order, and constructor argument counts. A recursor whose scrutinee is a
+tracked sub-measure binder is lowered with the same constructor refinement,
+ancestor tracking, and equality transport as match lowering. When no method
+references its induction-hypothesis binder, constructor-argument method
+binders are refined strict subterms and induction-hypothesis binders are proof
+context without counting as strict subterms. When a method references its
+induction-hypothesis binder, the original recursor and hypothesis type are
+kept: calls through the hypothesis are named obligations, and a method that
+also recurses on a constructor binder is rejected with
+`DecreasesUnsupportedMeasure`. A recursive call in a recursor motive or
+function return type is rejected. A call through a method binder that
+automatic descent cannot prove gets a named obligation. Earlier component
+equality proofs are transported across the active branch equations in
+composition order.
 
 A Prop- or SProp-sorted result measure that does not fit the current `Type 0`
 `Acc.rect` motive is rejected with `DecreasesUnsupportedMeasure`, as is any

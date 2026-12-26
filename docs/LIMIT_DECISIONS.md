@@ -110,10 +110,17 @@ general-relation and dependent-return artifacts. T2.3 lowers general matches on
 measured parameters and tracked sub-measures to the data type's recursor with
 equality and index equations, expands wildcards from the data declaration,
 recognizes explicit inductive recursor applications with the layout rules,
-tracks constructor-argument method binders as strict subterms, keeps
-induction-hypothesis binders out of strict-subterm tracking, rejects recursive
-calls in a recursor motive or return type, and removes the ordinary guarded
-measured fallback for `fun` definitions. Every measured `fun` either encodes
+lowers recursors whose scrutinee is a tracked sub-measure binder, transports
+earlier component equality proofs across active branch equations in composition
+order, and removes the ordinary guarded measured fallback for `fun`
+definitions. When no method references its induction-hypothesis binder,
+constructor-argument method binders are refined strict subterms; when a method
+references its induction-hypothesis binder, the original recursor and
+hypothesis type are kept, calls through the hypothesis are named obligations,
+and a method that also recurses on a constructor binder is rejected with
+`DecreasesUnsupportedMeasure`. Induction-hypothesis binders are not
+strict-subterm sources, and recursive calls in a recursor motive or return type
+are rejected. Every measured `fun` either encodes
 with a non-null `terminationEncoding` and null core recursion metadata, or
 fails with a named diagnostic: Prop- and SProp-sorted result measures that do
 not fit the `Type 0` `Acc.rect` motive and remaining unsupported call, match,
@@ -165,11 +172,17 @@ Remove the first-named-parameter constructor guard for encoded paths. Make
 they cannot call recursive members and rejected with the existing named reason
 when they can. Full termination checking remains undecidable.
 
-Status: T2.3 delivers general nested match and recursor lowering and removes
-the ordinary `fun` guarded measured fallback; Prop- and SProp-sorted result
-measures and remaining unsupported shapes fail with a named
-`DecreasesUnsupportedMeasure`, transparent body `by` blocks are preserved, and
-recursive or opaque body `by` blocks fail with `RecursionInTacticBlock`.
+Status: T2.3 delivers general nested match and recursor lowering, transports
+earlier component equality proofs across branch equations, lowers recursors on
+tracked sub-measure binders, and removes the ordinary `fun` guarded measured
+fallback; Prop- and SProp-sorted result measures and remaining unsupported
+shapes fail with a named `DecreasesUnsupportedMeasure`, transparent body `by`
+blocks are preserved, and recursive or opaque body `by` blocks fail with
+`RecursionInTacticBlock`. Constructor-argument method binders are refined strict
+subterms when no method references its induction-hypothesis binder; a method
+that uses its hypothesis keeps the original hypothesis type, calls through the
+hypothesis are named obligations, and a method that also recurses on a
+constructor binder is rejected with `DecreasesUnsupportedMeasure`.
 Measured mutual blocks (T4), recursion-aware `auto`/`omega` (T3), and
 instance-method measured helper migration (T5) remain open.
 

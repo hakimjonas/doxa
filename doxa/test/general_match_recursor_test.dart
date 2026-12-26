@@ -197,6 +197,47 @@ fun holdB(a: Nat, b: Nat): Nat decreases (b, a) := match a {
   case succ a_ => holdB a_ b
 }
 
+data D: Nat -> Type {
+  dk: (k: Nat) -> D k;
+}
+
+fun g(n: Nat, m: Nat, b: D n): Nat
+  decreases (n, m)
+  using (ltRel, natWf), (ltRel, natWf)
+  decreasing_by { call_1 => exact ltSucc m_ } := match b {
+    case dk k => match m {
+      case zero => zero
+      case succ m_ => g k m_ (dk k)
+    }
+  }
+
+fun h(n: Nat, m: Nat, b: D n): Nat
+  decreases (n, m)
+  using (ltRel, natWf), (ltRel, natWf)
+  decreasing_by {
+    call_1 => exact ltSucc m_
+    | call_2 => exact ltSucc m_
+  } := match b {
+    case dk k => match k {
+      case zero => match m {
+        case zero => zero
+        case succ m_ => h zero m_ (dk zero)
+      }
+      case succ k_ => match m {
+        case zero => zero
+        case succ m_ => h (succ k_) m_ (dk (succ k_))
+      }
+    }
+  }
+
+fun downSub(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) := match n {
+    case zero => zero
+    case succ m_ => Nat.rec ((_: Nat) => Nat) zero
+      ((k: Nat) => (ih: Nat) => downSub k) m_
+  }
+
 val one: Nat := succ zero
 val two: Nat := succ one
 val three: Nat := succ two
@@ -206,6 +247,10 @@ val grow_one: Eq (Box one) (grow one (bs zero bz)) (bs zero bz) :=
   refl (bs zero bz)
 val subGen_five: Eq Nat (subGen five) four := refl four
 val stepLoop_two: Eq Nat (stepLoop two) zero := refl zero
+val zeroN: Nat := zero
+val g_value: Eq Nat (g two one (dk two)) zeroN := refl zeroN
+val h_value: Eq Nat (h two one (dk two)) zeroN := refl zeroN
+val downSub_value: Eq Nat (downSub two) zeroN := refl zeroN
 ''';
 
 void main() {
@@ -291,11 +336,7 @@ fun ihCall(n: Nat): Nat
       throwsA(
         isA<DecreasesProofFailed>()
             .having((e) => e.obligation, 'obligation', contains('Lt ih n'))
-            .having(
-              (e) => e.binders,
-              'binders',
-              containsAll(<String>['ih', 'k', 'n']),
-            ),
+            .having((e) => e.binders, 'binders', equals(['ih', 'k', 'n'])),
       ),
     );
   });
@@ -356,6 +397,89 @@ fun returnCall(n: Nat): Box (returnCall n)
     expect(text, isNot(contains('TMatch')));
   });
 
+  test('a multi-component indexed match transports earlier equalities', () {
+    final g = env.bindings.firstWhere((b) => b.name == 'g');
+    expect(g.terminationEncoding, 'well-founded');
+    expect(g.recDecreasingArg, isNull);
+    expect(g.recArity, isNull);
+    expect(_termHead(g.term), const TTop('Acc.rect'));
+    final text = g.term.toString();
+    expect(text, contains('TTop(D.rec)'));
+    expect(text, contains('TTop(Eq.rec'));
+    expect(env.bindings.any((b) => b.name == 'g_value'), isTrue);
+  });
+
+  test('nested branch equations compose earlier equality transport', () {
+    final h = env.bindings.firstWhere((b) => b.name == 'h');
+    expect(h.terminationEncoding, 'well-founded');
+    expect(h.recDecreasingArg, isNull);
+    expect(h.recArity, isNull);
+    expect(_termHead(h.term), const TTop('Acc.rect'));
+    final text = h.term.toString();
+    expect(text, contains('TTop(D.rec)'));
+    expect(text, contains('TTop(Nat.rec)'));
+    expect(text, contains('TTop(Eq.rec'));
+    expect(env.bindings.any((b) => b.name == 'h_value'), isTrue);
+  });
+
+  test('a recursor on a tracked sub-measure lowers and computes', () {
+    final downSub = env.bindings.firstWhere((b) => b.name == 'downSub');
+    expect(downSub.terminationEncoding, 'well-founded');
+    expect(downSub.recDecreasingArg, isNull);
+    expect(downSub.recArity, isNull);
+    expect(_termHead(downSub.term), const TTop('Acc.rect'));
+    final text = downSub.term.toString();
+    expect(text, contains('TTop(Nat.rec)'));
+    expect(text, contains('TTop(Eq.rec'));
+    expect(env.bindings.any((b) => b.name == 'downSub_value'), isTrue);
+    expect(
+      quote(0, eval(_apply('downSub', [_nat(2)]), env.toCtx().env)),
+      _nat(0),
+    );
+  });
+
+  test('an IH-using recursor with a constructor-binder call is rejected', () {
+    const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun downIh(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) :=
+  Nat.rec ((_: Nat) => Nat) zero
+    ((k: Nat) => (ih: Nat) => plus (downIh k) ih) n
+''';
+    expect(
+      () => _elabSource(src),
+      throwsA(
+        isA<DecreasesUnsupportedMeasure>()
+            .having((e) => e.reason, 'reason', contains('induction hypothesis'))
+            .having((e) => e.reason, 'reason', contains('constructor binder')),
+      ),
+    );
+  });
+
+  test('an IH-using recursor without constructor recursion is preserved', () {
+    const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun usesIh(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) := match n {
+    case zero => zero
+    case succ n_ => plus (usesIh n_)
+      (Nat.rec ((_: Nat) => Nat) zero
+        ((k: Nat) => (ih: Nat) => succ ih) n_)
+  }
+val two: Nat := succ (succ zero)
+val usesIh_two: Eq Nat (usesIh two) (succ zero) := refl (succ zero)
+''';
+    final env = _elabSource(src);
+    final usesIh = env.bindings.firstWhere((b) => b.name == 'usesIh');
+    expect(usesIh.terminationEncoding, 'well-founded');
+    expect(usesIh.recDecreasingArg, isNull);
+    expect(env.bindings.any((b) => b.name == 'usesIh_two'), isTrue);
+  });
+
   test('a transparent non-recursive body by block is preserved', () {
     final byOk = env.bindings.firstWhere((b) => b.name == 'byOk');
     expect(byOk.terminationEncoding, 'well-founded');
@@ -406,6 +530,9 @@ fun byOpaque(m: Nat): Nat
       'sumAdd',
       'ack',
       'holdB',
+      'g',
+      'h',
+      'downSub',
     };
     for (final name in measured) {
       final binding = env.bindings.firstWhere((b) => b.name == name);

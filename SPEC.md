@@ -406,13 +406,25 @@ constructor form and the constructor result indices, and evaluate recursive
 calls in that refined context; a wildcard arm expands to the data declaration's
 remaining constructor set. Explicit inductive recursor applications are read
 with the data declaration's parameter count, index count, method order, and
-constructor argument counts; every argument position and method body is walked,
-constructor-argument method binders enter as refined strict subterms, and
-induction-hypothesis binders enter the proof context without counting as strict
-subterms. A recursive call in a recursor motive or in a function return type is
-rejected, and a call through a method binder that automation cannot discharge
-gets a named obligation. Constructor-argument binders of a lowered match or
-recursor are ancestors for automatic Nat and standard-relation descent.
+constructor argument counts; every argument position and method body is walked.
+A recursor whose scrutinee is a measured parameter or a tracked sub-measure
+binder is lowered with the same constructor refinement, ancestor tracking, and
+equality transport as match lowering. When no method references its
+induction-hypothesis binder, the equality-carrying motive is used:
+constructor-argument method binders enter as refined strict subterms with
+their equations, and induction-hypothesis binders enter the proof context
+without counting as strict subterms. When a method references its
+induction-hypothesis binder, the original recursor and hypothesis type are
+kept: calls through the hypothesis are named obligations, and a method that
+also recurses on a constructor binder is rejected with
+`DecreasesUnsupportedMeasure` because preserving the original hypothesis type
+cannot carry the constructor equality. A recursive call in a recursor motive
+or in a function return type is rejected, and a call through a method binder
+that automation cannot discharge gets a named obligation. Constructor-argument
+binders of a lowered match or recursor are ancestors for automatic Nat and
+standard-relation descent. Earlier component equality proofs are transported
+across the active branch equations in composition order, with the same
+equation composition used for the decreased component's relation proof.
 
 The Nat lexicographic path still requires `Acc`, `Nat`, `ltRel`, `natWf`,
 `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`, so the source imports `proofs.doxa`;

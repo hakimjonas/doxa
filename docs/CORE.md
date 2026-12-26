@@ -1159,7 +1159,12 @@ typing and conversion, with no guard-rule special case. This includes encoded
 well-founded recursion such as `Acc.rect`, general typed-measure relations
 with `Eq.rec` transport, dependent motives, lowered match and recursor
 applications whose terms use the data type's recursor with equality and index
-equations, and lexicographic-tuple terms. A
+equations, and lexicographic-tuple terms. A lowered match or recursor on a
+measured parameter or tracked sub-measure transports earlier component equality
+proofs and the decreased relation proof across its branch equations; an
+explicit recursor method that references its induction-hypothesis binder keeps
+the original hypothesis type, and a method that also recurses on a constructor
+binder is rejected with `DecreasesUnsupportedMeasure`. A
 definition with null core recursion whose body contains a `name` node for its
 own declaration id is rejected with `RecursionUnverified`; a reference from one
 definition to a different recursive definition is not rejected on that ground.

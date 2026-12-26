@@ -633,4 +633,132 @@ fun byOpaque(m: Nat): Nat
       );
     });
   });
+  group('T2.3 match and recursor regression cases', () {
+    test('earlier equality is transported across an indexed match', () {
+      final r = _run('''
+$_proofImports
+data D: Nat -> Type {
+  dk: (k: Nat) -> D k;
+}
+fun g(n: Nat, m: Nat, b: D n): Nat
+  decreases (n, m)
+  using (ltRel, natWf), (ltRel, natWf)
+  decreasing_by { call_1 => exact ltSucc m_ } := match b {
+    case dk k => match m {
+      case zero => zero
+      case succ m_ => g k m_ (dk k)
+    }
+  }
+val two: Nat := succ (succ zero)
+val one: Nat := succ zero
+val zeroN: Nat := zero
+val g_value: Eq Nat (g two one (dk two)) zeroN := refl zeroN
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('nested branch equations compose earlier equality transport', () {
+      final r = _run('''
+$_proofImports
+data D: Nat -> Type {
+  dk: (k: Nat) -> D k;
+}
+fun h(n: Nat, m: Nat, b: D n): Nat
+  decreases (n, m)
+  using (ltRel, natWf), (ltRel, natWf)
+  decreasing_by {
+    call_1 => exact ltSucc m_
+    | call_2 => exact ltSucc m_
+  } := match b {
+    case dk k => match k {
+      case zero => match m {
+        case zero => zero
+        case succ m_ => h zero m_ (dk zero)
+      }
+      case succ k_ => match m {
+        case zero => zero
+        case succ m_ => h (succ k_) m_ (dk (succ k_))
+      }
+    }
+  }
+val two: Nat := succ (succ zero)
+val one: Nat := succ zero
+val zeroN: Nat := zero
+val h_value: Eq Nat (h two one (dk two)) zeroN := refl zeroN
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a recursor on a tracked sub-measure checks and computes', () {
+      final r = _run('''
+$_proofImports
+fun downSub(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) := match n {
+    case zero => zero
+    case succ m_ => Nat.rec ((_: Nat) => Nat) zero
+      ((k: Nat) => (ih: Nat) => downSub k) m_
+  }
+val two: Nat := succ (succ zero)
+val zeroN: Nat := zero
+val downSub_value: Eq Nat (downSub two) zeroN := refl zeroN
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('an IH-using recursor with a constructor-binder call is rejected', () {
+      final r = _run('''
+$_proofImports
+fun downIh(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) :=
+  Nat.rec ((_: Nat) => Nat) zero
+    ((k: Nat) => (ih: Nat) => plus (downIh k) ih) n
+''');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('induction hypothesis'));
+      expect(r.stderr, contains('constructor binder'));
+    });
+
+    test('a call through an IH binder remains a named obligation', () {
+      final r = _run('''
+$_proofImports
+fun ihCall(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) :=
+  Nat.rec ((_: Nat) => Nat) zero
+    ((k: Nat) => (ih: Nat) => ihCall ih) n
+''');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(r.stderr, contains('obligation: call_1: Lt ih n'));
+      expect(r.stderr, contains('available binders: ih, k, n'));
+    });
+
+    test('an IH-using recursor without constructor recursion checks', () {
+      final r = _run('''
+$_proofImports
+fun usesIh(n: Nat): Nat
+  decreases (n)
+  using (ltRel, natWf) := match n {
+    case zero => zero
+    case succ n_ => plus (usesIh n_)
+      (Nat.rec ((_: Nat) => Nat) zero
+        ((k: Nat) => (ih: Nat) => succ ih) n_)
+  }
+val two: Nat := succ (succ zero)
+val usesIh_two: Eq Nat (usesIh two) (succ zero) := refl (succ zero)
+''');
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+  });
 }

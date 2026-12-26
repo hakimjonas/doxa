@@ -17298,6 +17298,347 @@ final class _GeneralWfEncodingRewriter {
   // Explicit inductive recursor lowering.
   // ---------------------------------------------------------------------
 
+  SExpr _replaceSurfaceSubterm(SExpr expr, SExpr target, SExpr replacement) {
+    if (_surfaceCanonical(expr) == _surfaceCanonical(target)) {
+      return replacement;
+    }
+    final targetKind = target.kind;
+    if (targetKind is SIdentKind) {
+      return _substSurfaceFree(expr, {targetKind.name: replacement});
+    }
+    final k = expr.kind;
+    switch (k) {
+      case SLevelAppKind(target: final levelTarget, :final levels):
+        return SExpr(
+          SLevelAppKind(
+            _replaceSurfaceSubterm(levelTarget, target, replacement),
+            levels,
+          ),
+          expr.span,
+        );
+      case SDotKind(:final qualifier, :final name):
+        return SExpr(
+          SDotKind(
+            _replaceSurfaceSubterm(qualifier, target, replacement),
+            name,
+          ),
+          expr.span,
+        );
+      case SAppKind(:final fn, :final arg):
+        return SExpr(
+          SAppKind(
+            _replaceSurfaceSubterm(fn, target, replacement),
+            _replaceSurfaceSubterm(arg, target, replacement),
+          ),
+          expr.span,
+        );
+      case SEqKind(:final lhs, :final rhs):
+        return SExpr(
+          SEqKind(
+            _replaceSurfaceSubterm(lhs, target, replacement),
+            _replaceSurfaceSubterm(rhs, target, replacement),
+          ),
+          expr.span,
+        );
+      case SAppendKind(:final lhs, :final rhs):
+        return SExpr(
+          SAppendKind(
+            _replaceSurfaceSubterm(lhs, target, replacement),
+            _replaceSurfaceSubterm(rhs, target, replacement),
+          ),
+          expr.span,
+        );
+      case SLamKind(
+        :final param,
+        :final domain,
+        :final body,
+        :final icit,
+        :final paramSpan,
+      ):
+        return SExpr(
+          SLamKind(
+            param,
+            domain == null
+                ? null
+                : _replaceSurfaceSubterm(domain, target, replacement),
+            _replaceSurfaceSubterm(body, target, replacement),
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SPiKind(
+        :final param,
+        :final domain,
+        :final codomain,
+        :final icit,
+        :final paramSpan,
+      ):
+        return SExpr(
+          SPiKind(
+            param,
+            _replaceSurfaceSubterm(domain, target, replacement),
+            _replaceSurfaceSubterm(codomain, target, replacement),
+            icit: icit,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SLetKind(
+        :final param,
+        :final domain,
+        :final bound,
+        :final body,
+        :final isRec,
+        :final paramSpan,
+      ):
+        return SExpr(
+          SLetKind(
+            param,
+            domain == null
+                ? null
+                : _replaceSurfaceSubterm(domain, target, replacement),
+            _replaceSurfaceSubterm(bound, target, replacement),
+            _replaceSurfaceSubterm(body, target, replacement),
+            isRec: isRec,
+            paramSpan: paramSpan,
+          ),
+          expr.span,
+        );
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        return SExpr(
+          SMatchKind(
+            _replaceSurfaceSubterm(scrutinee, target, replacement),
+            motive == null
+                ? null
+                : _replaceSurfaceSubterm(motive, target, replacement),
+            [
+              for (final arm in cases)
+                switch (arm) {
+                  SMatchCase(
+                    :final ctor,
+                    :final binders,
+                    :final body,
+                    :final span,
+                  ) =>
+                    SMatchCase(
+                      ctor,
+                      binders,
+                      _replaceSurfaceSubterm(body, target, replacement),
+                      span,
+                    ),
+                  SWildcardCase(:final body, :final span) => SWildcardCase(
+                    _replaceSurfaceSubterm(body, target, replacement),
+                    span,
+                  ),
+                },
+            ],
+          ),
+          expr.span,
+        );
+      case SQuotKind(:final carrier, :final relation):
+        return SExpr(
+          SQuotKind(
+            _replaceSurfaceSubterm(carrier, target, replacement),
+            _replaceSurfaceSubterm(relation, target, replacement),
+          ),
+          expr.span,
+        );
+      case SQuotMkKind(:final arg):
+        return SExpr(
+          SQuotMkKind(_replaceSurfaceSubterm(arg, target, replacement)),
+          expr.span,
+        );
+      case SQuotLiftKind(:final fn, :final proof):
+        return SExpr(
+          SQuotLiftKind(
+            _replaceSurfaceSubterm(fn, target, replacement),
+            _replaceSurfaceSubterm(proof, target, replacement),
+          ),
+          expr.span,
+        );
+      case SQuotSoundKind(:final proof):
+        return SExpr(
+          SQuotSoundKind(_replaceSurfaceSubterm(proof, target, replacement)),
+          expr.span,
+        );
+      case SQuotIndKind(:final proof):
+        return SExpr(
+          SQuotIndKind(_replaceSurfaceSubterm(proof, target, replacement)),
+          expr.span,
+        );
+      case SCalcKind(:final steps):
+        return SExpr(
+          SCalcKind([
+            for (final step in steps)
+              SCalcStep(
+                _replaceSurfaceSubterm(step.lhs, target, replacement),
+                _replaceSurfaceSubterm(step.rhs, target, replacement),
+                _replaceSurfaceSubterm(step.proof, target, replacement),
+                step.span,
+              ),
+          ]),
+          expr.span,
+        );
+      case SIntersectionKind(:final constraints):
+        return SExpr(
+          SIntersectionKind([
+            for (final constraint in constraints)
+              _replaceSurfaceSubterm(constraint, target, replacement),
+          ]),
+          expr.span,
+        );
+      case SIdentKind():
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+      case SCalcHoleKind():
+      case SByKind():
+        return expr;
+    }
+  }
+
+  ({
+    Map<String, SExpr> baseMap,
+    List<
+      ({
+        _WfBranchEq eq,
+        SExpr from,
+        SExpr to,
+        Map<String, SExpr> beforeMap,
+        Map<String, SExpr> afterMap,
+      })
+    >
+    steps,
+  })
+  _branchTransform(_WfState state) {
+    final baseMap = <String, SExpr>{
+      for (final entry in state.current.entries) entry.key: entry.value,
+    };
+    for (var i = state.branchEqs.length - 1; i >= 0; i--) {
+      final eq = state.branchEqs[i];
+      for (final key in baseMap.keys.toList()) {
+        baseMap[key] = _replaceSurfaceSubterm(
+          baseMap[key]!,
+          eq.toExpr,
+          eq.fromExpr,
+        );
+      }
+    }
+    final steps =
+        <
+          ({
+            _WfBranchEq eq,
+            SExpr from,
+            SExpr to,
+            Map<String, SExpr> beforeMap,
+            Map<String, SExpr> afterMap,
+          })
+        >[];
+    var current = <String, SExpr>{...baseMap};
+    for (var i = 0; i < state.branchEqs.length; i++) {
+      final eq = state.branchEqs[i];
+      final from = eq.fromExpr;
+      final to = eq.toExpr;
+      if (_sameSurface(from, to)) continue;
+      final next = <String, SExpr>{};
+      var changed = false;
+      for (final entry in current.entries) {
+        final replaced = _replaceSurfaceSubterm(entry.value, from, to);
+        next[entry.key] = replaced;
+        if (!_sameSurface(replaced, entry.value)) changed = true;
+      }
+      if (!changed) continue;
+      steps.add((
+        eq: eq,
+        from: from,
+        to: to,
+        beforeMap: {...current},
+        afterMap: next,
+      ));
+      current = next;
+    }
+    return (baseMap: baseMap, steps: steps);
+  }
+
+  SExpr _transportEqualityAcrossBranchEqs(
+    _WfComponent comp,
+    SExpr eqProof,
+    _WfState state,
+  ) {
+    if (state.branchEqs.isEmpty) return eqProof;
+    final transform = _branchTransform(state);
+    var result = eqProof;
+    for (final step in transform.steps) {
+      final eq = step.eq;
+      final beforeMap = step.beforeMap;
+      final afterMap = step.afterMap;
+      final beforeMeasure = _substSurfaceFree(comp.measureExpr, beforeMap);
+      final afterMeasure = _substSurfaceFree(comp.measureExpr, afterMap);
+      if (_sameSurface(beforeMeasure, afterMeasure)) continue;
+      SExpr measureWith(String zName) {
+        final subst = <String, SExpr>{};
+        for (final entry in beforeMap.entries) {
+          subst[entry.key] = _replaceSurfaceSubterm(
+            entry.value,
+            step.from,
+            _encId(zName),
+          );
+        }
+        return _substSurfaceFree(comp.measureExpr, subst);
+      }
+
+      final aName = fresh.fresh('__wf_ee_a');
+      final bName = fresh.fresh('__wf_ee_b');
+      final eName = fresh.fresh('__wf_ee_e');
+      final zName = fresh.fresh('__wf_ee_z');
+      final hName = fresh.fresh('__wf_ee_h');
+      final eqDomain = _encEqSurface(eq.carrier, _encId(aName), _encId(bName));
+      final beforeEq = _encEqSurface(
+        comp.carrier,
+        measureWith(aName),
+        _encId(xNames[comp.index]),
+      );
+      final afterEq = _encEqSurface(
+        comp.carrier,
+        measureWith(bName),
+        _encId(xNames[comp.index]),
+      );
+      final motive = _encLam(
+        aName,
+        eq.carrier,
+        _encLam(
+          bName,
+          eq.carrier,
+          _encLam(eName, eqDomain, _encArrow(beforeEq, afterEq)),
+        ),
+      );
+      final base = _encLam(
+        zName,
+        eq.carrier,
+        _encLam(
+          hName,
+          _encEqSurface(
+            comp.carrier,
+            measureWith(zName),
+            _encId(xNames[comp.index]),
+          ),
+          _encId(hName),
+        ),
+      );
+      result = _encApply(_encDot('Eq', 'rec'), [
+        eq.carrier,
+        motive,
+        step.from,
+        step.to,
+        base,
+        _encId(eq.eqBinder),
+        result,
+      ]);
+    }
+    return result;
+  }
+
   ({SExpr proof, Map<String, SExpr> baseMap}) _transportAcrossBranchEqs(
     _WfComponent comp,
     SExpr callMeasure,
@@ -17307,26 +17648,24 @@ final class _GeneralWfEncodingRewriter {
     if (state.branchEqs.isEmpty) {
       return (proof: proof, baseMap: {...state.current});
     }
+    final transform = _branchTransform(state);
     var result = proof;
-    final map = <String, SExpr>{
-      for (final entry in state.current.entries) entry.key: entry.value,
-    };
-    for (var i = state.branchEqs.length - 1; i >= 0; i--) {
-      final eq = state.branchEqs[i];
-      final paramName = eq.paramName;
-      if (paramName == null) continue;
+    for (var i = transform.steps.length - 1; i >= 0; i--) {
+      final step = transform.steps[i];
+      final eq = step.eq;
+      final beforeMap = step.beforeMap;
+      final afterMap = step.afterMap;
+      final beforeMeasure = _substSurfaceFree(comp.measureExpr, beforeMap);
+      final afterMeasure = _substSurfaceFree(comp.measureExpr, afterMap);
+      if (_sameSurface(beforeMeasure, afterMeasure)) continue;
       SExpr measureWith(String zName) {
         final subst = <String, SExpr>{};
-        if (map.containsKey(paramName)) {
-          for (final entry in map.entries) {
-            subst[entry.key] =
-                entry.key == paramName ? _encId(zName) : entry.value;
-          }
-        } else {
-          final zReplacement = {paramName: _encId(zName)};
-          for (final entry in map.entries) {
-            subst[entry.key] = _substSurfaceFree(entry.value, zReplacement);
-          }
+        for (final entry in beforeMap.entries) {
+          subst[entry.key] = _replaceSurfaceSubterm(
+            entry.value,
+            step.from,
+            _encId(zName),
+          );
         }
         return _substSurfaceFree(comp.measureExpr, subst);
       }
@@ -17364,22 +17703,145 @@ final class _GeneralWfEncodingRewriter {
       result = _encApply(_encDot('Eq', 'rec'), [
         eq.carrier,
         motive,
-        eq.fromExpr,
-        eq.toExpr,
+        step.from,
+        step.to,
         base,
         _encId(eq.eqBinder),
         result,
       ]);
-      if (map.containsKey(paramName)) {
-        map[paramName] = eq.fromExpr;
-      } else {
-        final fromReplacement = {paramName: eq.fromExpr};
-        for (final key in map.keys.toList()) {
-          map[key] = _substSurfaceFree(map[key]!, fromReplacement);
-        }
-      }
     }
-    return (proof: result, baseMap: map);
+    return (proof: result, baseMap: transform.baseMap);
+  }
+
+  bool _methodSelfCallUsesCtorBinder(
+    SExpr expr,
+    Set<String> ctorNames,
+    Set<String> bound,
+  ) {
+    if (ctorNames.isEmpty) return false;
+    switch (expr.kind) {
+      case SIdentKind():
+      case STypeKind():
+      case SPropKind():
+      case SSPropKind():
+      case SCalcHoleKind():
+        return false;
+      case SLevelAppKind(:final target):
+        return _methodSelfCallUsesCtorBinder(target, ctorNames, bound);
+      case SDotKind(:final qualifier):
+        return _methodSelfCallUsesCtorBinder(qualifier, ctorNames, bound);
+      case SAppKind():
+        final (head, args) = _flattenApp(expr);
+        final headName = _plainIdentName(head);
+        if (headName == kind.name && !bound.contains(headName)) {
+          for (final arg in args) {
+            if (_findFreeSurfaceReferenceAt(arg, ctorNames, bound) != null) {
+              return true;
+            }
+          }
+        }
+        if (_methodSelfCallUsesCtorBinder(head, ctorNames, bound)) {
+          return true;
+        }
+        for (final arg in args) {
+          if (_methodSelfCallUsesCtorBinder(arg, ctorNames, bound)) {
+            return true;
+          }
+        }
+        return false;
+      case SEqKind(:final lhs, :final rhs) ||
+          SAppendKind(:final lhs, :final rhs):
+        return _methodSelfCallUsesCtorBinder(lhs, ctorNames, bound) ||
+            _methodSelfCallUsesCtorBinder(rhs, ctorNames, bound);
+      case SLamKind(:final param, :final domain, :final body):
+        return (domain != null &&
+                _methodSelfCallUsesCtorBinder(domain, ctorNames, bound)) ||
+            _methodSelfCallUsesCtorBinder(body, ctorNames, {...bound, param});
+      case SPiKind(:final param, :final domain, :final codomain):
+        return _methodSelfCallUsesCtorBinder(domain, ctorNames, bound) ||
+            _methodSelfCallUsesCtorBinder(
+              codomain,
+              ctorNames,
+              param == null ? bound : {...bound, param},
+            );
+      case SLetKind(
+        :final param,
+        :final domain,
+        bound: final letBound,
+        :final body,
+        :final isRec,
+      ):
+        return (domain != null &&
+                _methodSelfCallUsesCtorBinder(domain, ctorNames, bound)) ||
+            _methodSelfCallUsesCtorBinder(
+              letBound,
+              ctorNames,
+              isRec ? {...bound, param} : bound,
+            ) ||
+            _methodSelfCallUsesCtorBinder(body, ctorNames, {...bound, param});
+      case SMatchKind(:final scrutinee, :final motive, :final cases):
+        if (_methodSelfCallUsesCtorBinder(scrutinee, ctorNames, bound)) {
+          return true;
+        }
+        if (motive != null &&
+            _methodSelfCallUsesCtorBinder(motive, ctorNames, bound)) {
+          return true;
+        }
+        for (final arm in cases) {
+          switch (arm) {
+            case SMatchCase(:final binders, :final body):
+              if (_methodSelfCallUsesCtorBinder(body, ctorNames, {
+                ...bound,
+                ...binders,
+              })) {
+                return true;
+              }
+            case SWildcardCase(:final body):
+              if (_methodSelfCallUsesCtorBinder(body, ctorNames, bound)) {
+                return true;
+              }
+          }
+        }
+        return false;
+      case SQuotKind(:final carrier, :final relation):
+        return _methodSelfCallUsesCtorBinder(carrier, ctorNames, bound) ||
+            _methodSelfCallUsesCtorBinder(relation, ctorNames, bound);
+      case SQuotMkKind(:final arg):
+        return _methodSelfCallUsesCtorBinder(arg, ctorNames, bound);
+      case SQuotLiftKind(:final fn, :final proof):
+        return _methodSelfCallUsesCtorBinder(fn, ctorNames, bound) ||
+            _methodSelfCallUsesCtorBinder(proof, ctorNames, bound);
+      case SQuotSoundKind(:final proof):
+        return _methodSelfCallUsesCtorBinder(proof, ctorNames, bound);
+      case SQuotIndKind(:final proof):
+        return _methodSelfCallUsesCtorBinder(proof, ctorNames, bound);
+      case SCalcKind(:final steps):
+        for (final step in steps) {
+          if (_methodSelfCallUsesCtorBinder(step.lhs, ctorNames, bound) ||
+              _methodSelfCallUsesCtorBinder(step.rhs, ctorNames, bound) ||
+              _methodSelfCallUsesCtorBinder(step.proof, ctorNames, bound)) {
+            return true;
+          }
+        }
+        return false;
+      case SIntersectionKind(:final constraints):
+        return constraints.any(
+          (constraint) =>
+              _methodSelfCallUsesCtorBinder(constraint, ctorNames, bound),
+        );
+      case SByKind(:final steps):
+        var found = false;
+        _visitTacticExpressions(
+          steps,
+          shadowed: bound,
+          onExpr: (e, scope) {
+            if (!found && _methodSelfCallUsesCtorBinder(e, ctorNames, scope)) {
+              found = true;
+            }
+          },
+        );
+        return found;
+    }
   }
 
   SExpr _rewriteRecursorUnwrapped(
@@ -17538,20 +18000,10 @@ final class _GeneralWfEncodingRewriter {
     final info = scrutineeName == null ? null : state.dataInfos[scrutineeName];
     if (scrutineeName == null ||
         info == null ||
-        directParam == null ||
+        rootParam == null ||
         info.dataName != data.name) {
-      // No measured source or not a direct measured parameter: keep the
-      // ordinary recursor application but still walk every argument.
-      if (scrutineeName != null) {
-        // A binder-scrutinee recursor is not lowered with an equality
-        // telescope; a recursive call through it is rejected below when the
-        // ordinary walk cannot refine the measure.
-        if (rootParam == null) {
-          throw const _MeasureEncodingUnsupported(
-            'the explicit recursor application is not on a measured source',
-          );
-        }
-      }
+      // No measured source: keep the ordinary recursor application but
+      // still walk every argument.
       return _encApply(_walk(head, state), [
         for (var i = 0; i < args.length; i++)
           if (i == motiveIndex) args[i] else _walk(args[i], state),
@@ -17570,6 +18022,7 @@ final class _GeneralWfEncodingRewriter {
     // the original recursor and walk it with the original hypothesis types
     // so calls through the hypothesis become named obligations.
     var anyMethodUsesIh = false;
+    var anyMethodSelfCallOnCtorBinder = false;
     for (var methodIdx = 0; methodIdx < methodCount; methodIdx++) {
       final ctorDecl = data.ctors[methodIdx];
       final ihCount =
@@ -17577,9 +18030,11 @@ final class _GeneralWfEncodingRewriter {
               .where((arg) => _isRecursiveCtorArg(data.name, arg.type))
               .length;
       var cur = args[methodStart + methodIdx];
+      final ctorBinderNames = <String>{};
       for (var j = 0; j < ctorDecl.args.length; j++) {
         final k = cur.kind;
         if (k is! SLamKind) break;
+        if (k.param != '_') ctorBinderNames.add(k.param);
         cur = k.body;
       }
       final ihNames = <String>{};
@@ -17592,8 +18047,21 @@ final class _GeneralWfEncodingRewriter {
       if (ihNames.isNotEmpty &&
           _findFreeSurfaceReference(cur, ihNames) != null) {
         anyMethodUsesIh = true;
-        break;
       }
+      if (_methodSelfCallUsesCtorBinder(
+        cur,
+        ctorBinderNames,
+        state.localBound,
+      )) {
+        anyMethodSelfCallOnCtorBinder = true;
+      }
+    }
+    if (anyMethodUsesIh && anyMethodSelfCallOnCtorBinder) {
+      throw const _MeasureEncodingUnsupported(
+        'a recursor method that uses its induction hypothesis together with '
+        'a recursive call on a constructor binder cannot be preserved '
+        'without changing the induction-hypothesis type',
+      );
     }
     if (anyMethodUsesIh) {
       return _rewriteRecursorUnwrapped(head, data, args, state, span);
@@ -17766,8 +18234,8 @@ final class _GeneralWfEncodingRewriter {
       var armState = _refineArmState(
         state,
         scrutineeName: scrutineeName,
-        rootParam: rootParam!,
-        directParam: true,
+        rootParam: rootParam,
+        directParam: directParam != null,
         ctorName: ctorDecl.name,
         binders: ctorNames,
         data: data,
@@ -17997,7 +18465,7 @@ final class _GeneralWfEncodingRewriter {
     final hasWildcard = cases.any((arm) => arm is SWildcardCase);
     if (hasWildcard) return directParam != null;
     if (directParam == null) return true;
-    return false;
+    return state.branchEqs.isNotEmpty || state.eqBinderRefined;
   }
 
   SExpr _encCtorForm(String ctor, List<String> binders) =>
@@ -18080,35 +18548,40 @@ final class _GeneralWfEncodingRewriter {
           );
         }
         final actualKind = actual.kind;
-        if (actualKind is SIdentKind &&
-            paramNames.contains(actualKind.name) &&
-            !state.shadowedParams.contains(actualKind.name)) {
-          final paramName = actualKind.name;
-          final beforeExpr = state.current[paramName] ?? _encId(paramName);
-          refinedCurrent = {
-            for (final entry in refinedCurrent.entries)
-              entry.key: _substSurfaceFree(entry.value, {
-                paramName: refinedIndex,
-              }),
-          };
-          branchEqs.add(
-            _WfBranchEq(
-              paramName: paramName,
-              carrier: idxType,
-              fromExpr: beforeExpr,
-              toExpr: refinedIndex,
-              eqBinder: eqName,
+        refinedCurrent = {
+          for (final entry in refinedCurrent.entries)
+            entry.key: _replaceSurfaceSubterm(
+              entry.value,
+              actual,
+              refinedIndex,
             ),
-          );
-          final subTermBinders = [
-            for (final b in binders)
-              if (b != '_' && _surfaceNames(refinedIndex).contains(b)) b,
-          ];
-          if (subTermBinders.isNotEmpty) {
-            passedAncestors[paramName] = [
-              ...(passedAncestors[paramName] ?? const <String>[]),
-              ...subTermBinders,
-            ];
+        };
+        branchEqs.add(
+          _WfBranchEq(
+            paramName:
+                actualKind is SIdentKind &&
+                        !state.shadowedParams.contains(actualKind.name)
+                    ? actualKind.name
+                    : null,
+            carrier: idxType,
+            fromExpr: actual,
+            toExpr: refinedIndex,
+            eqBinder: eqName,
+          ),
+        );
+        final subTermBinders = [
+          for (final b in binders)
+            if (b != '_' && _surfaceNames(refinedIndex).contains(b)) b,
+        ];
+        if (subTermBinders.isNotEmpty) {
+          for (final p in paramNames) {
+            final cur = state.current[p];
+            if (cur != null && _sameSurface(cur, actual)) {
+              passedAncestors[p] = [
+                ...(passedAncestors[p] ?? const <String>[]),
+                ...subTermBinders,
+              ];
+            }
           }
         }
         armState = armState.copyWith(
@@ -18336,7 +18809,7 @@ final class _GeneralWfEncodingRewriter {
       }
       motive = _encLam(indexBinders[k], idxType, motive);
     }
-    final newCases = <SMatchCaseArm>[];
+    final methodsByCtor = <String, SExpr>{};
     for (final arm in expanded) {
       final ctorDecl = data.ctors.firstWhere((c) => c.name == arm.ctor);
       final assigned = <String>[];
@@ -18397,7 +18870,7 @@ final class _GeneralWfEncodingRewriter {
         indexed: indexed,
         indexBinders: indexBinders,
         armSpan: arm.span,
-        addValueEquality: false,
+        addValueEquality: !indexed,
       );
       final allArmEqNames = <String>[...armEqNames];
       final allArmEqTypes = <SExpr>[...armEqTypes];
@@ -18419,11 +18892,63 @@ final class _GeneralWfEncodingRewriter {
       }
       final rewrittenBody = _walk(arm.body, walkState);
       final wrapped = _wrapArmEqs(rewrittenBody, allArmEqNames, allArmEqTypes);
-      newCases.add(SMatchCase(arm.ctor, assigned, wrapped, arm.span));
+      final recursiveCount =
+          ctorDecl.args
+              .where((arg) => _isRecursiveCtorArg(data.name, arg.type))
+              .length;
+      final ihNames = [
+        for (var i = 0; i < recursiveCount; i++) fresh.fresh('__wf_ih_m'),
+      ];
+      var method = wrapped;
+      for (var i = ihNames.length - 1; i >= 0; i--) {
+        method = SExpr(SLamKind(ihNames[i], null, method), DoxaSpan.synthetic);
+      }
+      for (var i = assigned.length - 1; i >= 0; i--) {
+        method = SExpr(SLamKind(assigned[i], null, method), DoxaSpan.synthetic);
+      }
+      if (methodsByCtor.containsKey(arm.ctor)) {
+        throw _MeasureEncodingUnsupported(
+          'duplicate constructor `$arm.ctor` in match on `${data.name}`',
+        );
+      }
+      methodsByCtor[arm.ctor] = method;
     }
-    final lowered = SExpr(SMatchKind(oldScrutinee, motive, newCases), span);
-    // Apply reflexivity for the equality/index telescope.
-    var result = lowered;
+    final methods = <SExpr>[];
+    for (final ctorDecl in data.ctors) {
+      final method = methodsByCtor[ctorDecl.name];
+      if (method == null) {
+        throw _MeasureEncodingUnsupported(
+          'the match on `${data.name}` does not cover constructor '
+          '`${ctorDecl.name}`',
+        );
+      }
+      methods.add(method);
+    }
+    final String recursorName;
+    if (data.sort is TProp) {
+      final rect = '${data.name}.rect';
+      if (topEnv.spanOf(rect) == null) {
+        throw const _MeasureEncodingUnsupported(
+          'a match on a Prop-sorted data type needs its Type 0 eliminator',
+        );
+      }
+      recursorName = rect;
+    } else {
+      recursorName = '${data.name}.rec';
+    }
+    var recursor = _encId(recursorName);
+    for (final paramArg in valueParamArgs) {
+      recursor = _encApply(recursor, [paramArg]);
+    }
+    recursor = _encApply(recursor, [motive]);
+    for (final actual in indexActuals) {
+      recursor = _encApply(recursor, [actual]);
+    }
+    for (final method in methods) {
+      recursor = _encApply(recursor, [method]);
+    }
+    recursor = _encApply(recursor, [oldScrutinee]);
+    var result = recursor;
     if (indexed) {
       for (final actual in indexActuals) {
         result = _encApply(result, [
@@ -18899,7 +19424,16 @@ final class _GeneralWfEncodingRewriter {
       baseCurrentMeasure,
       _encId(eqNames[d]),
     );
-    final earlierEqs = [for (var l = 0; l < d; l++) _encId(eqNames[l])];
+    final earlierEqs = <SExpr>[
+      for (var l = 0; l < d; l++)
+        state.branchEqs.isNotEmpty && !state.eqBinderRefined
+            ? _transportEqualityAcrossBranchEqs(
+              components[l],
+              _encId(eqNames[l]),
+              state,
+            )
+            : _encId(eqNames[l]),
+    ];
     return _encApply(_encId(ihNames[d]), [
       callMeasures[d],
       transported,

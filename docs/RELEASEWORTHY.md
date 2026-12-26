@@ -126,7 +126,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-26)
 
-Verified on 2026-12-26: kernel 1325 tests, tooling 1180 tests, checker 159
+Verified on 2026-12-26: kernel 1330 tests, tooling 1186 tests, checker 159
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
@@ -334,12 +334,20 @@ later-parameter, and subset tuples use `well-founded`
 (`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`). The
 ordinary guarded measured fallback for `fun` definitions is removed: every
 measured `fun` either encodes with non-null `encoding` and null core metadata
-or fails with a named diagnostic. Prop- and SProp-sorted result measures that
-do not fit the `Type 0` `Acc.rect` motive and remaining unsupported call,
-match, recursor, or body shapes are rejected with
-`DecreasesUnsupportedMeasure`; transparent non-recursive body `by` blocks are
-preserved, while recursive or opaque body blocks are rejected with
-`RecursionInTacticBlock`. Direct proof-block self-references are rejected with
+or fails with a named diagnostic. Earlier component equality proofs are
+transported across active branch equations in composition order, and recursors
+on tracked sub-measure binders are lowered with constructor refinement and
+ancestor tracking. Explicit recursor methods that do not reference their
+induction-hypothesis binder use the equality-carrying motive, so
+constructor-argument method binders are refined strict subterms. A method that
+references its induction-hypothesis binder keeps the original recursor and
+hypothesis type: calls through the hypothesis are named obligations, and a
+method that also recurses on a constructor binder is rejected with
+`DecreasesUnsupportedMeasure`. Prop- and SProp-sorted result measures that do
+not fit the `Type 0` `Acc.rect` motive and remaining unsupported call, match,
+recursor, or body shapes are rejected with `DecreasesUnsupportedMeasure`;
+transparent non-recursive body `by` blocks are preserved, while recursive or
+opaque body blocks are rejected with `RecursionInTacticBlock`. Direct proof-block self-references are rejected with
 `RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
 decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive

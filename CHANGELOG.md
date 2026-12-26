@@ -19,12 +19,24 @@ project is ready.
 - Recognize explicit inductive recursor applications with the data
   declaration's parameter count, index count, method order, and constructor
   argument counts. Every argument position and method body is walked in source
-  order, constructor-argument method binders enter as refined strict subterms
-  with their equations, and induction-hypothesis binders enter the proof
-  context without counting as strict subterms. A recursive call in a recursor
-  motive or return type is rejected with `DecreasesUnsupportedMeasure`, and a
-  call through a method binder that automation cannot discharge produces a
-  named obligation (`DecreasesProofFailed` with `call_N:` text and binders).
+  order. A recursor whose scrutinee is a measured parameter or tracked
+  sub-measure binder is lowered with constructor refinement, ancestor tracking,
+  and equality transport. When no method references its induction-hypothesis
+  binder, constructor-argument method binders enter as refined strict subterms
+  with their equations and induction-hypothesis binders enter the proof context
+  without counting as strict subterms. When a method references its
+  induction-hypothesis binder, the original recursor and hypothesis type are
+  kept: calls through the hypothesis remain named obligations
+  (`DecreasesProofFailed` with `call_N:` text and binders), and a method that
+  also recurses on a constructor binder is rejected with
+  `DecreasesUnsupportedMeasure` because preserving the original hypothesis
+  type cannot carry the constructor equality. A recursive call in a recursor
+  motive or return type is rejected with `DecreasesUnsupportedMeasure`.
+- Transport every earlier component equality proof across active branch
+  equations in composition order, matching the transport of the decreased
+  component's relation proof. Multi-component indexed matches that refine an
+  earlier component now pass the refined equality to the inner induction
+  hypothesis, including nested branch equations.
 - Extend automatic ancestor tracking so constructor-argument binders of a
   lowered match or recursor discharge Nat and standard-relation descents while
   induction-hypothesis binders remain non-subterms. Source-order `call_N`
@@ -42,6 +54,12 @@ project is ready.
   that cannot be preserved under general refinement is rejected with
   `DecreasesUnsupportedMeasure`. Structural recursion and guarded
   instance-method measured helpers are unchanged.
+- Regression follow-up: explicit match lowering emits the data type's recursor
+  directly, earlier-equality transport composes the active branch equations,
+  and recursors on tracked sub-measure binders lower without a proof block.
+  Tests cover one and two nested branch equations, a tracked-binder recursor
+  with concrete evaluation, an IH-using recursor with a constructor-binder call
+  rejected by name, and an IH-binder call kept as a named obligation.
 - Tests: new `doxa/test/general_match_recursor_test.dart` and export fixture
   `doxa_tooling/test/fixtures/export/general_match.doxa`; updated
   `doxa/test/general_lex_test.dart`, `doxa_tooling/test/wf_named_arms_test.dart`,
