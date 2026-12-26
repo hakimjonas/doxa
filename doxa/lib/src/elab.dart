@@ -13285,40 +13285,30 @@ TopBinding _elabFun(
       // well-founded encoder, which also covers explicit relations,
       // dependent motives, and multi-component proof blocks.
       var encoded = false;
-      _MeasureEncodingUnsupported? oldReason;
       if (tby.length == 2 &&
           m.fun.usingPairs == null &&
           m.fun.decreasingBy == null) {
         try {
           automated[m.fun.name] = _encodeLexFun(topEnv, m.fun);
           encoded = true;
-        } on _MeasureEncodingUnsupported catch (e) {
-          oldReason = e;
+        } on _MeasureEncodingUnsupported {
+          // Try the general encoders below.
         }
       }
       if (!encoded && m.fun.usingPairs == null && m.fun.decreasingBy == null) {
         try {
           automated[m.fun.name] = _encodeGeneralLexFun(topEnv, m.fun);
           encoded = true;
-        } on _MeasureEncodingUnsupported catch (e) {
-          oldReason = e;
+        } on _MeasureEncodingUnsupported {
+          // Try the general typed encoder below.
         }
       }
       if (!encoded) {
         try {
           automated[m.fun.name] = _encodeGeneralWfFun(topEnv, m.fun, typed);
+          encoded = true;
         } on _MeasureEncodingUnsupported catch (e) {
-          if (m.fun.usingPairs != null ||
-              m.fun.decreasingBy != null ||
-              _plainMeasureNames(tby) == null) {
-            throw DecreasesUnsupportedMeasure(m.fun.name, e.reason, m.span);
-          }
-          // Preserve the guarded fallback for existing plain Nat shapes
-          // (Prop/SProp result tuples, body by blocks, T2.3 shapes).
-          final reason = oldReason?.reason ?? e.reason;
-          if (reason.contains('by')) {
-            // Fall through to the guarded path below.
-          }
+          throw DecreasesUnsupportedMeasure(m.fun.name, e.reason, m.span);
         }
       }
       continue;
@@ -13334,21 +13324,11 @@ TopBinding _elabFun(
     }
     try {
       automated[m.fun.name] = _encodeMeasuredFun(topEnv, m.fun, tby.first);
-    } on _MeasureEncodingUnsupported catch (e) {
-      if (_plainMeasureNames(tby) != null) {
-        if (m.fun.decreasingBy != null) {
-          // A block must not be silently ignored by the guarded fallback.
-          throw DecreasesUnsupportedMeasure(m.fun.name, e.reason, m.span);
-        }
-        // Preserve the guarded recursive path for plain parameter measures.
-      } else {
-        try {
-          automated[m.fun.name] = _encodeGeneralWfFun(topEnv, m.fun, typed);
-        } on _MeasureEncodingUnsupported catch (_) {
-          // A compound measure has no guarded fallback: the syntactic
-          // checker only names parameters.
-          throw DecreasesUnsupportedMeasure(m.fun.name, e.reason, m.span);
-        }
+    } on _MeasureEncodingUnsupported catch (oldError) {
+      try {
+        automated[m.fun.name] = _encodeGeneralWfFun(topEnv, m.fun, typed);
+      } on _MeasureEncodingUnsupported catch (_) {
+        throw DecreasesUnsupportedMeasure(m.fun.name, oldError.reason, m.span);
       }
     } on DecreasesBadParams catch (oldError) {
       // The old single-measure encoder validates a narrow operation
@@ -13371,7 +13351,6 @@ TopBinding _elabFun(
       }
     }
   }
-
   // Recursion check. Runs on every member BEFORE we elaborate any
   // body, so an unsound program fails early with a clean surface-level
   // error and no incomplete state.
@@ -13398,7 +13377,11 @@ TopBinding _elabFun(
     final tby = m.fun.decreases;
     if (tby != null) {
       if (!automated.containsKey(m.fun.name)) {
-        _checkMeasuredRecursion(m.fun, _plainMeasureNames(tby)!);
+        throw DecreasesUnsupportedMeasure(
+          m.fun.name,
+          'the measured definition did not produce an encoded term',
+          m.span,
+        );
       }
     } else {
       _checkStructuralRecursion(
@@ -13576,22 +13559,11 @@ TopBinding _elabFun(
         );
       }
     } else if (fun.decreases != null) {
-      // The guard sits on the first parameter of the measure. A
-      // lexicographic call always descends that position or keeps it
-      // equal, so a canonical first parameter is the point at which
-      // unfolding can proceed.
-      final names = _plainMeasureNames(fun.decreases!);
-      if (names == null) {
-        throw DecreasesUnsupportedMeasure(
-          fun.name,
-          'the guarded recursive path supports parameter-name measures '
-          'only',
-          members.firstWhere((m) => m.fun.name == b.name).span,
-        );
-      }
-      final measureName = names.first;
-      decreasing = _findParamIndex(fun, measureName);
-      designatedName = measureName;
+      throw DecreasesUnsupportedMeasure(
+        fun.name,
+        'a measured member must be encoded before guarded metadata is built',
+        members.firstWhere((m) => m.fun.name == b.name).span,
+      );
     } else {
       decreasing = fun.typeParams.length;
       designatedName = fun.params.first.$1;
@@ -16207,6 +16179,12 @@ _EncodedFun _encodeMeasuredFun(
     _checkMeasuredRecursion(kind, [measureName]);
   }
 
+  if (!_resultFitsType0AccRectMotive(topEnv, kind)) {
+    throw const _MeasureEncodingUnsupported(
+      'the result type does not fit the Type 0 Acc.rect motive',
+    );
+  }
+
   final measureParams =
       proofBlock != null
           ? {
@@ -16889,6 +16867,58 @@ final class _WfFresh {
   }
 }
 
+_WfDataInfo? _wfDataInfoFromType(SExpr type, TopEnv topEnv) {
+  final (head, args) = _flattenApp(type);
+  final headName = _flattenDottedIdent(head);
+  if (headName == null) return null;
+  final data = topEnv.lookupData(headName);
+  if (data == null) return null;
+  final expected = data.params.length + data.indices.length;
+  if (args.length != expected) return null;
+  final pc = data.params.length;
+  return _WfDataInfo(
+    dataName: headName,
+    head: head,
+    paramArgs: args.sublist(0, pc),
+    indexArgs: args.sublist(pc),
+    typeExpr: type,
+  );
+}
+
+/// The data type of one local value in the general encoder.
+final class _WfDataInfo {
+  final String dataName;
+  final SExpr head;
+  final List<SExpr> paramArgs;
+  final List<SExpr> indexArgs;
+  final SExpr typeExpr;
+
+  const _WfDataInfo({
+    required this.dataName,
+    required this.head,
+    required this.paramArgs,
+    required this.indexArgs,
+    required this.typeExpr,
+  });
+}
+
+/// One branch equality introduced by a lowered match or recursor arm.
+final class _WfBranchEq {
+  final String? paramName;
+  final SExpr carrier;
+  final SExpr fromExpr;
+  final SExpr toExpr;
+  final String eqBinder;
+
+  const _WfBranchEq({
+    required this.paramName,
+    required this.carrier,
+    required this.fromExpr,
+    required this.toExpr,
+    required this.eqBinder,
+  });
+}
+
 /// The rewrite state for the general typed well-founded encoder.
 final class _WfState {
   final Map<String, SExpr> current;
@@ -16899,6 +16929,9 @@ final class _WfState {
   final Set<String> shadowedParams;
   final Set<String> availableBinders;
   final Set<String> matched;
+  final Map<String, _WfDataInfo> dataInfos;
+  final List<_WfBranchEq> branchEqs;
+  final bool eqBinderRefined;
 
   const _WfState({
     required this.current,
@@ -16909,6 +16942,9 @@ final class _WfState {
     required this.shadowedParams,
     required this.availableBinders,
     required this.matched,
+    required this.dataInfos,
+    required this.branchEqs,
+    required this.eqBinderRefined,
   });
 
   _WfState copyWith({
@@ -16920,6 +16956,9 @@ final class _WfState {
     Set<String>? shadowedParams,
     Set<String>? availableBinders,
     Set<String>? matched,
+    Map<String, _WfDataInfo>? dataInfos,
+    List<_WfBranchEq>? branchEqs,
+    bool? eqBinderRefined,
   }) => _WfState(
     current: current ?? this.current,
     binderCurrent: binderCurrent ?? this.binderCurrent,
@@ -16929,6 +16968,9 @@ final class _WfState {
     shadowedParams: shadowedParams ?? this.shadowedParams,
     availableBinders: availableBinders ?? this.availableBinders,
     matched: matched ?? this.matched,
+    dataInfos: dataInfos ?? this.dataInfos,
+    branchEqs: branchEqs ?? this.branchEqs,
+    eqBinderRefined: eqBinderRefined ?? this.eqBinderRefined,
   );
 }
 
@@ -17016,19 +17058,29 @@ final class _GeneralWfEncodingRewriter {
 
   _WfState initial(_WfState state) => state;
 
-  _WfState initialState() => _WfState(
-    current: {for (final name in paramNames) name: _encId(name)},
-    binderCurrent: const <String, SExpr>{},
-    ancestors: const <String, List<String>>{},
-    binderRoot: const <String, String>{},
-    localBound: {for (final tp in kind.typeParams) tp.name},
-    shadowedParams: const <String>{},
-    availableBinders: {
-      for (final tp in kind.typeParams) tp.name,
-      ...paramNames,
-    },
-    matched: const <String>{},
-  );
+  _WfState initialState() {
+    final dataInfos = <String, _WfDataInfo>{};
+    for (var i = 0; i < paramNames.length; i++) {
+      final info = _wfDataInfoFromType(paramTypes[i], topEnv);
+      if (info != null) dataInfos[paramNames[i]] = info;
+    }
+    return _WfState(
+      current: {for (final name in paramNames) name: _encId(name)},
+      binderCurrent: const <String, SExpr>{},
+      ancestors: const <String, List<String>>{},
+      binderRoot: const <String, String>{},
+      localBound: {for (final tp in kind.typeParams) tp.name},
+      shadowedParams: const <String>{},
+      availableBinders: {
+        for (final tp in kind.typeParams) tp.name,
+        ...paramNames,
+      },
+      matched: const <String>{},
+      dataInfos: dataInfos,
+      branchEqs: const <_WfBranchEq>[],
+      eqBinderRefined: false,
+    );
+  }
 
   SExpr rewrite(SExpr body) => _walk(body, initialState());
 
@@ -17061,6 +17113,33 @@ final class _GeneralWfEncodingRewriter {
         }
       }
       if (rootParam != null) {
+        final name = (match.scrutinee.kind as SIdentKind).name;
+        final directParam =
+            paramNames.contains(name) && !state.shadowedParams.contains(name)
+                ? name
+                : null;
+        if (_shouldLowerMatch(
+          match.scrutinee,
+          match.motive,
+          match.cases,
+          state,
+          directParam: directParam,
+          rootParam: rootParam,
+        )) {
+          return (
+            term: _lowerMatch(
+              match.scrutinee,
+              match.cases,
+              state,
+              body.span,
+              directParam: directParam ?? name,
+              rootParam: rootParam,
+              isDirect: directParam != null,
+              includeStepEq: components.length == 1,
+            ),
+            wrapEq: false,
+          );
+        }
         return (
           term: _walkMatchAtEqPosition(
             match.scrutinee,
@@ -17091,6 +17170,36 @@ final class _GeneralWfEncodingRewriter {
       );
     }
     return term;
+  }
+
+  _WfState _bindLegacyMatchBinders(
+    _WfState state,
+    _WfDataInfo? info,
+    String ctorName,
+    List<String> binders,
+  ) {
+    final data = info == null ? null : topEnv.lookupData(info.dataName);
+    CtorDecl? ctor;
+    if (data != null) {
+      for (final c in data.ctors) {
+        if (c.name == ctorName) {
+          ctor = c;
+          break;
+        }
+      }
+    }
+    var arm = state;
+    for (var j = 0; j < binders.length; j++) {
+      SExpr? argType;
+      if (data != null &&
+          ctor != null &&
+          info != null &&
+          j < ctor.args.length) {
+        argType = _ctorArgTypeSurface(data, info, ctor, binders, j);
+      }
+      arm = _bindTypedLocal(arm, binders[j], argType);
+    }
+    return arm;
   }
 
   SExpr _walkMatchAtEqPosition(
@@ -17139,10 +17248,12 @@ final class _GeneralWfEncodingRewriter {
           final form = _encApply(_encId(ctor), [
             for (final binder in binders) _encId(binder),
           ]);
-          var armState = state;
-          for (final binder in binders) {
-            armState = _bindLocal(armState, binder);
-          }
+          var armState = _bindLegacyMatchBinders(
+            state,
+            state.dataInfos[name],
+            ctor,
+            binders,
+          );
           final refinedCurrent = <String, SExpr>{
             for (final entry in armState.current.entries)
               entry.key: _substSurfaceFree(entry.value, {name: form}),
@@ -17183,6 +17294,557 @@ final class _GeneralWfEncodingRewriter {
     return SExpr(SMatchKind(newScrutinee, newMotive, newCases), span);
   }
 
+  // ---------------------------------------------------------------------
+  // Explicit inductive recursor lowering.
+  // ---------------------------------------------------------------------
+
+  ({SExpr proof, Map<String, SExpr> baseMap}) _transportAcrossBranchEqs(
+    _WfComponent comp,
+    SExpr callMeasure,
+    SExpr proof,
+    _WfState state,
+  ) {
+    if (state.branchEqs.isEmpty) {
+      return (proof: proof, baseMap: {...state.current});
+    }
+    var result = proof;
+    final map = <String, SExpr>{
+      for (final entry in state.current.entries) entry.key: entry.value,
+    };
+    for (var i = state.branchEqs.length - 1; i >= 0; i--) {
+      final eq = state.branchEqs[i];
+      final paramName = eq.paramName;
+      if (paramName == null) continue;
+      SExpr measureWith(String zName) {
+        final subst = <String, SExpr>{};
+        if (map.containsKey(paramName)) {
+          for (final entry in map.entries) {
+            subst[entry.key] =
+                entry.key == paramName ? _encId(zName) : entry.value;
+          }
+        } else {
+          final zReplacement = {paramName: _encId(zName)};
+          for (final entry in map.entries) {
+            subst[entry.key] = _substSurfaceFree(entry.value, zReplacement);
+          }
+        }
+        return _substSurfaceFree(comp.measureExpr, subst);
+      }
+
+      final aName = fresh.fresh('__wf_be_a');
+      final bName = fresh.fresh('__wf_be_b');
+      final eName = fresh.fresh('__wf_be_e');
+      final zName = fresh.fresh('__wf_be_z');
+      final hName = fresh.fresh('__wf_be_h');
+      final motive = _encLam(
+        aName,
+        eq.carrier,
+        _encLam(
+          bName,
+          eq.carrier,
+          _encLam(
+            eName,
+            _encEqSurface(eq.carrier, _encId(aName), _encId(bName)),
+            _encArrow(
+              _wfRelApply(comp, callMeasure, measureWith(bName)),
+              _wfRelApply(comp, callMeasure, measureWith(aName)),
+            ),
+          ),
+        ),
+      );
+      final base = _encLam(
+        zName,
+        eq.carrier,
+        _encLam(
+          hName,
+          _wfRelApply(comp, callMeasure, measureWith(zName)),
+          _encId(hName),
+        ),
+      );
+      result = _encApply(_encDot('Eq', 'rec'), [
+        eq.carrier,
+        motive,
+        eq.fromExpr,
+        eq.toExpr,
+        base,
+        _encId(eq.eqBinder),
+        result,
+      ]);
+      if (map.containsKey(paramName)) {
+        map[paramName] = eq.fromExpr;
+      } else {
+        final fromReplacement = {paramName: eq.fromExpr};
+        for (final key in map.keys.toList()) {
+          map[key] = _substSurfaceFree(map[key]!, fromReplacement);
+        }
+      }
+    }
+    return (proof: result, baseMap: map);
+  }
+
+  SExpr _rewriteRecursorUnwrapped(
+    SExpr head,
+    DataDecl data,
+    List<SExpr> args,
+    _WfState state,
+    DoxaSpan span,
+  ) {
+    final paramCount = data.params.length;
+    final motiveIndex = paramCount;
+    final indexStart = motiveIndex + 1;
+    final indexCount = data.indices.length;
+    final methodStart = indexStart + indexCount;
+    final methodCount = data.ctors.length;
+    final scrutineeIndex = methodStart + methodCount;
+    final rewrittenParams = <SExpr>[
+      for (var i = 0; i < paramCount; i++) _walk(args[i], state),
+    ];
+    final rewrittenIndices = <SExpr>[
+      for (var k = 0; k < indexCount; k++) _walk(args[indexStart + k], state),
+    ];
+    final rewrittenMethods = <SExpr>[];
+    for (var methodIdx = 0; methodIdx < methodCount; methodIdx++) {
+      final ctorDecl = data.ctors[methodIdx];
+      final source = args[methodStart + methodIdx];
+      final ihCount =
+          ctorDecl.args
+              .where((arg) => _isRecursiveCtorArg(data.name, arg.type))
+              .length;
+      var current = source;
+      final ctorLams = <SLamKind>[];
+      final ctorNames = <String>[];
+      for (var j = 0; j < ctorDecl.args.length; j++) {
+        final k = current.kind;
+        if (k is! SLamKind) break;
+        ctorLams.add(k);
+        ctorNames.add(k.param);
+        current = k.body;
+      }
+      final ihLams = <SLamKind>[];
+      final ihNames = <String>[];
+      for (var j = 0; j < ihCount; j++) {
+        final k = current.kind;
+        if (k is! SLamKind) break;
+        ihLams.add(k);
+        ihNames.add(k.param);
+        current = k.body;
+      }
+      var armState = state;
+      for (var j = 0; j < ctorNames.length; j++) {
+        final name = ctorNames[j];
+        if (name == '_') continue;
+        armState = _bindLocal(armState, name);
+      }
+      for (final name in ihNames) {
+        if (name == '_') continue;
+        armState = _bindLocal(armState, name);
+      }
+      var method = _walk(current, armState);
+      for (var i = ihLams.length - 1; i >= 0; i--) {
+        final lam = ihLams[i];
+        method = SExpr(
+          SLamKind(
+            lam.param,
+            lam.domain,
+            method,
+            icit: lam.icit,
+            paramSpan: lam.paramSpan,
+          ),
+          DoxaSpan.synthetic,
+        );
+      }
+      for (var i = ctorLams.length - 1; i >= 0; i--) {
+        final lam = ctorLams[i];
+        method = SExpr(
+          SLamKind(
+            lam.param,
+            lam.domain,
+            method,
+            icit: lam.icit,
+            paramSpan: lam.paramSpan,
+          ),
+          DoxaSpan.synthetic,
+        );
+      }
+      rewrittenMethods.add(method);
+    }
+    final rewrittenScrutinee = _walk(args[scrutineeIndex], state);
+    final extraArgs = [
+      for (var i = scrutineeIndex + 1; i < args.length; i++)
+        _walk(args[i], state),
+    ];
+    final result = _encApply(_walk(head, state), [
+      ...rewrittenParams,
+      args[motiveIndex],
+      ...rewrittenIndices,
+      ...rewrittenMethods,
+      rewrittenScrutinee,
+      ...extraArgs,
+    ]);
+    return result;
+  }
+
+  SExpr _rewriteRecursorApp(
+    SExpr head,
+    String flatHead,
+    DataDecl data,
+    List<SExpr> args,
+    _WfState state,
+    DoxaSpan span,
+  ) {
+    final dot = flatHead.lastIndexOf('.');
+    if (dot <= 0) {
+      throw const _MeasureEncodingUnsupported(
+        'the general encoder could not read the recursor data type',
+      );
+    }
+    final paramCount = data.params.length;
+    final motiveIndex = paramCount;
+    final indexStart = motiveIndex + 1;
+    final indexCount = data.indices.length;
+    final methodStart = indexStart + indexCount;
+    final methodCount = data.ctors.length;
+    final scrutineeIndex = methodStart + methodCount;
+    final required = scrutineeIndex + 1;
+    if (args.length < required) {
+      throw const _MeasureEncodingUnsupported(
+        'the explicit recursor application is under-applied',
+      );
+    }
+    final motiveExpr = args[motiveIndex];
+    if (_hasRecursiveReferenceAt(motiveExpr, {kind.name}, state.localBound)) {
+      throw const _MeasureEncodingUnsupported(
+        'a recursive call in a recursor motive is not supported',
+      );
+    }
+    final scrutineeArg = args[scrutineeIndex];
+    String? scrutineeName;
+    String? directParam;
+    String? rootParam;
+    final sk = scrutineeArg.kind;
+    if (sk is SIdentKind) {
+      final name = sk.name;
+      if (paramNames.contains(name) && !state.shadowedParams.contains(name)) {
+        scrutineeName = name;
+        directParam = name;
+        rootParam = name;
+      } else if (state.binderRoot.containsKey(name) &&
+          !state.shadowedParams.contains(name)) {
+        scrutineeName = name;
+        rootParam = state.binderRoot[name];
+        directParam = null;
+      }
+    }
+    final info = scrutineeName == null ? null : state.dataInfos[scrutineeName];
+    if (scrutineeName == null ||
+        info == null ||
+        directParam == null ||
+        info.dataName != data.name) {
+      // No measured source or not a direct measured parameter: keep the
+      // ordinary recursor application but still walk every argument.
+      if (scrutineeName != null) {
+        // A binder-scrutinee recursor is not lowered with an equality
+        // telescope; a recursive call through it is rejected below when the
+        // ordinary walk cannot refine the measure.
+        if (rootParam == null) {
+          throw const _MeasureEncodingUnsupported(
+            'the explicit recursor application is not on a measured source',
+          );
+        }
+      }
+      return _encApply(_walk(head, state), [
+        for (var i = 0; i < args.length; i++)
+          if (i == motiveIndex) args[i] else _walk(args[i], state),
+      ]);
+    }
+    final oldScrutinee = _walk(scrutineeArg, state);
+    if (!_sameSurfaceIdent(oldScrutinee, scrutineeName)) {
+      throw _MeasureEncodingUnsupported(
+        'the general encoder cannot lower a recursor application on the '
+        'already refined parameter `$scrutineeName`',
+      );
+    }
+    final indexed = data.indices.isNotEmpty;
+    // If any recursor method references its own induction-hypothesis binder,
+    // the equality-carrying motive would change the hypothesis type. Keep
+    // the original recursor and walk it with the original hypothesis types
+    // so calls through the hypothesis become named obligations.
+    var anyMethodUsesIh = false;
+    for (var methodIdx = 0; methodIdx < methodCount; methodIdx++) {
+      final ctorDecl = data.ctors[methodIdx];
+      final ihCount =
+          ctorDecl.args
+              .where((arg) => _isRecursiveCtorArg(data.name, arg.type))
+              .length;
+      var cur = args[methodStart + methodIdx];
+      for (var j = 0; j < ctorDecl.args.length; j++) {
+        final k = cur.kind;
+        if (k is! SLamKind) break;
+        cur = k.body;
+      }
+      final ihNames = <String>{};
+      for (var j = 0; j < ihCount; j++) {
+        final k = cur.kind;
+        if (k is! SLamKind) break;
+        if (k.param != '_') ihNames.add(k.param);
+        cur = k.body;
+      }
+      if (ihNames.isNotEmpty &&
+          _findFreeSurfaceReference(cur, ihNames) != null) {
+        anyMethodUsesIh = true;
+        break;
+      }
+    }
+    if (anyMethodUsesIh) {
+      return _rewriteRecursorUnwrapped(head, data, args, state, span);
+    }
+    // Walk parameters and indices in source order before method bodies.
+    final rewrittenParams = <SExpr>[
+      for (var i = 0; i < paramCount; i++) _walk(args[i], state),
+    ];
+    final rewrittenIndices = <SExpr>[
+      for (var k = 0; k < indexCount; k++) _walk(args[indexStart + k], state),
+    ];
+    final indexBinders = [
+      for (var k = 0; k < indexCount; k++) fresh.fresh('__wf_i'),
+    ];
+    final valueBinder = fresh.fresh('__wf_k');
+    final valueParamArgs = _dataParamArgsCurrent(info, state);
+    final valueDomain = _encApply(info.head, [
+      ...valueParamArgs,
+      for (final i in indexBinders) _encId(i),
+    ]);
+    final indexActuals =
+        indexed ? <SExpr>[...rewrittenIndices] : const <SExpr>[];
+    final eqDomains = <SExpr>[];
+    if (indexed) {
+      for (var k = 0; k < indexCount; k++) {
+        final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+        if (idxType == null) {
+          throw const _MeasureEncodingUnsupported(
+            'the general encoder could not read the data index type',
+          );
+        }
+        eqDomains.add(
+          _encEqSurface(idxType, indexActuals[k], _encId(indexBinders[k])),
+        );
+      }
+    } else {
+      eqDomains.add(
+        _encEqSurface(info.typeExpr, oldScrutinee, _encId(valueBinder)),
+      );
+    }
+    SExpr applyOriginalMotive(List<SExpr> argsList) =>
+        _encApply(motiveExpr, argsList);
+    var motiveBody = applyOriginalMotive([
+      for (final i in indexBinders) _encId(i),
+      _encId(valueBinder),
+    ]);
+    for (var i = eqDomains.length - 1; i >= 0; i--) {
+      motiveBody = _encArrow(eqDomains[i], motiveBody);
+    }
+    var newMotive = _encLam(valueBinder, valueDomain, motiveBody);
+    for (var k = indexBinders.length - 1; k >= 0; k--) {
+      final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+      if (idxType == null) {
+        throw const _MeasureEncodingUnsupported(
+          'the general encoder could not read the data index type',
+        );
+      }
+      newMotive = _encLam(indexBinders[k], idxType, newMotive);
+    }
+    final rewrittenMethods = <SExpr>[];
+    for (var methodIdx = 0; methodIdx < methodCount; methodIdx++) {
+      final ctorDecl = data.ctors[methodIdx];
+      final source = args[methodStart + methodIdx];
+      final ctorLamCount = ctorDecl.args.length;
+      final ihCount =
+          ctorDecl.args
+              .where((arg) => _isRecursiveCtorArg(data.name, arg.type))
+              .length;
+      // Consume exactly the constructor-argument and IH lambdas.
+      var current = source;
+      final ctorLams = <SLamKind>[];
+      final ctorNames = <String>[];
+      for (var j = 0; j < ctorLamCount; j++) {
+        final k = current.kind;
+        if (k is! SLamKind) {
+          throw const _MeasureEncodingUnsupported(
+            'the general encoder needs a lambda for every recursor method '
+            'constructor argument',
+          );
+        }
+        ctorLams.add(k);
+        final name =
+            k.param == '_' ? fresh.fresh('__wf_${ctorDecl.name}_$j') : k.param;
+        ctorNames.add(name);
+        current = k.body;
+      }
+      final ihLams = <SLamKind>[];
+      final ihNames = <String>[];
+      for (var j = 0; j < ihCount; j++) {
+        final k = current.kind;
+        if (k is! SLamKind) break;
+        ihLams.add(k);
+        final name = k.param == '_' ? fresh.fresh('__wf_ih_$j') : k.param;
+        ihNames.add(name);
+        current = k.body;
+      }
+      SExpr ihDomainFor(int ihIdx) {
+        final recursivePositions = <int>[
+          for (var j = 0; j < ctorDecl.args.length; j++)
+            if (_isRecursiveCtorArg(data.name, ctorDecl.args[j].type)) j,
+        ];
+        if (ihIdx >= recursivePositions.length) {
+          return const SExpr(STypeKind(null), DoxaSpan.synthetic);
+        }
+        final pos = recursivePositions[ihIdx];
+        final argType = _ctorArgTypeSurface(
+          data,
+          info,
+          ctorDecl,
+          ctorNames,
+          pos,
+        );
+        final ctorArgName = ctorNames[pos];
+        if (indexed) {
+          final argInfo =
+              argType == null ? null : _wfDataInfoFromType(argType, topEnv);
+          if (argInfo != null && argInfo.dataName == data.name) {
+            return _encApply(newMotive, [
+              ...argInfo.indexArgs,
+              _encId(ctorArgName),
+            ]);
+          }
+        } else {
+          return _encApply(newMotive, [_encId(ctorArgName)]);
+        }
+        throw const _MeasureEncodingUnsupported(
+          'the general encoder cannot compute the induction-hypothesis type '
+          'for this recursive recursor argument',
+        );
+      }
+
+      final armEqNames = <String>[];
+      final armEqTypes = <SExpr>[];
+      if (indexed) {
+        for (var k = 0; k < indexCount; k++) {
+          final eqName = '__index_eq_${scrutineeName}_${ctorDecl.name}_$k';
+          final uniqueEq =
+              state.localBound.contains(eqName) ? fresh.fresh(eqName) : eqName;
+          final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+          final refinedIndex = _ctorResultIndexSurface(
+            data,
+            info,
+            ctorDecl,
+            ctorNames,
+            k,
+          );
+          if (idxType == null || refinedIndex == null) {
+            throw const _MeasureEncodingUnsupported(
+              'the general encoder could not read the constructor result '
+              'index',
+            );
+          }
+          armEqNames.add(uniqueEq);
+          armEqTypes.add(_encEqSurface(idxType, indexActuals[k], refinedIndex));
+        }
+      } else {
+        final eqName =
+            state.localBound.contains('__wf_h')
+                ? fresh.fresh('__wf_h')
+                : '__wf_h';
+        armEqNames.add(eqName);
+        armEqTypes.add(
+          _encEqSurface(
+            info.typeExpr,
+            oldScrutinee,
+            _encCtorForm(ctorDecl.name, ctorNames),
+          ),
+        );
+      }
+      var armState = _refineArmState(
+        state,
+        scrutineeName: scrutineeName,
+        rootParam: rootParam!,
+        directParam: true,
+        ctorName: ctorDecl.name,
+        binders: ctorNames,
+        data: data,
+        info: info,
+        ctor: ctorDecl,
+        eqBinders: armEqNames,
+        indexed: indexed,
+        indexBinders: indexBinders,
+        armSpan: span,
+        addValueEquality: !indexed,
+        explicitValueEqBinder: indexed ? null : armEqNames.first,
+      );
+      for (final ihName in ihNames) {
+        armState = _bindLocal(armState, ihName);
+      }
+      final bodyRewritten = _walk(current, armState);
+      var method = _wrapArmEqs(bodyRewritten, armEqNames, armEqTypes);
+      for (var i = ihLams.length - 1; i >= 0; i--) {
+        final lam = ihLams[i];
+        method = SExpr(
+          SLamKind(
+            ihNames[i],
+            ihDomainFor(i),
+            method,
+            icit: lam.icit,
+            paramSpan: lam.paramSpan,
+          ),
+          DoxaSpan.synthetic,
+        );
+      }
+      for (var i = ctorLams.length - 1; i >= 0; i--) {
+        final lam = ctorLams[i];
+        final argType = _ctorArgTypeSurface(data, info, ctorDecl, ctorNames, i);
+        final domain = lam.domain == null ? argType : _walk(lam.domain!, state);
+        method = SExpr(
+          SLamKind(
+            ctorNames[i],
+            domain,
+            method,
+            icit: lam.icit,
+            paramSpan: lam.paramSpan,
+          ),
+          DoxaSpan.synthetic,
+        );
+      }
+      rewrittenMethods.add(method);
+    }
+    final rewrittenScrutinee = _walk(scrutineeArg, state);
+    final extraArgs = [
+      for (var i = scrutineeIndex + 1; i < args.length; i++)
+        _walk(args[i], state),
+    ];
+    final baseArgs = <SExpr>[
+      ...rewrittenParams,
+      newMotive,
+      ...rewrittenIndices,
+      ...rewrittenMethods,
+      rewrittenScrutinee,
+    ];
+    var result = _encApply(_walk(head, state), baseArgs);
+    if (indexed) {
+      for (final actual in indexActuals) {
+        result = _encApply(result, [
+          _encApply(_encId('refl'), [actual]),
+        ]);
+      }
+    } else {
+      result = _encApply(result, [
+        _encApply(_encId('refl'), [rewrittenScrutinee]),
+      ]);
+    }
+    for (final extra in extraArgs) {
+      result = _encApply(result, [extra]);
+    }
+    return result;
+  }
+
   _WfState _bindLocal(_WfState state, String name) {
     if (name == '_') return state;
     final ancestors = <String, List<String>>{
@@ -17194,6 +17856,7 @@ final class _GeneralWfEncodingRewriter {
     };
     final binderRoot = {...state.binderRoot}..remove(name);
     final binderCurrent = {...state.binderCurrent}..remove(name);
+    final dataInfos = {...state.dataInfos}..remove(name);
     final shadowedParams =
         paramNames.contains(name)
             ? {...state.shadowedParams, name}
@@ -17205,7 +17868,574 @@ final class _GeneralWfEncodingRewriter {
       localBound: {...state.localBound, name},
       shadowedParams: shadowedParams,
       availableBinders: {...state.availableBinders, name},
+      dataInfos: dataInfos,
     );
+  }
+
+  // ---------------------------------------------------------------------
+  // Data-type helpers for match and recursor lowering.
+  // ---------------------------------------------------------------------
+
+  _WfState _bindTypedLocal(_WfState state, String name, SExpr? typeExpr) {
+    if (name == '_') return state;
+    final next = _bindLocal(state, name);
+    if (typeExpr == null) return next;
+    final info = _wfDataInfoFromType(typeExpr, topEnv);
+    if (info == null) return next;
+    return next.copyWith(dataInfos: {...next.dataInfos, name: info});
+  }
+
+  SExpr _currentReturnType(_WfState state) {
+    var changed = false;
+    final subst = <String, SExpr>{};
+    for (final p in paramNames) {
+      final cur = state.current[p] ?? _encId(p);
+      if (!_sameSurfaceIdent(cur, p)) {
+        subst[p] = cur;
+        changed = true;
+      }
+    }
+    if (!changed) return kind.returnType;
+    return _substSurfaceFree(kind.returnType, subst);
+  }
+
+  List<String> _dataOuterParamNames(DataDecl data, _WfDataInfo info) {
+    final names = <String>[];
+    for (var i = 0; i < data.params.length; i++) {
+      final arg = i < info.paramArgs.length ? info.paramArgs[i] : null;
+      if (arg != null && arg.kind is SIdentKind) {
+        names.add((arg.kind as SIdentKind).name);
+      } else {
+        names.add(data.params[i].name ?? '__wf_dp$i');
+      }
+    }
+    return names;
+  }
+
+  List<String> _dataLevelNames(DataDecl data) =>
+      data.levelParams.isNotEmpty ? data.levelParams : kind.levelParams;
+
+  SExpr? _surfaceTerm(
+    Term term,
+    List<String> outerNames,
+    List<String> levelParams,
+  ) {
+    final converted = _carrierSurfaceOrError(term, outerNames, levelParams);
+    return converted.expr;
+  }
+
+  SExpr? _dataIndexTypeSurface(
+    DataDecl data,
+    _WfDataInfo info,
+    List<String> indexBinders,
+    int k,
+  ) {
+    final names = [
+      ..._dataOuterParamNames(data, info),
+      ...indexBinders.take(k),
+    ];
+    return _surfaceTerm(data.indices[k].type, names, _dataLevelNames(data));
+  }
+
+  SExpr? _ctorArgTypeSurface(
+    DataDecl data,
+    _WfDataInfo info,
+    CtorDecl ctor,
+    List<String> ctorBinders,
+    int j,
+  ) {
+    final names = [..._dataOuterParamNames(data, info), ...ctorBinders.take(j)];
+    return _surfaceTerm(ctor.args[j].type, names, _dataLevelNames(data));
+  }
+
+  SExpr? _ctorResultIndexSurface(
+    DataDecl data,
+    _WfDataInfo info,
+    CtorDecl ctor,
+    List<String> ctorBinders,
+    int k,
+  ) {
+    final names = [..._dataOuterParamNames(data, info), ...ctorBinders];
+    return _surfaceTerm(ctor.resultIndices[k], names, _dataLevelNames(data));
+  }
+
+  List<SExpr> _dataParamArgsCurrent(_WfDataInfo info, _WfState state) {
+    final subst = <String, SExpr>{
+      for (final p in paramNames) p: state.current[p] ?? _encId(p),
+    };
+    return [for (final arg in info.paramArgs) _substSurfaceFree(arg, subst)];
+  }
+
+  SExpr _substituteIndexActual(SExpr expr, SExpr actual, String freshName) {
+    final actualKind = actual.kind;
+    if (actualKind is SIdentKind) {
+      return _substSurfaceFree(expr, {actualKind.name: _encId(freshName)});
+    }
+    throw _MeasureEncodingUnsupported(
+      'the general encoder supports a simple parameter as an indexed match '
+      'index, not `${_measureText(actual)}`',
+    );
+  }
+
+  bool _shouldLowerMatch(
+    SExpr scrutinee,
+    SExpr? motive,
+    List<SMatchCaseArm> cases,
+    _WfState state, {
+    required String? directParam,
+    required String? rootParam,
+  }) {
+    if (motive != null) return false;
+    if (directParam == null && rootParam == null) return false;
+    final sk = scrutinee.kind;
+    if (sk is! SIdentKind) return false;
+    final info = state.dataInfos[sk.name];
+    if (info == null) return false;
+    final data = topEnv.lookupData(info.dataName);
+    if (data == null) return false;
+    if (data.indices.isNotEmpty) return true;
+    final hasWildcard = cases.any((arm) => arm is SWildcardCase);
+    if (hasWildcard) return directParam != null;
+    if (directParam == null) return true;
+    return false;
+  }
+
+  SExpr _encCtorForm(String ctor, List<String> binders) =>
+      _encApply(_encId(ctor), [for (final binder in binders) _encId(binder)]);
+
+  _WfState _refineArmState(
+    _WfState state, {
+    required String scrutineeName,
+    required String rootParam,
+    required bool directParam,
+    required String ctorName,
+    required List<String> binders,
+    required DataDecl data,
+    required _WfDataInfo info,
+    required CtorDecl ctor,
+    required List<String> eqBinders,
+    required bool indexed,
+    required List<String> indexBinders,
+    required DoxaSpan armSpan,
+    bool addValueEquality = true,
+    String? explicitValueEqBinder,
+  }) {
+    var armState = state;
+    final ctorForm = _encCtorForm(ctorName, binders);
+    final ctorBinders = <String>[...binders];
+    for (var j = 0; j < ctor.args.length && j < ctorBinders.length; j++) {
+      final name = ctorBinders[j];
+      final argType = _ctorArgTypeSurface(data, info, ctor, ctorBinders, j);
+      armState = _bindTypedLocal(armState, name, argType);
+    }
+    final oldAncestors = state.ancestors[rootParam] ?? const <String>[];
+    final newAncestors =
+        directParam
+            ? <String>[...binders.where((b) => b != '_')]
+            : <String>[...oldAncestors, ...binders.where((b) => b != '_')];
+    final newRoots = {...armState.binderRoot};
+    for (final binder in binders) {
+      if (binder != '_') newRoots[binder] = rootParam;
+    }
+    final passedAncestors = <String, List<String>>{...armState.ancestors};
+    var refinedCurrent = <String, SExpr>{
+      for (final entry in armState.current.entries)
+        entry.key: _substSurfaceFree(entry.value, {scrutineeName: ctorForm}),
+    };
+    final refinedBinders = {...armState.binderCurrent};
+    if (!directParam) refinedBinders[scrutineeName] = ctorForm;
+    final branchEqs = [...armState.branchEqs];
+    // Index refinement: simple index parameter names are replaced by the
+    // constructor result index, with the arm equality binder recorded for
+    // proof transport.
+    if (indexed) {
+      for (var k = 0; k < data.indices.length; k++) {
+        final actual =
+            k < info.indexArgs.length
+                ? _substSurfaceFree(info.indexArgs[k], {
+                  for (final p in paramNames) p: state.current[p] ?? _encId(p),
+                })
+                : info.indexArgs.last;
+        final refinedIndex = _ctorResultIndexSurface(
+          data,
+          info,
+          ctor,
+          ctorBinders,
+          k,
+        );
+        if (refinedIndex == null) {
+          throw const _MeasureEncodingUnsupported(
+            'the general encoder could not read the constructor result '
+            'index',
+          );
+        }
+        final eqName =
+            k < eqBinders.length
+                ? eqBinders[k]
+                : '__index_eq_${scrutineeName}_${ctor.name}_$k';
+        final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+        if (idxType == null) {
+          throw const _MeasureEncodingUnsupported(
+            'the general encoder could not read the data index type',
+          );
+        }
+        final actualKind = actual.kind;
+        if (actualKind is SIdentKind &&
+            paramNames.contains(actualKind.name) &&
+            !state.shadowedParams.contains(actualKind.name)) {
+          final paramName = actualKind.name;
+          final beforeExpr = state.current[paramName] ?? _encId(paramName);
+          refinedCurrent = {
+            for (final entry in refinedCurrent.entries)
+              entry.key: _substSurfaceFree(entry.value, {
+                paramName: refinedIndex,
+              }),
+          };
+          branchEqs.add(
+            _WfBranchEq(
+              paramName: paramName,
+              carrier: idxType,
+              fromExpr: beforeExpr,
+              toExpr: refinedIndex,
+              eqBinder: eqName,
+            ),
+          );
+          final subTermBinders = [
+            for (final b in binders)
+              if (b != '_' && _surfaceNames(refinedIndex).contains(b)) b,
+          ];
+          if (subTermBinders.isNotEmpty) {
+            passedAncestors[paramName] = [
+              ...(passedAncestors[paramName] ?? const <String>[]),
+              ...subTermBinders,
+            ];
+          }
+        }
+        armState = armState.copyWith(
+          localBound: {...armState.localBound, eqName},
+          availableBinders: {...armState.availableBinders, eqName},
+        );
+      }
+    } else if (addValueEquality) {
+      final eqName =
+          explicitValueEqBinder ??
+          (eqBinders.isNotEmpty ? eqBinders.first : '__wf_h');
+      final carrier = info.typeExpr;
+      final before =
+          directParam
+              ? (state.current[scrutineeName] ?? _encId(scrutineeName))
+              : _encId(scrutineeName);
+      branchEqs.add(
+        _WfBranchEq(
+          paramName: scrutineeName,
+          carrier: carrier,
+          fromExpr: before,
+          toExpr: ctorForm,
+          eqBinder: eqName,
+        ),
+      );
+      armState = armState.copyWith(
+        localBound: {...armState.localBound, eqName},
+        availableBinders: {...armState.availableBinders, eqName},
+      );
+    }
+    armState = armState.copyWith(
+      current: refinedCurrent,
+      binderCurrent: refinedBinders,
+      ancestors: {...passedAncestors, rootParam: newAncestors},
+      binderRoot: newRoots,
+      matched: {...armState.matched, scrutineeName},
+      branchEqs: branchEqs,
+    );
+    return armState;
+  }
+
+  SExpr _wrapArmEqs(SExpr body, List<String> eqNames, List<SExpr> eqTypes) {
+    var term = body;
+    for (var i = eqNames.length - 1; i >= 0; i--) {
+      term = _encLam(eqNames[i], eqTypes[i], term);
+    }
+    return term;
+  }
+
+  SExpr _lowerMatch(
+    SExpr scrutinee,
+    List<SMatchCaseArm> cases,
+    _WfState state,
+    DoxaSpan span, {
+    required String directParam,
+    required String rootParam,
+    required bool isDirect,
+    bool includeStepEq = false,
+  }) {
+    final name = directParam;
+    final info = state.dataInfos[name];
+    if (info == null) {
+      throw const _MeasureEncodingUnsupported(
+        'the general encoder needs the matched value data type',
+      );
+    }
+    final data = topEnv.lookupData(info.dataName);
+    if (data == null) {
+      throw const _MeasureEncodingUnsupported(
+        'the general encoder could not resolve the matched data type',
+      );
+    }
+    final oldScrutinee =
+        isDirect ? (state.current[name] ?? _encId(name)) : scrutinee;
+    if (isDirect && !_sameSurfaceIdent(oldScrutinee, name)) {
+      throw _MeasureEncodingUnsupported(
+        'the general encoder cannot rematch the already refined parameter '
+        '`$name`',
+      );
+    }
+    final indexed = data.indices.isNotEmpty;
+    // Expand a wildcard arm from the data declaration's constructor set.
+    final seenCtors = <String>{};
+    final explicitArms = <SMatchCase>[];
+    SWildcardCase? wildcard;
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase():
+          seenCtors.add(arm.ctor);
+          explicitArms.add(arm);
+        case SWildcardCase():
+          if (wildcard != null) {
+            throw const _MeasureEncodingUnsupported(
+              'the general encoder supports one wildcard match arm',
+            );
+          }
+          wildcard = arm;
+      }
+    }
+    final expanded =
+        <({String ctor, List<String> binders, SExpr body, DoxaSpan span})>[];
+    for (final arm in cases) {
+      switch (arm) {
+        case SMatchCase(:final ctor, :final binders, :final body, :final span):
+          final ctorDecl = data.ctors.firstWhere(
+            (c) => c.name == ctor,
+            orElse:
+                () =>
+                    throw _MeasureEncodingUnsupported(
+                      'unknown constructor `$ctor` in match on `${data.name}`',
+                    ),
+          );
+          expanded.add((ctor: ctor, binders: binders, body: body, span: span));
+          // Keep ctorDecl referenced for the arity check below.
+          if (binders.length != ctorDecl.args.length) {
+            throw _MeasureEncodingUnsupported(
+              'the general encoder needs ${ctorDecl.args.length} binder(s) '
+              'for `$ctor`',
+            );
+          }
+        case SWildcardCase(:final body, :final span):
+          for (final ctorDecl in data.ctors) {
+            if (seenCtors.contains(ctorDecl.name)) continue;
+            expanded.add((
+              ctor: ctorDecl.name,
+              binders: List<String>.filled(ctorDecl.args.length, '_'),
+              body: body,
+              span: span,
+            ));
+          }
+      }
+    }
+    // Fresh index binders and value binder for the equality-carrying motive.
+    final indexBinders = [
+      for (var k = 0; k < data.indices.length; k++) fresh.fresh('__wf_i'),
+    ];
+    final valueBinder = fresh.fresh('__wf_k');
+    final valueParamArgs = _dataParamArgsCurrent(info, state);
+    final valueDomain = _encApply(info.head, [
+      ...valueParamArgs,
+      for (final i in indexBinders) _encId(i),
+    ]);
+    // Expected result type before lowering, in the current refined state.
+    var bodyType = _currentReturnType(state);
+    final indexActuals = <SExpr>[];
+    for (var k = 0; k < data.indices.length; k++) {
+      final actual =
+          k < info.indexArgs.length
+              ? _substSurfaceFree(info.indexArgs[k], {
+                for (final p in paramNames) p: state.current[p] ?? _encId(p),
+              })
+              : const SExpr(SIdentKind('_'), DoxaSpan.synthetic);
+      indexActuals.add(actual);
+      bodyType = _substituteIndexActual(bodyType, actual, indexBinders[k]);
+    }
+    bodyType = _substSurfaceFree(bodyType, {name: _encId(valueBinder)});
+    // Build the equality arrows appended to the value binder.
+    final eqDomains = <SExpr>[];
+    final eqShapes = <String>[];
+    if (indexed) {
+      for (var k = 0; k < data.indices.length; k++) {
+        final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+        if (idxType == null) {
+          throw const _MeasureEncodingUnsupported(
+            'the general encoder could not read the data index type',
+          );
+        }
+        eqDomains.add(
+          _encEqSurface(idxType, indexActuals[k], _encId(indexBinders[k])),
+        );
+        eqShapes.add('index');
+      }
+    } else {
+      eqDomains.add(
+        _encEqSurface(info.typeExpr, oldScrutinee, _encId(valueBinder)),
+      );
+      eqShapes.add('value');
+    }
+    SExpr measureWithScrutinee(SExpr scrutId) {
+      final subst = <String, SExpr>{};
+      if (paramNames.contains(name) && !state.shadowedParams.contains(name)) {
+        for (final p in paramNames) {
+          subst[p] = p == name ? scrutId : (state.current[p] ?? _encId(p));
+        }
+      } else {
+        final repl = {name: scrutId};
+        for (final p in paramNames) {
+          subst[p] = _substSurfaceFree(state.current[p] ?? _encId(p), repl);
+        }
+      }
+      var measure = _substSurfaceFree(components.first.measureExpr, subst);
+      for (var k = 0; k < indexActuals.length; k++) {
+        measure = _substituteIndexActual(
+          measure,
+          indexActuals[k],
+          indexBinders[k],
+        );
+      }
+      return measure;
+    }
+
+    var resultType = bodyType;
+    if (includeStepEq) {
+      final comp = components.first;
+      resultType = _encArrow(
+        _encEqSurface(
+          comp.carrier,
+          measureWithScrutinee(_encId(valueBinder)),
+          _encId(xNames.first),
+        ),
+        resultType,
+      );
+    }
+    for (var i = eqDomains.length - 1; i >= 0; i--) {
+      resultType = _encArrow(eqDomains[i], resultType);
+    }
+    // Motive: (i...) -> (k: Data ...) -> eqs -> result.
+    var motive = _encLam(valueBinder, valueDomain, resultType);
+    for (var k = indexBinders.length - 1; k >= 0; k--) {
+      final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+      if (idxType == null) {
+        throw const _MeasureEncodingUnsupported(
+          'the general encoder could not read the data index type',
+        );
+      }
+      motive = _encLam(indexBinders[k], idxType, motive);
+    }
+    final newCases = <SMatchCaseArm>[];
+    for (final arm in expanded) {
+      final ctorDecl = data.ctors.firstWhere((c) => c.name == arm.ctor);
+      final assigned = <String>[];
+      for (var j = 0; j < arm.binders.length; j++) {
+        final b = arm.binders[j];
+        assigned.add(b == '_' ? fresh.fresh('__wf_${arm.ctor}_$j') : b);
+      }
+      // Equality binders in the arm, in motive arrow order.
+      final armEqNames = <String>[];
+      final armEqTypes = <SExpr>[];
+      if (indexed) {
+        for (var k = 0; k < data.indices.length; k++) {
+          final eqName = '__index_eq_${name}_${arm.ctor}_$k';
+          final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
+          final refinedIndex = _ctorResultIndexSurface(
+            data,
+            info,
+            ctorDecl,
+            assigned,
+            k,
+          );
+          if (idxType == null || refinedIndex == null) {
+            throw const _MeasureEncodingUnsupported(
+              'the general encoder could not read the constructor result '
+              'index',
+            );
+          }
+          final uniqueEq =
+              state.localBound.contains(eqName) ? fresh.fresh(eqName) : eqName;
+          armEqNames.add(uniqueEq);
+          armEqTypes.add(_encEqSurface(idxType, indexActuals[k], refinedIndex));
+        }
+      } else {
+        final eqName =
+            state.localBound.contains('__wf_h')
+                ? fresh.fresh('__wf_h')
+                : '__wf_h';
+        armEqNames.add(eqName);
+        armEqTypes.add(
+          _encEqSurface(
+            info.typeExpr,
+            oldScrutinee,
+            _encCtorForm(arm.ctor, assigned),
+          ),
+        );
+      }
+      final armState = _refineArmState(
+        state,
+        scrutineeName: name,
+        rootParam: rootParam,
+        directParam: isDirect,
+        ctorName: arm.ctor,
+        binders: assigned,
+        data: data,
+        info: info,
+        ctor: ctorDecl,
+        eqBinders: armEqNames,
+        indexed: indexed,
+        indexBinders: indexBinders,
+        armSpan: arm.span,
+        addValueEquality: false,
+      );
+      final allArmEqNames = <String>[...armEqNames];
+      final allArmEqTypes = <SExpr>[...armEqTypes];
+      var walkState = armState;
+      if (includeStepEq) {
+        final comp = components.first;
+        final refinedMeasure = _substSurfaceFree(comp.measureExpr, {
+          for (final p in paramNames) p: armState.current[p]!,
+        });
+        allArmEqNames.add(eqNames.first);
+        allArmEqTypes.add(
+          _encEqSurface(comp.carrier, refinedMeasure, _encId(xNames.first)),
+        );
+        walkState = walkState.copyWith(
+          localBound: {...walkState.localBound, eqNames.first},
+          availableBinders: {...walkState.availableBinders, eqNames.first},
+          eqBinderRefined: true,
+        );
+      }
+      final rewrittenBody = _walk(arm.body, walkState);
+      final wrapped = _wrapArmEqs(rewrittenBody, allArmEqNames, allArmEqTypes);
+      newCases.add(SMatchCase(arm.ctor, assigned, wrapped, arm.span));
+    }
+    final lowered = SExpr(SMatchKind(oldScrutinee, motive, newCases), span);
+    // Apply reflexivity for the equality/index telescope.
+    var result = lowered;
+    if (indexed) {
+      for (final actual in indexActuals) {
+        result = _encApply(result, [
+          _encApply(_encId('refl'), [actual]),
+        ]);
+      }
+    } else {
+      result = _encApply(result, [
+        _encApply(_encId('refl'), [oldScrutinee]),
+      ]);
+    }
+    return result;
   }
 
   bool _isSelfHead(SExpr head, _WfState state) {
@@ -17350,10 +18580,43 @@ final class _GeneralWfEncodingRewriter {
           ]),
           expr.span,
         );
-      case SByKind():
-        throw const _MeasureEncodingUnsupported(
-          'the general encoder does not rewrite a `by` block',
+      case SByKind(:final steps):
+        var found = false;
+        _visitTacticExpressions(
+          steps,
+          shadowed: {
+            for (final tp in kind.typeParams) tp.name,
+            ...state.localBound,
+            ...state.shadowedParams,
+          },
+          onExpr: (e, scope) {
+            if (!found && _hasRecursiveReferenceAt(e, {kind.name}, scope)) {
+              found = true;
+            }
+          },
+          // A measured member is recursive by construction, so an opaque
+          // tactic could apply it without an expression to scan.
+          onOpaque: () {
+            found = true;
+          },
         );
+        if (found) {
+          throw RecursionInTacticBlock(kind.name, expr.span);
+        }
+        final changedParams = <String>{
+          for (final p in paramNames)
+            if (!_sameSurfaceIdent(state.current[p] ?? _encId(p), p)) p,
+        };
+        if (changedParams.isNotEmpty) {
+          final hit = _findFreeSurfaceReference(expr, changedParams);
+          if (hit != null) {
+            throw _MeasureEncodingUnsupported(
+              'a `by` block that references refined parameter '
+              '`${hit.name}` cannot be preserved in the encoded term',
+            );
+          }
+        }
+        return expr;
     }
   }
 
@@ -17411,6 +18674,24 @@ final class _GeneralWfEncodingRewriter {
         'the general encoder cannot refine `$name` more than once',
       );
     }
+    if (_shouldLowerMatch(
+      scrutinee,
+      motive,
+      cases,
+      state,
+      directParam: directParam,
+      rootParam: rootParam,
+    )) {
+      return _lowerMatch(
+        scrutinee,
+        cases,
+        state,
+        span,
+        directParam: directParam ?? name,
+        rootParam: rootParam,
+        isDirect: directParam != null,
+      );
+    }
     final newScrutinee =
         directParam != null ? state.current[directParam]! : scrutinee;
     if (directParam != null && !_sameSurfaceIdent(newScrutinee, directParam)) {
@@ -17438,10 +18719,12 @@ final class _GeneralWfEncodingRewriter {
           final form = _encApply(_encId(ctor), [
             for (final binder in binders) _encId(binder),
           ]);
-          var armState = state;
-          for (final binder in binders) {
-            armState = _bindLocal(armState, binder);
-          }
+          var armState = _bindLegacyMatchBinders(
+            state,
+            state.dataInfos[name],
+            ctor,
+            binders,
+          );
           final refinedCurrent = <String, SExpr>{
             for (final entry in armState.current.entries)
               entry.key: _substSurfaceFree(entry.value, {name: form}),
@@ -17482,6 +18765,23 @@ final class _GeneralWfEncodingRewriter {
 
   SExpr _walkApp(SExpr head, List<SExpr> args, _WfState state, DoxaSpan span) {
     if (!_isSelfHead(head, state)) {
+      final flatHead = _flattenDottedIdent(head);
+      if (flatHead != null && _isInductiveRecursor(flatHead)) {
+        final dot = flatHead.lastIndexOf('.');
+        final dataName = dot > 0 ? flatHead.substring(0, dot) : flatHead;
+        final data = topEnv.lookupData(dataName);
+        if (data != null) {
+          final layout =
+              data.params.length +
+              1 +
+              data.indices.length +
+              data.ctors.length +
+              1;
+          if (args.length >= layout) {
+            return _rewriteRecursorApp(head, flatHead, data, args, state, span);
+          }
+        }
+      }
       return _encApply(_walk(head, state), [
         for (final arg in args) _walk(arg, state),
       ]);
@@ -17577,11 +18877,26 @@ final class _GeneralWfEncodingRewriter {
     } else {
       proofSource = _proofExprForCall(callIndex);
     }
+    var proofAtBase = proofSource;
+    var baseSubst = <String, SExpr>{
+      for (final p in paramNames) p: state.current[p]!,
+    };
+    if (state.branchEqs.isNotEmpty && !state.eqBinderRefined) {
+      final transportedBranch = _transportAcrossBranchEqs(
+        comp,
+        callMeasures[d],
+        proofAtBase,
+        state,
+      );
+      proofAtBase = transportedBranch.proof;
+      baseSubst = transportedBranch.baseMap;
+    }
+    final baseCurrentMeasure = _substSurfaceFree(comp.measureExpr, baseSubst);
     final transported = _transportRelationProof(
       comp,
       callMeasures[d],
-      proofSource,
-      currentMeasures[d],
+      proofAtBase,
+      baseCurrentMeasure,
       _encId(eqNames[d]),
     );
     final earlierEqs = [for (var l = 0; l < d; l++) _encId(eqNames[l])];
@@ -18347,6 +19662,11 @@ _EncodedFun _encodeGeneralWfFun(
       'Acc.rect motive',
     );
   }
+  if (_hasRecursiveReference(kind.returnType, {kind.name})) {
+    throw const _MeasureEncodingUnsupported(
+      'a recursive call in the return type is not supported',
+    );
+  }
   final comps = <_WfComponent>[];
   for (final c in typed.components) {
     final carrier = c.carrierExpr;
@@ -18362,13 +19682,6 @@ _EncodedFun _encodeGeneralWfFun(
     final autoNat =
         c.natDefault ||
         (_isLtRelIdent(relation) && _isNatCarrierSurface(carrier));
-    if (c.natDefault) {
-      for (final name in const ['ltRel', 'natWf']) {
-        if (topEnv.spanOf(name) == null) {
-          throw DecreasesLibraryMissing(kind.name, name, c.measureExpr.span);
-        }
-      }
-    }
     comps.add(
       _WfComponent(
         index: c.index,
@@ -18435,6 +19748,15 @@ _EncodedFun _encodeGeneralWfFun(
         'the decreasing_by block supports one recursive call site; '
         '${rewriter.callSites} found',
       );
+    }
+  }
+  for (final c in comps) {
+    if (c.natDefault) {
+      for (final name in const ['ltRel', 'natWf']) {
+        if (topEnv.spanOf(name) == null) {
+          throw DecreasesLibraryMissing(kind.name, name, c.measureExpr.span);
+        }
+      }
     }
   }
   for (final lemma in rewriter.usedNatLemmas) {

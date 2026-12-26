@@ -2049,14 +2049,32 @@ malformed arms are rejected with `DecreasesBadParams`, and a call that keeps
 every component equal is rejected as non-decreasing. Explicit `using` clauses
 are not accepted on instance methods and keep their named rejection.
 
-A Prop- or SProp-sorted result tuple, a `by` block in the body, and a shape
-that requires the nested match or recursor lowering assigned to T2.3 keep the
-guarded path when the measure is a plain parameter tuple, or a named rejection
-when it carries `using` or a multi-component block. The ordinary guarded
-measured fallback is still present in this slice. Measured mutual blocks,
-recursion-aware `auto`/`omega`, and instance-method measured helper migration
-remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9;
-independent-checker recursion verification is item 12.
+The general encoder also lowers matches on measured parameters and on tracked
+sub-measures to the matched inductive type's recursor with an equality-carrying
+motive, composing branch and index equations through nested matches and
+indexed families. Constructor arms bind their constructor arguments and refine
+the measure from the constructor form and result indices; a wildcard arm
+expands from the data declaration's constructor set. Explicit recursor
+applications are read with the data declaration's parameter count, index count,
+method order, and constructor argument counts: constructor-argument method
+binders are refined strict subterms, induction-hypothesis binders are proof
+context without counting as strict subterms, and a recursive call in a recursor
+motive or function return type is rejected. A call through a method binder that
+automatic descent cannot prove gets a named obligation.
+
+A Prop- or SProp-sorted result measure that does not fit the current `Type 0`
+`Acc.rect` motive is rejected with `DecreasesUnsupportedMeasure`, as is any
+remaining unsupported call, match, recursor, or body shape. A transparent
+non-recursive body `by` block is preserved in an encoded function; a block with
+a recursive reference or an opaque `auto` or `omega` step is rejected with
+`RecursionInTacticBlock`. The ordinary guarded measured fallback is removed for
+ordinary `fun` definitions: every measured definition either encodes with a
+non-null `encoding` or fails with a named diagnostic before body elaboration.
+Structural recursion and instance-method measured helpers keep their guarded
+paths. Measured mutual blocks, recursion-aware `auto`/`omega`, and
+instance-method measured helper migration remain open in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9; independent-checker
+recursion verification is item 12.
 
 ---
 
@@ -2134,9 +2152,11 @@ group, decreasing argument, and arity when core recursion exists, and the
 source `encoding`: `acc-rect` for the single-measure measured encoder,
 `lexicographic-tuple` for the in-order two-parameter lexicographic encoder,
 `well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit
-relations, dependent motives, and multi-component proof-block shapes), or null
-on the guarded recursive path; `nestedMeasuredMatch: true` records a nested
-measured match lowered to `Nat.rec` or `Nat.ind`), and `restsOn` (the
+relations, dependent motives, multi-component proof-block shapes, and lowered
+match and recursor shapes), or null for structural recursive definitions and
+guarded instance-method measured helpers; `nestedMeasuredMatch: true` records a
+nested measured match lowered to `Nat.rec` or `Nat.ind` by the single-measure
+encoder), and `restsOn` (the
 transitive trust-bearing declaration ids reachable from the declaration, each
 with the kinds that make it trust-bearing). A tactic block or a
 `decreasing_by` block makes a declaration trust-bearing; `restsOn` excludes

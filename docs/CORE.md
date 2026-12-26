@@ -934,7 +934,7 @@ tactic block entry and no `recursion` field.
 | `explicit` | for `struct`, true for `{struct x}` and false for the default argument; null for `decreases` |
 | `measure` | for `decreases`, the measure expression source text; several components are joined with `", "`; null otherwise |
 | `decreasingBy` | the `decreasing_by` block span, or null |
-| `encoding` | the elaboration path when core recursion metadata is absent, else null: `acc-rect` for the single-measure measured encoder, `lexicographic-tuple` for the two-parameter in-order lexicographic encoder, `well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit relations, dependent motives, and multi-component proof-block shapes); null on the guarded recursive path |
+| `encoding` | the elaboration path when core recursion metadata is absent, else null: `acc-rect` for the single-measure measured encoder, `lexicographic-tuple` for the two-parameter in-order lexicographic encoder, `well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit relations, dependent motives, multi-component proof-block shapes, and lowered match and recursor shapes); null for structural recursive definitions and guarded instance-method measured helpers |
 | `nestedMeasuredMatch` | true when the measured encoder lowered a nested match on a measured pattern binder to `Nat.rec` or `Nat.ind`; omitted otherwise |
 | `group` | the core recursion group id when core recursion exists, else null |
 | `decreasingArg` | the core decreasing argument position when core recursion exists, else null |
@@ -950,11 +950,12 @@ two-parameter in-order lexicographic function has
 `"encoding":"lexicographic-tuple"`. A general n-ary Nat lexicographic function
 other than that in-order two-parameter shape, and a function encoded by the
 general typed-measure encoder with explicit relations, dependent motives, or
-a multi-component proof block, has `"encoding":"well-founded"`. A function
-that stayed on the guarded
-recursive path keeps its core group metadata and has `"encoding":null`. A
-source declaration with `{struct x}` and no recursion also keeps a `recursion`
-record with null core metadata.
+a multi-component proof block, has `"encoding":"well-founded"`. A structural recursive definition, and a guarded instance-method measured
+helper, keeps core group metadata and has `"encoding":null`. After T2.3 no
+ordinary measured `fun` definition remains on the guarded path: it either has
+a non-null `encoding` with null core recursion metadata or elaboration fails
+with a named diagnostic. A source declaration with `{struct x}` and no
+recursion also keeps a `recursion` record with null core metadata.
 
 ### 7.5 Determinism
 
@@ -1156,7 +1157,9 @@ naming the participating caller and callee, and an acyclic graph is accepted.
 Definitions whose core `recursion` field is null are ordinary terms checked by
 typing and conversion, with no guard-rule special case. This includes encoded
 well-founded recursion such as `Acc.rect`, general typed-measure relations
-with `Eq.rec` transport, dependent motives, and lexicographic-tuple terms. A
+with `Eq.rec` transport, dependent motives, lowered match and recursor
+applications whose terms use the data type's recursor with equality and index
+equations, and lexicographic-tuple terms. A
 definition with null core recursion whose body contains a `name` node for its
 own declaration id is rejected with `RecursionUnverified`; a reference from one
 definition to a different recursive definition is not rejected on that ground.

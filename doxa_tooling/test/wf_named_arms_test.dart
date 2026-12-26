@@ -554,14 +554,16 @@ val nested_zero_two: Eq Nat (nested zero two) one := refl one
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('Prop-sorted result tuples stay on the guarded path', () {
-      final r = _run('''
-$_proofImports
+    test('Prop- and SProp-sorted result tuples are rejected by name', () {
+      final propCases = [
+        '''
 fun propTuple(a: Nat, b: Nat, c: Nat): Eq Nat zero zero
   decreases (a, b, c) := match a {
   case zero => refl zero
   case succ a_ => propTuple a_ b c
 }
+''',
+        '''
 fun propReordered(a: Nat, b: Nat): Eq Nat zero zero
   decreases (b, a) := match a {
   case zero => match b {
@@ -570,12 +572,65 @@ fun propReordered(a: Nat, b: Nat): Eq Nat zero zero
   }
   case succ a_ => propReordered a_ b
 }
+''',
+        '''
 fun propPair(m: Nat, n: Nat): Eq Nat zero zero decreases (m, n) := match m {
   case zero => refl zero
   case succ m_ => propPair m_ n
 }
+''',
+        '''
+data S: SProp { s: S; }
+fun spropPair(m: Nat, n: Nat): S decreases (m, n) := match m {
+  case zero => s
+  case succ m_ => spropPair m_ n
+}
+''',
+      ];
+      for (final body in propCases) {
+        final r = _run('$_proofImports$body');
+        expect(r.code, 1, reason: body);
+        expect(
+          r.stderr,
+          contains(
+            'decreases measure is not supported by the automated encoding',
+          ),
+        );
+        expect(r.stderr, contains('Type 0 Acc.rect motive'));
+      }
+    });
+
+    test('a body by block with a recursive reference is rejected', () {
+      final r = _run('''
+$_proofImports
+fun byRec(m: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)
+  decreasing_by { exact ltSucc m_ } := plus (byRec m_) (by { exact byRec m_ })
 ''');
-      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('a recursive call inside a `by` block is not checked'),
+      );
+    });
+
+    test('a body by block with an opaque tactic is rejected', () {
+      final r = _run('''
+$_proofImports
+fun byOpaque(m: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)
+  decreasing_by { exact ltSucc m_ } := match m {
+    case zero => by { auto }
+    case succ m_ => byOpaque m_
+  }
+''');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains('a recursive call inside a `by` block is not checked'),
+      );
     });
   });
 }

@@ -6,6 +6,55 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**General match and recursor lowering and guarded-fallback removal (T2.3)**
+
+- Extend the general typed-measure encoder to lower matches on measured
+  parameters and tracked sub-measures to the matched inductive type's existing
+  recursor with an equality-carrying motive. Constructor arms bind their
+  constructor arguments, refine the current measure from the constructor form
+  and result indices, and compose branch and index equations through nested
+  matches and indexed families; a wildcard arm expands to the data
+  declaration's remaining constructor set, and indexed arms carry their index
+  equations for proof transport.
+- Recognize explicit inductive recursor applications with the data
+  declaration's parameter count, index count, method order, and constructor
+  argument counts. Every argument position and method body is walked in source
+  order, constructor-argument method binders enter as refined strict subterms
+  with their equations, and induction-hypothesis binders enter the proof
+  context without counting as strict subterms. A recursive call in a recursor
+  motive or return type is rejected with `DecreasesUnsupportedMeasure`, and a
+  call through a method binder that automation cannot discharge produces a
+  named obligation (`DecreasesProofFailed` with `call_N:` text and binders).
+- Extend automatic ancestor tracking so constructor-argument binders of a
+  lowered match or recursor discharge Nat and standard-relation descents while
+  induction-hypothesis binders remain non-subterms. Source-order `call_N`
+  numbering, named-arm validation, obligation rendering, and the existing
+  single-measure `acc-rect` nested-match metadata are preserved.
+- Remove the ordinary guarded measured fallback in `_elabFunBlock`. Every
+  measured `fun` member either encodes with non-null `terminationEncoding` and
+  null core recursion metadata, or fails before body elaboration with a named
+  diagnostic. Prop- and SProp-sorted result measures that do not fit the
+  current `Type 0` `Acc.rect` motive and remaining unsupported call, match,
+  recursor, or body shapes are rejected with `DecreasesUnsupportedMeasure`.
+  Transparent non-recursive body `by` blocks are preserved after the measured
+  recursion scan; a block with a recursive member reference or an opaque
+  `auto` or `omega` step is rejected with `RecursionInTacticBlock`, and a block
+  that cannot be preserved under general refinement is rejected with
+  `DecreasesUnsupportedMeasure`. Structural recursion and guarded
+  instance-method measured helpers are unchanged.
+- Tests: new `doxa/test/general_match_recursor_test.dart` and export fixture
+  `doxa_tooling/test/fixtures/export/general_match.doxa`; updated
+  `doxa/test/general_lex_test.dart`, `doxa_tooling/test/wf_named_arms_test.dart`,
+  `doxa_tooling/test/wf_recursion_test.dart`, and
+  `doxa_tooling/test/export_test.dart`. Documentation: `SPEC.md`,
+  `docs/CORE.md`, `docs/tutorial.md`, `docs/LIMIT_DECISIONS.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/RELEASEWORTHY.md`, and this
+  changelog. Canonical `rational-v1` and `stdlib` export bytes, core hashes,
+  trust manifests, statement lock (59/59), audit (15 entries, no findings), and
+  comparator results are unchanged. `VERSION` remains 0.8.4 and the publishing
+  hold stands. T3 (recursion-aware `auto`/`omega`), T4 (measured mutual
+  blocks), and T5 (instance-helper migration) remain open.
+
 **General typed-measure relations and dependent motives (T2.2)**
 
 - Add the general typed well-founded encoder for T1-valid single and
