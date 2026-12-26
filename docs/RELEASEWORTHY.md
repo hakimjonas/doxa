@@ -124,9 +124,9 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-25)
+## Current position (2026-12-26)
 
-Verified on 2026-12-25: kernel 1303 tests, tooling 1172 tests, checker 159
+Verified on 2026-12-26: kernel 1316 tests, tooling 1176 tests, checker 159
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
@@ -181,10 +181,11 @@ sum measure, a `decreasing_by` block (including named multiple-call-site
 arms), a proof-parameter side condition for a general `sub m n` measure, a
 guard match on a Type-sorted decision, automated plain named Nat
 lexicographic tuples of any arity (including `holdB` through the general
-`well-founded` path), and the nested measured match lowered to
+`well-founded` path), general typed-measure relations with dependent motives
+and dependent parameter telescopes, and the nested measured match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
 `doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`,
-`doxa/test/general_lex_test.dart`,
+`doxa/test/general_lex_test.dart`, `doxa/test/general_wf_test.dart`,
 `doxa_tooling/test/wf_named_arms_test.dart`). The
 unifier implements the Miller pattern fragment: arbitrary distinct-variable
 spines over a metavariable's real telescope, flex-flex intersection with
@@ -311,27 +312,31 @@ named `mk` stay legal and are reached qualified. The termination surface
 covers structural recursion, a parameter measure, a sum measure, a
 `decreasing_by` block (including named multiple-call-site arms), a
 proof-parameter side condition for a general `sub m n` measure, a guard match
-on a Type-sorted decision, and a nested measured match lowered to `Nat.rec`.
-A general `sub m n` measure without a block is rejected with
-`DecreasesUnsupportedMeasure`; with a block and a `Lt zero n` proof
-parameter, `subSuccLt` from `descent.doxa` supplies the obligation. The
-guarded unfolding forces a lazy value in the decreasing slot to weak head
-normal form before the canonical test, so the `divBySub` decrease proof,
-whose head is `ltTrans`, computes. A neutral or stuck decreasing argument
-still keeps the function stuck. A
-`decreasing_by` block on a multi-component lexicographic tuple is rejected
-because the block supports one measure component
-(`doxa_tooling/test/wf_recursion_test.dart`). Plain named Nat lexicographic
+on a Type-sorted decision, a nested measured match lowered to `Nat.rec`, and
+the general typed-measure encoder with explicit `using (R, W)` pairs,
+earlier-component equality proofs, `Eq.rec` transport on arbitrary `Type 0`
+carriers, dependent return types, dependent parameter telescopes, and
+multi-component proof blocks. A general `sub m n` measure without a block is
+encoded by the general encoder and reports `DecreasesProofFailed` with the
+`call_1:` obligation; with a block and a `Lt zero n` proof parameter,
+`subSuccLt` from `descent.doxa` supplies the obligation. The guarded
+unfolding forces a lazy value in the decreasing slot to weak head normal form
+before the canonical test, so the `divBySub` decrease proof, whose head is
+`ltTrans`, computes. A neutral or stuck decreasing argument still keeps the
+function stuck. A `decreasing_by` block on a multi-component lexicographic
+tuple is routed through the general encoder and uses named `call_1`..`call_N`
+arms (`doxa_tooling/test/wf_recursion_test.dart`,
+`doxa_tooling/test/wf_named_arms_test.dart`). Plain named Nat lexicographic
 tuples of any arity are encoded automatically: the in-order two-parameter
 shape `decreases (m, n)` keeps `lexicographic-tuple`, and reordered,
 later-parameter, and subset tuples use `well-founded`
-(`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`); a tuple
-the general Nat lex encoder does not express keeps the guarded recursive path
-(Prop- or SProp-sorted result tuples, dependent return or parameter types, a
-body `by` block, or an unclassified call shape). A non-Nat measure component
-requires `using` and is rejected rather than guarded until the general
-relation encoder lands. Direct proof-block self-references are rejected with
-`RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
+(`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`). A
+Prop- or SProp-sorted result tuple, a body `by` block, a T2.3 nested match or
+recursor lowering shape, or an unclassified call shape that the general
+encoder does not express keeps the guarded recursive path or its named
+rejection; a `using` clause or multi-component block it cannot express is
+rejected rather than guarded. Direct proof-block self-references are rejected
+with `RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
 decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
 a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
@@ -469,12 +474,14 @@ Structural recursion, the parameter measure, the sum measure, the
 `decreasing_by` block (including named multiple-call-site arms), a
 proof-parameter side condition for a general `sub m n` measure, a guard match
 on a Type-sorted decision, automated plain named Nat lexicographic tuples of
-any arity (including `holdB` through the general `well-founded` path), and the
-nested measured match lowered to `Nat.rec` are delivered. The remaining
-broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (general non-Nat
-relations, dependent motives, the final guarded-fallback removal, measured
-mutual blocks, and recursion-aware tactics) is planned work, not delivered.
+any arity (including `holdB` through the general `well-founded` path),
+general typed-measure relations with dependent motives and dependent parameter
+telescopes, and the nested measured match lowered to `Nat.rec` are delivered.
+The remaining broader termination direction agreed in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (T2.3 match and recursor
+lowering and final guarded-fallback removal, measured mutual blocks, and
+recursion-aware tactics) and item 9 (instance-method helper migration) is
+planned work, not delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review

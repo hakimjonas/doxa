@@ -1066,6 +1066,58 @@ val plain: Nat := zero
     expect(block['span'], recursion['decreasingBy']);
   });
 
+  test('exported general-relation and dependent-return artifacts check '
+      'independently', () async {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-general-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (final fixture in const [
+      (
+        'test/fixtures/export/general_relation.doxa',
+        'general_relation',
+        'downColor',
+      ),
+      (
+        'test/fixtures/export/dependent_return.doxa',
+        'dependent_return',
+        'grow',
+      ),
+    ]) {
+      final (path, module, declaration) = fixture;
+      final root = moduleIdForPath(path);
+      expect(root, module);
+      final result = exportFragment(
+        root: _source(path),
+        allowedModules: {root, preludeModuleId},
+        fragmentName: 'toy-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result);
+      final semantic = _semantic(artifact, '$root/$declaration');
+      final recursion = semantic['recursion']! as Map<String, Object?>;
+      expect(recursion['encoding'], 'well-founded', reason: declaration);
+      expect(recursion['group'], isNull, reason: declaration);
+      expect(recursion['decreasingArg'], isNull, reason: declaration);
+      expect(recursion['arity'], isNull, reason: declaration);
+      final core = _decl(artifact, '$root/$declaration');
+      expect(core['recursion'], isNull, reason: declaration);
+      final exportPath = '${dir.path}/$module.export.json';
+      File(exportPath).writeAsStringSync(result.text);
+      final checked = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa_checker.dart',
+        '--export',
+        exportPath,
+      ], workingDirectory: '../doxa_checker');
+      expect(checked.exitCode, 0, reason: '$declaration: ${checked.stderr}');
+      expect(
+        checked.stdout as String,
+        contains('doxa_checker: OK'),
+        reason: declaration,
+      );
+    }
+  });
+
   test('the exported holdB checks with the independent checker', () async {
     final dir = Directory.systemTemp.createTempSync('doxa-export-holdb-');
     addTearDown(() => dir.deleteSync(recursive: true));

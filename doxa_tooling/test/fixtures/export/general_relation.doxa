@@ -1,0 +1,22 @@
+data No: Prop {
+
+}
+
+data Color: Type {
+  red: Color;
+  blue: Color;
+}
+
+fun colorRel(a: Color, b: Color): Prop := No
+
+fun colorWf(x: Color): Acc Color colorRel x := match x {
+  case red => accIntro red ((y: Color) => (h: No) => No.rec ((_: No) => Acc Color colorRel y) h)
+  case blue => accIntro blue ((y: Color) => (h: No) => No.rec ((_: No) => Acc Color colorRel y) h)
+}
+
+fun downColor(c: Color, h: No): Color decreases (c) using (colorRel, colorWf) decreasing_by {
+  exact h
+  } := match c {
+  case red => red
+  case blue => downColor red h
+}

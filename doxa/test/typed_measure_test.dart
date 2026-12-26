@@ -620,10 +620,9 @@ fun f(x: Nat): Nat using (ltRel, natWf) := x
   });
 
   group('end-to-end routing', () {
-    test(
-      'an explicit using clause is rejected after validation, not encoded',
-      () {
-        const source = '''
+    test('an explicit using clause reaches the general encoder and names the '
+        'obligation', () {
+      const source = '''
 $preludeSource
 $_defs
 fun down(n: Nat): Nat
@@ -633,18 +632,19 @@ fun down(n: Nat): Nat
   case succ n_ => down n_
 }
 ''';
-        expect(
-          () => checkProgram(_pp(source)),
-          throwsA(
-            isA<DecreasesUnsupportedMeasure>().having(
-              (e) => e.reason,
-              'reason',
-              contains('using'),
-            ),
-          ),
-        );
-      },
-    );
+      expect(
+        () => checkProgram(_pp(source)),
+        throwsA(
+          isA<DecreasesProofFailed>()
+              .having((e) => e.obligation, 'obligation', contains('call_1:'))
+              .having(
+                (e) => e.obligation,
+                'obligation',
+                contains('natFalse n_ (succ n_)'),
+              ),
+        ),
+      );
+    });
 
     test('a non-Nat guarded lexicographic tuple now requires using pairs', () {
       const source = '''
@@ -667,7 +667,7 @@ fun f(a: T, b: T): T decreases (a, b) := match a {
       );
     });
 
-    test('a multi-component non-name measure is rejected cleanly', () {
+    test('a non-decreasing multi-component measure is rejected', () {
       const source = '''
 $preludeSource
 $_defs
@@ -677,23 +677,27 @@ fun down(m: Nat, n: Nat): Nat
 ''';
       expect(
         () => checkProgram(_pp(source)),
-        throwsA(isA<DecreasesUnsupportedMeasure>()),
+        throwsA(
+          isA<DecreasesNotDecreasing>().having(
+            (e) => e.detail,
+            'detail',
+            contains('keeps every measure component equal'),
+          ),
+        ),
       );
       const noUsingSource = '''
 $preludeSource
 $_defs
+fun ltRel(a: Nat, b: Nat): Prop := False
+fun natWf(x: Nat): Acc Nat ltRel x :=
+  accIntro x ((y: Nat) => (h: False) =>
+    False.rec ((_: False) => Acc Nat ltRel y) h)
 fun down(m: Nat, n: Nat): Nat
   decreases (size leaf, n) := down m n
 ''';
       expect(
         () => checkProgram(_pp(noUsingSource)),
-        throwsA(
-          isA<DecreasesUnsupportedMeasure>().having(
-            (e) => e.reason,
-            'reason',
-            contains('general encoder'),
-          ),
-        ),
+        throwsA(isA<DecreasesNotDecreasing>()),
       );
     });
   });

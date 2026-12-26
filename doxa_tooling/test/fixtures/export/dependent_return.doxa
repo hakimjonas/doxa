@@ -1,0 +1,34 @@
+data No: Prop {
+
+}
+
+data Cnt: Type {
+  cz: Cnt;
+  cs: Cnt -> Cnt;
+}
+
+fun cRel(a: Cnt, b: Cnt): Prop := No
+
+fun cWf(x: Cnt): Acc Cnt cRel x := match x {
+  case cz => accIntro cz ((y: Cnt) => (h: No) => No.rec ((_: No) => Acc Cnt cRel y) h)
+  case cs k => accIntro (cs k) ((y: Cnt) => (h: No) => No.rec ((_: No) => Acc Cnt cRel y) h)
+}
+
+data Box: Cnt -> Type {
+  bz: Box cz;
+  bs: (x: Cnt) -> Box x -> Box (cs x);
+}
+
+fun grow(c: Cnt, h: No): Box c decreases (c) using (cRel, cWf) decreasing_by {
+  exact h
+  } := match c {
+  case cz => bz
+  case cs x => bs x (grow x h)
+}
+
+fun depTel(c: Cnt, p: Eq Cnt c c, h: No): Cnt decreases (c) using (cRel, cWf) decreasing_by {
+  exact h
+  } := match c {
+  case cz => cz
+  case cs x => depTel x refl h
+}

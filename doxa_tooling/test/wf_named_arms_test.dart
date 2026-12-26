@@ -209,6 +209,186 @@ fun twoCalls(m: Nat): Nat
     );
   });
 
+  group('named decreasing_by arms under general relations', () {
+    const general = '''
+data No: Prop {}
+data Color: Type { red: Color; blue: Color; }
+fun colorRel(a: Color, b: Color): Prop := No
+fun colorWf(x: Color): Acc Color colorRel x := match x {
+  case red => accIntro red ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+  case blue => accIntro blue ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+}
+''';
+
+    test('labelled arms select call sites and validate labels', () {
+      final ok = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_2 => exact h
+    | call_1 => exact h
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(ok.code, 0, reason: 'stderr: ${ok.stderr}');
+      final wrong = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_1 => exact h
+    | call_2 => exact ((x: No) => x)
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(wrong.code, 1);
+      expect(
+        wrong.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(wrong.stderr, contains('obligation: call_2: colorRel red blue'));
+      expect(wrong.stderr, contains('available binders: c, h'));
+      final missing = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_1 => exact h
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(missing.code, 1);
+      expect(missing.stderr, contains('missing an arm for call_2'));
+      final extra = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_1 => exact h
+    | call_2 => exact h
+    | call_3 => exact h
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(extra.code, 1);
+      expect(extra.stderr, contains('does not match a recursive call site'));
+    });
+  });
+
+  group('general relation obligation rendering', () {
+    test('level-parameterized relation and binder measures render source', () {
+      final lrel = _run('''
+data No: Prop {}
+data BoolT: Type { tt: BoolT; ff: BoolT; }
+fun lrel.{u}(a: BoolT, b: BoolT): Prop := No
+fun lwf.{u}(x: BoolT): Acc BoolT (lrel.{u}) x := match x {
+  case tt => accIntro tt ((y: BoolT) => (h: No) =>
+    No.rec ((_: No) => Acc BoolT (lrel.{u}) y) h)
+  case ff => accIntro ff ((y: BoolT) => (h: No) =>
+    No.rec ((_: No) => Acc BoolT (lrel.{u}) y) h)
+}
+fun lvl.{u}[A: Type (u)](x: BoolT, h: No): BoolT
+  decreases (x)
+  using (lrel.{u}, lwf.{u})
+  decreasing_by { exact ((n: No) => n) } := match x {
+    case tt => lvl.{u}[A] ff h
+    case ff => ff
+  }
+''');
+      expect(lrel.code, 1);
+      expect(lrel.stderr, contains('obligation: lrel.{u} ff tt'));
+      expect(lrel.stderr, isNot(contains('SExpr(')));
+      expect(lrel.stderr, isNot(contains('DoxaSpan(')));
+
+      final binder = _run('''
+$_proofImports
+fun f(z: Nat, y: Nat, h: Lt (succ zero) y, k: Lt (succ zero) (succ z)): Nat
+  decreases (((z: Nat) => plus z y) zero)
+  decreasing_by { exact h } := f z (succ z) k k
+''');
+      expect(binder.code, 1);
+      expect(
+        binder.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(binder.stderr, contains('plus z y'));
+      expect(binder.stderr, isNot(contains('plus z (succ z)')));
+      expect(binder.stderr, isNot(contains('SExpr(')));
+      expect(binder.stderr, isNot(contains('DoxaSpan(')));
+      expect(binder.stderr, isNot(contains('Kernel invariant violation')));
+    });
+  });
+
+  group('nested call-site ordering', () {
+    const nestedBody = '''
+ := match m {
+    case zero => x
+    case succ m_ => match m_ {
+      case zero => x
+      case succ m__ => f m_ (f m__ x)
+    }
+  }
+val zN: Nat := zero
+val oneN: Nat := succ zN
+val twoN: Nat := succ oneN
+val threeN: Nat := succ twoN
+val fiveN: Nat := succ (succ threeN)
+val f_three_five: Eq Nat (f threeN fiveN) fiveN := refl fiveN
+val f_five_three: Eq Nat (f fiveN threeN) threeN := refl threeN
+''';
+    const arms = '''
+  decreasing_by {
+    call_1 => exact ltSucc (succ m__)
+    | call_2 => exact ltTrans m__ (succ m__) (succ (succ m__)) (ltSucc m__) (ltSucc (succ m__))
+  }''';
+    test('nested call labels match source order under both encoders', () {
+      final general = _run('''
+$_proofImports
+fun f(m: Nat, x: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)$arms$nestedBody
+''');
+      expect(general.code, 0, reason: 'stderr: ${general.stderr}');
+      final single = _run('''
+$_proofImports
+fun f(m: Nat, x: Nat): Nat
+  decreases (m)$arms$nestedBody
+''');
+      expect(single.code, 0, reason: 'stderr: ${single.stderr}');
+      final wrong = _run('''
+$_proofImports
+fun f(m: Nat, x: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)
+  decreasing_by {
+    call_1 => exact ltSucc (succ m__)
+    | call_2 => exact ltSucc zero
+  }$nestedBody
+''');
+      expect(wrong.code, 1);
+      expect(
+        wrong.stderr,
+        contains('obligation: call_2: Lt m__ (succ (succ m__))'),
+      );
+      expect(wrong.stderr, isNot(contains('Kernel invariant violation')));
+    });
+  });
+
   group('direct proof-block self-reference', () {
     const message = 'a recursive call inside a `by` block is not checked';
 
