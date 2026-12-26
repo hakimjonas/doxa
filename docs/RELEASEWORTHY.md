@@ -126,7 +126,7 @@ The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
 ## Current position (2026-12-26)
 
-Verified on 2026-12-26: kernel 1316 tests, tooling 1176 tests, checker 159
+Verified on 2026-12-26: kernel 1325 tests, tooling 1180 tests, checker 159
 tests, and stdlib 6 tests; the doc-block run checks 78 blocks, 26 fragments,
 and 2 reproducers. The package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
@@ -315,8 +315,9 @@ proof-parameter side condition for a general `sub m n` measure, a guard match
 on a Type-sorted decision, a nested measured match lowered to `Nat.rec`, and
 the general typed-measure encoder with explicit `using (R, W)` pairs,
 earlier-component equality proofs, `Eq.rec` transport on arbitrary `Type 0`
-carriers, dependent return types, dependent parameter telescopes, and
-multi-component proof blocks. A general `sub m n` measure without a block is
+carriers, dependent return types, dependent parameter telescopes,
+multi-component proof blocks, and lowered general match and recursor
+applications. A general `sub m n` measure without a block is
 encoded by the general encoder and reports `DecreasesProofFailed` with the
 `call_1:` obligation; with a block and a `Lt zero n` proof parameter,
 `subSuccLt` from `descent.doxa` supplies the obligation. The guarded
@@ -330,13 +331,16 @@ arms (`doxa_tooling/test/wf_recursion_test.dart`,
 tuples of any arity are encoded automatically: the in-order two-parameter
 shape `decreases (m, n)` keeps `lexicographic-tuple`, and reordered,
 later-parameter, and subset tuples use `well-founded`
-(`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`). A
-Prop- or SProp-sorted result tuple, a body `by` block, a T2.3 nested match or
-recursor lowering shape, or an unclassified call shape that the general
-encoder does not express keeps the guarded recursive path or its named
-rejection; a `using` clause or multi-component block it cannot express is
-rejected rather than guarded. Direct proof-block self-references are rejected
-with `RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
+(`doxa/test/wf_lex_test.dart`, `doxa/test/general_lex_test.dart`). The
+ordinary guarded measured fallback for `fun` definitions is removed: every
+measured `fun` either encodes with non-null `encoding` and null core metadata
+or fails with a named diagnostic. Prop- and SProp-sorted result measures that
+do not fit the `Type 0` `Acc.rect` motive and remaining unsupported call,
+match, recursor, or body shapes are rejected with
+`DecreasesUnsupportedMeasure`; transparent non-recursive body `by` blocks are
+preserved, while recursive or opaque body blocks are rejected with
+`RecursionInTacticBlock`. Direct proof-block self-references are rejected with
+`RecursionInTacticBlock`. The guard form is `LtDecision`, a Type-sorted
 decision: its `ltYes` branch binds `hpos : Lt zero n`, and the block uses it
 (`doxa_stdlib/lib/stdlib/guardDescent.doxa`). A Prop-sorted `Or` cannot drive
 a `Nat`, so it is not a guard form. A family-motive match over a non-indexed
@@ -476,10 +480,11 @@ proof-parameter side condition for a general `sub m n` measure, a guard match
 on a Type-sorted decision, automated plain named Nat lexicographic tuples of
 any arity (including `holdB` through the general `well-founded` path),
 general typed-measure relations with dependent motives and dependent parameter
-telescopes, and the nested measured match lowered to `Nat.rec` are delivered.
+telescopes, the nested measured match lowered to `Nat.rec`, and the T2.3
+general match and recursor lowering with the ordinary guarded measured
+fallback removed are delivered.
 The remaining broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (T2.3 match and recursor
-lowering and final guarded-fallback removal, measured mutual blocks, and
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (measured mutual blocks,
 recursion-aware tactics) and item 9 (instance-method helper migration) is
 planned work, not delivered.
 

@@ -1,0 +1,42 @@
+data No: Prop {
+
+}
+
+data Color: Type {
+  red: Color;
+  blue: Color;
+  green: Color;
+}
+
+fun colorRel(a: Color, b: Color): Prop := No
+
+fun colorWf(x: Color): Acc Color colorRel x := match x {
+  case red => accIntro red ((y: Color) => (h: No) => No.rec ((_: No) => Acc Color colorRel y) h)
+  case blue => accIntro blue ((y: Color) => (h: No) => No.rec ((_: No) => Acc Color colorRel y) h)
+  case green => accIntro green ((y: Color) => (h: No) => No.rec ((_: No) => Acc Color colorRel y) h)
+}
+
+fun wild(c: Color, h: No): Color decreases (c) using (colorRel, colorWf) decreasing_by {
+  exact h
+  } := match c {
+  case red => wild blue h
+  case _ => red
+}
+
+data Tree: Type {
+  leaf: Tree;
+  node: Tree -> Tree;
+}
+
+fun treeRel(a: Tree, b: Tree): Prop := No
+
+fun treeWf(x: Tree): Acc Tree treeRel x := match x {
+  case leaf => accIntro leaf ((y: Tree) => (h: No) => No.rec ((_: No) => Acc Tree treeRel y) h)
+  case node k => accIntro
+    (node k)
+    ((y: Tree) => (h: No) => No.rec ((_: No) => Acc Tree treeRel y) h)
+}
+
+fun downTree(t: Tree, h: No): Color decreases (t) using (treeRel, treeWf) decreasing_by {
+  exact h
+  } := Tree.rec ((_: Tree) => Color) red ((k: Tree) => (ih: Color) => downTree k h) t

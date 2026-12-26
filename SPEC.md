@@ -395,10 +395,24 @@ relation: the first component whose substituted measure differs must strictly
 decrease under its relation `R_i`, and every earlier component must satisfy
 its equality equation; later components are unrestricted and the earlier
 equality proofs are passed to the inner induction hypothesis. The general
-encoder handles multiple recursive call sites, direct matches on parameters
-with constructor refinement, calls that decrease any component or keep earlier
-components unchanged, and emits an ordinary non-recursive term with no core
-recursion metadata or group.
+encoder handles multiple recursive call sites, calls that decrease any
+component or keep earlier components unchanged, and emits an ordinary
+non-recursive term with no core recursion metadata or group. It lowers matches
+on measured parameters and on tracked sub-measures to the matched inductive
+type's existing recursor with an equality-carrying motive, composing the branch
+and index equations through nested matches and indexed families. Constructor
+arms bind their constructor arguments, refine the current measure from the
+constructor form and the constructor result indices, and evaluate recursive
+calls in that refined context; a wildcard arm expands to the data declaration's
+remaining constructor set. Explicit inductive recursor applications are read
+with the data declaration's parameter count, index count, method order, and
+constructor argument counts; every argument position and method body is walked,
+constructor-argument method binders enter as refined strict subterms, and
+induction-hypothesis binders enter the proof context without counting as strict
+subterms. A recursive call in a recursor motive or in a function return type is
+rejected, and a call through a method binder that automation cannot discharge
+gets a named obligation. Constructor-argument binders of a lowered match or
+recursor are ancestors for automatic Nat and standard-relation descent.
 
 The Nat lexicographic path still requires `Acc`, `Nat`, `ltRel`, `natWf`,
 `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`, so the source imports `proofs.doxa`;
@@ -416,12 +430,20 @@ in source-like syntax. A call whose obligation is not discharged automatically
 needs the corresponding `decreasing_by` arm; a missing arm or a non-decreasing
 call is rejected rather than left unchecked.
 
-Prop- or SProp-sorted result tuples, a `by` block in the body, and shapes that
-require the nested match or recursor lowering assigned to T2.3 keep the
-guarded recursive path when the measure uses plain parameter names, or a named
-rejection when the shape carries a `using` clause or a multi-component proof
-block. The ordinary guarded measured fallback is not removed by this slice;
-statement and instance-method helper paths retain their documented limits.
+Every measured `fun` definition must produce an encoded term with non-null
+`terminationEncoding` or fail before body elaboration with a named diagnostic.
+The ordinary guarded measured fallback is removed: a Prop- or SProp-sorted
+result measure that does not fit the current `Type 0` `Acc.rect` motive is
+rejected with `DecreasesUnsupportedMeasure`, and any remaining unsupported
+call, match, recursor, or body shape is rejected with the same named error and
+a specific reason rather than falling back. A transparent non-recursive body
+`by` block is preserved in an encoded function after the measured recursion
+scan; a block that references a recursive member or that contains an opaque
+`auto` or `omega` step is rejected with `RecursionInTacticBlock`, and a block
+that cannot be preserved under general refinement is rejected with
+`DecreasesUnsupportedMeasure`. Structural recursion and instance-method
+measured helpers keep their guarded paths; instance-helper migration remains
+T5 work.
 
 The measure names value parameters or a single typed measure expression.
 Arithmetic obligations are not synthesized automatically: a compound Nat
@@ -507,8 +529,9 @@ receives the equation `h : Eq Nat scrutinee (constructor)`. The call site
 transports the step equation along `h` with `Eq.rec` to
 `Eq Nat M(refined current) x`, and the block proves
 `Lt M(call) M(refined current)`. The recursor's equality is the only
-refinement source; no axiom or kernel rule is involved. General match and
-recursor lowering for the typed-measure encoder remains T2.3 work.
+refinement source; no axiom or kernel rule is involved. The general
+typed-measure encoder extends the same lowering to its own path; the single
+Nat encoder keeps its `acc-rect` term for the shapes above.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"
@@ -664,20 +687,23 @@ equation with `Eq.rec`, and supplies the reflexive index equation. The encoding
 needs `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`, `ltSucc`, and `ltTrans`;
 a sum measure also needs `plusLtSucc`. A missing binding is a diagnostic.
 Without a block, a single-parameter measure whose recursion is not one match on
-the measure parameter, such as a recursor step binder or a nested match, keeps
-the guarded recursive path. A lexicographic tuple that the general Nat
-lexicographic encoder does not express also keeps that path. With a block,
-labelled arms support multiple call sites and an unlabelled block with a second
-call site is rejected; a nested match that cannot lower to a two-arm Nat
-recursor, such as a wildcard or a non-`zero`/`succ` arm, is rejected with a
-diagnostic. The block is not silently ignored.
+the measure parameter, such as a recursor step binder or a nested match, is
+routed to the general typed-measure encoder; it is encoded when the encoder
+expresses the shape and rejected with `DecreasesUnsupportedMeasure` otherwise.
+A lexicographic tuple that the general Nat lexicographic encoder does not
+express is handled by the general typed-measure encoder or rejected by name.
+With a block, labelled arms support multiple call sites and an unlabelled block
+with a second call site is rejected; a nested match shape the encoder cannot
+lower, such as a wildcard on a sub-measure binder or a non-`zero`/`succ` arm,
+is rejected with a diagnostic. The block is not silently ignored.
 
-Evaluation places the guard on the first named parameter for a tuple that keeps
-the guarded path or for a fallback single measure: the function unfolds only
-when that parameter is a constructor. A function whose first measured parameter
-stays neutral therefore stays stuck instead of unfolding. An encoded single
-measure or an encoded Nat lexicographic tuple is a non-recursive `Acc.rect`
-application and unfolds normally.
+An ordinary measured `fun` definition has no first-named-parameter constructor
+guard: it is a non-recursive `Acc.rect` application and unfolds normally,
+leaving the term stuck only when a subterm such as its accessibility proof is
+stuck. A neutral measure argument therefore does not by itself trigger a
+constructor guard. Structural recursive definitions and instance-method
+measured helpers keep their guarded `VFun` unfolding and stay stuck on a
+neutral designated parameter.
 
 ## Inductive types and matching
 

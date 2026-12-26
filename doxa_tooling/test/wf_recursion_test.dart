@@ -353,7 +353,21 @@ fun holdB(a: Nat, b: Nat): Nat decreases (b, a) := match a {
       expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('a Nat.ind step binder is a strict sub-term', () {
+    test('a recursor step binder is a strict sub-term', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun stepLoop(n: Nat): Nat decreases (n) := Nat.rec
+  ((k: Nat) => Nat)
+  zero
+  ((k: Nat) => (ih: Nat) => stepLoop k)
+  n
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a Prop-sorted result measure is rejected by name', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) := Nat.ind
@@ -363,7 +377,14 @@ fun stepLoop(n: Nat): Eq Nat zero zero decreases (n) := Nat.ind
   n
 ''';
       final r = runSource(src);
-      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      expect(r.code, 1);
+      expect(
+        r.stderr,
+        contains(
+          'decreases measure is not supported by the automated encoding',
+        ),
+      );
+      expect(r.stderr, contains('Type 0 Acc.rect motive'));
     });
 
     test('a single-parameter measure checks', () {
