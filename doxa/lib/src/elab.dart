@@ -12711,16 +12711,6 @@ DeclResult _elabImpl(
     }
     helperNames[methodName] = candidate;
   }
-  final instanceBlockMembers = <String>{
-    for (final methodName in helperNames.keys) ...[
-      helperNames[methodName]!,
-      '$className.$methodName',
-    ],
-  };
-  final hasLocalInstanceDictionary = _classHasLocalDictionary(
-    implState,
-    className,
-  );
   for (
     var methodIndex = 0;
     methodIndex < classMethodNames.length;
@@ -12827,15 +12817,7 @@ DeclResult _elabImpl(
           contextBinders: implBinders,
           instanceScope: scope,
           extraTopBindings: helperEntries,
-          recursiveBlockMembers:
-              _instanceMethodHasRecursiveReference(
-                    method,
-                    className,
-                    topEnv,
-                    localDictionary: hasLocalInstanceDictionary,
-                  )
-                  ? instanceBlockMembers
-                  : const <String>{},
+          recursiveBlockMembers: {helperName, '$className.$methodName'},
           recursiveOwner: methodName,
         );
         built = elaborated.$1;
@@ -13497,16 +13479,14 @@ TopBinding _elabFun(
   final memberValueParamCounts = <String, int>{
     for (final m in members) m.fun.name: m.fun.params.length,
   };
-  // Whether the block pre-binds its members during check time. The
-  // generated-term scan uses the same recursive-block boundary.
+  // Every member is pre-bound in the scratch environment. The generated-term
+  // scan checks actual proof terms, including auto-only references.
   final blockIsRecursive = members.any(
     (m) =>
         !automated.containsKey(m.fun.name) &&
         (_hasRecursiveReference(m.fun.body, memberNames) ||
             _hasRecursiveReference(m.fun.returnType, memberNames)),
   );
-  final tacticBlockMembers =
-      blockIsRecursive || automated.isNotEmpty ? memberNames : const <String>{};
   final unguardedCrossCalls = <_CrossCall>[];
   for (final m in members) {
     final tby = m.fun.decreases;
@@ -13593,7 +13573,7 @@ TopBinding _elabFun(
         m.span,
         kind,
         metas: metas,
-        recursiveBlockMembers: tacticBlockMembers,
+        recursiveBlockMembers: memberNames,
         recursiveOwner: m.fun.name,
       );
       elaborated.add(
@@ -23200,29 +23180,6 @@ SExpr _normalizeInstanceSelfExpr(
   }
 
   return walk(expr);
-}
-
-/// Whether an instance method has an explicit reference to itself.
-///
-/// The dotted name is needed because class-qualified references resolve to
-/// the current helper during elaboration. Tactic steps without explicit
-/// expressions do not make the method recursive by themselves.
-bool _instanceMethodHasRecursiveReference(
-  SFunKind method,
-  String className,
-  TopEnv topEnv, {
-  required bool localDictionary,
-}) {
-  final members = <String>{'$className.${method.name}'};
-  final bareNameIsShadowed =
-      topEnv.indexOfFromEnd(method.name) >= 0 && !localDictionary;
-  if (!bareNameIsShadowed) members.add(method.name);
-  final bound = <String>{
-    for (final tp in method.typeParams) tp.name,
-    for (final p in method.params) p.$1,
-  };
-  return _hasRecursiveReferenceAt(method.body, members, bound) ||
-      _hasRecursiveReferenceAt(method.returnType, members, bound);
 }
 
 /// Return a copy of [kind] with instance-method self references normalized

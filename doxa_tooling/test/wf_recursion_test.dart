@@ -1340,6 +1340,31 @@ fun f(n: Nat): Box := match n {
       expect(r.stderr, contains('The `by` block in "f"'));
     });
 
+    test('auto-only self-reference in a single function is rejected', () {
+      const src = '''
+data P: Prop {}
+fun f: P := by { auto 1 }
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains(msg));
+      expect(r.stderr, contains('The `by` block in "f"'));
+      expect(r.stderr, isNot(contains('Bad state')));
+    });
+
+    test('auto-only references in a mutual block are rejected', () {
+      const src = '''
+data P: Prop {}
+fun f: P := by { auto 1 }
+and g: P := by { auto 1 }
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains(msg));
+      expect(r.stderr, contains('The `by` block in "f"'));
+      expect(r.stderr, isNot(contains('Bad state')));
+    });
+
     test('auto generated reference to another mutual member is rejected', () {
       const src = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
