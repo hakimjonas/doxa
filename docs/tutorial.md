@@ -2023,17 +2023,39 @@ val ack22: Eq Nat (ack two two) seven := refl seven
 
 The generated term is a non-recursive `Acc.rect` application, so it unfolds
 normally. The source imports `proofs.doxa` for `Acc`, `natWf`, `ltRel`,
-`ltSucc`, and `ltTrans`. A multi-component tuple with a `decreasing_by` block
-is rejected because a block needs a single measure component. A non-Nat
-measure component requires a `using (R, W)` pair; without one it is rejected
-with `DecreasesUnsupportedMeasure`, and explicit `using` clauses are not yet
-accepted end to end, so non-Nat components are rejected rather than guarded
-until the general relation encoder lands. A Prop- or SProp-sorted result
-tuple, a dependent return type or parameter type, a `by` block in the body,
-and a call shape the general Nat lexicographic encoder cannot classify keep
-the guarded path. These limits describe current behavior. General non-Nat
-relations, dependent motives, measured mutual blocks, and recursion-aware
-tactics remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5;
+`ltSucc`, and `ltTrans`.
+
+The general typed-measure encoder also accepts explicit `using (R, W)` pairs
+for `Type 0` carriers and per-component Nat defaults. A non-Nat component uses
+its supplied relation and well-foundedness proof with `Eq` and `Eq.rec`; no
+fixed Nat lemma is required for it. A general k-ary lexicographic product nests
+one `Acc.rect` level per component and passes equality proofs for earlier
+components to the induction hypothesis. Its motive carries the explicit
+accessibility binder, the full value-parameter telescope, the equality
+equations, and the declared result type, so a dependent return type and a
+dependent parameter telescope are preserved. The obligation for a call is the
+lexicographic relation: the first component whose measure differs must
+strictly decrease under its relation, and every earlier component must be
+equal. A single component can name a library or compound measure expression;
+the Nat default path keeps the original `acc-rect` term for a parameter and a
+sum measure.
+
+Multiple recursive call sites use the labelled `call_1 => ... | call_2 => ...`
+arms for the general encoder as well as the single Nat encoder. An automatic
+Nat descent may discharge without a block; any remaining obligation requires
+the corresponding arm and otherwise reports `DecreasesProofFailed` with the
+`call_N:` prefix and call-site binders. Missing, extra, duplicate, or
+malformed arms are rejected with `DecreasesBadParams`, and a call that keeps
+every component equal is rejected as non-decreasing. Explicit `using` clauses
+are not accepted on instance methods and keep their named rejection.
+
+A Prop- or SProp-sorted result tuple, a `by` block in the body, and a shape
+that requires the nested match or recursor lowering assigned to T2.3 keep the
+guarded path when the measure is a plain parameter tuple, or a named rejection
+when it carries `using` or a multi-component block. The ordinary guarded
+measured fallback is still present in this slice. Measured mutual blocks,
+recursion-aware `auto`/`omega`, and instance-method measured helper migration
+remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9;
 independent-checker recursion verification is item 12.
 
 ---
@@ -2111,8 +2133,9 @@ byte `span`), `recursion` (the source form and measure, the core recursion
 group, decreasing argument, and arity when core recursion exists, and the
 source `encoding`: `acc-rect` for the single-measure measured encoder,
 `lexicographic-tuple` for the in-order two-parameter lexicographic encoder,
-`well-founded` for the general n-ary Nat lexicographic encoder, or null on the
-guarded recursive path; `nestedMeasuredMatch: true` records a nested
+`well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit
+relations, dependent motives, and multi-component proof-block shapes), or null
+on the guarded recursive path; `nestedMeasuredMatch: true` records a nested
 measured match lowered to `Nat.rec` or `Nat.ind`), and `restsOn` (the
 transitive trust-bearing declaration ids reachable from the declaration, each
 with the kinds that make it trust-bearing). A tactic block or a

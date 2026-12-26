@@ -178,7 +178,7 @@ fun down(n: Nat): Nat
       expect(failure.actual, 'Nat');
     });
 
-    test('an explicit using declaration is rejected as unsupported', () {
+    test('an explicit using declaration is accepted and encoded', () {
       const src = '''
 $_imports
 fun down(n: Nat): Nat
@@ -189,17 +189,11 @@ fun down(n: Nat): Nat
 }
 ''';
       final run = _runSource(src);
-      expect(run.code, 1);
-      expect(
-        run.stderr,
-        contains(
-          'decreases measure is not supported by the automated encoding',
-        ),
-      );
-      expect(run.stderr, contains('using` clause is not yet supported'));
+      expect(run.code, 0, reason: 'stderr: ${run.stderr}');
+      expect(run.stderr, isEmpty);
     });
 
-    test('a multi-component non-name measure is rejected, not crashed', () {
+    test('a multi-component non-name measure needs an obligation proof', () {
       const src = '''
 $_imports
 fun f(m: Nat, n: Nat): Nat
@@ -212,11 +206,10 @@ fun f(m: Nat, n: Nat): Nat
       expect(run.code, 1);
       expect(
         run.stderr,
-        contains(
-          'decreases measure is not supported by the automated encoding',
-        ),
+        contains('decreasing_by proof does not prove the decrease obligation'),
       );
-      expect(run.stderr, contains('general encoder'));
+      expect(run.stderr, contains('obligation: call_1: Lt'));
+      expect(run.stderr, contains('available binders: m, m_, n'));
       expect(run.stderr, isNot(contains('Bad state')));
     });
   });

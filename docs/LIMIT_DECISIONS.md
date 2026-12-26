@@ -96,24 +96,33 @@ descents and expose named proof obligations where the measure needs arithmetic
 or other reasoning. Full termination checking remains a principled undecidable
 boundary. This shares its architecture with items 4 and 5.
 
-Status: the first slice (T2.1) implements general n-ary Nat encoding for plain
-named Nat parameter tuples, including reordered, later-parameter, and subset
-tuples, with export encoding `well-founded`. `holdB` uses that path and has no
-core recursion metadata or group. Named multiple-call-site `decreasing_by`
-arms (`call_1`, `call_2`, ...) are parsed, formatted, validated, and selected
-for the single-measure Nat encoder, and direct proof-block self-references are
-rejected with `RecursionInTacticBlock`. Prop/SProp-sorted result tuples,
-dependent return or parameter types, body `by` blocks, and unclassified call
-shapes stay on the guarded path; non-Nat measure components require `using`
-and are rejected until the general relation encoder lands. General non-Nat
-relations, dependent motives, the final removal of the ordinary guarded
-measured fallback, measured mutual blocks, and recursion-aware `auto`/`omega`
-remain open.
+Status: T2.1 implements general n-ary Nat encoding for plain named Nat
+parameter tuples, including reordered, later-parameter, and subset tuples,
+with export encoding `well-founded`; `holdB` uses that path and has no core
+recursion metadata or group. T2.2 adds the general typed-measure encoder for
+T1-valid single and multi-component measure expressions over `Type 0`
+carriers with per-component `using (R, W)` pairs or Nat defaults, earlier
+component equality proofs, `Eq.rec` transport on arbitrary carriers,
+dependent return types, dependent parameter telescopes, and named
+multiple-call-site `decreasing_by` arms; it exports `well-founded` with no
+core recursion metadata or group and the independent checker accepts exported
+general-relation and dependent-return artifacts. The existing single Nat
+`acc-rect`, two-parameter in-order `lexicographic-tuple`, and T2.1
+`well-founded` shapes are frozen. Direct proof-block self-references are
+rejected with `RecursionInTacticBlock`. Prop/SProp-sorted result tuples, body
+`by` blocks, T2.3 nested match and recursor lowering shapes, and unclassified
+call shapes stay on the guarded path or keep their named rejection; a `using`
+clause or multi-component block that the general encoder cannot express is
+rejected rather than guarded. The ordinary guarded measured fallback, T2.3
+match/recursor lowering and fallback removal, measured mutual blocks, and
+recursion-aware `auto`/`omega` remain open.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
-`_encodeGeneralLexFun`, `_GeneralLexEncodingRewriter`);
-`doxa/test/wf_lex_test.dart`; `doxa/test/general_lex_test.dart`;
-`doxa_tooling/test/wf_named_arms_test.dart`.
+`_encodeGeneralLexFun`, `_encodeGeneralWfFun`,
+`_GeneralWfEncodingRewriter`); `doxa/test/wf_lex_test.dart`;
+`doxa/test/general_lex_test.dart`; `doxa/test/general_wf_test.dart`;
+`doxa_tooling/test/wf_named_arms_test.dart`;
+`doxa_tooling/test/export_test.dart`.
 
 ### 4. Measured member in a mutual recursion block
 
@@ -142,8 +151,10 @@ they cannot call recursive members and rejected with the existing named reason
 when they can. Full termination checking remains undecidable.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
-`_MeasureEncodingRewriter`); `doxa_tooling/test/wf_recursion_test.dart`;
-`doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_nested_sub_test.dart`.
+`_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,
+`_GeneralWfEncodingRewriter`); `doxa_tooling/test/wf_recursion_test.dart`;
+`doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_nested_sub_test.dart`;
+`doxa/test/general_wf_test.dart`.
 
 ### 6. Universe polymorphism, `Eq`, and quotient sorts
 

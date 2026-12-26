@@ -381,54 +381,89 @@ inner step a further `n`-descent uses the inner induction hypothesis.
 
 Every other plain named Nat tuple, including a three-component tuple, a
 reordered tuple, a later-parameter tuple, and a subset tuple, uses the general
-n-ary Nat lexicographic encoder and export encoding `well-founded`. The
-general encoder nests one `Acc.rect` per measure component, handles multiple
-recursive call sites, nested matches on measured parameters, calls that
-decrease any component, and calls that keep earlier components unchanged, and
-still emits an ordinary non-recursive term with no core recursion metadata or
-group. Both encoders check for `Acc`, `Nat`, `ltRel`, `natWf`, `eqSelf`, `Lt`,
-`ltSucc`, and `ltTrans`, so the source imports `proofs.doxa`; a missing
-binding is a diagnostic. The `ack` example above is encoded with
-`lexicographic-tuple`. A multi-component tuple with a `decreasing_by` block is
-rejected with `DecreasesUnsupportedMeasure` because a block needs a single
-measure component. A non-Nat measure component requires a `using (R, W)` pair;
-without one it is rejected with `DecreasesUnsupportedMeasure`, and explicit
-`using` clauses are not yet accepted end to end, so non-Nat components are
-rejected rather than guarded until the general relation encoder lands. A
-Prop- or SProp-sorted result tuple, a dependent return type or parameter type,
-a `by` block in the body, and a call shape the general Nat lexicographic
-encoder cannot classify keep the guarded recursive path.
+typed-measure encoder and export encoding `well-founded`. The general encoder
+also accepts T1-valid single and multi-component measure expressions over
+`Type 0` carriers with per-component `using (R, W)` pairs or the Nat default
+`(ltRel, natWf)`. It nests one `Acc.rect` level per measure component; each
+level's motive carries the explicit accessibility binder `(acc : Acc A R q)`,
+the full value-parameter telescope, the equality equations for the current and
+earlier components, and the declared result type. Return types and later
+parameter types may depend on earlier parameters, and a non-Nat component
+uses its supplied relation and well-foundedness proof with `Eq` and `Eq.rec`
+rather than a fixed Nat lemma. The obligation for a call is the lexicographic
+relation: the first component whose substituted measure differs must strictly
+decrease under its relation `R_i`, and every earlier component must satisfy
+its equality equation; later components are unrestricted and the earlier
+equality proofs are passed to the inner induction hypothesis. The general
+encoder handles multiple recursive call sites, direct matches on parameters
+with constructor refinement, calls that decrease any component or keep earlier
+components unchanged, and emits an ordinary non-recursive term with no core
+recursion metadata or group.
 
-The measure names value parameters only. A call whose decreasing argument is an
-arithmetic term such as `sub m n` is rejected, because the checker tracks
-syntactic sub-terms, not arithmetic facts. A measured member may not be a
-member of a mutual block, and it may not also carry `{struct name}`. A
-recursive call inside a `by` block is rejected for the same reason as in the
-structural rule: the checker does not model the tactic context. A measured
-member is recursive by construction, so its block may not contain `auto` or
-`omega` either.
+The Nat lexicographic path still requires `Acc`, `Nat`, `ltRel`, `natWf`,
+`eqSelf`, `Lt`, `ltSucc`, and `ltTrans`, so the source imports `proofs.doxa`;
+a missing binding is a diagnostic. The `ack` example above is encoded with
+`lexicographic-tuple`, and existing single Nat measures, sum measures, and
+`decreasing_by` fixtures keep their `acc-rect` terms byte-for-byte. Explicit
+`using` clauses are accepted end to end for supported shapes; a non-Nat
+component without a `using` pair, a relation that does not have type
+`A -> A -> Prop`, a proof that does not have type `(x: A) -> Acc A R x`, and a
+relation or proof that refers to a value parameter are rejected with the T1
+diagnostics. A call whose obligation is not discharged automatically needs the
+corresponding `decreasing_by` arm; a missing arm or a non-decreasing call is
+rejected rather than left unchecked.
 
-A single component, `decreases (e)`, is a Nat-valued measure expression over
-the value parameters. The parser accepts the expression; without a
-`decreasing_by` block the encoder synthesizes the decrease proof for a value
-parameter and for a sum `p + q` of two Nat value parameters that descends on
-`p`. Without a block the encoder tracks syntactic sub-terms, not arithmetic
-facts, so a subtraction measure such as `sub m n` is rejected with a
-diagnostic. With a `decreasing_by` block, a `Lt zero n` proof parameter
-supplies the side condition and the block proves the obligation.
+Prop- or SProp-sorted result tuples, a `by` block in the body, and shapes that
+require the nested match or recursor lowering assigned to T2.3 keep the
+guarded recursive path when the measure uses plain parameter names, or a named
+rejection when the shape carries a `using` clause or a multi-component proof
+block. The ordinary guarded measured fallback is not removed by this slice;
+statement and instance-method helper paths retain their documented limits.
+
+The measure names value parameters or a single typed measure expression.
+Arithmetic obligations are not synthesized automatically: a compound Nat
+measure expression such as `sub m n` or a library measure such as `size t`
+is encoded by the general encoder, which requires a `decreasing_by` proof for
+the named `Lt` obligation unless a structural Nat descent discharges it. A
+measured member may not be a member of a mutual block, and it may not also
+carry `{struct name}`. A recursive call inside a `by` block is rejected for
+the same reason as in the structural rule: the checker does not model the
+tactic context. A measured member is recursive by construction, so its block
+may not contain `auto` or `omega` either.
+
+A single component, `decreases (e)`, is a measure expression over a `Type 0`
+carrier. With the Nat default, the original single Nat encoder keeps a value
+parameter and a sum `p + q` of two Nat value parameters on the `acc-rect`
+path; without a `decreasing_by` block it tracks syntactic sub-terms, not
+arithmetic facts. A compound Nat or non-Nat component routes to the general
+encoder, where a call that cannot be discharged by the automatic Nat case
+produces `DecreasesProofFailed` with the `call_1:` obligation and the call-site
+binders unless a `decreasing_by` block proves it. With a `decreasing_by` block,
+a `Lt zero n` proof parameter supplies the side condition and the block proves
+the obligation.
 
 A `decreasing_by { ... }` clause after the measure supplies the decrease proof
 for a call the synthesized path cannot discharge. The block is a tactic block,
 runs in the step's local context (the parameters, the match binders, and the
-index equation), and must prove
+index equation), and must prove the obligation displayed by the elaborator. On
+the Nat path that obligation is
 
 ```
 Lt M(call arguments) M(current parameters)
 ```
 
-where `M` is the measure expression. The generated encoding transports that
-proof across the index equation with `Eq.rec` and passes it as the induction
-hypothesis's decrease argument.
+and on a general relation component it is
+
+```
+R M(call arguments) M(current parameters)
+```
+
+where `M` is the measure expression and `R` is the component relation. The
+generated encoding transports that proof across the index equation with
+`Eq.rec` over the component carrier and passes it as the induction
+hypothesis's decrease argument. A call the automatic Nat case discharges needs
+no arm; a remaining obligation requires the corresponding arm or produces
+`DecreasesProofFailed` with the `call_N:` prefix and call-site binders.
 
 Call sites receive stable names `call_1`, `call_2`, and so on in source order.
 The names cover every fully applied recursive call site, including calls
@@ -461,14 +496,16 @@ elaborated. The scan follows the tactic-expression shadowing rules: parameters
 and type parameters are in scope, and names introduced by `intro`, `cases`,
 `induction`, or `have` mask a same-named block member from that point on.
 
-A match nested on a pattern binder of the measure parameter is lowered to a
-dependent `Nat.rec` (Type result) or `Nat.ind` (Prop result). The motive is
+A match nested on a pattern binder of the measure parameter on the existing
+single-measure Nat path is lowered to a dependent `Nat.rec` (Type result) or
+`Nat.ind` (Prop result). The motive is
 `(k) => Eq Nat scrutinee k -> R`, applied to `eqSelf scrutinee`; each arm
 receives the equation `h : Eq Nat scrutinee (constructor)`. The call site
 transports the step equation along `h` with `Eq.rec` to
 `Eq Nat M(refined current) x`, and the block proves
 `Lt M(call) M(refined current)`. The recursor's equality is the only
-refinement source; no axiom or kernel rule is involved.
+refinement source; no axiom or kernel rule is involved. General match and
+recursor lowering for the typed-measure encoder remains T2.3 work.
 
 ```doxa
 import "package:doxa_stdlib/stdlib/nat.doxa"

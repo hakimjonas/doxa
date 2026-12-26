@@ -416,6 +416,7 @@ val swap_two_one: Eq Nat (swap two one) three := refl three
     test('a subtraction measure names its obligation', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun f(m: Nat, n: Nat): Nat decreases (sub m n) := match m {
   case zero => n
   case succ m_ => f m_ n
@@ -425,11 +426,10 @@ fun f(m: Nat, n: Nat): Nat decreases (sub m n) := match m {
       expect(r.code, 1);
       expect(
         r.stderr,
-        contains(
-          'decreases measure is not supported by the automated encoding',
-        ),
+        contains('decreasing_by proof does not prove the decrease obligation'),
       );
-      expect(r.stderr, contains('needs a different decrease lemma'));
+      expect(r.stderr, contains('obligation: call_1: Lt (sub m_ n)'));
+      expect(r.stderr, contains('available binders: m, m_, n'));
     });
 
     test('an arithmetic sum measure checks and computes', () {
@@ -464,11 +464,14 @@ fun sumSwap(m: Nat, n: Nat): Nat decreases (m + n) := match m {
       expect(r.code, 1);
       expect(
         r.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(
+        r.stderr,
         contains(
-          'decreases measure is not supported by the automated encoding',
+          'obligation: call_1: Lt (plus m_ (succ n)) (plus (succ m_) n)',
         ),
       );
-      expect(r.stderr, contains('second summand unchanged'));
     });
 
     test('an arithmetic measure needs its decrease lemma', () {
@@ -526,16 +529,18 @@ fun subOne(m: Nat): Nat decreases (m) decreasing_by { exact ltSucc zero } := mat
       expect(r.stderr, contains('m_'));
     });
 
-    test('a decreasing_by block needs one measure component', () {
+    test('a multi-component decreasing_by block is routed to the general '
+        'encoder', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun f(m: Nat, n: Nat): Nat decreases (m, n) decreasing_by { exact ltSucc m } := f m n
 ''';
       final r = runSource(src);
       expect(r.code, 1);
       expect(
         r.stderr,
-        contains('a decreasing_by block needs a single measure component'),
+        contains('the call keeps every measure component equal'),
       );
     });
 

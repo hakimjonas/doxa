@@ -787,7 +787,9 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  The block runs in the step context, after the measure match. '
         'Prove',
       );
-      sb.writeln('  the displayed Lt obligation; a wrong type or an open');
+      sb.writeln(
+        '  the displayed decrease obligation; a wrong type or an open',
+      );
       sb.writeln('  subgoal fails the block.');
     case DecreasesRelationTypeMismatch(
       :final funName,

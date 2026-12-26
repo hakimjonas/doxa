@@ -209,6 +209,87 @@ fun twoCalls(m: Nat): Nat
     );
   });
 
+  group('named decreasing_by arms under general relations', () {
+    const general = '''
+data No: Prop {}
+data Color: Type { red: Color; blue: Color; }
+fun colorRel(a: Color, b: Color): Prop := No
+fun colorWf(x: Color): Acc Color colorRel x := match x {
+  case red => accIntro red ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+  case blue => accIntro blue ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+}
+''';
+
+    test('labelled arms select call sites and validate labels', () {
+      final ok = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_2 => exact h
+    | call_1 => exact h
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(ok.code, 0, reason: 'stderr: ${ok.stderr}');
+      final wrong = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_1 => exact h
+    | call_2 => exact ((x: No) => x)
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(wrong.code, 1);
+      expect(
+        wrong.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(wrong.stderr, contains('obligation: call_2: colorRel red blue'));
+      expect(wrong.stderr, contains('available binders: c, h'));
+      final missing = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_1 => exact h
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(missing.code, 1);
+      expect(missing.stderr, contains('missing an arm for call_2'));
+      final extra = _run('''
+$general
+fun two(c: Color, h: No): Color
+  decreases (c)
+  using (colorRel, colorWf)
+  decreasing_by {
+    call_1 => exact h
+    | call_2 => exact h
+    | call_3 => exact h
+  } := match c {
+    case red => two blue h
+    case blue => two red h
+  }
+''');
+      expect(extra.code, 1);
+      expect(extra.stderr, contains('does not match a recursive call site'));
+    });
+  });
+
   group('direct proof-block self-reference', () {
     const message = 'a recursive call inside a `by` block is not checked';
 

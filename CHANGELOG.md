@@ -6,6 +6,63 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**General typed-measure relations and dependent motives (T2.2)**
+
+- Add the general typed well-founded encoder for T1-valid single and
+  multi-component measure expressions over `Type 0` carriers. Each component
+  uses its explicit `using (R, W)` pair or the Nat default `(ltRel, natWf)`;
+  explicit `using` clauses are now accepted end to end for supported shapes
+  and are no longer rejected by a blanket check. A k-ary lexicographic product
+  nests one `Acc.rect` level per component; the obligation for a call requires
+  the first component whose substituted measure differs to strictly decrease
+  under its relation and every earlier component to satisfy its equality
+  equation, and passes the earlier equality proofs to the inner induction
+  hypothesis. Decrease proofs are transported with `Eq.rec` over the component
+  carrier, so a non-Nat component uses its supplied relation and proof rather
+  than a fixed Nat lemma.
+- The motive at each level carries the explicit accessibility binder
+  `(acc : Acc A R q)`, the full value-parameter telescope, the component
+  equality equations, and the declared result type. Dependent return types and
+  dependent parameter telescopes are preserved, including the common
+  dependent-match shapes (the equality binder is distributed into match arms
+  so arm contexts remain well scoped). Direct matches on parameters refine
+  constructor forms in the measure and proof obligation; the typed-measure
+  encoder also handles type- and level-parameterized relations and explicit
+  type/level arguments at recursive call sites.
+- Multiple recursive call sites use the labelled `call_1 => ... | call_2 => ...`
+  arms for the general encoder as well as the single Nat encoder. An automatic
+  Nat descent may discharge without a block; a remaining obligation requires
+  its arm and otherwise reports `DecreasesProofFailed` with the `call_N:`
+  prefix and call-site binders. Missing, extra, duplicate, and malformed labels
+  keep their `DecreasesBadParams` diagnostics, a call that keeps every
+  component equal is rejected with `DecreasesNotDecreasing`, and unlabelled
+  blocks still support one recursive call site.
+- New encoded shapes export `encoding: "well-founded"` with no core recursion
+  metadata or group; independent-checker tests cover exported non-Nat general
+  relation and dependent-return artifacts. Existing single Nat, sum, and
+  `decreasing_by` shapes keep their `acc-rect` terms byte-for-byte, the
+  in-order two-parameter `ack` shape keeps `lexicographic-tuple`, and T2.1
+  Nat lex shapes including `holdB` keep their `well-founded` terms and
+  metadata. Prop- and SProp-sorted result tuples, body `by` blocks, T2.3
+  match/recursor lowering shapes, and unclassified call shapes keep the
+  guarded recursive path or their named rejection; a `using` clause or
+  multi-component block the general encoder cannot express is rejected rather
+  than guarded. The ordinary guarded measured fallback, T2.3 lowering and
+  fallback removal, measured mutual blocks, recursion-aware `auto`/`omega`,
+  and instance-method measured helpers remain open.
+- Tests: `doxa/test/general_wf_test.dart`,
+  `doxa_tooling/test/wf_named_arms_test.dart`, and updated
+  `doxa/test/typed_measure_test.dart`,
+  `doxa_tooling/test/typed_measure_tooling_test.dart`,
+  `doxa_tooling/test/wf_recursion_test.dart`, and
+  `doxa_tooling/test/export_test.dart`. Documentation: `SPEC.md`,
+  `docs/CORE.md`, `docs/tutorial.md`, `docs/LIMIT_DECISIONS.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/RELEASEWORTHY.md`, and this
+  changelog. Canonical `rational-v1` and `stdlib` export bytes, core hashes,
+  trust manifests, statement lock (59/59), audit (15 entries, no findings),
+  and comparator results are unchanged. `VERSION` remains 0.8.4 and the
+  publishing hold stands.
+
 **General n-ary Nat lexicographic encoding and named decreasing_by arms (T2.1)**
 
 - Add general k-ary (`k >= 2`) Nat lexicographic encoding for plain named Nat
