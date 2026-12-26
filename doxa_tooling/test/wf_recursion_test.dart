@@ -1269,43 +1269,171 @@ $body
         expect(r.stderr, contains(msg), reason: body);
       }
     });
-    test('auto in a recursive block is rejected', () {
+    test('clean auto in a recursive block checks and computes', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 fun f(n: Nat): Nat := match n {
   case zero => by { auto }
   case succ n_ => f n_
 }
+val f2: Eq Nat (f (succ (succ zero))) zero := refl zero
 ''';
       final r = runSource(src);
-      expect(r.code, 1);
-      expect(r.stderr, contains(msg));
-      expect(r.stderr, contains('contains `auto` or `omega`'));
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
 
-    test('omega in a recursive block is rejected', () {
+    test('clean omega in a recursive block checks and computes', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(n: Nat): Nat := match n {
+  case zero => zero
+  case succ n_ => plus (f n_) (by {
+    have h : Eq Nat (plus n_ zero) n_ := by { omega };
+    exact zero
+  })
+}
+val f2: Eq Nat (f (succ zero)) zero := refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('clean auto in a mutually recursive block checks and computes', () {
       const src = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Eq Nat zero zero := match n {
-  case zero => by { omega }
+fun f(n: Nat): Nat := by { auto }
+and g(n: Nat): Nat := match n {
+  case zero => zero
+  case succ n_ => g n_
+}
+val g2: Eq Nat (g (succ zero)) zero := refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('a tactic binder that shadows a member is accepted', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun f(n: Nat): (x: Nat) -> Nat := match n {
+  case zero => by { intro f; auto }
+  case succ n_ => f n_
+}
+val r: Eq Nat (f zero zero) zero := refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('auto generated self-reference in a recursive block is rejected', () {
+      const src = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Box : Type { box : Box; }
+fun f(n: Nat): Box := match n {
+  case zero => by { auto 1 }
   case succ n_ => f n_
 }
 ''';
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains(msg));
+      expect(r.stderr, contains('The `by` block in "f"'));
     });
 
-    test('auto in a mutually recursive block is rejected', () {
+    test('auto generated reference to another mutual member is rejected', () {
       const src = '''
-import "../doxa_stdlib/lib/stdlib/nat.doxa"
-fun f(n: Nat): Nat := by { auto }
-and g(n: Nat): Nat := f n
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data Box : Type { box : Box; }
+fun g: Box := box
+and f: Box := by { auto 1 }
+and h(n: Nat): Nat := match n {
+  case zero => zero
+  case succ n_ => h n_
+}
 ''';
       final r = runSource(src);
       expect(r.code, 1);
       expect(r.stderr, contains(msg));
+      expect(r.stderr, contains('The `by` block in "f"'));
     });
+
+    test('omega generated self-reference in a mutual block is rejected', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+fun plusZero(n: Nat): Eq Nat (plus n zero) n := by { omega }
+and g(n: Nat): Nat := match n {
+  case zero => zero
+  case succ n_ => g n_
+}
+''';
+      final r = runSource(src);
+      expect(r.code, 1);
+      expect(r.stderr, contains(msg));
+      expect(r.stderr, contains('The `by` block in "plusZero"'));
+    });
+
+    test('clean auto in a decreasing_by block checks and computes', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(m: Nat): Nat
+  decreases (m)
+  decreasing_by { have h : Lt m_ (succ m_) := ltSucc m_; auto 0 } := match m {
+  case zero => zero
+  case succ m_ => f m_
+}
+val f2: Eq Nat (f (succ zero)) zero := refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('clean omega in a decreasing_by block checks and computes', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(m: Nat): Nat
+  decreases (m)
+  decreasing_by { omega } := match m {
+  case zero => zero
+  case succ m_ => f m_
+}
+val f2: Eq Nat (f (succ zero)) zero := refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test('clean auto in a general decreasing_by block checks and computes', () {
+      const src = '''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(m: Nat): Nat
+  decreases (plus m zero)
+  decreasing_by { have h : Lt (plus m_ zero) (plus (succ m_) zero) := by { omega }; auto 0 } := match m {
+  case zero => zero
+  case succ m_ => f m_
+}
+val f2: Eq Nat (f (succ zero)) zero := refl zero
+''';
+      final r = runSource(src);
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+    });
+
+    test(
+      'clean omega in a general decreasing_by block checks and computes',
+      () {
+        const src = '''
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(m: Nat): Nat
+  decreases (plus m zero)
+  decreasing_by { omega } := match m {
+  case zero => zero
+  case succ m_ => f m_
+}
+val f2: Eq Nat (f (succ zero)) zero := refl zero
+''';
+        final r = runSource(src);
+        expect(r.code, 0, reason: 'stderr: ${r.stderr}');
+      },
+    );
 
     test('a non-recursive by { auto } proof still checks', () {
       const src = '''

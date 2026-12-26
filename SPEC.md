@@ -326,15 +326,19 @@ elaborated lambda telescope. That telescope also includes inserted typeclass
 dictionaries; the dictionary binders follow the value parameters, so the
 source value position is unchanged.
 
-A recursive call inside a `by` block is rejected with
-`RecursionInTacticBlock`, because the checker does not model the tactic
-context and cannot see the arguments the block would supply. The rejection
-applies to every call in a block, including one that would otherwise
-decrease. In a recursive function the block may also not contain `auto` or
-`omega`: both apply top-level names, and a recursive member is pre-bound, so
-either tactic can call the function without an expression the checker can
-scan. A non-recursive `by` block is allowed, including one that uses `auto`
-or `omega`.
+A recursive call in an explicit tactic expression is rejected with
+`RecursionInTacticBlock`, including a call that would otherwise decrease.
+The explicit-expression scan covers `exact`, `apply`, `rewrite`, `simp`, and
+`have`, with the same shadowing rules as the surrounding expression walker.
+
+In a recursive `by` block, `auto` and `omega` are allowed when the elaborated
+proof term contains no reference to a member of the enclosing recursive
+block. After tactic elaboration, the elaborator scans the generated kernel
+term, including solved metavariables and embedded type positions. A reference
+to any block member is rejected with `RecursionInTacticBlock` at the
+tactic-block span. A tactic binder that shadows a member compiles to a bound
+variable and is accepted. A non-recursive `by` block keeps its existing
+behavior, including use of `auto` or `omega`.
 
 Evaluation unfolds a recursive function only when its designated argument is a
 constructor, so a recursive call on an unrefined variable stays stuck instead
@@ -450,12 +454,12 @@ rejected with `DecreasesUnsupportedMeasure`, and any remaining unsupported
 call, match, recursor, or body shape is rejected with the same named error and
 a specific reason rather than falling back. A transparent non-recursive body
 `by` block is preserved in an encoded function after the measured recursion
-scan; a block that references a recursive member or that contains an opaque
-`auto` or `omega` step is rejected with `RecursionInTacticBlock`, and a block
-that cannot be preserved under general refinement is rejected with
-`DecreasesUnsupportedMeasure`. Structural recursion and instance-method
-measured helpers keep their guarded paths; instance-helper migration remains
-T5 work.
+scan; a block that references a recursive member, or whose `auto` or `omega`
+proof term references a block member, is rejected with
+`RecursionInTacticBlock`. A block that cannot be preserved under general
+refinement is rejected with `DecreasesUnsupportedMeasure`. Structural
+recursion and instance-method measured helpers keep their guarded paths;
+instance-helper migration remains T5 work.
 
 The measure names value parameters or a single typed measure expression.
 Arithmetic obligations are not synthesized automatically: a compound Nat
@@ -463,10 +467,11 @@ measure expression such as `sub m n` or a library measure such as `size t`
 is encoded by the general encoder, which requires a `decreasing_by` proof for
 the named `Lt` obligation unless a structural Nat descent discharges it. A
 measured member may not be a member of a mutual block, and it may not also
-carry `{struct name}`. A recursive call inside a `by` block is rejected for
-the same reason as in the structural rule: the checker does not model the
-tactic context. A measured member is recursive by construction, so its block
-may not contain `auto` or `omega` either.
+carry `{struct name}`. Explicit recursive references in a measured `by` block
+are rejected with `RecursionInTacticBlock`. A measured member is recursive by
+construction, so `auto` and `omega` are allowed only when their generated
+proof term contains no reference to a block member. Otherwise the block is
+rejected with `RecursionInTacticBlock`.
 
 A single component, `decreases (e)`, is a measure expression over a `Type 0`
 carrier. With the Nat default, the original single Nat encoder keeps a value
@@ -532,6 +537,10 @@ block in a `decreasing_by` tactic expression is rejected with
 elaborated. The scan follows the tactic-expression shadowing rules: parameters
 and type parameters are in scope, and names introduced by `intro`, `cases`,
 `induction`, or `have` mask a same-named block member from that point on.
+After a successful `decreasing_by` elaboration, the generated proof term is
+scanned with the same block-member rule as a `by` block. Clean `auto` and
+`omega` proofs are accepted; a generated reference to any block member is
+rejected with `RecursionInTacticBlock` at the block span.
 
 A match nested on a pattern binder of the measure parameter on the existing
 single-measure Nat path is lowered to a dependent `Nat.rec` (Type result) or

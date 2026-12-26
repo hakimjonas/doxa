@@ -490,11 +490,13 @@ any arity (including `holdB` through the general `well-founded` path),
 general typed-measure relations with dependent motives and dependent parameter
 telescopes, the nested measured match lowered to `Nat.rec`, and the T2.3
 general match and recursor lowering with the ordinary guarded measured
-fallback removed are delivered.
+fallback removed are delivered. Recursion-aware `auto` and `omega` are
+delivered in T3: they are allowed in recursive `by` and `decreasing_by` blocks
+when the generated proof term contains no block-member reference, and are
+rejected with `RecursionInTacticBlock` otherwise.
 The remaining broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (measured mutual blocks,
-recursion-aware tactics) and item 9 (instance-method helper migration) is
-planned work, not delivered.
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (measured mutual blocks)
+and item 9 (instance-method helper migration) is planned work, not delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review

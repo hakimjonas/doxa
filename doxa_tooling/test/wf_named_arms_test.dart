@@ -615,7 +615,7 @@ fun byRec(m: Nat): Nat
       );
     });
 
-    test('a body by block with an opaque tactic is rejected', () {
+    test('a body by block with a clean auto tactic is accepted', () {
       final r = _run('''
 $_proofImports
 fun byOpaque(m: Nat): Nat
@@ -626,11 +626,7 @@ fun byOpaque(m: Nat): Nat
     case succ m_ => byOpaque m_
   }
 ''');
-      expect(r.code, 1);
-      expect(
-        r.stderr,
-        contains('a recursive call inside a `by` block is not checked'),
-      );
+      expect(r.code, 0, reason: 'stderr: ${r.stderr}');
     });
   });
   group('T2.3 match and recursor regression cases', () {

@@ -857,6 +857,46 @@ impl C[Nat] {
       );
     });
 
+    test('clean auto in a recursive instance method checks and computes', () {
+      final env = _check('''
+typeclass C[A: Type] {
+  fun f(x: A): Nat;
+}
+impl C[Nat] {
+  fun f(n: Nat): Nat {struct n} := match n {
+    case zero => by { auto }
+    case succ k => f k
+  };
+}
+val r: Nat := C.f (succ zero)
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'zero');
+    });
+
+    test('clean omega in a recursive instance method checks and computes', () {
+      final env = _check('''
+data Eq.{u}[A: Type (u)] : A -> A -> Prop {
+  refl : (x: A) -> Eq A x x;
+}
+typeclass C[A: Type] {
+  fun f(x: A): Nat;
+}
+impl C[Nat] {
+  fun f(n: Nat): Nat {struct n} := match n {
+    case zero => by {
+      have h : Eq Nat zero zero := by { omega };
+      exact zero
+    }
+    case succ k => f k
+  };
+}
+val r: Nat := C.f (succ zero)
+''');
+
+      expect(_ctorName(_evalBinding(env, 'r')), 'zero');
+    });
+
     test('matching on a recursive instance method Nat result reduces', () {
       final env = _check('''
 typeclass C[A: Type] {

@@ -310,9 +310,8 @@ final class NonStructuralRecursion extends ElabError {
   String toString() => 'NonStructuralRecursion($calleeName @ $span)';
 }
 
-/// A recursive call appears inside a `by` block. The recursion checkers
-/// do not model the tactic's proof state, so a call in a block is not
-/// checked and is rejected instead.
+/// A tactic block contains a recursive reference, or an `auto` or `omega`
+/// proof term references a member of the enclosing recursive block.
 final class RecursionInTacticBlock extends ElabError {
   /// The name of the function whose block contains the reference.
   final String funName;
@@ -2386,12 +2385,20 @@ final class _ElabState {
   /// resolution is unchanged.
   final _InstanceMethodScope? instanceScope;
 
+  /// Names pre-bound for the enclosing recursive block, when one is active.
+  final Set<String> recursiveBlockMembers;
+
+  /// Name used in diagnostics for the enclosing recursive declaration.
+  final String? recursiveOwner;
+
   const _ElabState(
     this.topEnv,
     this.ctx,
     this.names, {
     this.currentClass,
     this.instanceScope,
+    this.recursiveBlockMembers = const <String>{},
+    this.recursiveOwner,
   });
 
   /// Extend state with a new binder [name] of [type]. The [ctx] gains
@@ -2407,6 +2414,8 @@ final class _ElabState {
     names.push(name, span),
     currentClass: currentClass,
     instanceScope: instanceScope,
+    recursiveBlockMembers: recursiveBlockMembers,
+    recursiveOwner: recursiveOwner,
   );
 
   /// Extend state with a let-bound binder whose type and concrete
@@ -2426,6 +2435,8 @@ final class _ElabState {
     names.push(name, span),
     currentClass: currentClass,
     instanceScope: instanceScope,
+    recursiveBlockMembers: recursiveBlockMembers,
+    recursiveOwner: recursiveOwner,
   );
 
   /// Look up a local [name]: returns (index, type, binder span) or null if it does
@@ -4509,8 +4520,24 @@ Term _elabTacticBlock(
       }
       try {
         final term = metas.solutionOf(goalMetaId);
+        if (state.recursiveBlockMembers.isNotEmpty &&
+            state.recursiveOwner != null) {
+          final inlined = inlineSolvedMetas(
+            term,
+            metas,
+            outerDepth: state.ctx.level,
+          );
+          if (_termReferencesBlockMember(
+            inlined,
+            state.recursiveBlockMembers,
+          )) {
+            throw RecursionInTacticBlock(state.recursiveOwner!, span);
+          }
+        }
         _recordProofState(metas, span, goalMetaId, attemptStart, lastEst);
         return term;
+      } on RecursionInTacticBlock {
+        rethrow;
       } on Object catch (_) {
         lastFail = 'goal meta unsolved';
         lastFailSpan = metas.lookup(goalMetaId).span;
@@ -4531,6 +4558,75 @@ Term _elabTacticBlock(
     '${lastFail == null ? '' : ' ($lastFail)'}',
     lastFailSpan ?? span,
   );
+}
+
+/// Whether [term] contains a top-level reference to [blockMembers].
+///
+/// Bound variables are deliberately ignored: elaboration has already
+/// resolved tactic binders, including binders that shadow a block member.
+/// Solved metavariables are inlined by the caller before this walk.
+bool _termReferencesBlockMember(Term term, Set<String> blockMembers) {
+  final stack = <Term>[term];
+  while (stack.isNotEmpty) {
+    final current = stack.removeLast();
+    switch (current) {
+      case TTop(:final name):
+        if (blockMembers.contains(name)) return true;
+      case TType() ||
+          TUnknown() ||
+          TProp() ||
+          TSProp() ||
+          TBound() ||
+          TFree() ||
+          TMeta():
+        break;
+      case TApp(:final fn, :final arg):
+        stack.add(fn);
+        stack.add(arg);
+      case TProj(:final expr):
+        stack.add(expr);
+      case TLam(:final domain, :final body):
+        stack.add(domain);
+        stack.add(body);
+      case TLet(:final domain, :final bound, :final body):
+        stack.add(domain);
+        stack.add(bound);
+        stack.add(body);
+      case TPi(:final domain, :final codomain):
+        stack.add(domain);
+        stack.add(codomain);
+      case TData(:final args) || TConstr(:final args):
+        stack.addAll(args);
+      case TRec(:final motiveSort):
+        if (motiveSort != null) stack.add(motiveSort);
+      case TMutualRec(:final motiveSorts):
+        stack.addAll(motiveSorts.whereType<Term>());
+      case TMatch(:final scrutinee, :final motive, :final cases):
+        stack.add(scrutinee);
+        if (motive != null) stack.add(motive);
+        for (final arm in cases) {
+          stack.add(arm.body);
+        }
+      case TQuot(:final carrier, :final relation, :final sort):
+        stack.add(carrier);
+        stack.add(relation);
+        stack.add(sort);
+      case TQuotMk(:final arg, :final sort):
+        stack.add(arg);
+        stack.add(sort);
+      case TQuotLift(:final fn, :final proof):
+        stack.add(fn);
+        stack.add(proof);
+      case TQuotSound(:final lhs, :final rhs, :final proof):
+        stack.add(lhs);
+        stack.add(rhs);
+        stack.add(proof);
+      case TQuotInd(:final motive, :final proof):
+        stack.add(motive);
+        stack.add(proof);
+    }
+  }
+  return false;
 }
 
 /// Record a proof-state snapshot for a `by` block, when the pipeline
@@ -4627,6 +4723,8 @@ List<String> _localScopeNames(_LocalScope scope) {
             next.ctx,
             _scopeOfNames(next.binderNames),
             instanceScope: currentEst.instanceScope,
+            recursiveBlockMembers: currentEst.recursiveBlockMembers,
+            recursiveOwner: currentEst.recursiveOwner,
           );
         }
         current = next;
@@ -7726,6 +7824,8 @@ DeferredTypeclassObligation _recordDeferredTypeclassObligation(
     localCtx: localCtx,
     placeholderMetaId: placeholderMetaId,
     localNames: _localScopeNames(state.names),
+    recursiveBlockMembers: state.recursiveBlockMembers,
+    recursiveOwner: state.recursiveOwner,
   );
   final topEnv = state.topEnv;
   constraint.retry =
@@ -7754,6 +7854,8 @@ ConstraintRetryOutcome _retryDeferredTypeclassObligation(
     topEnv,
     localCtx,
     _scopeOfNames(constraint.localNames),
+    recursiveBlockMembers: constraint.recursiveBlockMembers,
+    recursiveOwner: constraint.recursiveOwner,
   );
   final goalValue = eval(materialized, localCtx.env);
   final origin = constraint.origin ?? DoxaSpan.synthetic;
@@ -9296,6 +9398,8 @@ _ElabState _shimState(
   String? currentClass,
   _InstanceMethodScope? instanceScope,
   Map<String, TopBindingEntry>? extraTopBindings,
+  Set<String> recursiveBlockMembers = const <String>{},
+  String? recursiveOwner,
 }) {
   // Build a Ctx with real top-binding values where available, and
   // NTop neutral stubs for mutual-block pre-bindings (flagged
@@ -9343,6 +9447,8 @@ _ElabState _shimState(
     scope,
     currentClass: currentClass,
     instanceScope: instanceScope,
+    recursiveBlockMembers: recursiveBlockMembers,
+    recursiveOwner: recursiveOwner,
   );
 }
 
@@ -9932,6 +10038,8 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
               substitutedCtx,
               armState.names,
               instanceScope: armState.instanceScope,
+              recursiveBlockMembers: armState.recursiveBlockMembers,
+              recursiveOwner: armState.recursiveOwner,
             );
           }
         }
@@ -10075,6 +10183,8 @@ Term _elabMatch(_ElabState state, SExpr expr, {Value? expected}) {
               refined.armCtx,
               armState.names,
               instanceScope: armState.instanceScope,
+              recursiveBlockMembers: armState.recursiveBlockMembers,
+              recursiveOwner: armState.recursiveOwner,
             );
             armExpected = refined.expected;
             checkArmExpected = refineExpected;
@@ -12601,6 +12711,16 @@ DeclResult _elabImpl(
     }
     helperNames[methodName] = candidate;
   }
+  final instanceBlockMembers = <String>{
+    for (final methodName in helperNames.keys) ...[
+      helperNames[methodName]!,
+      '$className.$methodName',
+    ],
+  };
+  final hasLocalInstanceDictionary = _classHasLocalDictionary(
+    implState,
+    className,
+  );
   for (
     var methodIndex = 0;
     methodIndex < classMethodNames.length;
@@ -12707,6 +12827,16 @@ DeclResult _elabImpl(
           contextBinders: implBinders,
           instanceScope: scope,
           extraTopBindings: helperEntries,
+          recursiveBlockMembers:
+              _instanceMethodHasRecursiveReference(
+                    method,
+                    className,
+                    topEnv,
+                    localDictionary: hasLocalInstanceDictionary,
+                  )
+                  ? instanceBlockMembers
+                  : const <String>{},
+          recursiveOwner: methodName,
         );
         built = elaborated.$1;
       } on ElabError {
@@ -13150,6 +13280,8 @@ TopBinding _elabFun(
   DoxaSpan span,
   SFunKind kind, {
   MetaContext? metas,
+  Set<String> recursiveBlockMembers = const <String>{},
+  String? recursiveOwner,
 }) {
   _validateLevelParams(metas, kind.levelParams, span);
   final allBinders = _funBinders(kind);
@@ -13159,6 +13291,8 @@ TopBinding _elabFun(
     kind.body,
     kind.returnType,
     metas: metas,
+    recursiveBlockMembers: recursiveBlockMembers,
+    recursiveOwner: recursiveOwner,
   );
   final funTypeTerm = _buildFunType(
     topEnv,
@@ -13363,15 +13497,16 @@ TopBinding _elabFun(
   final memberValueParamCounts = <String, int>{
     for (final m in members) m.fun.name: m.fun.params.length,
   };
-  // Whether the block pre-binds its members during check time. A
-  // recursive block makes every top-level name reachable from `auto`
-  // and `omega`, so the walkers need this before they miss the call.
+  // Whether the block pre-binds its members during check time. The
+  // generated-term scan uses the same recursive-block boundary.
   final blockIsRecursive = members.any(
     (m) =>
         !automated.containsKey(m.fun.name) &&
         (_hasRecursiveReference(m.fun.body, memberNames) ||
             _hasRecursiveReference(m.fun.returnType, memberNames)),
   );
+  final tacticBlockMembers =
+      blockIsRecursive || automated.isNotEmpty ? memberNames : const <String>{};
   final unguardedCrossCalls = <_CrossCall>[];
   for (final m in members) {
     final tby = m.fun.decreases;
@@ -13388,7 +13523,6 @@ TopBinding _elabFun(
         m.fun,
         memberNames,
         memberDeclIdxs,
-        blockIsRecursive: blockIsRecursive,
         memberTypeParamCounts: memberTypeParamCounts,
         memberValueParamCounts: memberValueParamCounts,
         callerName: m.fun.name,
@@ -13454,7 +13588,14 @@ TopBinding _elabFun(
     final encoded = automated[m.fun.name];
     final kind = encoded?.kind ?? m.fun;
     try {
-      final built = _elabFun(scratchEnv, m.span, kind, metas: metas);
+      final built = _elabFun(
+        scratchEnv,
+        m.span,
+        kind,
+        metas: metas,
+        recursiveBlockMembers: tacticBlockMembers,
+        recursiveOwner: m.fun.name,
+      );
       elaborated.add(
         encoded == null
             ? built
@@ -13633,6 +13774,8 @@ Term _buildFunBody(
   MetaContext? metas,
   List<_FunBinder> contextBinders = const [],
   String? currentClass,
+  Set<String> recursiveBlockMembers = const <String>{},
+  String? recursiveOwner,
 }) {
   // Build `_ElabState` from the outer topEnv, starting with no
   // locals. Push each binder with its real Value-level type so the
@@ -13648,6 +13791,8 @@ Term _buildFunBody(
     const _LocalNil(),
     metas: metas,
     currentClass: currentClass,
+    recursiveBlockMembers: recursiveBlockMembers,
+    recursiveOwner: recursiveOwner,
   );
   final (contextState, _) = _pushBinders(state, contextBinders);
   final (innerState, domains) = _pushBinders(contextState, binders);
@@ -13678,6 +13823,8 @@ Term _buildFunBody(
   List<_FunBinder> contextBinders = const [],
   _InstanceMethodScope? instanceScope,
   Map<String, TopBindingEntry>? extraTopBindings,
+  Set<String> recursiveBlockMembers = const <String>{},
+  String? recursiveOwner,
 }) {
   final state = _shimState(
     topEnv,
@@ -13685,6 +13832,8 @@ Term _buildFunBody(
     metas: metas,
     instanceScope: instanceScope,
     extraTopBindings: extraTopBindings,
+    recursiveBlockMembers: recursiveBlockMembers,
+    recursiveOwner: recursiveOwner,
   );
   final (contextState, _) = _pushBinders(state, contextBinders);
   final (innerState, domains) = _pushBinders(contextState, binders);
@@ -13786,7 +13935,6 @@ void _checkInstanceMethodTermination(
         normalized,
         memberNames,
         {method.name: _designatedArgIndex(normalized) ?? 0},
-        blockIsRecursive: true,
         memberTypeParamCounts: {
           method.name: _explicitTypeParamCount(normalized),
         },
@@ -15816,17 +15964,11 @@ void checkStructuralRecursion(
     for (final k in allKinds)
       k.name: memberDeclIdxs[k.name] ?? _designatedArgIndex(k) ?? 0,
   };
-  final blockIsRecursive = allKinds.any(
-    (k) =>
-        _hasRecursiveReference(k.body, blockMembers) ||
-        _hasRecursiveReference(k.returnType, blockMembers),
-  );
   for (final k in allKinds) {
     _checkStructuralRecursion(
       k,
       blockMembers,
       declIdxs,
-      blockIsRecursive: blockIsRecursive,
       memberTypeParamCounts: typeParamCounts,
       memberValueParamCounts: valueParamCounts,
       callerName: k.name,
@@ -19119,11 +19261,6 @@ final class _GeneralWfEncodingRewriter {
               found = true;
             }
           },
-          // A measured member is recursive by construction, so an opaque
-          // tactic could apply it without an expression to scan.
-          onOpaque: () {
-            found = true;
-          },
         );
         if (found) {
           throw RecursionInTacticBlock(kind.name, expr.span);
@@ -21976,9 +22113,6 @@ final class _MeasureEncodingRewriter {
               found = true;
             }
           },
-          onOpaque: () {
-            found = true;
-          },
         );
         if (found) {
           throw RecursionInTacticBlock(kind.name, expr.span);
@@ -23068,6 +23202,29 @@ SExpr _normalizeInstanceSelfExpr(
   return walk(expr);
 }
 
+/// Whether an instance method has an explicit reference to itself.
+///
+/// The dotted name is needed because class-qualified references resolve to
+/// the current helper during elaboration. Tactic steps without explicit
+/// expressions do not make the method recursive by themselves.
+bool _instanceMethodHasRecursiveReference(
+  SFunKind method,
+  String className,
+  TopEnv topEnv, {
+  required bool localDictionary,
+}) {
+  final members = <String>{'$className.${method.name}'};
+  final bareNameIsShadowed =
+      topEnv.indexOfFromEnd(method.name) >= 0 && !localDictionary;
+  if (!bareNameIsShadowed) members.add(method.name);
+  final bound = <String>{
+    for (final tp in method.typeParams) tp.name,
+    for (final p in method.params) p.$1,
+  };
+  return _hasRecursiveReferenceAt(method.body, members, bound) ||
+      _hasRecursiveReferenceAt(method.returnType, members, bound);
+}
+
 /// Return a copy of [kind] with instance-method self references normalized
 /// for the standard termination walkers.
 SFunKind _normalizeInstanceMethodKind(
@@ -23122,7 +23279,6 @@ void _checkStructuralRecursion(
   SFunKind kind,
   Set<String> blockMembers,
   Map<String, int> memberDeclIdxs, {
-  required bool blockIsRecursive,
   required Map<String, int> memberTypeParamCounts,
   required Map<String, int> memberValueParamCounts,
   required String callerName,
@@ -23137,7 +23293,6 @@ void _checkStructuralRecursion(
     memberDeclIdxs: memberDeclIdxs,
     memberTypeParamCounts: memberTypeParamCounts,
     memberValueParamCounts: memberValueParamCounts,
-    blockIsRecursive: blockIsRecursive,
     callerName: callerName,
     unguardedCrossCalls: unguardedCrossCalls,
     dataDecls: dataDecls,
@@ -23500,11 +23655,6 @@ void _checkMeasuredRecursion(SFunKind kind, List<String> measure) {
               found = true;
             }
           },
-          // A measured member is recursive by construction, so an opaque
-          // tactic could apply it without an expression to scan.
-          onOpaque: () {
-            found = true;
-          },
         );
         if (found) {
           throw RecursionInTacticBlock(kind.name, expr.span);
@@ -23546,7 +23696,6 @@ final class _StructuralRecursionWalker {
   final Map<String, int> memberDeclIdxs;
   final Map<String, int> memberTypeParamCounts;
   final Map<String, int> memberValueParamCounts;
-  final bool blockIsRecursive;
   final String callerName;
   final List<_CrossCall> unguardedCrossCalls;
   final Map<String, DataDecl> dataByName;
@@ -23558,7 +23707,6 @@ final class _StructuralRecursionWalker {
     required this.memberDeclIdxs,
     required this.memberTypeParamCounts,
     required this.memberValueParamCounts,
-    required this.blockIsRecursive,
     required this.callerName,
     required this.unguardedCrossCalls,
     required List<DataDecl> dataDecls,
@@ -23851,14 +23999,6 @@ final class _StructuralRecursionWalker {
               found = true;
             }
           },
-          // In a recursive block the members are pre-bound, so `auto` and
-          // `omega` can apply one without an expression to scan.
-          onOpaque:
-              blockIsRecursive
-                  ? () {
-                    found = true;
-                  }
-                  : null,
         );
         if (found) {
           throw RecursionInTacticBlock(callerName, expr.span);
@@ -23878,14 +24018,13 @@ final class _StructuralRecursionWalker {
 /// step (`intro`, `cases`, `induction`, `have`) masks a same-named
 /// local or top-level binding from that point on.
 ///
-/// The tactic's proof state is not modelled; this traversal answers
-/// only which expressions the block mentions and which names are in
-/// scope for each.
+/// This traversal answers which explicit expressions the block mentions
+/// and which names are in scope for each. Generated proof terms are
+/// scanned separately after elaboration.
 void _visitTacticExpressions(
   List<List<STacticStep>> alternatives, {
   required Set<String> shadowed,
   required void Function(SExpr expr, Set<String> shadowed) onExpr,
-  void Function()? onOpaque,
 }) {
   for (final steps in alternatives) {
     var scope = shadowed;
@@ -23914,10 +24053,8 @@ void _visitTacticExpressions(
           scope = {...scope, name};
         case STacticAuto():
         case STacticOmega():
-          // No embedded expression, but both apply top-level names from
-          // the environment: `auto` tries every binding, `omega` tries a
-          // fixed lemma list. The caller decides whether that is opaque.
-          onOpaque?.call();
+          // Generated proof terms are scanned after elaboration.
+          break;
         case STacticRefl():
         case STacticRevert():
         case STacticTrivial():
@@ -23959,6 +24096,13 @@ bool _hasRecursiveReferenceAt(
     case SSPropKind():
       return false;
     case SDotKind(:final qualifier):
+      final dotted = _flattenDottedIdent(expr);
+      final qualifierName = _plainIdentName(qualifier);
+      if (dotted != null &&
+          blockMembers.contains(dotted) &&
+          (qualifierName == null || !shadowed.contains(qualifierName))) {
+        return true;
+      }
       return _hasRecursiveReferenceAt(qualifier, blockMembers, shadowed);
     case SAppKind(:final fn, :final arg):
       return _hasRecursiveReferenceAt(fn, blockMembers, shadowed) ||

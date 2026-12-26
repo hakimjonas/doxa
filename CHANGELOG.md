@@ -6,6 +6,24 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Recursion-aware `auto` and `omega` (T3)**
+
+- Allow `auto` and `omega` in recursive `by` and `decreasing_by` blocks when
+  the elaborated proof term contains no reference to a member of the enclosing
+  recursive block. Clean proofs check and compute in structural, mutual,
+  measured, general typed-measure, and recursive instance-method blocks.
+- Scan the complete generated kernel term, including solved metavariables,
+  applications, binders, matches, recursors, projections, quotient terms, and
+  embedded type positions. Reject a generated reference to any block member
+  with `RecursionInTacticBlock` at the tactic-block span. Explicit
+  tactic-expression recursion checks remain in place, and tactic binders that
+  shadow a member compile to bound variables.
+- Update `RecursionInTacticBlock` diagnostics and the structural and measured
+  recursion documentation. Non-recursive tactic blocks and `auto`/`omega`
+  proof search are unchanged. Canonical export bytes, core hashes, trust
+  manifests, statement locks, audit results, comparator results, and `VERSION`
+  remain unchanged; the publishing hold stands.
+
 **General match and recursor lowering and guarded-fallback removal (T2.3)**
 
 - Extend the general typed-measure encoder to lower matches on measured
@@ -49,11 +67,11 @@ project is ready.
   current `Type 0` `Acc.rect` motive and remaining unsupported call, match,
   recursor, or body shapes are rejected with `DecreasesUnsupportedMeasure`.
   Transparent non-recursive body `by` blocks are preserved after the measured
-  recursion scan; a block with a recursive member reference or an opaque
-  `auto` or `omega` step is rejected with `RecursionInTacticBlock`, and a block
-  that cannot be preserved under general refinement is rejected with
-  `DecreasesUnsupportedMeasure`. Structural recursion and guarded
-  instance-method measured helpers are unchanged.
+  recursion scan; a block with a recursive member reference or a generated
+  `auto`/`omega` term that references a block member is rejected with
+  `RecursionInTacticBlock`, and a block that cannot be preserved under general
+  refinement is rejected with `DecreasesUnsupportedMeasure`. Structural
+  recursion and guarded instance-method measured helpers are unchanged.
 - Regression follow-up: explicit match lowering emits the data type's recursor
   directly, earlier-equality transport composes the active branch equations,
   and recursors on tracked sub-measure binders lower without a proof block.
@@ -70,8 +88,9 @@ project is ready.
   changelog. Canonical `rational-v1` and `stdlib` export bytes, core hashes,
   trust manifests, statement lock (59/59), audit (15 entries, no findings), and
   comparator results are unchanged. `VERSION` remains 0.8.4 and the publishing
-  hold stands. T3 (recursion-aware `auto`/`omega`), T4 (measured mutual
-  blocks), and T5 (instance-helper migration) remain open.
+  hold stands. T3 (recursion-aware `auto`/`omega`) is delivered in the entry
+  above; T4 (measured mutual blocks) and T5 (instance-helper migration) remain
+  open.
 
 **General typed-measure relations and dependent motives (T2.2)**
 
@@ -115,8 +134,9 @@ project is ready.
   guarded recursive path or their named rejection; a `using` clause or
   multi-component block the general encoder cannot express is rejected rather
   than guarded. The ordinary guarded measured fallback, T2.3 lowering and
-  fallback removal, measured mutual blocks, recursion-aware `auto`/`omega`,
-  and instance-method measured helpers remain open.
+  fallback removal, and instance-method measured helpers remain open. T3
+  recursion-aware `auto`/`omega` is delivered in the entry above; measured
+  mutual blocks remain open.
 - Correctness follow-up: the general encoder's surface substitution is
   capture-avoiding, so a lambda binder in a measure expression cannot capture
   a free variable of an inserted call argument; obligation rendering is total

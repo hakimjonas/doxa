@@ -413,14 +413,12 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       );
       sb.write(source.formatContext(span, color: c));
       sb.writeln(
-        '  The `by` block in "$funName" calls the function or a member of',
+        '  The `by` block in "$funName", or its `decreasing_by` block, contains',
       );
-      sb.writeln('  its block, or it contains `auto` or `omega`, which apply');
-      sb.writeln('  top-level names. The checker does not model the tactic\'s');
       sb.writeln(
-        '  binders, so a call made by the block cannot be checked. Write',
+        '  a recursive reference, or an `auto` or `omega` proof term that references',
       );
-      sb.writeln('  the term directly instead of wrapping it in a `by` block.');
+      sb.writeln('  a block member. Write the proof without that reference.');
     case NonStructuralRecursion(:final calleeName, :final span):
       sb.writeln("${c.error('error')}: non-structural recursion");
       sb.write(source.formatContext(span, color: c));
