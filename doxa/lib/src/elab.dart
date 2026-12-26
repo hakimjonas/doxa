@@ -14200,10 +14200,19 @@ final class MeasureBranchScope {
   });
 }
 
+/// A carrier type term contains a form the general encoder cannot convert
+/// faithfully to surface syntax.
+final class _SurfaceCarrierUnsupported implements Exception {
+  final String reason;
+
+  const _SurfaceCarrierUnsupported(this.reason);
+}
+
 /// Convert a quoted carrier type term in the declaration binder context to
 /// surface syntax for generated encoding terms. The declaration carriers are
 /// closed over value parameters, so only type parameters, level parameters,
-/// local Pi binders, and top-level names appear.
+/// local Pi binders, and top-level names appear. Unsupported or unresolved
+/// term and level forms raise [_SurfaceCarrierUnsupported].
 SExpr _surfaceTypeForCarrier(
   Term term,
   List<String> outerNames,
@@ -14214,8 +14223,13 @@ SExpr _surfaceTypeForCarrier(
     LVar(:final index) =>
       index >= 0 && index < levelParams.length
           ? SLevelVar(levelParams[index])
-          : const SLevelConst(0),
-    LMeta(:final id) => SLevelConst(id),
+          : throw const _SurfaceCarrierUnsupported(
+            'carrier term contains an unknown level variable',
+          ),
+    LMeta() =>
+      throw const _SurfaceCarrierUnsupported(
+        'carrier term contains an unresolved level metavariable',
+      ),
     LSucc(:final of) => SLevelSucc(levelToSurface(of)),
     LMax(:final lhs, :final rhs) => SLevelMax(
       levelToSurface(lhs),
@@ -14313,20 +14327,58 @@ SExpr _surfaceTypeForCarrier(
           DoxaSpan.synthetic,
         );
       case TMeta():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains an unresolved metavariable',
+        );
       case TUnknown():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains an unknown placeholder',
+        );
       case TLet():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains a let expression',
+        );
       case TProj():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains a projection',
+        );
       case TMatch():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains a match expression',
+        );
       case TRec():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains a recursor reference',
+        );
       case TMutualRec():
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains a mutual recursor reference',
+        );
       case TQuotMk():
       case TQuotLift():
       case TQuotSound():
       case TQuotInd():
-        return _encId('Type');
+        throw const _SurfaceCarrierUnsupported(
+          'carrier term contains a quotient term form',
+        );
     }
   };
   return convert(term, outerNames, <String>{...outerNames});
+}
+
+({SExpr? expr, String? error}) _carrierSurfaceOrError(
+  Term term,
+  List<String> outerNames,
+  List<String> levelParams,
+) {
+  try {
+    return (
+      expr: _surfaceTypeForCarrier(term, outerNames, levelParams),
+      error: null,
+    );
+  } on _SurfaceCarrierUnsupported catch (e) {
+    return (expr: null, error: e.reason);
+  }
 }
 
 /// One typed measure component with its carrier and relation pair.
@@ -14348,6 +14400,9 @@ final class TypedMeasureComponent {
 
   /// The carrier type as surface syntax in the declaration binder context.
   final SExpr? carrierExpr;
+
+  /// Why [carrierExpr] is null, when the carrier term cannot be converted.
+  final String? carrierError;
 
   /// The sort of [carrierType].
   final Value carrierSort;
@@ -14383,6 +14438,7 @@ final class TypedMeasureComponent {
     required this.carrierSort,
     required this.natDefault,
     this.carrierExpr,
+    this.carrierError,
     this.relationName,
     this.proofName,
     this.relationExpr,
@@ -14551,6 +14607,12 @@ TypedMeasure checkTypedMeasure(
       );
     }
     final carrierText = _prettyMeasureValue(decl.state, carrierValue);
+    final resolvedCarrierTerm = _measureTermValue(decl.state, carrierTerm);
+    final carrierSurface = _carrierSurfaceOrError(
+      resolvedCarrierTerm,
+      declarationScope.binders.map((b) => b.name).toList(),
+      kind.levelParams,
+    );
 
     if (using == null) {
       if (!_isMeasureNatCarrier(decl.state, carrierValue)) {
@@ -14627,11 +14689,8 @@ TypedMeasure checkTypedMeasure(
           measureTerm: measureTerm,
           carrierType: carrierValue,
           carrierTerm: carrierTerm,
-          carrierExpr: _surfaceTypeForCarrier(
-            carrierTerm,
-            declarationScope.binders.map((b) => b.name).toList(),
-            kind.levelParams,
-          ),
+          carrierExpr: carrierSurface.expr,
+          carrierError: carrierSurface.error,
           carrierSort: carrierSort,
           natDefault: true,
           relationName: 'ltRel',
@@ -14733,11 +14792,8 @@ TypedMeasure checkTypedMeasure(
         measureTerm: measureTerm,
         carrierType: carrierValue,
         carrierTerm: carrierTerm,
-        carrierExpr: _surfaceTypeForCarrier(
-          carrierTerm,
-          declarationScope.binders.map((b) => b.name).toList(),
-          kind.levelParams,
-        ),
+        carrierExpr: carrierSurface.expr,
+        carrierError: carrierSurface.error,
         carrierSort: carrierSort,
         natDefault: false,
         relationExpr: pair.relation,
@@ -17703,15 +17759,75 @@ String _surfaceCanonical(SExpr expr) {
 }
 
 /// Substitute free identifiers matching keys of [replacements]. Binders in
-/// [expr] shadow matching keys, and replacement expressions are inserted
-/// simultaneously.
-SExpr _substSurfaceFree(SExpr expr, Map<String, SExpr> replacements) =>
-    _substSurfaceFreeAt(expr, replacements, const <String>{});
+/// [expr] shadow matching keys, and the substitution is capture-avoiding:
+/// a binder whose name occurs free in an inserted replacement expression is
+/// alpha-renamed before insertion.
+SExpr _substSurfaceFree(SExpr expr, Map<String, SExpr> replacements) {
+  if (replacements.isEmpty) return expr;
+  final replacementNames = <String>{
+    for (final value in replacements.values) ..._surfaceNames(value),
+  };
+  final avoid = <String>{
+    ..._surfaceNames(expr),
+    ...replacementNames,
+    ...replacements.keys,
+  };
+  return _substSurfaceFreeAt(
+    expr,
+    replacements,
+    const <String>{},
+    avoid,
+    replacementNames,
+  );
+}
+
+String _freshSurfaceBinder(String base, Set<String> avoid) {
+  if (base == '_' || base.isEmpty) return base;
+  var name = '${base}_';
+  while (avoid.contains(name)) {
+    name = '${name}_';
+  }
+  avoid.add(name);
+  return name;
+}
+
+bool _binderCapturesReplacement(
+  String binder,
+  Set<String> bound,
+  Map<String, SExpr> replacements,
+  Set<String> replacementNames,
+) {
+  if (binder == '_' || binder.isEmpty) return false;
+  if (!replacementNames.contains(binder)) return false;
+  for (final entry in replacements.entries) {
+    if (entry.key == binder || bound.contains(entry.key)) continue;
+    if (_surfaceNames(entry.value).contains(binder)) return true;
+  }
+  return false;
+}
+
+SExpr _renameSurfaceBinder(
+  SExpr body,
+  String oldName,
+  String newName,
+  Set<String> avoid,
+) {
+  final freshReplacementNames = <String>{newName};
+  return _substSurfaceFreeAt(
+    body,
+    {oldName: _encId(newName)},
+    const <String>{},
+    avoid,
+    freshReplacementNames,
+  );
+}
 
 SExpr _substSurfaceFreeAt(
   SExpr expr,
   Map<String, SExpr> replacements,
   Set<String> bound,
+  Set<String> avoid,
+  Set<String> replacementNames,
 ) {
   final k = expr.kind;
   switch (k) {
@@ -17720,7 +17836,16 @@ SExpr _substSurfaceFreeAt(
       return replacements[name] ?? expr;
     case SLevelAppKind(:final target, :final levels):
       return SExpr(
-        SLevelAppKind(_substSurfaceFreeAt(target, replacements, bound), levels),
+        SLevelAppKind(
+          _substSurfaceFreeAt(
+            target,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+          levels,
+        ),
         expr.span,
       );
     case STypeKind():
@@ -17730,30 +17855,69 @@ SExpr _substSurfaceFreeAt(
       return expr;
     case SDotKind(:final qualifier, :final name):
       return SExpr(
-        SDotKind(_substSurfaceFreeAt(qualifier, replacements, bound), name),
+        SDotKind(
+          _substSurfaceFreeAt(
+            qualifier,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+          name,
+        ),
         expr.span,
       );
     case SAppKind(:final fn, :final arg):
       return SExpr(
         SAppKind(
-          _substSurfaceFreeAt(fn, replacements, bound),
-          _substSurfaceFreeAt(arg, replacements, bound),
+          _substSurfaceFreeAt(fn, replacements, bound, avoid, replacementNames),
+          _substSurfaceFreeAt(
+            arg,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
         ),
         expr.span,
       );
     case SEqKind(:final lhs, :final rhs):
       return SExpr(
         SEqKind(
-          _substSurfaceFreeAt(lhs, replacements, bound),
-          _substSurfaceFreeAt(rhs, replacements, bound),
+          _substSurfaceFreeAt(
+            lhs,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+          _substSurfaceFreeAt(
+            rhs,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
         ),
         expr.span,
       );
     case SAppendKind(:final lhs, :final rhs):
       return SExpr(
         SAppendKind(
-          _substSurfaceFreeAt(lhs, replacements, bound),
-          _substSurfaceFreeAt(rhs, replacements, bound),
+          _substSurfaceFreeAt(
+            lhs,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+          _substSurfaceFreeAt(
+            rhs,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
         ),
         expr.span,
       );
@@ -17764,13 +17928,40 @@ SExpr _substSurfaceFreeAt(
       :final icit,
       :final paramSpan,
     ):
-      return SExpr(
-        SLamKind(
-          param,
+      final rename =
+          _binderCapturesReplacement(
+                param,
+                bound,
+                replacements,
+                replacementNames,
+              )
+              ? _freshSurfaceBinder(param, avoid)
+              : param;
+      final newDomain =
           domain == null
               ? null
-              : _substSurfaceFreeAt(domain, replacements, bound),
-          _substSurfaceFreeAt(body, replacements, {...bound, param}),
+              : _substSurfaceFreeAt(
+                domain,
+                replacements,
+                bound,
+                avoid,
+                replacementNames,
+              );
+      final sourceBody =
+          rename == param
+              ? body
+              : _renameSurfaceBinder(body, param, rename, avoid);
+      return SExpr(
+        SLamKind(
+          rename,
+          newDomain,
+          _substSurfaceFreeAt(
+            sourceBody,
+            replacements,
+            {...bound, rename},
+            avoid,
+            replacementNames,
+          ),
           icit: icit,
           paramSpan: paramSpan,
         ),
@@ -17783,14 +17974,38 @@ SExpr _substSurfaceFreeAt(
       :final icit,
       :final paramSpan,
     ):
+      final rename =
+          param != null &&
+                  _binderCapturesReplacement(
+                    param,
+                    bound,
+                    replacements,
+                    replacementNames,
+                  )
+              ? _freshSurfaceBinder(param, avoid)
+              : param;
+      final newDomain = _substSurfaceFreeAt(
+        domain,
+        replacements,
+        bound,
+        avoid,
+        replacementNames,
+      );
+      final sourceCodomain =
+          param != null && rename != param
+              ? _renameSurfaceBinder(codomain, param, rename!, avoid)
+              : codomain;
+      final nextBound = rename == null ? bound : {...bound, rename};
       return SExpr(
         SPiKind(
-          param,
-          _substSurfaceFreeAt(domain, replacements, bound),
+          rename,
+          newDomain,
           _substSurfaceFreeAt(
-            codomain,
+            sourceCodomain,
             replacements,
-            param == null ? bound : {...bound, param},
+            nextBound,
+            avoid,
+            replacementNames,
           ),
           icit: icit,
           paramSpan: paramSpan,
@@ -17805,18 +18020,53 @@ SExpr _substSurfaceFreeAt(
       :final isRec,
       :final paramSpan,
     ):
-      return SExpr(
-        SLetKind(
-          param,
+      final rename =
+          _binderCapturesReplacement(
+                param,
+                bound,
+                replacements,
+                replacementNames,
+              )
+              ? _freshSurfaceBinder(param, avoid)
+              : param;
+      final newDomain =
           domain == null
               ? null
-              : _substSurfaceFreeAt(domain, replacements, bound),
+              : _substSurfaceFreeAt(
+                domain,
+                replacements,
+                bound,
+                avoid,
+                replacementNames,
+              );
+      final letBoundState = isRec ? {...bound, rename} : bound;
+      final sourceLetBound =
+          isRec && rename != param
+              ? _renameSurfaceBinder(letBound, param, rename, avoid)
+              : letBound;
+      final newLetBound = _substSurfaceFreeAt(
+        sourceLetBound,
+        replacements,
+        letBoundState,
+        avoid,
+        replacementNames,
+      );
+      final sourceBody =
+          rename == param
+              ? body
+              : _renameSurfaceBinder(body, param, rename, avoid);
+      return SExpr(
+        SLetKind(
+          rename,
+          newDomain,
+          newLetBound,
           _substSurfaceFreeAt(
-            letBound,
+            sourceBody,
             replacements,
-            isRec ? {...bound, param} : bound,
+            {...bound, rename},
+            avoid,
+            replacementNames,
           ),
-          _substSurfaceFreeAt(body, replacements, {...bound, param}),
           isRec: isRec,
           paramSpan: paramSpan,
         ),
@@ -17832,19 +18082,60 @@ SExpr _substSurfaceFreeAt(
             :final body,
             span: final armSpan,
           ):
-            final nextBound = {...bound, ...binders};
+            final newBinders = <String>[];
+            final renames = <String, SExpr>{};
+            final renameNames = <String>{};
+            for (final binder in binders) {
+              final rename =
+                  _binderCapturesReplacement(
+                        binder,
+                        bound,
+                        replacements,
+                        replacementNames,
+                      )
+                      ? _freshSurfaceBinder(binder, avoid)
+                      : binder;
+              newBinders.add(rename);
+              if (rename != binder) {
+                renames[binder] = _encId(rename);
+                renameNames.add(rename);
+              }
+            }
+            var sourceBody = body;
+            if (renames.isNotEmpty) {
+              sourceBody = _substSurfaceFreeAt(
+                body,
+                renames,
+                const <String>{},
+                avoid,
+                renameNames,
+              );
+            }
+            final nextBound = {...bound, ...newBinders};
             newCases.add(
               SMatchCase(
                 ctor,
-                binders,
-                _substSurfaceFreeAt(body, replacements, nextBound),
+                newBinders,
+                _substSurfaceFreeAt(
+                  sourceBody,
+                  replacements,
+                  nextBound,
+                  avoid,
+                  replacementNames,
+                ),
                 armSpan,
               ),
             );
           case SWildcardCase(:final body, span: final armSpan):
             newCases.add(
               SWildcardCase(
-                _substSurfaceFreeAt(body, replacements, bound),
+                _substSurfaceFreeAt(
+                  body,
+                  replacements,
+                  bound,
+                  avoid,
+                  replacementNames,
+                ),
                 armSpan,
               ),
             );
@@ -17852,10 +18143,22 @@ SExpr _substSurfaceFreeAt(
       }
       return SExpr(
         SMatchKind(
-          _substSurfaceFreeAt(scrutinee, replacements, bound),
+          _substSurfaceFreeAt(
+            scrutinee,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
           motive == null
               ? null
-              : _substSurfaceFreeAt(motive, replacements, bound),
+              : _substSurfaceFreeAt(
+                motive,
+                replacements,
+                bound,
+                avoid,
+                replacementNames,
+              ),
           newCases,
         ),
         expr.span,
@@ -17863,32 +18166,74 @@ SExpr _substSurfaceFreeAt(
     case SQuotKind(:final carrier, :final relation):
       return SExpr(
         SQuotKind(
-          _substSurfaceFreeAt(carrier, replacements, bound),
-          _substSurfaceFreeAt(relation, replacements, bound),
+          _substSurfaceFreeAt(
+            carrier,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+          _substSurfaceFreeAt(
+            relation,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
         ),
         expr.span,
       );
     case SQuotMkKind(:final arg):
       return SExpr(
-        SQuotMkKind(_substSurfaceFreeAt(arg, replacements, bound)),
+        SQuotMkKind(
+          _substSurfaceFreeAt(
+            arg,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+        ),
         expr.span,
       );
     case SQuotLiftKind(:final fn, :final proof):
       return SExpr(
         SQuotLiftKind(
-          _substSurfaceFreeAt(fn, replacements, bound),
-          _substSurfaceFreeAt(proof, replacements, bound),
+          _substSurfaceFreeAt(fn, replacements, bound, avoid, replacementNames),
+          _substSurfaceFreeAt(
+            proof,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
         ),
         expr.span,
       );
     case SQuotSoundKind(:final proof):
       return SExpr(
-        SQuotSoundKind(_substSurfaceFreeAt(proof, replacements, bound)),
+        SQuotSoundKind(
+          _substSurfaceFreeAt(
+            proof,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+        ),
         expr.span,
       );
     case SQuotIndKind(:final proof):
       return SExpr(
-        SQuotIndKind(_substSurfaceFreeAt(proof, replacements, bound)),
+        SQuotIndKind(
+          _substSurfaceFreeAt(
+            proof,
+            replacements,
+            bound,
+            avoid,
+            replacementNames,
+          ),
+        ),
         expr.span,
       );
     case SCalcKind(:final steps):
@@ -17896,9 +18241,27 @@ SExpr _substSurfaceFreeAt(
         SCalcKind([
           for (final step in steps)
             SCalcStep(
-              _substSurfaceFreeAt(step.lhs, replacements, bound),
-              _substSurfaceFreeAt(step.rhs, replacements, bound),
-              _substSurfaceFreeAt(step.proof, replacements, bound),
+              _substSurfaceFreeAt(
+                step.lhs,
+                replacements,
+                bound,
+                avoid,
+                replacementNames,
+              ),
+              _substSurfaceFreeAt(
+                step.rhs,
+                replacements,
+                bound,
+                avoid,
+                replacementNames,
+              ),
+              _substSurfaceFreeAt(
+                step.proof,
+                replacements,
+                bound,
+                avoid,
+                replacementNames,
+              ),
               step.span,
             ),
         ]),
@@ -17907,8 +18270,14 @@ SExpr _substSurfaceFreeAt(
     case SIntersectionKind(:final constraints):
       return SExpr(
         SIntersectionKind([
-          for (final c in constraints)
-            _substSurfaceFreeAt(c, replacements, bound),
+          for (final constraint in constraints)
+            _substSurfaceFreeAt(
+              constraint,
+              replacements,
+              bound,
+              avoid,
+              replacementNames,
+            ),
         ]),
         expr.span,
       );
@@ -17952,8 +18321,9 @@ _EncodedFun _encodeGeneralWfFun(
   for (final c in typed.components) {
     final carrier = c.carrierExpr;
     if (carrier == null) {
-      throw const _MeasureEncodingUnsupported(
-        'the general encoder could not reconstruct a measure carrier type',
+      throw _MeasureEncodingUnsupported(
+        'the carrier type of measure component ${c.index + 1} cannot be '
+        'encoded: ${c.carrierError ?? 'unsupported carrier type form'}',
       );
     }
     final relation =
@@ -20379,19 +20749,118 @@ SExpr _substSurfaceMany(SExpr expr, Map<String, SExpr> replacements) {
   return expr;
 }
 
-/// A compact rendering of a measure expression for the decreasing_by
-/// obligation diagnostic.
+/// Render a surface level expression for obligation diagnostics.
+String _measureLevelText(SLevel level) {
+  switch (level) {
+    case SLevelConst(:final value):
+      return '$value';
+    case SLevelVar(:final name):
+      return name;
+    case SLevelSucc(:final of):
+      final atom = _measureLevelText(of);
+      return of is SLevelConst || of is SLevelVar
+          ? 'succ $atom'
+          : 'succ ($atom)';
+    case SLevelMax(:final lhs, :final rhs):
+      return 'max ${_measureLevelText(lhs)} ${_measureLevelText(rhs)}';
+    case SLevelImax(:final lhs, :final rhs):
+      return 'imax ${_measureLevelText(lhs)} ${_measureLevelText(rhs)}';
+  }
+}
+
+/// A compact rendering of a surface expression for measure and obligation
+/// diagnostics. Every surface form renders as source-like text, never as
+/// internal AST or span debug output.
 String _measureText(SExpr expr) {
   final kind = expr.kind;
-  if (kind is SIdentKind) return kind.name;
-  if (kind is SDotKind) {
-    return '${_measureText(kind.qualifier)}.${kind.name}';
+  switch (kind) {
+    case SIdentKind(:final name):
+      return name;
+    case SDotKind(:final qualifier, :final name):
+      return '${_measureText(qualifier)}.$name';
+    case SLevelAppKind(:final target, :final levels):
+      return '${_measureText(target)}.{'
+          '${levels.map(_measureLevelText).join(', ')}}';
+    case STypeKind(:final level, :final levelExpr):
+      if (levelExpr != null) return 'Type (${_measureLevelText(levelExpr)})';
+      if (level != null && level != 0) return 'Type $level';
+      return 'Type';
+    case SPropKind():
+      return 'Prop';
+    case SSPropKind():
+      return 'SProp';
+    case SAppKind():
+      final (head, args) = _flattenApp(expr);
+      return '(${[_measureText(head), ...args.map(_measureText)].join(' ')})';
+    case SEqKind(:final lhs, :final rhs):
+      return '(${_measureText(lhs)} = ${_measureText(rhs)})';
+    case SAppendKind(:final lhs, :final rhs):
+      return '(${_measureText(lhs)} ++ ${_measureText(rhs)})';
+    case SLamKind(:final param, :final domain, :final body, :final icit):
+      final open = icit == Icit.implicit ? '{' : '(';
+      final close = icit == Icit.implicit ? '}' : ')';
+      final binder =
+          domain == null
+              ? '$open$param$close'
+              : '$open$param: ${_measureText(domain)}$close';
+      return '($binder => ${_measureText(body)})';
+    case SPiKind(:final param, :final domain, :final codomain, :final icit):
+      if (param == null || param == '_') {
+        return '(${_measureText(domain)} -> ${_measureText(codomain)})';
+      }
+      final open = icit == Icit.implicit ? '{' : '(';
+      final close = icit == Icit.implicit ? '}' : ')';
+      return '($open$param: ${_measureText(domain)}$close -> '
+          '${_measureText(codomain)})';
+    case SLetKind(
+      :final param,
+      :final domain,
+      bound: final letBound,
+      :final body,
+      :final isRec,
+    ):
+      final domainText = domain == null ? '' : ': ${_measureText(domain)}';
+      return '({ val ${isRec ? 'rec ' : ''}$param$domainText := '
+          '${_measureText(letBound)}; ${_measureText(body)} })';
+    case SMatchKind(:final scrutinee, :final motive, :final cases):
+      final motiveText =
+          motive == null ? '' : ' returning ${_measureText(motive)}';
+      final armText = StringBuffer();
+      for (final arm in cases) {
+        if (armText.isNotEmpty) armText.write(' ');
+        switch (arm) {
+          case SMatchCase(:final ctor, :final binders, :final body):
+            final binderText = binders.isEmpty ? '' : ' ${binders.join(' ')}';
+            armText.write('case $ctor$binderText => ${_measureText(body)}');
+          case SWildcardCase(:final body):
+            armText.write('case _ => ${_measureText(body)}');
+        }
+      }
+      return '(match ${_measureText(scrutinee)}$motiveText { $armText })';
+    case SQuotKind(:final carrier, :final relation):
+      return 'Quot(${_measureText(carrier)}, ${_measureText(relation)})';
+    case SQuotMkKind(:final arg):
+      return '(mk ${_measureText(arg)})';
+    case SQuotLiftKind(:final fn, :final proof):
+      return 'lift(${_measureText(fn)}, ${_measureText(proof)})';
+    case SQuotSoundKind(:final proof):
+      return '(Quot.sound ${_measureText(proof)})';
+    case SQuotIndKind(:final proof):
+      return '(Quot.ind ${_measureText(proof)})';
+    case SCalcHoleKind():
+      return '_';
+    case SCalcKind(:final steps):
+      final parts = [
+        for (final step in steps)
+          '${_measureText(step.lhs)} = ${_measureText(step.rhs)} := '
+              '${_measureText(step.proof)}',
+      ];
+      return 'calc(${parts.join('; ')})';
+    case SIntersectionKind(:final constraints):
+      return constraints.map(_measureText).join(' & ');
+    case SByKind():
+      return 'by { ... }';
   }
-  if (kind is SAppKind) {
-    final (head, args) = _flattenApp(expr);
-    return '(${[_measureText(head), ...args.map(_measureText)].join(' ')})';
-  }
-  return expr.toString();
 }
 
 /// Apply a refinement map transitively, so `m -> succ m_` followed by

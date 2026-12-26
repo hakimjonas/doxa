@@ -427,4 +427,124 @@ fun propDown(n: Nat, h: No): Eq Nat zero zero
 ''';
     expect(() => _elabSource(src), throwsA(isA<DecreasesUnsupportedMeasure>()));
   });
+  test('binder-bearing measure substitution avoids capture', () {
+    const captured = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(z: Nat, y: Nat, h: Lt (succ zero) y, k: Lt (succ zero) (succ z)): Nat
+  decreases (((z: Nat) => plus z y) zero)
+  decreasing_by { exact h } := f z (succ z) k k
+''';
+    expect(
+      () => _elabSource(captured),
+      throwsA(
+        isA<DecreasesProofFailed>()
+            .having((e) => e.obligation, 'obligation', contains('plus z y'))
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('plus z (succ z)')),
+            )
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('SExpr(')),
+            )
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('DoxaSpan(')),
+            )
+            .having(
+              (e) => e.binders,
+              'binders',
+              containsAll(['h', 'k', 'y', 'z']),
+            ),
+      ),
+    );
+
+    const succeeds = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(z: Nat, y: Nat, h: (w: Nat) -> Lt (succ z) w,
+    k: Lt (succ zero) (succ z)): Nat
+  decreases (((z: Nat) => plus z y) zero)
+  decreasing_by { exact h y } := f z (succ z) h k
+''';
+    final env = _elabSource(succeeds);
+    final f = env.bindings.firstWhere((b) => b.name == 'f');
+    expect(f.terminationEncoding, 'well-founded');
+    expect(f.recDecreasingArg, isNull);
+  });
+
+  test('a level-parameterized relation obligation renders readable syntax', () {
+    const src = '''
+data No: Prop {}
+data BoolT: Type { tt: BoolT; ff: BoolT; }
+fun lrel.{u}(a: BoolT, b: BoolT): Prop := No
+fun lwf.{u}(x: BoolT): Acc BoolT (lrel.{u}) x := match x {
+  case tt => accIntro tt ((y: BoolT) => (h: No) =>
+    No.rec ((_: No) => Acc BoolT (lrel.{u}) y) h)
+  case ff => accIntro ff ((y: BoolT) => (h: No) =>
+    No.rec ((_: No) => Acc BoolT (lrel.{u}) y) h)
+}
+fun lvl.{u}[A: Type (u)](x: BoolT, h: No): BoolT
+  decreases (x)
+  using (lrel.{u}, lwf.{u})
+  decreasing_by { exact ((n: No) => n) } := match x {
+    case tt => lvl.{u}[A] ff h
+    case ff => ff
+  }
+''';
+    expect(
+      () => _elabSource(src),
+      throwsA(
+        isA<DecreasesProofFailed>()
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              contains('lrel.{u} ff tt'),
+            )
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('SExpr(')),
+            )
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('DoxaSpan(')),
+            ),
+      ),
+    );
+  });
+
+  test('an unsupported carrier term form is rejected with a named error', () {
+    const src = '''
+data Nat: Type { zero: Nat; succ: Nat -> Nat; }
+data No: Prop {}
+data BoxRec: Type 1 { T: Type; elem: T; }
+opaque val packed: BoxRec := BoxRec.mk Nat zero
+fun recRel(a: packed.T, b: packed.T): Prop := No
+fun recWf(x: packed.T): Acc (packed.T) (recRel) x :=
+  accIntro x ((y: packed.T) => (h: No) =>
+    No.rec ((_: No) => Acc (packed.T) (recRel) y) h)
+fun f(z: Nat, h: No): Nat
+  decreases (packed.elem)
+  using (recRel, recWf)
+  decreasing_by { exact h } := f z h
+''';
+    expect(
+      () => _elabSource(src),
+      throwsA(
+        isA<DecreasesUnsupportedMeasure>()
+            .having(
+              (e) => e.reason,
+              'reason',
+              contains('carrier type of measure component 1'),
+            )
+            .having((e) => e.reason, 'reason', contains('projection')),
+      ),
+    );
+  });
 }

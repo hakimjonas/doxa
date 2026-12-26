@@ -113,7 +113,10 @@ rejected with `RecursionInTacticBlock`. Prop/SProp-sorted result tuples, body
 `by` blocks, T2.3 nested match and recursor lowering shapes, and unclassified
 call shapes stay on the guarded path or keep their named rejection; a `using`
 clause or multi-component block that the general encoder cannot express is
-rejected rather than guarded. The ordinary guarded measured fallback, T2.3
+rejected rather than guarded. Carrier type conversion resolves solved
+metavariables and rejects unsupported or unresolved carrier term and level
+forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
+`Type` or a constant level. The ordinary guarded measured fallback, T2.3
 match/recursor lowering and fallback removal, measured mutual blocks, and
 recursion-aware `auto`/`omega` remain open.
 

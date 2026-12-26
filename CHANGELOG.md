@@ -50,6 +50,16 @@ project is ready.
   than guarded. The ordinary guarded measured fallback, T2.3 lowering and
   fallback removal, measured mutual blocks, recursion-aware `auto`/`omega`,
   and instance-method measured helpers remain open.
+- Correctness follow-up: the general encoder's surface substitution is
+  capture-avoiding, so a lambda binder in a measure expression cannot capture
+  a free variable of an inserted call argument; obligation rendering is total
+  over all surface measure and relation forms, so diagnostics show readable
+  source-like syntax for level applications, lambdas, binders, and compound
+  relations instead of internal AST text; carrier term conversion resolves
+  solved metavariables and rejects unsupported or unresolved term and level
+  forms (such as projections, matches, recursors, quotient terms, and
+  unresolved metas or level metas) with a named `DecreasesUnsupportedMeasure`
+  rather than substituting `Type` or a constant level.
 - Tests: `doxa/test/general_wf_test.dart`,
   `doxa_tooling/test/wf_named_arms_test.dart`, and updated
   `doxa/test/typed_measure_test.dart`,

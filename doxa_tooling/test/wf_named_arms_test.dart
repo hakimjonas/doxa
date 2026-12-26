@@ -290,6 +290,50 @@ fun two(c: Color, h: No): Color
     });
   });
 
+  group('general relation obligation rendering', () {
+    test('level-parameterized relation and binder measures render source', () {
+      final lrel = _run('''
+data No: Prop {}
+data BoolT: Type { tt: BoolT; ff: BoolT; }
+fun lrel.{u}(a: BoolT, b: BoolT): Prop := No
+fun lwf.{u}(x: BoolT): Acc BoolT (lrel.{u}) x := match x {
+  case tt => accIntro tt ((y: BoolT) => (h: No) =>
+    No.rec ((_: No) => Acc BoolT (lrel.{u}) y) h)
+  case ff => accIntro ff ((y: BoolT) => (h: No) =>
+    No.rec ((_: No) => Acc BoolT (lrel.{u}) y) h)
+}
+fun lvl.{u}[A: Type (u)](x: BoolT, h: No): BoolT
+  decreases (x)
+  using (lrel.{u}, lwf.{u})
+  decreasing_by { exact ((n: No) => n) } := match x {
+    case tt => lvl.{u}[A] ff h
+    case ff => ff
+  }
+''');
+      expect(lrel.code, 1);
+      expect(lrel.stderr, contains('obligation: lrel.{u} ff tt'));
+      expect(lrel.stderr, isNot(contains('SExpr(')));
+      expect(lrel.stderr, isNot(contains('DoxaSpan(')));
+
+      final binder = _run('''
+$_proofImports
+fun f(z: Nat, y: Nat, h: Lt (succ zero) y, k: Lt (succ zero) (succ z)): Nat
+  decreases (((z: Nat) => plus z y) zero)
+  decreasing_by { exact h } := f z (succ z) k k
+''');
+      expect(binder.code, 1);
+      expect(
+        binder.stderr,
+        contains('decreasing_by proof does not prove the decrease obligation'),
+      );
+      expect(binder.stderr, contains('plus z y'));
+      expect(binder.stderr, isNot(contains('plus z (succ z)')));
+      expect(binder.stderr, isNot(contains('SExpr(')));
+      expect(binder.stderr, isNot(contains('DoxaSpan(')));
+      expect(binder.stderr, isNot(contains('Kernel invariant violation')));
+    });
+  });
+
   group('direct proof-block self-reference', () {
     const message = 'a recursive call inside a `by` block is not checked';
 

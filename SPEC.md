@@ -409,9 +409,12 @@ a missing binding is a diagnostic. The `ack` example above is encoded with
 component without a `using` pair, a relation that does not have type
 `A -> A -> Prop`, a proof that does not have type `(x: A) -> Acc A R x`, and a
 relation or proof that refers to a value parameter are rejected with the T1
-diagnostics. A call whose obligation is not discharged automatically needs the
-corresponding `decreasing_by` arm; a missing arm or a non-decreasing call is
-rejected rather than left unchecked.
+diagnostics. Carrier terms with unsupported or unresolved elaborated forms
+are rejected with `DecreasesUnsupportedMeasure` rather than replaced by a
+placeholder type. The displayed obligation renders the measure and relation
+in source-like syntax. A call whose obligation is not discharged automatically
+needs the corresponding `decreasing_by` arm; a missing arm or a non-decreasing
+call is rejected rather than left unchecked.
 
 Prop- or SProp-sorted result tuples, a `by` block in the body, and shapes that
 require the nested match or recursor lowering assigned to T2.3 keep the
