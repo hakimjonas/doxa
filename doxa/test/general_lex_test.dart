@@ -42,26 +42,6 @@ fun guardedBy(m: Nat, n: Nat): Nat decreases (m, n) := match m {
   case succ m_ => guardedBy m_ n
 }
 
-fun propTuple(a: Nat, b: Nat, c: Nat): Eq Nat zero zero
-  decreases (a, b, c) := match a {
-  case zero => refl zero
-  case succ a_ => propTuple a_ b c
-}
-
-fun propReordered(a: Nat, b: Nat): Eq Nat zero zero
-  decreases (b, a) := match a {
-  case zero => match b {
-    case zero => refl zero
-    case succ b_ => propReordered a b_
-  }
-  case succ a_ => propReordered a_ b
-}
-
-fun propPair(m: Nat, n: Nat): Eq Nat zero zero decreases (m, n) := match m {
-  case zero => refl zero
-  case succ m_ => propPair m_ n
-}
-
 val one: Nat := succ zero
 val two: Nat := succ one
 val five: Nat := succ (succ (succ two))
@@ -188,24 +168,73 @@ void main() {
     );
   });
 
-  test('a tuple with a by block stays on the guarded path', () {
-    expect(guardedBy.recDecreasingArg, isNotNull);
-    expect(guardedBy.recArity, isNotNull);
-    expect(guardedBy.terminationEncoding, isNull);
-    expect(_termHead(guardedBy.term), isNot(const TTop('Acc.rect')));
+  test('a tuple with a transparent body by block is encoded', () {
+    expect(guardedBy.recDecreasingArg, isNull);
+    expect(guardedBy.recArity, isNull);
+    expect(guardedBy.terminationEncoding, 'well-founded');
+    expect(_termHead(guardedBy.term), const TTop('Acc.rect'));
+    expect(
+      quote(0, eval(_apply('guardedBy', [_nat(2), _nat(1)]), env.toCtx().env)),
+      _nat(1),
+    );
   });
 
-  test('Prop-sorted result tuples stay on the guarded path', () {
-    for (final name in ['propTuple', 'propReordered', 'propPair']) {
-      final binding = env.bindings.firstWhere((b) => b.name == name);
-      expect(binding.recDecreasingArg, isNotNull, reason: name);
-      expect(binding.recArity, isNotNull, reason: name);
-      expect(binding.terminationEncoding, isNull, reason: name);
+  test('Prop- and SProp-sorted result tuples are rejected by name', () {
+    const propCases = [
+      '''
+fun propTuple(a: Nat, b: Nat, c: Nat): Eq Nat zero zero
+  decreases (a, b, c) := match a {
+  case zero => refl zero
+  case succ a_ => propTuple a_ b c
+}
+''',
+      '''
+fun propReordered(a: Nat, b: Nat): Eq Nat zero zero
+  decreases (b, a) := match a {
+  case zero => match b {
+    case zero => refl zero
+    case succ b_ => propReordered a b_
+  }
+  case succ a_ => propReordered a_ b
+}
+''',
+      '''
+fun propPair(m: Nat, n: Nat): Eq Nat zero zero decreases (m, n) := match m {
+  case zero => refl zero
+  case succ m_ => propPair m_ n
+}
+''',
+    ];
+    for (final body in propCases) {
       expect(
-        _termHead(binding.term),
-        isNot(const TTop('Acc.rect')),
-        reason: name,
+        () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+$body'''),
+        throwsA(
+          isA<DecreasesUnsupportedMeasure>().having(
+            (e) => e.reason,
+            'reason',
+            contains('Type 0 Acc.rect motive'),
+          ),
+        ),
       );
     }
+    expect(
+      () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+data S: SProp { s: S; }
+fun spropPair(m: Nat, n: Nat): S decreases (m, n) := match m {
+  case zero => s
+  case succ m_ => spropPair m_ n
+}
+'''),
+      throwsA(
+        isA<DecreasesUnsupportedMeasure>().having(
+          (e) => e.reason,
+          'reason',
+          contains('Type 0 Acc.rect motive'),
+        ),
+      ),
+    );
   });
 }

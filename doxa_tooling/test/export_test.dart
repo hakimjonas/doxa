@@ -1118,6 +1118,45 @@ val plain: Nat := zero
     }
   });
 
+  test(
+    'exported general match and recursor artifacts check independently',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('doxa-export-match-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      const path = 'test/fixtures/export/general_match.doxa';
+      final root = moduleIdForPath(path);
+      expect(root, 'general_match');
+      final result = exportFragment(
+        root: _source(path),
+        allowedModules: {root, preludeModuleId},
+        fragmentName: 'toy-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result);
+      for (final declaration in const ['wild', 'downTree']) {
+        final semantic = _semantic(artifact, '$root/$declaration');
+        final recursion = semantic['recursion']! as Map<String, Object?>;
+        expect(recursion['encoding'], 'well-founded', reason: declaration);
+        expect(recursion['group'], isNull, reason: declaration);
+        expect(recursion['decreasingArg'], isNull, reason: declaration);
+        expect(recursion['arity'], isNull, reason: declaration);
+        final core = _decl(artifact, '$root/$declaration');
+        expect(core['recursion'], isNull, reason: declaration);
+      }
+      final exportPath = '${dir.path}/general_match.export.json';
+      File(exportPath).writeAsStringSync(result.text);
+      final checked = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa_checker.dart',
+        '--export',
+        exportPath,
+      ], workingDirectory: '../doxa_checker');
+      expect(checked.exitCode, 0, reason: '${checked.stderr}');
+      expect(checked.stdout as String, contains('doxa_checker: OK'));
+    },
+  );
+
   test('the exported holdB checks with the independent checker', () async {
     final dir = Directory.systemTemp.createTempSync('doxa-export-holdb-');
     addTearDown(() => dir.deleteSync(recursive: true));

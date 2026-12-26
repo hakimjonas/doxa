@@ -106,26 +106,45 @@ component equality proofs, `Eq.rec` transport on arbitrary carriers,
 dependent return types, dependent parameter telescopes, and named
 multiple-call-site `decreasing_by` arms; it exports `well-founded` with no
 core recursion metadata or group and the independent checker accepts exported
-general-relation and dependent-return artifacts. The existing single Nat
-`acc-rect`, two-parameter in-order `lexicographic-tuple`, and T2.1
-`well-founded` shapes are frozen. Direct proof-block self-references are
-rejected with `RecursionInTacticBlock`. Prop/SProp-sorted result tuples, body
-`by` blocks, T2.3 nested match and recursor lowering shapes, and unclassified
-call shapes stay on the guarded path or keep their named rejection; a `using`
-clause or multi-component block that the general encoder cannot express is
-rejected rather than guarded. Carrier type conversion resolves solved
+general-relation and dependent-return artifacts. T2.3 lowers general matches on
+measured parameters and tracked sub-measures to the data type's recursor with
+equality and index equations, expands wildcards from the data declaration,
+recognizes explicit inductive recursor applications with the layout rules,
+lowers recursors whose scrutinee is a tracked sub-measure binder, transports
+earlier component equality proofs across active branch equations in composition
+order, and removes the ordinary guarded measured fallback for `fun`
+definitions. When no method references its induction-hypothesis binder,
+constructor-argument method binders are refined strict subterms; when a method
+references its induction-hypothesis binder, the original recursor and
+hypothesis type are kept, calls through the hypothesis are named obligations,
+and a method that also recurses on a constructor binder is rejected with
+`DecreasesUnsupportedMeasure`. Induction-hypothesis binders are not
+strict-subterm sources, and recursive calls in a recursor motive or return type
+are rejected. Every measured `fun` either encodes
+with a non-null `terminationEncoding` and null core recursion metadata, or
+fails with a named diagnostic: Prop- and SProp-sorted result measures that do
+not fit the `Type 0` `Acc.rect` motive and remaining unsupported call, match,
+recursor, or body shapes are rejected with `DecreasesUnsupportedMeasure`;
+transparent non-recursive body `by` blocks are preserved, while recursive or
+opaque blocks are rejected with `RecursionInTacticBlock` and unpreservable
+blocks with `DecreasesUnsupportedMeasure`. The existing single Nat `acc-rect`,
+two-parameter in-order `lexicographic-tuple`, and T2.1/T2.2 `well-founded`
+shapes are frozen. Direct proof-block self-references are rejected with
+`RecursionInTacticBlock`. Carrier type conversion resolves solved
 metavariables and rejects unsupported or unresolved carrier term and level
 forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
-`Type` or a constant level. The ordinary guarded measured fallback, T2.3
-match/recursor lowering and fallback removal, measured mutual blocks, and
-recursion-aware `auto`/`omega` remain open.
+`Type` or a constant level. Measured mutual blocks, recursion-aware
+`auto`/`omega`, and instance-method measured helper migration (T5) remain open;
+the ordinary guarded measured fallback is gone.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
 `_encodeGeneralLexFun`, `_encodeGeneralWfFun`,
-`_GeneralWfEncodingRewriter`); `doxa/test/wf_lex_test.dart`;
+`_GeneralWfEncodingRewriter`, `_rewriteRecursorApp`); `doxa/test/wf_lex_test.dart`;
 `doxa/test/general_lex_test.dart`; `doxa/test/general_wf_test.dart`;
+`doxa/test/general_match_recursor_test.dart`;
 `doxa_tooling/test/wf_named_arms_test.dart`;
-`doxa_tooling/test/export_test.dart`.
+`doxa_tooling/test/export_test.dart`;
+`doxa_tooling/test/fixtures/export/general_match.doxa`.
 
 ### 4. Measured member in a mutual recursion block
 
@@ -153,11 +172,26 @@ Remove the first-named-parameter constructor guard for encoded paths. Make
 they cannot call recursive members and rejected with the existing named reason
 when they can. Full termination checking remains undecidable.
 
+Status: T2.3 delivers general nested match and recursor lowering, transports
+earlier component equality proofs across branch equations, lowers recursors on
+tracked sub-measure binders, and removes the ordinary `fun` guarded measured
+fallback; Prop- and SProp-sorted result measures and remaining unsupported
+shapes fail with a named `DecreasesUnsupportedMeasure`, transparent body `by`
+blocks are preserved, and recursive or opaque body `by` blocks fail with
+`RecursionInTacticBlock`. Constructor-argument method binders are refined strict
+subterms when no method references its induction-hypothesis binder; a method
+that uses its hypothesis keeps the original hypothesis type, calls through the
+hypothesis are named obligations, and a method that also recurses on a
+constructor binder is rejected with `DecreasesUnsupportedMeasure`.
+Measured mutual blocks (T4), recursion-aware `auto`/`omega` (T3), and
+instance-method measured helper migration (T5) remain open.
+
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
 `_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,
-`_GeneralWfEncodingRewriter`); `doxa_tooling/test/wf_recursion_test.dart`;
+`_GeneralWfEncodingRewriter`, `_rewriteRecursorApp`);
+`doxa_tooling/test/wf_recursion_test.dart`;
 `doxa/test/wf_decreasing_by_test.dart`; `doxa/test/wf_nested_sub_test.dart`;
-`doxa/test/general_wf_test.dart`.
+`doxa/test/general_wf_test.dart`; `doxa/test/general_match_recursor_test.dart`.
 
 ### 6. Universe polymorphism, `Eq`, and quotient sorts
 
