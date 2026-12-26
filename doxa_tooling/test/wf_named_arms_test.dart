@@ -334,6 +334,61 @@ fun f(z: Nat, y: Nat, h: Lt (succ zero) y, k: Lt (succ zero) (succ z)): Nat
     });
   });
 
+  group('nested call-site ordering', () {
+    const nestedBody = '''
+ := match m {
+    case zero => x
+    case succ m_ => match m_ {
+      case zero => x
+      case succ m__ => f m_ (f m__ x)
+    }
+  }
+val zN: Nat := zero
+val oneN: Nat := succ zN
+val twoN: Nat := succ oneN
+val threeN: Nat := succ twoN
+val fiveN: Nat := succ (succ threeN)
+val f_three_five: Eq Nat (f threeN fiveN) fiveN := refl fiveN
+val f_five_three: Eq Nat (f fiveN threeN) threeN := refl threeN
+''';
+    const arms = '''
+  decreasing_by {
+    call_1 => exact ltSucc (succ m__)
+    | call_2 => exact ltTrans m__ (succ m__) (succ (succ m__)) (ltSucc m__) (ltSucc (succ m__))
+  }''';
+    test('nested call labels match source order under both encoders', () {
+      final general = _run('''
+$_proofImports
+fun f(m: Nat, x: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)$arms$nestedBody
+''');
+      expect(general.code, 0, reason: 'stderr: ${general.stderr}');
+      final single = _run('''
+$_proofImports
+fun f(m: Nat, x: Nat): Nat
+  decreases (m)$arms$nestedBody
+''');
+      expect(single.code, 0, reason: 'stderr: ${single.stderr}');
+      final wrong = _run('''
+$_proofImports
+fun f(m: Nat, x: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)
+  decreasing_by {
+    call_1 => exact ltSucc (succ m__)
+    | call_2 => exact ltSucc zero
+  }$nestedBody
+''');
+      expect(wrong.code, 1);
+      expect(
+        wrong.stderr,
+        contains('obligation: call_2: Lt m__ (succ (succ m__))'),
+      );
+      expect(wrong.stderr, isNot(contains('Kernel invariant violation')));
+    });
+  });
+
   group('direct proof-block self-reference', () {
     const message = 'a recursive call inside a `by` block is not checked';
 

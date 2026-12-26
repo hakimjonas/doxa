@@ -16892,6 +16892,7 @@ final class _WfFresh {
 /// The rewrite state for the general typed well-founded encoder.
 final class _WfState {
   final Map<String, SExpr> current;
+  final Map<String, SExpr> binderCurrent;
   final Map<String, List<String>> ancestors;
   final Map<String, String> binderRoot;
   final Set<String> localBound;
@@ -16901,6 +16902,7 @@ final class _WfState {
 
   const _WfState({
     required this.current,
+    required this.binderCurrent,
     required this.ancestors,
     required this.binderRoot,
     required this.localBound,
@@ -16911,6 +16913,7 @@ final class _WfState {
 
   _WfState copyWith({
     Map<String, SExpr>? current,
+    Map<String, SExpr>? binderCurrent,
     Map<String, List<String>>? ancestors,
     Map<String, String>? binderRoot,
     Set<String>? localBound,
@@ -16919,6 +16922,7 @@ final class _WfState {
     Set<String>? matched,
   }) => _WfState(
     current: current ?? this.current,
+    binderCurrent: binderCurrent ?? this.binderCurrent,
     ancestors: ancestors ?? this.ancestors,
     binderRoot: binderRoot ?? this.binderRoot,
     localBound: localBound ?? this.localBound,
@@ -16946,8 +16950,15 @@ final class _GeneralWfEncodingRewriter {
   final _WfFresh fresh;
 
   int _callSites = 0;
-  final List<_CallObligation> callObligations = <_CallObligation>[];
+  final Map<int, _CallObligation> _callObligationsByIndex =
+      <int, _CallObligation>{};
   final Set<String> usedNatLemmas = <String>{};
+
+  /// One obligation per recursive call site, in source call-site order.
+  List<_CallObligation> get callObligations {
+    final indices = _callObligationsByIndex.keys.toList()..sort();
+    return [for (final index in indices) _callObligationsByIndex[index]!];
+  }
 
   /// Whether the single-component rewrite pushed the equality binders into
   /// match arms so arm contexts stay well-scoped.
@@ -17007,6 +17018,7 @@ final class _GeneralWfEncodingRewriter {
 
   _WfState initialState() => _WfState(
     current: {for (final name in paramNames) name: _encId(name)},
+    binderCurrent: const <String, SExpr>{},
     ancestors: const <String, List<String>>{},
     binderRoot: const <String, String>{},
     localBound: {for (final tp in kind.typeParams) tp.name},
@@ -17144,8 +17156,13 @@ final class _GeneralWfEncodingRewriter {
           for (final binder in binders) {
             newRoots[binder] = rootParam;
           }
+          final refinedBinders = {...armState.binderCurrent};
+          if (directParam == null) {
+            refinedBinders[name] = form;
+          }
           armState = armState.copyWith(
             current: refinedCurrent,
+            binderCurrent: refinedBinders,
             ancestors: {...armState.ancestors, rootParam: newAncestors},
             binderRoot: newRoots,
             matched: {...armState.matched, name},
@@ -17176,12 +17193,14 @@ final class _GeneralWfEncodingRewriter {
         ],
     };
     final binderRoot = {...state.binderRoot}..remove(name);
+    final binderCurrent = {...state.binderCurrent}..remove(name);
     final shadowedParams =
         paramNames.contains(name)
             ? {...state.shadowedParams, name}
             : state.shadowedParams;
     return state.copyWith(
       ancestors: ancestors,
+      binderCurrent: binderCurrent,
       binderRoot: binderRoot,
       localBound: {...state.localBound, name},
       shadowedParams: shadowedParams,
@@ -17205,7 +17224,9 @@ final class _GeneralWfEncodingRewriter {
   SExpr _walk(SExpr expr, _WfState state) {
     switch (expr.kind) {
       case SIdentKind(:final name):
-        if (state.localBound.contains(name)) return expr;
+        if (state.localBound.contains(name)) {
+          return state.binderCurrent[name] ?? expr;
+        }
         if (state.shadowedParams.contains(name)) return expr;
         final replacement = state.current[name];
         if (replacement != null) return replacement;
@@ -17435,8 +17456,13 @@ final class _GeneralWfEncodingRewriter {
           for (final binder in binders) {
             newRoots[binder] = root;
           }
+          final refinedBinders = {...armState.binderCurrent};
+          if (directParam == null) {
+            refinedBinders[name] = form;
+          }
           armState = armState.copyWith(
             current: refinedCurrent,
+            binderCurrent: refinedBinders,
             ancestors: {...armState.ancestors, root: newAncestors},
             binderRoot: newRoots,
             matched: {...armState.matched, name},
@@ -17482,6 +17508,8 @@ final class _GeneralWfEncodingRewriter {
         'the recursive call does not pass every value parameter',
       );
     }
+    _callSites++;
+    final callIndex = _callSites;
     final rewrittenArgs = [for (final arg in valueArgs) _walk(arg, state)];
     final paramSubst = <String, SExpr>{
       for (var i = 0; i < kind.params.length; i++)
@@ -17516,8 +17544,6 @@ final class _GeneralWfEncodingRewriter {
     }
     final d = decreased;
     final comp = components[d];
-    _callSites++;
-    final callIndex = _callSites;
     final baseObligation = _wfObligationText(
       comp,
       callMeasures[d],
@@ -17529,7 +17555,11 @@ final class _GeneralWfEncodingRewriter {
             : baseObligation;
     final binders = state.availableBinders.toList()..sort();
     final callSpan = _proofSpanForCall(callIndex, span);
-    callObligations.add(_CallObligation(obligationText, binders, callSpan));
+    _callObligationsByIndex[callIndex] = _CallObligation(
+      obligationText,
+      binders,
+      callSpan,
+    );
 
     SExpr proofSource;
     if (proofBlock == null) {

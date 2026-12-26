@@ -547,4 +547,110 @@ fun f(z: Nat, h: No): Nat
       ),
     );
   });
+  test('nested recursive call labels follow source order', () {
+    const header = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+''';
+    const arms = '''
+  decreasing_by {
+    call_1 => exact ltSucc (succ m__)
+    | call_2 => exact ltTrans m__ (succ m__) (succ (succ m__)) (ltSucc m__) (ltSucc (succ m__))
+  }''';
+    const vals = '''
+val zN: Nat := zero
+val oneN: Nat := succ zN
+val twoN: Nat := succ oneN
+val threeN: Nat := succ twoN
+val fiveN: Nat := succ (succ threeN)
+val f_three_five: Eq Nat (f threeN fiveN) fiveN := refl fiveN
+val f_five_three: Eq Nat (f fiveN threeN) threeN := refl threeN
+''';
+    String nestedSource({required bool using, required String armText}) => '''
+${header}fun f(m: Nat, x: Nat): Nat
+  decreases (m)
+${using ? '  using (ltRel, natWf)\n' : ''}$armText := match m {
+    case zero => x
+    case succ m_ => match m_ {
+      case zero => x
+      case succ m__ => f m_ (f m__ x)
+    }
+  }
+$vals''';
+
+    final general = _elabSource(nestedSource(using: true, armText: arms));
+    final f = general.bindings.firstWhere((b) => b.name == 'f');
+    expect(f.terminationEncoding, 'well-founded');
+    expect(f.recDecreasingArg, isNull);
+    expect(general.bindings.any((b) => b.name == 'f_three_five'), isTrue);
+
+    final single = _elabSource(nestedSource(using: false, armText: arms));
+    final singleF = single.bindings.firstWhere((b) => b.name == 'f');
+    expect(singleF.terminationEncoding, 'acc-rect');
+    expect(single.bindings.any((b) => b.name == 'f_three_five'), isTrue);
+
+    const wrongOuter =
+        '\n  decreasing_by {\n'
+        '    call_1 => exact ltSucc zero\n'
+        '    | call_2 => exact ltTrans m__ (succ m__) (succ (succ m__)) '
+        '(ltSucc m__) (ltSucc (succ m__))\n'
+        '  }';
+    expect(
+      () => _elabSource(nestedSource(using: true, armText: wrongOuter)),
+      throwsA(
+        isA<DecreasesProofFailed>()
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              contains('call_1: Lt (succ m__) (succ (succ m__))'),
+            )
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('call_2:')),
+            ),
+      ),
+    );
+    const wrongInner =
+        '\n  decreasing_by {\n'
+        '    call_1 => exact ltSucc (succ m__)\n'
+        '    | call_2 => exact ltSucc zero\n'
+        '  }';
+    expect(
+      () => _elabSource(nestedSource(using: true, armText: wrongInner)),
+      throwsA(
+        isA<DecreasesProofFailed>()
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              contains('call_2: Lt m__ (succ (succ m__))'),
+            )
+            .having(
+              (e) => e.obligation,
+              'obligation',
+              isNot(contains('call_1:')),
+            ),
+      ),
+    );
+
+    const shallow = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun g(m: Nat, x: Nat): Nat
+  decreases (m)
+  using (ltRel, natWf)''';
+    const shallowSource = '''
+$shallow$arms := match m {
+    case zero => x
+    case succ m_ => match m_ {
+      case zero => x
+      case succ m__ => plus (g m_ x) (g m__ x)
+    }
+  }
+''';
+    final shallowEnv = _elabSource(shallowSource);
+    final g = shallowEnv.bindings.firstWhere((b) => b.name == 'g');
+    expect(g.terminationEncoding, 'well-founded');
+    expect(g.recDecreasingArg, isNull);
+  });
 }

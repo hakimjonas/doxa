@@ -59,7 +59,11 @@ project is ready.
   solved metavariables and rejects unsupported or unresolved term and level
   forms (such as projections, matches, recursors, quotient terms, and
   unresolved metas or level metas) with a named `DecreasesUnsupportedMeasure`
-  rather than substituting `Type` or a constant level.
+  rather than substituting `Type` or a constant level. Recursive call-site
+  indices are reserved in pre-order so nested calls in argument positions
+  receive source-order labels matching the existing single-measure encoder;
+  nested match binders also refine call arguments and obligations to the
+  matched constructor form.
 - Tests: `doxa/test/general_wf_test.dart`,
   `doxa_tooling/test/wf_named_arms_test.dart`, and updated
   `doxa/test/typed_measure_test.dart`,
