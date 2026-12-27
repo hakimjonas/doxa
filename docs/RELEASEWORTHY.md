@@ -186,7 +186,11 @@ and dependent parameter telescopes, and the nested measured match lowered to
 `Nat.rec` (`doxa_tooling/test/programs/positive/wf_nested_sub.doxa`,
 `doxa_stdlib/lib/stdlib/descent.doxa`, `doxa/test/wf_lex_test.dart`,
 `doxa/test/general_lex_test.dart`, `doxa/test/general_wf_test.dart`,
-`doxa_tooling/test/wf_named_arms_test.dart`). The
+`doxa_tooling/test/wf_named_arms_test.dart`). T4.1 also delivers all-measured
+mutual blocks with one shared single-component relation and proof, generated
+ordinary tag, domain, block, and wrapper declarations, and `mutual-wf`
+metadata (`doxa/test/measured_mutual_test.dart`,
+`doxa_tooling/test/measured_mutual_test.dart`). The
 unifier implements the Miller pattern fragment: arbitrary distinct-variable
 spines over a metavariable's real telescope, flex-flex intersection with
 projection pruning, same-meta aligned projection, and postponed constraints
@@ -490,13 +494,15 @@ any arity (including `holdB` through the general `well-founded` path),
 general typed-measure relations with dependent motives and dependent parameter
 telescopes, the nested measured match lowered to `Nat.rec`, and the T2.3
 general match and recursor lowering with the ordinary guarded measured
-fallback removed are delivered. Recursion-aware `auto` and `omega` are
-delivered in T3: they are allowed in recursive `by` and `decreasing_by` blocks
+fallback removed are delivered. T4.1 shared single-component measured mutual
+blocks are delivered with ordinary generated declarations and `mutual-wf`
+metadata. Recursion-aware `auto` and `omega` are delivered in T3: they are allowed in recursive `by` and `decreasing_by` blocks
 when the generated proof term contains no block-member reference, and are
 rejected with `RecursionInTacticBlock` otherwise.
 The remaining broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 (measured mutual blocks)
-and item 9 (instance-method helper migration) is planned work, not delivered.
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 is T4.2 shared
+lexicographic tuples; item 9 instance-method helper migration (T5) also
+remains planned work, not delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review

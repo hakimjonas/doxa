@@ -97,12 +97,12 @@ Measured `fun` declarations are driven by `_elabFunBlock` in
   `Acc.rect` scheme. Any other tuple or a call shape the builder cannot
   express stays on the guarded recursive path, unless it is a malformed tuple
   rejected by `_checkMeasuredRecursion` or `DecreasesBadParams`.
-- A measured member may not join a mutual block. `_elabFunBlock` rejects any
-  `decreases` member in a block of more than one member with
-  `DecreasesInMutualBlock` ("decreases is not available in a mutual block" in
-  the report; `mutual-block member with decreases is rejected` in
-  `doxa_tooling/test/wf_recursion_test.dart`). A measured member may not also
-  carry `{struct name}` (`DecreasesWithStruct`).
+- Baseline before T4.1: a measured member could not join a mutual block.
+  `_elabFunBlock` rejected any `decreases` member in a block of more than one
+  member with `DecreasesInMutualBlock`. T4.1 now accepts all-measured blocks
+  with one shared single-component relation and proof; mixed blocks retain
+  `DecreasesInMutualBlock`, and `{struct name}` plus `decreases` retains
+  `DecreasesWithStruct`.
 
 The syntactic measure checker `_checkMeasuredRecursion` walks each recursive
 call left to right over the named value parameters: the first position whose
@@ -306,12 +306,17 @@ is `evenImpliesDouble`/`go` in
 `doxa_stdlib/lib/stdlib/natTheory.doxa`; the recorded edge
 `evenImpliesDouble -> go` is acyclic and guarded by `go`'s descent on `m`.
 
-Measured mutual blocks have no implementation. The first-named-parameter
-constructor guard applies to guarded measured functions and instance helpers,
-not to encoded terms. A measured member may not carry a structural annotation
-or join a structural block; `decreases` in a mutual block is rejected. The
-different-member-telescope limit for mutual `data` and combined recursors is
-item 1 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) and stays out of scope.
+T4.1 implements measured mutual blocks with one shared single-component
+relation and proof. Generated tag, domain, block, and wrapper declarations are
+ordinary terms with `mutual-wf` metadata and null core recursion fields. Mixed
+blocks and `{struct}` plus `decreases` are rejected. Tuple and multi-component
+shared relations, level-parameterized members, incompatible type-parameter
+kinds, and changed type instantiations are rejected with
+`DecreasesUnsupportedMeasure`. Different member telescopes are alpha-renamed
+to a positional block telescope with `Nat` padding for unused positions. T4.2
+lexicographic tuples and T5 instance-helper migration remain open. The different-member-telescope limit for mutual `data`
+and combined recursors is item 1 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+and stays out of scope.
 
 ## Goals and principled boundary
 
@@ -1159,6 +1164,11 @@ increment explicitly lists an approved artifact change.
 | T3: recursion-aware tactics | Item 5 | Make `auto` and `omega` scan generated proof terms for block-member references and allow them in recursive `by` and `decreasing_by` blocks when clean; reject otherwise with `RecursionInTacticBlock`; keep the existing explicit-expression checks. Split the blanket-rejection tests and update SPEC/Roadmap wording. | T1 (or parallel with T2 if diagnostics are stable) | Existing tactic-block recursion suite updated with accepted and rejected cases; new tests where `auto`/`omega` succeed without a block member and fail when they would use one, including in `decreasing_by`; T3 does not add a duplicate direct self-reference regression (T2 owns it); pre-commit checklist; fragment hashes unchanged | A generated proof term references a block member and is accepted, a recursion-free `auto`/`omega` proof is wrongly rejected, or a non-recursive block changes behavior. |
 | T4: measured mutual blocks | Item 4 | Add per-member `decreases` with a shared relation/wf and per-member measures; generate obligations for every cross-member call; encode with one shared `Acc.rect` recursion and generated ordinary tag/domain/block helpers; add export metadata and encoding value; independent checker checks generated ordinary declarations through typing/conversion; preserve the structural mutual rule and reject mixed blocks. | T1, T2 | New parser/elab tests for two- and three-member measured blocks, per-member measures, shared relation, cross-call obligations, shadowing and unapplied references; export tests for helpers and semantic recursion; independent checker fixture on a measured mutual block; existing structural mutual and mutual recursor tests unchanged; fragment hashes unchanged; pre-commit checklist | A cycle can be accepted without a strict measure drop, a helper contains a self-reference or unregistered name, the independent checker rejects a valid block, or an existing structural mutual program changes. |
 | T5: instance-helper migration and cleanup (owner-gated) | Items 3-5, coordination with item 10 | Align recursive instance-method measured helpers with the shared encoder (or keep the documented limit if the owner declines); remove the remaining guarded measured fallback only for those instance-helper paths; update SPEC, LIMIT_DECISIONS status, and export tests for the deliberate behavior changes. T2 already removes the ordinary `fun` guarded measured fallback and encodes `holdB`; T5 does not revisit them. | T2, T4 | Full pre-commit checklist; all measured and structural suites; fragment byte-identity checks; independent checker on both canonical artifacts and new fixtures; behavior-change tests and docs updated | A formerly accepted measured definition is lost without an explicit owner decision, an instance helper changes unchecked, or a canonical fragment hash moves without an approved artifact update. |
+
+T4.1 is delivered with two- and three-member Nat blocks, explicit shared
+relations, compound measures with named proof arms, shadowing and nested calls,
+helper collision handling, export metadata, and independent-checker coverage.
+T4.2 shared lexicographic tuples and T5 instance-helper migration remain open.
 
 T2 can be split internally into lower-risk slices if the owner prefers: first
 n-ary Nat lexicographic products and multiple call sites, then general

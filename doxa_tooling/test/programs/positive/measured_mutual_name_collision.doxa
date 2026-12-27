@@ -1,0 +1,36 @@
+// Generated names must avoid member-local parameter and binder names.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+fun even(__wf_x: Nat): Nat decreases (__wf_x) := match __wf_x {
+  case zero => zero
+  case succ m_ => ((__wf_h: Nat) => ((__wf_eq: Nat) => odd m_) m_) zero
+} and odd(__wf_x: Nat): Nat decreases (__wf_x) := match __wf_x {
+  case zero => succ zero
+  case succ m_ => ((__wf_h: Nat) => ((__wf_eq: Nat) => even m_) m_) zero
+}
+
+fun left(__wf_q: Nat): Nat decreases (__wf_q) := match __wf_q {
+  case zero => zero
+  case succ m_ => right m_
+} and right(__wf_q: Nat): Nat decreases (__wf_q) := match __wf_q {
+  case zero => succ zero
+  case succ m_ => left m_
+}
+
+fun alpha(__wf_h: Nat): Nat decreases (__wf_h) := match __wf_h {
+  case zero => zero
+  case succ m_ => beta m_
+} and beta(__wf_h: Nat): Nat decreases (__wf_h) := match __wf_h {
+  case zero => succ zero
+  case succ m_ => alpha m_
+}
+
+val two: Nat := succ (succ zero)
+
+val r: Eq Nat (even two) zero := refl zero
+
+val left_result: Eq Nat (left two) zero := refl zero
+
+val alpha_result: Eq Nat (alpha two) zero := refl zero

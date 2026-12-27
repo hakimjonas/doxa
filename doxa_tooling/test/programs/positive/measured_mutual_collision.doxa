@@ -1,0 +1,16 @@
+// A user declaration collides with the first generated tag name.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val _mutual_a_b__tag: Nat := zero
+
+fun a(m: Nat): Nat decreases (m) := match m {
+  case zero => zero
+  case succ m_ => b m_
+} and b(n: Nat): Nat decreases (n) := match n {
+  case zero => zero
+  case succ n_ => a n_
+}
+
+val result: Eq Nat (a (succ zero)) zero := refl zero
