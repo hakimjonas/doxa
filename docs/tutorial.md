@@ -2340,7 +2340,45 @@ are `doxa trust --export FILE --out FILE` and
 
 ---
 
-## 17. Next steps
+## 17. Structured check output
+
+`doxa check --json` and the Wasm entry point use the same `CheckOutput` and
+`CheckError` model in `doxa_tooling/lib/src/output.dart`. A successful result
+has `status`, `declarations`, `count`, and the optional existing `semInfo` and
+`proofState` fields. A failure has `status: "failure"` and an `errors` array.
+Each error has `kind`, `line`, `column`, `message`, optional `expected` and
+`actual`, and optional `span`. A span has `start` and `end` byte offsets.
+
+The optional `details` object follows those existing fields and is omitted
+when empty. Other error kinds keep their existing JSON shape. The recursion
+and measure kinds have these details:
+
+| `kind` | `details` fields |
+|---|---|
+| `decreases_proof_failed` | `funName`, `obligation`, `binders` (array of strings) |
+| `decreases_not_decreasing` | `funName`, `measure` (array of strings), `detail` |
+| `decreases_unsupported_measure` | `funName`, `reason` |
+| `decreases_library_missing` | `funName`, `missingName` |
+| `decreases_bad_params` | `funName`, `reason` |
+| `decreases_with_struct` | `funName` |
+| `decreases_in_mutual_block` | `funName` |
+| `decreases_non_recursive` | `funName` |
+| `decreases_relation_type_mismatch` | `funName`, `component`, optional `componentSpan` |
+| `decreases_well_founded_type_mismatch` | `funName`, `component`, optional `componentSpan` |
+| `non_structural_recursion` | `calleeName` |
+| `recursion_in_tactic_block` | `funName` |
+| `struct_annotation_not_found` | `funName`, `paramName` |
+
+`component` is 1-based, matching the diagnostic prose. `componentSpan` uses
+the same `{start, end}` byte-offset shape as `span` and is omitted for a
+synthetic span. The two type-mismatch kinds keep `expected` and `actual` at
+the top level of the error; they are not duplicated in `details`. Human
+diagnostics from `reportElabError` and `reportCheckError` are separate from
+this JSON schema.
+
+---
+
+## 18. Next steps
 
 - The [language specification](../SPEC.md) gives the full formal semantics.
 - The [standard library sources](../doxa_stdlib/lib/stdlib/) contain `Nat`, `List`,

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add optional structured recursion and measure details to `doxa check --json`
+  and Wasm check errors. Existing error fields, kind strings, success JSON,
+  and human diagnostics remain unchanged.
 - Hover, go-to-definition, find references, and rename resolve an `impl`
   method's return type, a generated product constructor (`Point.mk`), and a
   field projection (`p.x`). `SemInfo` entries carry `definitionName`,

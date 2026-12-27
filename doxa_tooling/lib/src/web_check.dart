@@ -873,6 +873,7 @@ CheckError _elabCheckError(
     actual: types.$2,
     message: reportElabError(reportSource, e),
     span: e.span.isSynthetic ? null : e.span,
+    details: checkErrorDetails(e),
   );
 }
 

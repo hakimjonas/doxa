@@ -146,6 +146,12 @@ fun down(n: Nat): Nat
       expect(failure.expected, 'Nat -> Nat -> Prop');
       expect(failure.actual, 'Nat');
       expect(failure.message, contains('measure component 1'));
+      final details = failure.errors.single.details!;
+      expect(details['funName'], 'down');
+      expect(details['component'], 1);
+      expect(details['componentSpan'], isA<Map<String, dynamic>>());
+      expect(details.containsKey('expected'), isFalse);
+      expect(details.containsKey('actual'), isFalse);
     });
 
     test('well-foundedness proof mismatch is rendered and classified', () {
@@ -176,6 +182,10 @@ fun down(n: Nat): Nat
       expect(failure.kind, 'decreases_well_founded_type_mismatch');
       expect(failure.expected, contains('(x: Nat) -> Acc Nat'));
       expect(failure.actual, 'Nat');
+      final details = failure.errors.single.details!;
+      expect(details['funName'], 'down');
+      expect(details['component'], 1);
+      expect(details['componentSpan'], isA<Map<String, dynamic>>());
     });
 
     test('an explicit using declaration is accepted and encoded', () {
@@ -211,6 +221,17 @@ fun f(m: Nat, n: Nat): Nat
       expect(run.stderr, contains('obligation: call_1: Lt'));
       expect(run.stderr, contains('available binders: m, m_, n'));
       expect(run.stderr, isNot(contains('Bad state')));
+
+      final output = checkSourceOutput(
+        src,
+        filename: 'typed_measure_test.doxa',
+      );
+      final failure = output as CheckFailure;
+      expect(failure.kind, 'decreases_proof_failed');
+      final details = failure.errors.single.details!;
+      expect(details['funName'], 'f');
+      expect(details['obligation'], contains('call_1:'));
+      expect(details['binders'], containsAll(['m', 'm_', 'n']));
     });
   });
 }

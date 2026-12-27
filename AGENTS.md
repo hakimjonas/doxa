@@ -47,6 +47,9 @@ Do not guess eliminator arity — check the prelude or existing proofs in `doxa_
 | `docs/` | Plans, specs, handovers |
 | `tool/` | Benchmarking and profiling harnesses |
 
+The operational code, invariant, test, and gate-profile map is in
+[`docs/AGENT_MAP.md`](docs/AGENT_MAP.md).
+
 ### Version
 
 The canonical version lives in `VERSION` at the repository root. All packages
