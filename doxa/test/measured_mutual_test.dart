@@ -15,6 +15,8 @@ import 'package:test/test.dart';
 
 const String _programPath =
     '../doxa_tooling/test/programs/positive/measured_mutual.doxa';
+const String _collisionProgramPath =
+    '../doxa_tooling/test/programs/positive/measured_mutual_name_collision.doxa';
 
 SProgram _parse(String src) {
   final result = parseProgram(src);
@@ -92,10 +94,13 @@ Term _termHead(Term term) {
 
 void main() {
   late TopEnv env;
+  late TopEnv collisionEnv;
 
   setUpAll(() {
     expect(File(_programPath).existsSync(), isTrue);
+    expect(File(_collisionProgramPath).existsSync(), isTrue);
     env = _elabFile(_programPath);
+    collisionEnv = _elabFile(_collisionProgramPath);
   });
 
   test('wrappers have mutual-wf metadata and no core recursion', () {
@@ -125,6 +130,16 @@ void main() {
     expect(_termHead(block.term), const TTop('Acc.rect'));
     expect(block.term.toString(), isNot(contains('TTop(even)')));
     expect(block.term.toString(), isNot(contains('TTop(odd)')));
+  });
+
+  test('member-local names do not collide with generated binders', () {
+    for (final name in const ['even', 'left', 'alpha']) {
+      final value = eval(
+        _apply(name, <Term>[const TTop('two')]),
+        collisionEnv.toCtx().env,
+      );
+      expect(quote(0, value), _nat(0));
+    }
   });
 
   test('cross-member wrappers compute concrete values', () {

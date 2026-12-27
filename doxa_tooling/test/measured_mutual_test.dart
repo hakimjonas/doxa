@@ -322,6 +322,92 @@ and b(n: Nat): Nat decreases (n) := match n {
 }
 ''';
 
+const String _wfXCollision = '''
+$_imports
+fun even(__wf_x: Nat): Nat
+  decreases (__wf_x) := match __wf_x {
+  case zero => zero
+  case succ m_ => odd m_
+}
+and odd(__wf_x: Nat): Nat
+  decreases (__wf_x) := match __wf_x {
+  case zero => succ zero
+  case succ m_ => even m_
+}
+val two: Nat := succ (succ zero)
+val r: Eq Nat (even two) zero := refl zero
+''';
+
+const String _wfQCollision = '''
+$_imports
+fun left(__wf_q: Nat): Nat
+  decreases (__wf_q) := match __wf_q {
+  case zero => zero
+  case succ m_ => right m_
+}
+and right(__wf_q: Nat): Nat
+  decreases (__wf_q) := match __wf_q {
+  case zero => succ zero
+  case succ m_ => left m_
+}
+val two: Nat := succ (succ zero)
+val r: Eq Nat (left two) zero := refl zero
+''';
+
+const String _wfHCollision = '''
+$_imports
+fun even(__wf_h: Nat): Nat
+  decreases (__wf_h) := match __wf_h {
+  case zero => zero
+  case succ m_ => odd m_
+}
+and odd(__wf_h: Nat): Nat
+  decreases (__wf_h) := match __wf_h {
+  case zero => succ zero
+  case succ m_ => even m_
+}
+val two: Nat := succ (succ zero)
+val r: Eq Nat (even two) zero := refl zero
+''';
+
+const String _localBinderCollision = '''
+$_imports
+fun even(m: Nat): Nat
+  decreases (m) := match m {
+  case zero => zero
+  case succ m_ => ((__wf_h: Nat) => ((__wf_eq: Nat) => odd m_) m_) zero
+}
+and odd(m: Nat): Nat
+  decreases (m) := match m {
+  case zero => succ zero
+  case succ m_ => ((__wf_h: Nat) => ((__wf_eq: Nat) => even m_) m_) zero
+}
+val two: Nat := succ (succ zero)
+val r: Eq Nat (even two) zero := refl zero
+''';
+
+const String _nestedOrder = '''
+$_imports
+fun a(m: Nat): Nat
+  decreases (m)
+  decreasing_by {
+    call_1 => exact ltSucc (succ m__)
+    | call_2 => exact ltTrans m__ (succ m__) (succ (succ m__)) (ltSucc m__) (ltSucc (succ m__))
+  } := match m {
+  case zero => zero
+  case succ m_ => match m_ {
+    case zero => zero
+    case succ m__ => b m_ (a m__)
+  }
+}
+and b(x: Nat, y: Nat): Nat
+  decreases (x) := match x {
+  case zero => y
+  case succ x_ => a x_
+}
+val r: Eq Nat (a (succ (succ zero))) zero := refl zero
+''';
+
 const String _mixed = '''
 $_imports
 fun a(m: Nat): Nat decreases (m) := match m {
@@ -451,6 +537,30 @@ void main() {
 
     test('positional type arguments pad unused positions', () {
       _expectOk(_polyPadding);
+    });
+
+    test('generated names avoid member-local parameters', () {
+      _expectOk(_wfXCollision);
+      _expectOk(_wfQCollision);
+      _expectOk(_wfHCollision);
+    });
+
+    test('generated names avoid member-local binders', () {
+      _expectOk(_localBinderCollision);
+    });
+
+    test('nested calls use pre-order call indices', () {
+      _expectOk(_nestedOrder);
+      final wrongOuter = _nestedOrder.replaceFirst(
+        'call_1 => exact ltSucc (succ m__)',
+        'call_1 => exact ltSucc zero',
+      );
+      _expectError(wrongOuter, 'call_1: Lt (succ m__) (succ (succ m__))');
+      final wrongInner = _nestedOrder.replaceFirst(
+        'call_2 => exact ltTrans m__ (succ m__) (succ (succ m__)) (ltSucc m__) (ltSucc (succ m__))',
+        'call_2 => exact ltSucc zero',
+      );
+      _expectError(wrongInner, 'call_2: Lt m__ (succ (succ m__))');
     });
   });
 

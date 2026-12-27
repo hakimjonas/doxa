@@ -750,7 +750,9 @@ wrapper that fixes its tag and applies the block function. The tag is an ordinar
 `DataDecl`; the domain, block, and wrapper bindings are ordinary `TopBinding`
 declarations with null core recursion metadata. The wrapper semantic encoding is
 `mutual-wf`, and `group`, `decreasingArg`, and `arity` are null. Evaluation uses
-ordinary reduction with no member-level `VFun` guard.
+ordinary reduction with no member-level `VFun` guard. Generated names are
+allocated only after collecting every member-local name, including parameters,
+type parameters, constraint binders, and names in bodies and proof blocks.
 
 Members may have different type-parameter telescopes. The encoder
 alpha-renames them to a positional block telescope and pads unused positions

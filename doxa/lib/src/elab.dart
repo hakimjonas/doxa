@@ -14082,6 +14082,35 @@ SExpr _mutualDomainBranch(
   return result;
 }
 
+void _collectMutualMemberNames(SFunKind kind, Set<String> out) {
+  _collectAllSurfaceNames(kind.body, out);
+  _collectAllSurfaceNames(kind.returnType, out);
+  for (final p in kind.params) {
+    out.add(p.$1);
+    _collectAllSurfaceNames(p.$2, out);
+  }
+  for (final tp in kind.typeParams) {
+    out.add(tp.name);
+    if (tp.kind != null) _collectAllSurfaceNames(tp.kind!, out);
+    for (final c in tp.constraints) {
+      _collectAllSurfaceNames(c, out);
+      out.add('inst_${tp.name}_${c.hashCode}');
+    }
+  }
+  for (final e in kind.decreases ?? const <SExpr>[]) {
+    _collectAllSurfaceNames(e, out);
+  }
+  for (final pair in kind.usingPairs ?? const <SUsingPair>[]) {
+    _collectAllSurfaceNames(pair.relation, out);
+    _collectAllSurfaceNames(pair.proof, out);
+  }
+  if (kind.decreasingBy != null) {
+    _collectAllSurfaceNames(kind.decreasingBy!, out);
+  }
+  if (kind.structAnn != null) out.add(kind.structAnn!);
+  out.addAll(kind.levelParams);
+}
+
 ({
   List<TopBinding> bindings,
   List<DataDecl> dataDecls,
@@ -14112,6 +14141,9 @@ _elabMeasuredMutualBlock(
       for (final c in d.ctors) c.name,
     ...memberNames,
   };
+  for (final m in members) {
+    _collectMutualMemberNames(m.fun, usedNames);
+  }
   final baseName = '_mutual_${members.map((m) => m.fun.name).join('_')}';
   String freshDeclaration(String suffix) {
     final base = '$baseName$suffix';
@@ -14139,6 +14171,9 @@ _elabMeasuredMutualBlock(
     for (var i = 0; i < maxTypeParams; i++) freshDeclaration('__type_$i'),
   ];
   final typeEnvironment = _mutualTypeEnvironment(members, blockParamNames);
+  for (final kind in typeEnvironment.renamedKinds.values) {
+    _collectMutualMemberNames(kind, usedNames);
+  }
   final blockTypeArgs = [for (final name in blockParamNames) _encId(name)];
   _WfComponent normalizedComponent(String name) {
     final typed = typedMeasures[name]!;
@@ -19186,7 +19221,9 @@ final class _GeneralWfEncodingRewriter {
         for (var k = 0; k < indexCount; k++) {
           final eqName = '__index_eq_${scrutineeName}_${ctorDecl.name}_$k';
           final uniqueEq =
-              state.localBound.contains(eqName) ? fresh.fresh(eqName) : eqName;
+              fresh.used.contains(eqName) || state.localBound.contains(eqName)
+                  ? fresh.fresh(eqName)
+                  : eqName;
           final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
           final refinedIndex = _ctorResultIndexSurface(
             data,
@@ -19206,7 +19243,7 @@ final class _GeneralWfEncodingRewriter {
         }
       } else {
         final eqName =
-            state.localBound.contains('__wf_h')
+            fresh.used.contains('__wf_h') || state.localBound.contains('__wf_h')
                 ? fresh.fresh('__wf_h')
                 : '__wf_h';
         armEqNames.add(eqName);
@@ -19524,10 +19561,14 @@ final class _GeneralWfEncodingRewriter {
             'index',
           );
         }
+        final defaultEqName = '__index_eq_${scrutineeName}_${ctor.name}_$k';
         final eqName =
             k < eqBinders.length
                 ? eqBinders[k]
-                : '__index_eq_${scrutineeName}_${ctor.name}_$k';
+                : fresh.used.contains(defaultEqName) ||
+                    state.localBound.contains(defaultEqName)
+                ? fresh.fresh(defaultEqName)
+                : defaultEqName;
         final idxType = _dataIndexTypeSurface(data, info, indexBinders, k);
         if (idxType == null) {
           throw const _MeasureEncodingUnsupported(
@@ -19579,7 +19620,11 @@ final class _GeneralWfEncodingRewriter {
     } else if (addValueEquality) {
       final eqName =
           explicitValueEqBinder ??
-          (eqBinders.isNotEmpty ? eqBinders.first : '__wf_h');
+          (eqBinders.isNotEmpty
+              ? eqBinders.first
+              : fresh.used.contains('__wf_h')
+              ? fresh.fresh('__wf_h')
+              : '__wf_h');
       final carrier = info.typeExpr;
       final before =
           directParam
@@ -19825,13 +19870,15 @@ final class _GeneralWfEncodingRewriter {
             );
           }
           final uniqueEq =
-              state.localBound.contains(eqName) ? fresh.fresh(eqName) : eqName;
+              fresh.used.contains(eqName) || state.localBound.contains(eqName)
+                  ? fresh.fresh(eqName)
+                  : eqName;
           armEqNames.add(uniqueEq);
           armEqTypes.add(_encEqSurface(idxType, indexActuals[k], refinedIndex));
         }
       } else {
         final eqName =
-            state.localBound.contains('__wf_h')
+            fresh.used.contains('__wf_h') || state.localBound.contains('__wf_h')
                 ? fresh.fresh('__wf_h')
                 : '__wf_h';
         armEqNames.add(eqName);
@@ -19992,6 +20039,8 @@ final class _GeneralWfEncodingRewriter {
       );
     }
 
+    _callSites++;
+    final callIndex = _callSites;
     final shadowed = <String>{
       ...state.localBound,
       ...state.shadowedParams,
@@ -20073,8 +20122,6 @@ final class _GeneralWfEncodingRewriter {
     }
 
     final baseObligation = _wfObligationText(comp, callMeasure, currentMeasure);
-    _callSites++;
-    final callIndex = _callSites;
     final obligationText =
         proofBlock == null || _proofIsLabelled
             ? 'call_$callIndex: $baseObligation'

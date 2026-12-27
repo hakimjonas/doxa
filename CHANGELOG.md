@@ -14,6 +14,11 @@ project is ready.
   definitional equality. Every self and cross-member call checks the
   callee-substituted measure against the caller's current measure, including
   nested arguments and named `decreasing_by` arms.
+- Follow-up correctness fixes: generated names now avoid every member-local
+  name, and nested call sites receive indices in pre-order so outer calls are
+  `call_1` and argument-nested calls are later indices. Regression tests cover
+  `__wf_x`, `__wf_q`, `__wf_h`, local `__wf_h` and `__wf_eq` binders, and
+  distinct outer and inner obligations.
 - Generate a deterministic tag inductive, domain family, shared `Acc.rect`
   block definition, and non-recursive member wrappers. Helpers and wrappers
   are ordinary exported declarations with null core recursion metadata. The
@@ -30,7 +35,7 @@ project is ready.
   recursive calls are rejected with `DecreasesUnsupportedMeasure`, as are
   incompatible type-parameter kinds at one position. T4.2 lexicographic tuples
   and T5 instance-helper migration remain open.
-- Tests: kernel 1338, tooling 1228 with one isolate, checker 159, and stdlib
+- Tests: kernel 1339, tooling 1232, checker 159, and stdlib
   6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and 2
   reproducers skipped. Canonical `rational-v1` and `stdlib` export bytes,
   core hashes, trust manifests, statement lock, audit results, comparator
