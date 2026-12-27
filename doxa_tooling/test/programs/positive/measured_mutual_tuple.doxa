@@ -1,0 +1,26 @@
+// Measured mutual recursion with a shared two-component lexicographic tuple.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+fun firstA(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => n
+  case succ m_ => firstB m_ n
+} and firstB(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+  case zero => n
+  case succ m_ => firstA m_ n
+}
+
+fun laterA(m: Nat, n: Nat): Nat decreases (m, n) := match n {
+  case zero => m
+  case succ n_ => laterB m n_
+} and laterB(m: Nat, n: Nat): Nat decreases (m, n) := match n {
+  case zero => m
+  case succ n_ => laterA m n_
+}
+
+val two: Nat := succ (succ zero)
+
+val first_result: Eq Nat (firstA two two) two := refl two
+
+val later_result: Eq Nat (laterA two two) two := refl two

@@ -100,7 +100,8 @@ Measured `fun` declarations are driven by `_elabFunBlock` in
 - Baseline before T4.1: a measured member could not join a mutual block.
   `_elabFunBlock` rejected any `decreases` member in a block of more than one
   member with `DecreasesInMutualBlock`. T4.1 now accepts all-measured blocks
-  with one shared single-component relation and proof; mixed blocks retain
+  with one shared single-component relation and proof. T4.2 accepts shared
+  lexicographic tuples with per-position agreement; mixed blocks retain
   `DecreasesInMutualBlock`, and `{struct name}` plus `decreases` retains
   `DecreasesWithStruct`.
 
@@ -307,14 +308,18 @@ is `evenImpliesDouble`/`go` in
 `evenImpliesDouble -> go` is acyclic and guarded by `go`'s descent on `m`.
 
 T4.1 implements measured mutual blocks with one shared single-component
-relation and proof. Generated tag, domain, block, and wrapper declarations are
-ordinary terms with `mutual-wf` metadata and null core recursion fields. Mixed
-blocks and `{struct}` plus `decreases` are rejected. Tuple and multi-component
-shared relations, level-parameterized members, incompatible type-parameter
-kinds, and changed type instantiations are rejected with
-`DecreasesUnsupportedMeasure`. Different member telescopes are alpha-renamed
-to a positional block telescope with `Nat` padding for unused positions. T4.2
-lexicographic tuples and T5 instance-helper migration remain open. The different-member-telescope limit for mutual `data`
+relation and proof. T4.2 implements shared lexicographic tuples with the same
+component count and per-position definitional agreement on carrier, relation,
+and proof. Every call uses the first differing component, earlier equality
+transport, and unrestricted later components. Generated tag, domain, block,
+and wrapper declarations are ordinary terms with `mutual-wf` metadata and null
+core recursion fields. Mixed blocks and `{struct}` plus `decreases` are
+rejected. Component-count mismatches, level-parameterized members,
+incompatible type-parameter kinds, and changed type instantiations are
+rejected with `DecreasesUnsupportedMeasure`. Different member telescopes are
+alpha-renamed to a positional block telescope with `Nat` padding for unused
+positions. T5 instance-helper migration and item 1 for mutual `data`
+telescopes remain open. The different-member-telescope limit for mutual `data`
 and combined recursors is item 1 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
 and stays out of scope.
 
@@ -829,7 +834,7 @@ designated argument stays stuck. This behavior is pinned by
 |---|---|---|
 | Structural `fun` or `{struct}` definition | Guarded `VFun` with core recursion group and metadata | Saturated application and canonical constructor at `decreasingArg`, after forcing a lazy value; neutral stays stuck |
 | Single measured definition, accepted shape | Ordinary `Acc.rect` term with no core recursion metadata | Ordinary β/δ/ι reduction; stuck only when a subterm such as the accessibility proof is stuck |
-| Measured mutual block | Member wrappers over a shared `Acc.rect` block term with generated ordinary helpers | Ordinary reduction of the encoded term; no member-level `VFun` guard |
+| Measured mutual block | Member wrappers over a shared `Acc.rect` block term or nested tuple levels with generated ordinary helpers | Ordinary reduction of the encoded term; no member-level `VFun` guard |
 
 ## Measured mutual blocks
 
@@ -889,21 +894,24 @@ structural walker. All call arguments are walked for nested calls.
 
 ### Encoding or checking
 
-Recommendation: encode measured mutual blocks with one shared `Acc.rect`
-recursion. The shared motive is a tag-indexed family: for a block with
-members `i`, the encoder generates an ordinary tag inductive and a domain
-family, then defines a non-recursive block function whose result at a tag is
-the corresponding member's function type. The block function is applied
-through `Acc.rect` over the shared measure. A member definition becomes a
-non-recursive wrapper that fixes its tag and passes its parameters. A call
-to a sibling inside the block function uses the induction hypothesis at the
-sibling's measure and tag with the obligation proof. The generated helpers
-are ordinary declarations with deterministic, collision-free names, analogous
-to the existing recursive-instance helper lowering. They are visible in the
-export and checked by typing and conversion; no new named checker rule is
-added. The member wrappers contain no self-reference and no core recursion
-group; the source-level semantic `recursion` object records the source
-measure and a new encoding value (proposed `"mutual-wf"`).
+Recommendation: encode measured mutual blocks with generated ordinary helpers.
+The shared motive is a tag-indexed family: for a block with members `i`, the
+encoder generates an ordinary tag inductive and a domain family, then defines
+a non-recursive block function whose result at a tag is the corresponding
+member's function type. A single component uses one shared `Acc.rect`
+recursion. A shared tuple uses nested `Acc.rect` levels over the component
+carriers and relations, with `Eq.rec` transport and earlier equality proofs.
+The block function is applied through these recursors over the shared measure
+tuple. A member definition becomes a non-recursive wrapper that fixes its tag
+and passes its measure tuple, parameters, and reflexive equality/index
+arguments. A call to a sibling inside the block function uses the induction
+hypothesis at the sibling's measure and tag with the obligation proof. The
+generated helpers are ordinary declarations with deterministic, collision-free
+names, analogous to the existing recursive-instance helper lowering. They are
+visible in the export and checked by typing and conversion; no new named
+checker rule is added. The member wrappers contain no self-reference and no
+core recursion group; the source-level semantic `recursion` object records the
+source measure and the `"mutual-wf"` encoding value.
 
 Alternative for owner review: a checker-verified named measure rule for
 mutual blocks could avoid helper declarations, but it requires a new
@@ -916,7 +924,7 @@ checked by typing and conversion.
 
 Encoded measured mutual definitions have no `VFun` guard and no member-level
 first-named-parameter constructor guard. Their evaluation is ordinary
-reduction of the block's `Acc.rect` term and the wrappers. A neutral measure
+reduction of the block's `Acc.rect` terms and the wrappers. A neutral measure
 argument may leave the accessibility proof stuck, as with single measured
 definitions. Structural mutual blocks keep their per-member `VFun` guard on
 the designated parameter; their unchanged-edge DAG is static and their
@@ -1162,13 +1170,16 @@ increment explicitly lists an approved artifact change.
 | T1: typed measure language and relation selection | Item 5 | Parse and type the general measure expressions, multiple components, `using` relation/well-foundedness pairs with Nat defaults, header parameter scope, local-binder and index-equation obligation context, named errors for mismatched relation/wf types; restrict carriers and result types to the current `Type 0` `Acc` and `Acc.rect` limits, with higher-universe cases rejected and deferred to the owner-gated prelude change; do not yet change encoding or evaluation. Preserve existing `decreases` behavior and diagnostics. | None | New kernel parser/elab tests for typed measures, multi-component tuples, non-Nat components, library identifiers, shadowing, diagnostics, and the `Type 0` limit; existing `wf_*` tests unchanged; `dart analyze` and tests in all packages; pre-commit checklist; fragment hashes unchanged | A well-typed non-Nat or multi-component measure is rejected incorrectly, an ill-typed relation/wf or an out-of-limit carrier is accepted, or an existing Nat program changes behavior. |
 | T2: general single-definition encoding and lowering | Items 3, 5 | Generalize the encoder and rewriter for n-ary lex products, general relations/wf proofs, nested matches, recursor step binders, dependent motives, multiple call sites, nested sub-measures, and equation transport. Freeze emitted `acc-rect` and `lexicographic-tuple` terms for the existing shapes (`ack` and the existing single-measure fixtures). Encode `holdB` and every accepted plain named Nat tuple, including reordered and later-parameter tuples, with a new general encoding (proposed `well-founded`); remove the ordinary `fun` guarded measured fallback and reject truly unencodable shapes with named diagnostics. Remove the first-named-parameter guard for encoded paths. Add the direct proof-block self-reference rejection (`RecursionInTacticBlock`) for the baseline crash and its regression test; T3 does not duplicate this. | T1 | Kernel tests for encoded terms (`Acc.rect` head, transport, evaluation on values and symbolic/stuck cases), existing `wf_decreasing_by_test`, `wf_nested_sub_test`, `wf_arithmetic_test`, `wf_automation_test`, `wf_encoding_test`, plus `wf_lex_test` updated so `holdB` is encoded (no `recDecreasingArg`/`recArity`, `Acc.rect` head, computes) and a separate unsupported-shape rejection test; tooling CLI tests and `export_test.dart` `holdB` expectations updated (`encoding` non-null, proposed `"well-founded"`; `group`, `decreasingArg`, `arity` null; independent checker accepts the exported `holdB`); export/trust/statement/audit/compare unchanged for the canonical fragments; independent checker on new fixture artifacts; pre-commit checklist | An existing emitted shape changes, `holdB` remains guarded or is rejected instead of encoded, a wrong measure or missing proof type-checks, a call is silently left non-decreasing, or a test value diverges. |
 | T3: recursion-aware tactics | Item 5 | Make `auto` and `omega` scan generated proof terms for block-member references and allow them in recursive `by` and `decreasing_by` blocks when clean; reject otherwise with `RecursionInTacticBlock`; keep the existing explicit-expression checks. Split the blanket-rejection tests and update SPEC/Roadmap wording. | T1 (or parallel with T2 if diagnostics are stable) | Existing tactic-block recursion suite updated with accepted and rejected cases; new tests where `auto`/`omega` succeed without a block member and fail when they would use one, including in `decreasing_by`; T3 does not add a duplicate direct self-reference regression (T2 owns it); pre-commit checklist; fragment hashes unchanged | A generated proof term references a block member and is accepted, a recursion-free `auto`/`omega` proof is wrongly rejected, or a non-recursive block changes behavior. |
-| T4: measured mutual blocks | Item 4 | Add per-member `decreases` with a shared relation/wf and per-member measures; generate obligations for every cross-member call; encode with one shared `Acc.rect` recursion and generated ordinary tag/domain/block helpers; add export metadata and encoding value; independent checker checks generated ordinary declarations through typing/conversion; preserve the structural mutual rule and reject mixed blocks. | T1, T2 | New parser/elab tests for two- and three-member measured blocks, per-member measures, shared relation, cross-call obligations, shadowing and unapplied references; export tests for helpers and semantic recursion; independent checker fixture on a measured mutual block; existing structural mutual and mutual recursor tests unchanged; fragment hashes unchanged; pre-commit checklist | A cycle can be accepted without a strict measure drop, a helper contains a self-reference or unregistered name, the independent checker rejects a valid block, or an existing structural mutual program changes. |
+| T4: measured mutual blocks | Item 4 | Add per-member `decreases` with a shared relation/wf and per-member measures; generate obligations for every cross-member call; encode single components with one shared `Acc.rect` recursion and tuples with nested levels, with generated ordinary tag/domain/block helpers; add export metadata and encoding value; independent checker checks generated ordinary declarations through typing/conversion; preserve the structural mutual rule and reject mixed blocks. | T1, T2 | New parser/elab tests for two- and three-member measured blocks, per-member measures, shared relation, cross-call obligations, shadowing and unapplied references; export tests for helpers and semantic recursion; independent checker fixture on a measured mutual block; existing structural mutual and mutual recursor tests unchanged; fragment hashes unchanged; pre-commit checklist | A cycle can be accepted without a strict measure drop, a helper contains a self-reference or unregistered name, the independent checker rejects a valid block, or an existing structural mutual program changes. |
 | T5: instance-helper migration and cleanup (owner-gated) | Items 3-5, coordination with item 10 | Align recursive instance-method measured helpers with the shared encoder (or keep the documented limit if the owner declines); remove the remaining guarded measured fallback only for those instance-helper paths; update SPEC, LIMIT_DECISIONS status, and export tests for the deliberate behavior changes. T2 already removes the ordinary `fun` guarded measured fallback and encodes `holdB`; T5 does not revisit them. | T2, T4 | Full pre-commit checklist; all measured and structural suites; fragment byte-identity checks; independent checker on both canonical artifacts and new fixtures; behavior-change tests and docs updated | A formerly accepted measured definition is lost without an explicit owner decision, an instance helper changes unchecked, or a canonical fragment hash moves without an approved artifact update. |
 
 T4.1 is delivered with two- and three-member Nat blocks, explicit shared
 relations, compound measures with named proof arms, shadowing and nested calls,
 helper collision handling, export metadata, and independent-checker coverage.
-T4.2 shared lexicographic tuples and T5 instance-helper migration remain open.
+T4.2 is delivered with two- and three-component shared tuples, mixed carriers,
+first/middle/last decreases, indexed equality transport, nested call ordering,
+and tuple export fixtures. T5 instance-helper migration and item 1 for mutual
+`data` telescopes remain open.
 
 T2 can be split internally into lower-risk slices if the owner prefers: first
 n-ary Nat lexicographic products and multiple call sites, then general

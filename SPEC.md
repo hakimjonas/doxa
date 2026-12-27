@@ -731,37 +731,47 @@ neutral designated parameter.
 ### Measured mutual blocks
 
 A mutual block is measured when every member has `decreases`. Each member has
-one measure component. Nat-default components use `(ltRel, natWf)`; explicit
-components use `using (R, W)`. The carrier, relation, and well-foundedness proof
-must agree by definitional equality. A missing pair, a non-Nat component without
-a pair, or disagreement is rejected with the T1 diagnostic or the named mutual
-measure diagnostic. Tuple and multi-component shared relations are rejected with
-`DecreasesUnsupportedMeasure`; shared lexicographic tuples are T4.2.
+one measure expression per component, written `decreases (e_1, ..., e_k)`, and
+all members have the same component count. Nat-default components use
+`(ltRel, natWf)`; explicit components use one `using (R, W)` pair per position.
+For each position, the carrier, relation, and well-foundedness proof must agree
+by definitional equality. A missing pair, a non-Nat component without a pair,
+a component-count mismatch, or disagreement is rejected with the T1 diagnostic
+or the named mutual measure diagnostic.
 
-Every self and cross-member call is checked in the caller's local context as
-`R (mu_callee at call arguments) (mu_caller at current parameters)`. Calls are
-numbered in source order within each caller, including nested arguments. There
-is no unchanged-parameter exception. Automatic Nat descent and named
-`decreasing_by` arms use the existing single-measure rules.
+Every self and cross-member call is checked in the caller's local context in
+component order. The first component whose callee-substituted measure differs
+from the caller's current measure must satisfy its component relation. Earlier
+components have equality proofs in the generated term, and later components are
+unrestricted. Equal tuples are rejected with `DecreasesNotDecreasing`. Calls
+are numbered in source order within each caller, including nested arguments.
+There is no unchanged-parameter exception. Automatic Nat descent and named
+`decreasing_by` arms use the existing measure rules, with earlier equality
+transport across branch equations.
 
 The encoder generates a deterministic tag inductive, a domain family, and one
-block function with a shared `Acc.rect` recursion. Each member is a non-recursive
-wrapper that fixes its tag and applies the block function. The tag is an ordinary
-`DataDecl`; the domain, block, and wrapper bindings are ordinary `TopBinding`
-declarations with null core recursion metadata. The wrapper semantic encoding is
-`mutual-wf`, and `group`, `decreasingArg`, and `arity` are null. Evaluation uses
-ordinary reduction with no member-level `VFun` guard. Generated names are
-allocated only after collecting every member-local name, including parameters,
-type parameters, constraint binders, and names in bodies and proof blocks.
+block function. The single-component encoding keeps its shared `Acc.rect`
+recursion. A shared tuple uses nested `Acc.rect` levels over the component
+carriers and relations, with `Eq.rec` transport on each carrier. The domain
+remains tag-indexed. Each member is a non-recursive wrapper that fixes its tag
+and applies the block function with its measure tuple, value arguments, and
+reflexive equality/index arguments. The tag is an ordinary `DataDecl`; the
+domain, block, and wrapper bindings are ordinary `TopBinding` declarations with
+null core recursion metadata. The wrapper semantic encoding is `mutual-wf`, and
+`group`, `decreasingArg`, and `arity` are null. Evaluation uses ordinary
+reduction with no member-level `VFun` guard. Generated names are allocated only
+after collecting every member-local name, including parameters, type parameters,
+constraint binders, and names in bodies and proof blocks.
 
 Members may have different type-parameter telescopes. The encoder
 alpha-renames them to a positional block telescope and pads unused positions
 with `Nat`. Level-parameterized members and recursive calls that change the
 block's current type instantiation are rejected with
 `DecreasesUnsupportedMeasure`; incompatible type-parameter kinds at one
-position are also rejected. T4.2 lexicographic tuples and T5 instance-helper
-migration remain open. Structural mutual blocks without `decreases` keep their
-existing guarded evaluation and unchanged-edge DAG rule.
+position are also rejected. T4.2 shared lexicographic tuples are delivered. T5
+instance-helper migration and item 1 for mutual `data` telescopes remain open.
+Structural mutual blocks without `decreases` keep their existing guarded
+evaluation and unchanged-edge DAG rule.
 
 ## Inductive types and matching
 

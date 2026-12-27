@@ -134,10 +134,11 @@ shapes are frozen. Direct proof-block self-references are rejected with
 `RecursionInTacticBlock`. Carrier type conversion resolves solved
 metavariables and rejects unsupported or unresolved carrier term and level
 forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
-`Type` or a constant level. T4.1 shared single-component measured mutual
-blocks are delivered; T4.2 lexicographic tuples and instance-method measured
-helper migration (T5) remain open. Recursion-aware `auto`/`omega` (T3) is
-delivered and the ordinary guarded measured fallback is gone.
+`Type` or a constant level. T4.1 single-component and T4.2 shared
+lexicographic measured mutual blocks are delivered; instance-method measured
+helper migration (T5) and item 1 for mutual `data` telescopes remain open.
+Recursion-aware `auto`/`omega` (T3) is delivered and the ordinary guarded
+measured fallback is gone.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
 `_encodeGeneralLexFun`, `_encodeGeneralWfFun`,
@@ -158,16 +159,22 @@ recursion keeps the sound strict-subterm rule with the unchanged-parameter
 cross-member exception.
 
 Status: T4.1 accepts all-measured blocks with one shared single-component
-carrier, relation, and well-foundedness proof. Every self and cross call is
-checked against the callee-substituted and caller-current measures. Mixed
+carrier, relation, and well-foundedness proof. T4.2 accepts shared tuples with
+the same component count and per-position definitional agreement on carrier,
+relation, and proof. Every self and cross call compares measures in component
+order. The first differing component satisfies its relation, earlier equality
+proofs are transported across branch equations, and later components are
+unrestricted. Equal tuples are rejected with `DecreasesNotDecreasing`. Mixed
 blocks and `{struct}` plus `decreases` retain named rejections. Generated tag,
 domain, block, and wrapper declarations use ordinary terms with `mutual-wf`
-metadata and null core recursion fields. Structural blocks without `decreases`
-keep their existing rule. Different member type-parameter telescopes are
-alpha-renamed to a positional block telescope with `Nat` padding for unused
-positions. Level-parameterized members, incompatible type-parameter kinds, and
-changed type instantiations are rejected with `DecreasesUnsupportedMeasure`.
-T4.2 shared lexicographic tuples and T5 instance-helper migration remain open.
+metadata and null core recursion fields. Single components use one `Acc.rect`;
+tuples use nested `Acc.rect` levels and `Eq.rec` transport. Structural blocks
+without `decreases` keep their existing rule. Different member type-parameter
+telescopes are alpha-renamed to a positional block telescope with `Nat` padding
+for unused positions. Level-parameterized members, incompatible type-parameter
+kinds, and changed type instantiations are rejected with
+`DecreasesUnsupportedMeasure`. T5 instance-helper migration and item 1 for
+mutual `data` telescopes remain open.
 
 Anchors: [`SPEC.md`](../SPEC.md) structural and lexicographic recursion
 sections; `doxa_tooling/test/wf_recursion_test.dart`.
@@ -198,9 +205,10 @@ subterms when no method references its induction-hypothesis binder; a method
 that uses its hypothesis keeps the original hypothesis type, calls through the
 hypothesis are named obligations, and a method that also recurses on a
 constructor binder is rejected with `DecreasesUnsupportedMeasure`.
-Recursion-aware `auto`/`omega` (T3) is delivered. T4.1 shared
-single-component measured mutual blocks are delivered; T4.2 lexicographic
-tuples and instance-method measured helper migration (T5) remain open.
+Recursion-aware `auto`/`omega` (T3) is delivered. T4.1 single-component and
+T4.2 shared lexicographic measured mutual blocks are delivered; instance-method
+measured helper migration (T5) and item 1 for mutual `data` telescopes remain
+open.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
 `_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,

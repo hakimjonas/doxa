@@ -6,6 +6,29 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Shared lexicographic tuples for measured mutual blocks (T4.2)**
+
+- Accept per-member `decreases (e_1, ..., e_k)` tuples when every member has
+  the same component count. Each position shares its carrier, relation, and
+  well-foundedness proof by definitional equality, including Nat defaults and
+  explicit `(ltRel, natWf)` pairs.
+- Check every self and cross-member call in component order. The first
+  differing component satisfies its relation, earlier equality proofs are
+  transported across branch equations, later components are unrestricted, and
+  equal tuples are rejected with `DecreasesNotDecreasing`. The criterion uses
+  the existing T2.2 lexicographic and branch-transport machinery; T4.2 adds
+  the mutual tuple encoding and call rewriting.
+- Encode tuples with nested `Acc.rect` levels over the shared carriers and
+  relations. Generated tag, domain, block, and wrapper declarations remain
+  ordinary terms with `mutual-wf` metadata and null core recursion fields.
+  Single-component T4.1 terms, structural mutual behavior, canonical exports,
+  core hashes, trust manifests, statement lock, audit, comparator, and
+  `VERSION` remain unchanged.
+- Tests: kernel 1341 with `--concurrency=1`, tooling 1244, checker 159, and
+  stdlib 6 passed. Documentation blocks: 78 checked, 26 fragments skipped,
+  and 2 reproducers skipped. T5 instance-helper migration and item 1 for
+  mutual `data` telescopes remain open; the publishing hold stands.
+
 **Measured mutual blocks with a shared single-component relation (T4.1)**
 
 - Accept `fun ... and ...` blocks when every member has one `decreases`
@@ -26,15 +49,16 @@ project is ready.
   `arity` fields; evaluation uses ordinary reduction without a member-level
   `VFun` guard.
 - Reject mixed measured and structural blocks, `{struct}` plus `decreases`,
-  tuple and multi-component shared relations, relation or proof disagreement,
-  and non-decreasing calls with named diagnostics. Structural mutual blocks
-  without `decreases` keep their existing rule and guarded evaluation.
+  relation or proof disagreement, and non-decreasing calls with named
+  diagnostics. Structural mutual blocks without `decreases` keep their existing
+  rule and guarded evaluation. The T4.1 tuple restriction is lifted by T4.2
+  above.
 - Members may have different type-parameter telescopes. The encoder
   alpha-renames them to a positional block telescope and pads unused positions
   with `Nat`. Level-parameterized members and changed instantiations at
   recursive calls are rejected with `DecreasesUnsupportedMeasure`, as are
-  incompatible type-parameter kinds at one position. T4.2 lexicographic tuples
-  and T5 instance-helper migration remain open.
+  incompatible type-parameter kinds at one position. T5 instance-helper
+  migration and item 1 for mutual `data` telescopes remain open.
 - Tests: kernel 1339, tooling 1232, checker 159, and stdlib
   6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and 2
   reproducers skipped. Canonical `rational-v1` and `stdlib` export bytes,

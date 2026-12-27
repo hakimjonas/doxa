@@ -957,12 +957,17 @@ a non-null `encoding` with null core recursion metadata or elaboration fails
 with a named diagnostic. A source declaration with `{struct x}` and no
 recursion also keeps a `recursion` record with null core metadata.
 
-A measured mutual block emits an ordinary tag `DataDecl`, a domain family, one
-shared `Acc.rect` block definition, and non-recursive member wrappers. The
-wrappers have `encoding: "mutual-wf"` and null `group`, `decreasingArg`, and
-`arity` fields. Generated helpers and wrappers use the existing definition and
-inductive records; no export schema field or independent-checker rule is added.
-The independent checker checks these ordinary terms by typing and conversion.
+A measured mutual block emits an ordinary tag `DataDecl`, a tag-indexed domain
+family, one block definition, and non-recursive member wrappers. The
+single-component block uses one shared `Acc.rect` recursion. A shared measure
+tuple uses nested `Acc.rect` levels over the component carriers and relations,
+with `Eq.rec` transport and earlier equality proofs. Each wrapper applies the
+block with its tag, measure tuple, value arguments, and reflexive
+equality/index arguments. The wrappers have `encoding: "mutual-wf"` and null
+`group`, `decreasingArg`, and `arity` fields. Generated helpers and wrappers use
+the existing definition and inductive records; no export schema field or
+independent-checker rule is added. The independent checker checks these ordinary
+terms by typing and conversion.
 
 ### 7.5 Determinism
 
@@ -1176,9 +1181,9 @@ definition with null core recursion whose body contains a `name` node for its
 own declaration id is rejected with `RecursionUnverified`; a reference from one
 definition to a different recursive definition is not rejected on that ground.
 Measured mutual wrappers and their generated tag, domain, and block helpers are
-ordinary terms on this path. Their shared well-founded recursion is checked by
-typing and conversion, while structural mutual groups retain the guard rule and
-its unchanged-edge DAG check.
+ordinary terms on this path. Their shared well-founded recursion, including
+nested tuple levels, is checked by typing and conversion, while structural
+mutual groups retain the guard rule and its unchanged-edge DAG check.
 
 The `natTheory` mutual block `evenImpliesDouble`/`go` is the remaining mutual
 worked example. `evenImpliesDouble n h` calls `go n h`, passing its designated

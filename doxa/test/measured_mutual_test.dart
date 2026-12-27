@@ -17,6 +17,10 @@ const String _programPath =
     '../doxa_tooling/test/programs/positive/measured_mutual.doxa';
 const String _collisionProgramPath =
     '../doxa_tooling/test/programs/positive/measured_mutual_name_collision.doxa';
+const String _tupleProgramPath =
+    '../doxa_tooling/test/programs/positive/measured_mutual_tuple.doxa';
+const String _tupleCollisionProgramPath =
+    '../doxa_tooling/test/programs/positive/measured_mutual_tuple_collision.doxa';
 
 SProgram _parse(String src) {
   final result = parseProgram(src);
@@ -95,12 +99,18 @@ Term _termHead(Term term) {
 void main() {
   late TopEnv env;
   late TopEnv collisionEnv;
+  late TopEnv tupleEnv;
+  late TopEnv tupleCollisionEnv;
 
   setUpAll(() {
     expect(File(_programPath).existsSync(), isTrue);
     expect(File(_collisionProgramPath).existsSync(), isTrue);
+    expect(File(_tupleProgramPath).existsSync(), isTrue);
+    expect(File(_tupleCollisionProgramPath).existsSync(), isTrue);
     env = _elabFile(_programPath);
     collisionEnv = _elabFile(_collisionProgramPath);
+    tupleEnv = _elabFile(_tupleProgramPath);
+    tupleCollisionEnv = _elabFile(_tupleCollisionProgramPath);
   });
 
   test('wrappers have mutual-wf metadata and no core recursion', () {
@@ -150,5 +160,52 @@ void main() {
     expect(quote(0, evenValue), _nat(0));
     final oddValue = eval(_apply('odd', <Term>[_nat(0)]), env.toCtx().env);
     expect(quote(0, oddValue), _nat(1));
+  });
+
+  test('tuple wrappers have mutual-wf metadata and ordinary helpers', () {
+    for (final name in const ['firstA', 'firstB', 'laterA', 'laterB']) {
+      final binding = tupleEnv.bindings.firstWhere((b) => b.name == name);
+      expect(binding.terminationEncoding, 'mutual-wf');
+      expect(binding.recDecreasingArg, isNull);
+      expect(binding.recArity, isNull);
+      expect(binding.term.toString(), isNot(contains('TTop($name)')));
+    }
+    for (final name in const [
+      '_mutual_firstA_firstB__domain',
+      '_mutual_firstA_firstB__block',
+      '_mutual_laterA_laterB__domain',
+      '_mutual_laterA_laterB__block',
+    ]) {
+      final binding = tupleEnv.bindings.firstWhere((b) => b.name == name);
+      expect(binding.recDecreasingArg, isNull);
+      expect(binding.recArity, isNull);
+      expect(binding.terminationEncoding, isNull);
+      if (name.endsWith('__block')) {
+        expect(_termHead(binding.term), const TTop('Acc.rect'));
+      }
+    }
+    expect(
+      tupleEnv.dataDecls.any((d) => d.name == '_mutual_firstA_firstB__tag'),
+      isTrue,
+    );
+    expect(
+      tupleEnv.dataDecls.any((d) => d.name == '_mutual_laterA_laterB__tag'),
+      isTrue,
+    );
+  });
+
+  test('tuple wrappers evaluate through nested lexicographic levels', () {
+    for (final name in const ['firstA', 'laterA']) {
+      final value = eval(
+        _apply(name, <Term>[const TTop('two'), const TTop('two')]),
+        tupleEnv.toCtx().env,
+      );
+      expect(quote(0, value), _nat(2));
+    }
+    final collisionValue = eval(
+      _apply('a', <Term>[const TTop('two'), _nat(0)]),
+      tupleCollisionEnv.toCtx().env,
+    );
+    expect(quote(0, collisionValue), _nat(0));
   });
 }
