@@ -6,6 +6,17 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Agent support tooling**
+
+- Add optional structured recursion and measure details to `doxa check --json`
+  and Wasm check errors while preserving existing fields, kind strings, and
+  human diagnostics.
+- Add `tool/agent_gate.dart` profiles for fast, kernel, tooling, canonical, and
+  full repository checks, with concurrency, JSON, dry-run, and help options.
+- Add `docs/AGENT_MAP.md` with code invariants and test anchors. Canonical
+  exports, trust artifacts, statement lock, audit, comparator, and `VERSION`
+  remain unchanged.
+
 **Shared lexicographic tuples for measured mutual blocks (T4.2)**
 
 - Accept per-member `decreases (e_1, ..., e_k)` tuples when every member has

@@ -161,6 +161,10 @@ final class CheckError {
   /// precise source location.
   final DoxaSpan? span;
 
+  /// Structured recursion or measure details, or null when the error kind
+  /// does not have a details schema.
+  final Map<String, dynamic>? details;
+
   /// Creates a check error.
   const CheckError({
     required this.kind,
@@ -170,6 +174,7 @@ final class CheckError {
     this.actual,
     required this.message,
     this.span,
+    this.details,
   });
 
   /// Serialise to a JSON-compatible map.
@@ -181,8 +186,74 @@ final class CheckError {
     if (actual != null) 'actual': actual,
     'message': message,
     if (span != null) 'span': {'start': span!.start, 'end': span!.end},
+    if (details != null && details!.isNotEmpty) 'details': details,
   };
 }
+
+/// Return the structured details for recursion and measure elaboration
+/// errors. Other elaboration errors have no details object.
+Map<String, dynamic>? checkErrorDetails(ElabError error) => switch (error) {
+  DecreasesProofFailed(:final funName, :final obligation, :final binders) => {
+    'funName': funName,
+    'obligation': obligation,
+    'binders': [...binders],
+  },
+  DecreasesNotDecreasing(:final funName, :final measure, :final detail) => {
+    'funName': funName,
+    'measure': [...measure],
+    'detail': detail,
+  },
+  DecreasesUnsupportedMeasure(:final funName, :final reason) => {
+    'funName': funName,
+    'reason': reason,
+  },
+  DecreasesLibraryMissing(:final funName, :final name) => {
+    'funName': funName,
+    'missingName': name,
+  },
+  DecreasesBadParams(:final funName, :final reason) => {
+    'funName': funName,
+    'reason': reason,
+  },
+  DecreasesWithStruct(:final funName) => {'funName': funName},
+  DecreasesInMutualBlock(:final funName) => {'funName': funName},
+  DecreasesNonRecursive(:final funName) => {'funName': funName},
+  DecreasesRelationTypeMismatch(
+    :final funName,
+    :final component,
+    :final componentSpan,
+  ) =>
+    {
+      'funName': funName,
+      'component': component + 1,
+      if (!componentSpan.isSynthetic)
+        'componentSpan': {
+          'start': componentSpan.start,
+          'end': componentSpan.end,
+        },
+    },
+  DecreasesWellFoundedTypeMismatch(
+    :final funName,
+    :final component,
+    :final componentSpan,
+  ) =>
+    {
+      'funName': funName,
+      'component': component + 1,
+      if (!componentSpan.isSynthetic)
+        'componentSpan': {
+          'start': componentSpan.start,
+          'end': componentSpan.end,
+        },
+    },
+  NonStructuralRecursion(:final calleeName) => {'calleeName': calleeName},
+  RecursionInTacticBlock(:final funName) => {'funName': funName},
+  StructAnnotationNotFound(:final funName, :final paramName) => {
+    'funName': funName,
+    'paramName': paramName,
+  },
+  _ => null,
+};
 
 /// The source file failed to check.
 ///
