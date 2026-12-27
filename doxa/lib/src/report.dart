@@ -854,11 +854,12 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
         '  "$funName" is a member of a `fun ... and ...` block and carries',
       );
       sb.writeln(
-        '  a `decreases` annotation. Measures across mutual members are',
+        '  a `decreases` annotation. A mixed measured and structural block is',
       );
       sb.writeln(
-        '  not implemented; use structural recursion or split the block.',
+        '  not supported; every member must carry a shared single-component',
       );
+      sb.writeln('  measure, or the block must use structural recursion.');
     case DecreasesNonRecursive(:final funName, :final span):
       sb.writeln("${c.error('error')}: decreases on a non-recursive function");
       sb.write(source.formatContext(span, color: c));

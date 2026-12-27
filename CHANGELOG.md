@@ -6,6 +6,36 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Measured mutual blocks with a shared single-component relation (T4.1)**
+
+- Accept `fun ... and ...` blocks when every member has one `decreases`
+  component. Nat defaults use `(ltRel, natWf)` and explicit clauses use a
+  shared `using (R, W)` pair, with carrier, relation, and proof agreement by
+  definitional equality. Every self and cross-member call checks the
+  callee-substituted measure against the caller's current measure, including
+  nested arguments and named `decreasing_by` arms.
+- Generate a deterministic tag inductive, domain family, shared `Acc.rect`
+  block definition, and non-recursive member wrappers. Helpers and wrappers
+  are ordinary exported declarations with null core recursion metadata. The
+  wrapper encoding is `mutual-wf`, with null `group`, `decreasingArg`, and
+  `arity` fields; evaluation uses ordinary reduction without a member-level
+  `VFun` guard.
+- Reject mixed measured and structural blocks, `{struct}` plus `decreases`,
+  tuple and multi-component shared relations, relation or proof disagreement,
+  and non-decreasing calls with named diagnostics. Structural mutual blocks
+  without `decreases` keep their existing rule and guarded evaluation.
+- Members may have different type-parameter telescopes. The encoder
+  alpha-renames them to a positional block telescope and pads unused positions
+  with `Nat`. Level-parameterized members and changed instantiations at
+  recursive calls are rejected with `DecreasesUnsupportedMeasure`, as are
+  incompatible type-parameter kinds at one position. T4.2 lexicographic tuples
+  and T5 instance-helper migration remain open.
+- Tests: kernel 1338, tooling 1228 with one isolate, checker 159, and stdlib
+  6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and 2
+  reproducers skipped. Canonical `rational-v1` and `stdlib` export bytes,
+  core hashes, trust manifests, statement lock, audit results, comparator
+  results, and `VERSION` remain unchanged; the publishing hold stands.
+
 **Recursion-aware `auto` and `omega` (T3)**
 
 - Allow `auto` and `omega` in recursive `by` and `decreasing_by` blocks when

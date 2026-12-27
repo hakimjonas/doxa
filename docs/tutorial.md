@@ -2001,6 +2001,38 @@ val quotient: Eq Nat (divGuard five two) two := refl two
 val remainder: Eq Nat (modGuard five two) (succ zero) := refl (succ zero)
 ```
 
+### Measured mutual recursion
+
+A `fun ... and ...` block is measured when every member has a `decreases`
+clause. Each member has one measure component over its own value-parameter
+telescope. Nat-default measures use `(ltRel, natWf)`; explicit measures use a
+shared `using (R, W)` pair. The carrier, relation, and well-foundedness proof
+must agree by definitional equality. Mixed measured and structural members are
+rejected with `DecreasesInMutualBlock`, and a member with both `{struct}` and
+`decreases` is rejected with `DecreasesWithStruct`.
+
+Every self and cross-member call must prove
+`R (mu_callee at call arguments) (mu_caller at current parameters)` in the
+caller's local context. There is no unchanged-parameter exception. Named
+`decreasing_by` arms and automatic Nat descent use the existing single-measure
+rules, including nested call arguments and shadowing.
+
+The elaborator generates a tag inductive, a domain family, and one block
+function containing a shared `Acc.rect` recursion. Each member wrapper fixes
+its tag and applies the block function. These generated declarations are
+ordinary terms with null core recursion metadata. The wrapper's semantic
+encoding is `mutual-wf`, and evaluation uses ordinary reduction without a
+member-level `VFun` guard. Structural blocks without `decreases` keep their
+existing guarded evaluation and unchanged-edge DAG rule.
+
+Members may have different type-parameter telescopes. The encoder
+alpha-renames them to a positional block telescope and pads unused positions
+with `Nat`. Level-parameterized members and calls that change the block's
+current type instantiation are rejected with `DecreasesUnsupportedMeasure`;
+incompatible type-parameter kinds at one position are also rejected. Tuple and
+multi-component shared relations are also rejected; shared lexicographic
+tuples are T4.2. Instance-helper migration remains T5.
+
 ### Lexicographic measures
 
 A plain named Nat tuple `decreases (p1, ..., pn)` of distinct Nat value
@@ -2089,9 +2121,10 @@ fallback is removed for ordinary `fun` definitions: every measured definition
 either encodes with a non-null `encoding` or fails with a named diagnostic
 before body elaboration. Structural recursion and instance-method measured
 helpers keep their guarded paths. Recursion-aware `auto`/`omega` is delivered
-in T3. Measured mutual blocks (T4) and instance-method measured helper
-migration (T5) remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-items 3-5 and 9; independent-checker recursion verification is item 12.
+in T3. T4.1 shared single-component measured mutual blocks are delivered;
+T4.2 lexicographic tuples and instance-method measured helper migration (T5)
+remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9;
+independent-checker recursion verification is item 12.
 
 ---
 
@@ -2170,8 +2203,9 @@ source `encoding`: `acc-rect` for the single-measure measured encoder,
 `lexicographic-tuple` for the in-order two-parameter lexicographic encoder,
 `well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit
 relations, dependent motives, multi-component proof-block shapes, and lowered
-match and recursor shapes), or null for structural recursive definitions and
-guarded instance-method measured helpers; `nestedMeasuredMatch: true` records a
+match and recursor shapes), `mutual-wf` for measured mutual wrappers, or null
+for structural recursive definitions and guarded instance-method measured
+helpers; `nestedMeasuredMatch: true` records a
 nested measured match lowered to `Nat.rec` or `Nat.ind` by the single-measure
 encoder), and `restsOn` (the
 transitive trust-bearing declaration ids reachable from the declaration, each

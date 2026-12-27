@@ -466,8 +466,10 @@ Arithmetic obligations are not synthesized automatically: a compound Nat
 measure expression such as `sub m n` or a library measure such as `size t`
 is encoded by the general encoder, which requires a `decreasing_by` proof for
 the named `Lt` obligation unless a structural Nat descent discharges it. A
-measured member may not be a member of a mutual block, and it may not also
-carry `{struct name}`. Explicit recursive references in a measured `by` block
+measured member may not also carry `{struct name}`. In a mutual block,
+either every member carries `decreases` or no member does. Mixed blocks are
+rejected with `DecreasesInMutualBlock`; an unmeasured block keeps the structural
+rule with its acyclic unchanged-parameter exception. Explicit recursive references in a measured `by` block
 are rejected with `RecursionInTacticBlock`. A measured member is recursive by
 construction, so `auto` and `omega` are allowed only when their generated
 proof term contains no reference to a block member. Otherwise the block is
@@ -725,6 +727,39 @@ stuck. A neutral measure argument therefore does not by itself trigger a
 constructor guard. Structural recursive definitions and instance-method
 measured helpers keep their guarded `VFun` unfolding and stay stuck on a
 neutral designated parameter.
+
+### Measured mutual blocks
+
+A mutual block is measured when every member has `decreases`. Each member has
+one measure component. Nat-default components use `(ltRel, natWf)`; explicit
+components use `using (R, W)`. The carrier, relation, and well-foundedness proof
+must agree by definitional equality. A missing pair, a non-Nat component without
+a pair, or disagreement is rejected with the T1 diagnostic or the named mutual
+measure diagnostic. Tuple and multi-component shared relations are rejected with
+`DecreasesUnsupportedMeasure`; shared lexicographic tuples are T4.2.
+
+Every self and cross-member call is checked in the caller's local context as
+`R (mu_callee at call arguments) (mu_caller at current parameters)`. Calls are
+numbered in source order within each caller, including nested arguments. There
+is no unchanged-parameter exception. Automatic Nat descent and named
+`decreasing_by` arms use the existing single-measure rules.
+
+The encoder generates a deterministic tag inductive, a domain family, and one
+block function with a shared `Acc.rect` recursion. Each member is a non-recursive
+wrapper that fixes its tag and applies the block function. The tag is an ordinary
+`DataDecl`; the domain, block, and wrapper bindings are ordinary `TopBinding`
+declarations with null core recursion metadata. The wrapper semantic encoding is
+`mutual-wf`, and `group`, `decreasingArg`, and `arity` are null. Evaluation uses
+ordinary reduction with no member-level `VFun` guard.
+
+Members may have different type-parameter telescopes. The encoder
+alpha-renames them to a positional block telescope and pads unused positions
+with `Nat`. Level-parameterized members and recursive calls that change the
+block's current type instantiation are rejected with
+`DecreasesUnsupportedMeasure`; incompatible type-parameter kinds at one
+position are also rejected. T4.2 lexicographic tuples and T5 instance-helper
+migration remain open. Structural mutual blocks without `decreases` keep their
+existing guarded evaluation and unchanged-edge DAG rule.
 
 ## Inductive types and matching
 

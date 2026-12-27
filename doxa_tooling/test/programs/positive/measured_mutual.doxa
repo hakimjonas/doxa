@@ -1,0 +1,18 @@
+// Measured mutual recursion with only cross-member calls.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+fun even(m: Nat): Nat decreases (m) := match m {
+  case zero => zero
+  case succ m_ => odd m_
+} and odd(n: Nat): Nat decreases (n) := match n {
+  case zero => succ zero
+  case succ n_ => even n_
+}
+
+val two: Nat := succ (succ zero)
+
+val even_two: Eq Nat (even two) zero := refl zero
+
+val odd_zero: Eq Nat (odd zero) (succ zero) := refl (succ zero)
