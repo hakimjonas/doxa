@@ -598,6 +598,14 @@ top-level names in scope, recursively to `depth` levels (default 5, accepted
 range 0 to 20). The search is bounded, so a larger depth costs more time and
 still does not guarantee a proof.
 
+In a recursive `by` or `decreasing_by` block, `auto` and `omega` are allowed
+when their generated proof term contains no reference to a member of the
+enclosing recursive block. The elaborator scans the complete kernel term,
+including solved metavariables and embedded type positions. A reference to
+any block member is rejected with `RecursionInTacticBlock` at the block span.
+A tactic binder that shadows a member compiles to a bound variable and is
+accepted. Non-recursive tactic blocks keep their existing behavior.
+
 `omega` normalises both sides of an equality and tries the arithmetic
 lemmas in scope (`plusZero`, `plusSucc`, `plusComm`, and related
 lemmas). It also runs a Nat side-condition procedure for `Lt a b` and
@@ -2075,15 +2083,15 @@ A Prop- or SProp-sorted result measure that does not fit the current `Type 0`
 `Acc.rect` motive is rejected with `DecreasesUnsupportedMeasure`, as is any
 remaining unsupported call, match, recursor, or body shape. A transparent
 non-recursive body `by` block is preserved in an encoded function; a block with
-a recursive reference or an opaque `auto` or `omega` step is rejected with
-`RecursionInTacticBlock`. The ordinary guarded measured fallback is removed for
-ordinary `fun` definitions: every measured definition either encodes with a
-non-null `encoding` or fails with a named diagnostic before body elaboration.
-Structural recursion and instance-method measured helpers keep their guarded
-paths. Measured mutual blocks, recursion-aware `auto`/`omega`, and
-instance-method measured helper migration remain open in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9; independent-checker
-recursion verification is item 12.
+a recursive reference or an `auto`/`omega` proof term that references a block
+member is rejected with `RecursionInTacticBlock`. The ordinary guarded measured
+fallback is removed for ordinary `fun` definitions: every measured definition
+either encodes with a non-null `encoding` or fails with a named diagnostic
+before body elaboration. Structural recursion and instance-method measured
+helpers keep their guarded paths. Recursion-aware `auto`/`omega` is delivered
+in T3. Measured mutual blocks (T4) and instance-method measured helper
+migration (T5) remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
+items 3-5 and 9; independent-checker recursion verification is item 12.
 
 ---
 

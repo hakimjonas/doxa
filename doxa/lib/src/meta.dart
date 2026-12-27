@@ -289,6 +289,12 @@ final class DeferredTypeclassObligation extends PostponedConstraint {
   /// The local binder names at the recording site, innermost first.
   final List<String> localNames;
 
+  /// Names pre-bound for the recursive block at the recording site.
+  final Set<String> recursiveBlockMembers;
+
+  /// Name used in diagnostics for the recursive declaration.
+  final String? recursiveOwner;
+
   /// The definite search error raised after the goal became meta-free, when
   /// [state] is failed.
   Object? failure;
@@ -304,6 +310,8 @@ final class DeferredTypeclassObligation extends PostponedConstraint {
     required this.localCtx,
     required this.placeholderMetaId,
     List<String> localNames = const <String>[],
+    this.recursiveBlockMembers = const <String>{},
+    this.recursiveOwner,
   }) : localNames = List<String>.of(localNames),
        super(kind: PostponedConstraintKind.deferredTypeclassObligation);
 }

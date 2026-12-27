@@ -487,7 +487,7 @@ val usesIh_two: Eq Nat (usesIh two) (succ zero) := refl (succ zero)
     expect(_termHead(byOk.term), const TTop('Acc.rect'));
   });
 
-  test('recursive and opaque body by blocks are rejected', () {
+  test('recursive body by blocks are rejected', () {
     const recursiveSrc = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
@@ -501,7 +501,10 @@ fun byRec(m: Nat): Nat
       () => _elabSource(recursiveSrc),
       throwsA(isA<RecursionInTacticBlock>()),
     );
-    const opaqueSrc = '''
+  });
+
+  test('clean auto in a measured body by block is accepted', () {
+    const cleanSrc = '''
 import "../doxa_stdlib/lib/stdlib/nat.doxa"
 import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 fun byOpaque(m: Nat): Nat
@@ -511,11 +514,12 @@ fun byOpaque(m: Nat): Nat
     case zero => by { auto }
     case succ m_ => byOpaque m_
   }
+val byOpaque_two: Eq Nat (byOpaque (succ zero)) zero := refl zero
 ''';
-    expect(
-      () => _elabSource(opaqueSrc),
-      throwsA(isA<RecursionInTacticBlock>()),
-    );
+    final cleanEnv = _elabSource(cleanSrc);
+    final byOpaque = cleanEnv.bindings.firstWhere((b) => b.name == 'byOpaque');
+    expect(byOpaque.terminationEncoding, 'well-founded');
+    expect(byOpaque.recDecreasingArg, isNull);
   });
 
   test('no measured fun binding remains guarded', () {

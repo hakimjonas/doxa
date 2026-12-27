@@ -268,6 +268,41 @@ data Nat : Type {
     });
   });
 
+  group('recursive tactic activation', () {
+    test('auto-only self-reference reports RecursionInTacticBlock', () {
+      expect(
+        () => _elabAndCheck('''
+data P: Prop {}
+fun f: P := by { auto 1 }
+'''),
+        throwsA(
+          isA<RecursionInTacticBlock>().having(
+            (e) => e.funName,
+            'funName',
+            'f',
+          ),
+        ),
+      );
+    });
+
+    test('auto-only mutual references report RecursionInTacticBlock', () {
+      expect(
+        () => _elabAndCheck('''
+data P: Prop {}
+fun f: P := by { auto 1 }
+and g: P := by { auto 1 }
+'''),
+        throwsA(
+          isA<RecursionInTacticBlock>().having(
+            (e) => e.funName,
+            'funName',
+            'f',
+          ),
+        ),
+      );
+    });
+  });
+
   group('multi-goal sequencing', () {
     test('induction arms are consumed in order and the IH is usable', () {
       final env = _elabAndCheck('''

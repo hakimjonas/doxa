@@ -125,17 +125,18 @@ with a non-null `terminationEncoding` and null core recursion metadata, or
 fails with a named diagnostic: Prop- and SProp-sorted result measures that do
 not fit the `Type 0` `Acc.rect` motive and remaining unsupported call, match,
 recursor, or body shapes are rejected with `DecreasesUnsupportedMeasure`;
-transparent non-recursive body `by` blocks are preserved, while recursive or
-opaque blocks are rejected with `RecursionInTacticBlock` and unpreservable
-blocks with `DecreasesUnsupportedMeasure`. The existing single Nat `acc-rect`,
+transparent non-recursive body `by` blocks are preserved, while recursive
+member references and generated `auto`/`omega` terms that reference a block
+member are rejected with `RecursionInTacticBlock`; unpreservable blocks are
+rejected with `DecreasesUnsupportedMeasure`. The existing single Nat `acc-rect`,
 two-parameter in-order `lexicographic-tuple`, and T2.1/T2.2 `well-founded`
 shapes are frozen. Direct proof-block self-references are rejected with
 `RecursionInTacticBlock`. Carrier type conversion resolves solved
 metavariables and rejects unsupported or unresolved carrier term and level
 forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
-`Type` or a constant level. Measured mutual blocks, recursion-aware
-`auto`/`omega`, and instance-method measured helper migration (T5) remain open;
-the ordinary guarded measured fallback is gone.
+`Type` or a constant level. Measured mutual blocks (T4) and instance-method
+measured helper migration (T5) remain open; recursion-aware `auto`/`omega`
+(T3) is delivered and the ordinary guarded measured fallback is gone.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
 `_encodeGeneralLexFun`, `_encodeGeneralWfFun`,
@@ -177,14 +178,15 @@ earlier component equality proofs across branch equations, lowers recursors on
 tracked sub-measure binders, and removes the ordinary `fun` guarded measured
 fallback; Prop- and SProp-sorted result measures and remaining unsupported
 shapes fail with a named `DecreasesUnsupportedMeasure`, transparent body `by`
-blocks are preserved, and recursive or opaque body `by` blocks fail with
+blocks are preserved, and recursive member references or generated
+`auto`/`omega` terms that reference a block member fail with
 `RecursionInTacticBlock`. Constructor-argument method binders are refined strict
 subterms when no method references its induction-hypothesis binder; a method
 that uses its hypothesis keeps the original hypothesis type, calls through the
 hypothesis are named obligations, and a method that also recurses on a
 constructor binder is rejected with `DecreasesUnsupportedMeasure`.
-Measured mutual blocks (T4), recursion-aware `auto`/`omega` (T3), and
-instance-method measured helper migration (T5) remain open.
+Recursion-aware `auto`/`omega` (T3) is delivered. Measured mutual blocks (T4)
+and instance-method measured helper migration (T5) remain open.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
 `_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,
