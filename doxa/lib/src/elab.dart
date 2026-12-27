@@ -13388,13 +13388,6 @@ _elabFunBlock(
     );
     final tby = fun.decreases;
     if (tby == null) continue;
-    if (measuredMutual && tby.length != 1) {
-      throw DecreasesUnsupportedMeasure(
-        fun.name,
-        'shared lexicographic tuples are not implemented in this slice',
-        m.span,
-      );
-    }
     // Typed validation runs for every measure; unsupported end-to-end
     // shapes are rejected below instead of reaching an old encoder that
     // ignores or crashes on them.
@@ -13750,8 +13743,8 @@ _elabFunBlock(
   );
 }
 
-_WfComponent _mutualComponent(TypedMeasure typed) {
-  final component = typed.components.single;
+_WfComponent _mutualComponentAt(TypedMeasure typed, int index) {
+  final component = typed.components[index];
   final carrier = component.carrierExpr;
   if (carrier == null) {
     throw DecreasesUnsupportedMeasure(
@@ -13770,7 +13763,7 @@ _WfComponent _mutualComponent(TypedMeasure typed) {
           ? _encId(component.proofName ?? 'natWf')
           : component.proofExpr!;
   return _WfComponent(
-    index: 0,
+    index: index,
     measureExpr: component.measureExpr,
     carrier: carrier,
     relation: relation,
@@ -13961,47 +13954,79 @@ _MutualTypeEnvironment _mutualTypeEnvironment(
   );
 }
 
-_WfComponent _sharedMutualComponent(
+List<_WfComponent> _sharedMutualComponents(
   TopEnv topEnv,
   List<SFunBlockMember> members,
   Map<String, TypedMeasure> typedMeasures,
 ) {
   final firstMember = members.first;
   final firstTyped = typedMeasures[firstMember.fun.name]!;
-  final first = firstTyped.components.single;
-  final shared = _mutualComponent(firstTyped);
+  final arity = firstTyped.components.length;
+  if (arity == 0) {
+    throw DecreasesUnsupportedMeasure(
+      firstMember.fun.name,
+      'measured mutual blocks need at least one measure component',
+      firstMember.span,
+    );
+  }
   for (final member in members.skip(1)) {
-    final typed = typedMeasures[member.fun.name]!;
-    final other = typed.components.single;
-    final agrees =
-        _mutualTermsConvert(
-          topEnv,
-          firstTyped.declarationScope,
-          first.carrierTerm,
-          typed.declarationScope,
-          other.carrierTerm,
-        ) &&
-        _mutualTermsConvert(
-          topEnv,
-          firstTyped.relationScope,
-          first.relationTerm,
-          typed.relationScope,
-          other.relationTerm,
-        ) &&
-        _mutualTermsConvert(
-          topEnv,
-          firstTyped.relationScope,
-          first.proofTerm,
-          typed.relationScope,
-          other.proofTerm,
-        );
-    if (!agrees) {
+    final count = typedMeasures[member.fun.name]!.components.length;
+    if (count != arity) {
       throw DecreasesUnsupportedMeasure(
         member.fun.name,
-        'the shared measure carrier, relation, and well-foundedness proof '
-        'must agree by definitional equality',
+        'measured mutual members must have the same number of measure '
+        'components: expected $arity but found $count',
         member.span,
       );
+    }
+  }
+  final shared = [
+    for (var i = 0; i < arity; i++) _mutualComponentAt(firstTyped, i),
+  ];
+  if (arity > 1) {
+    for (final member in members) {
+      final typed = typedMeasures[member.fun.name]!;
+      for (var i = 0; i < arity; i++) {
+        _mutualComponentAt(typed, i);
+      }
+    }
+  }
+  for (final member in members.skip(1)) {
+    final typed = typedMeasures[member.fun.name]!;
+    for (var i = 0; i < arity; i++) {
+      final first = firstTyped.components[i];
+      final other = typed.components[i];
+      final agrees =
+          _mutualTermsConvert(
+            topEnv,
+            firstTyped.declarationScope,
+            first.carrierTerm,
+            typed.declarationScope,
+            other.carrierTerm,
+          ) &&
+          _mutualTermsConvert(
+            topEnv,
+            firstTyped.relationScope,
+            first.relationTerm,
+            typed.relationScope,
+            other.relationTerm,
+          ) &&
+          _mutualTermsConvert(
+            topEnv,
+            firstTyped.relationScope,
+            first.proofTerm,
+            typed.relationScope,
+            other.proofTerm,
+          );
+      if (!agrees) {
+        throw DecreasesUnsupportedMeasure(
+          member.fun.name,
+          'the shared measure carrier, relation, and well-foundedness proof '
+          'must agree by definitional equality'
+          '${arity > 1 ? ' at component ${i + 1}' : ''}',
+          member.span,
+        );
+      }
     }
   }
   for (final member in members) {
@@ -14014,22 +14039,34 @@ _WfComponent _sharedMutualComponent(
       );
     }
   }
-  final typed = typedMeasures[firstMember.fun.name]!;
-  final firstRelation = first.relationTerm;
-  final firstProof = first.proofTerm;
   final hasSharedTypeParams = members.any((m) => m.fun.typeParams.isNotEmpty);
-  if (!hasSharedTypeParams &&
-      (_mutualTermHasOuterBinder(first.carrierTerm, typed.declarationScope) ||
+  if (!hasSharedTypeParams) {
+    for (var i = 0; i < arity; i++) {
+      final first = firstTyped.components[i];
+      final firstRelation = first.relationTerm;
+      final firstProof = first.proofTerm;
+      final hasOuterBinder =
+          _mutualTermHasOuterBinder(
+            first.carrierTerm,
+            firstTyped.declarationScope,
+          ) ||
           (firstRelation != null &&
-              _mutualTermHasOuterBinder(firstRelation, typed.relationScope)) ||
+              _mutualTermHasOuterBinder(
+                firstRelation,
+                firstTyped.relationScope,
+              )) ||
           (firstProof != null &&
-              _mutualTermHasOuterBinder(firstProof, typed.relationScope)))) {
-    throw DecreasesUnsupportedMeasure(
-      firstMember.fun.name,
-      'the shared carrier, relation, and well-foundedness proof must be '
-      'closed over member binders',
-      firstMember.span,
-    );
+              _mutualTermHasOuterBinder(firstProof, firstTyped.relationScope));
+      if (hasOuterBinder) {
+        throw DecreasesUnsupportedMeasure(
+          firstMember.fun.name,
+          'the shared carrier, relation, and well-foundedness proof must be '
+          'closed over member binders'
+          '${arity > 1 ? ' at component ${i + 1}' : ''}',
+          firstMember.span,
+        );
+      }
+    }
   }
   return shared;
 }
@@ -14041,15 +14078,19 @@ _WfComponent _normalizedMutualComponent(
   SExpr? carrier,
   SExpr? relation,
   SExpr? proof,
-}) => _WfComponent(
-  index: 0,
-  measureExpr: measureExpr ?? typed.components.single.measureExpr,
-  carrier: carrier ?? shared.carrier,
-  relation: relation ?? shared.relation,
-  proof: proof ?? shared.proof,
-  natDefault: shared.natDefault,
-  autoNat: shared.autoNat,
-);
+  int? componentIndex,
+}) {
+  final index = componentIndex ?? 0;
+  return _WfComponent(
+    index: index,
+    measureExpr: measureExpr ?? typed.components[index].measureExpr,
+    carrier: carrier ?? shared.carrier,
+    relation: relation ?? shared.relation,
+    proof: proof ?? shared.proof,
+    natDefault: shared.natDefault,
+    autoNat: shared.autoNat,
+  );
+}
 
 List<_FunBinder> _mutualBinders(SFunKind kind, int sharedTypeParamCount) {
   final binders = _funBinders(kind);
@@ -14132,7 +14173,22 @@ _elabMeasuredMutualBlock(
       throw NonStructuralRecursion(hit.name, hit.span);
     }
   }
-  final shared = _sharedMutualComponent(topEnv, members, typedMeasures);
+  final sharedComponents = _sharedMutualComponents(
+    topEnv,
+    members,
+    typedMeasures,
+  );
+  if (sharedComponents.length > 1) {
+    return _elabMeasuredMutualTupleBlock(
+      topEnv,
+      blockSpan,
+      members,
+      typedMeasures,
+      sharedComponents,
+      metas: meta,
+    );
+  }
+  final shared = sharedComponents.single;
 
   final usedNames = <String>{
     for (final b in topEnv.bindings) b.name,
@@ -14283,6 +14339,7 @@ _elabMeasuredMutualBlock(
         kind: typeEnvironment.renamedKinds[m.fun.name]!,
         typed: typedMeasures[m.fun.name]!,
         component: normalizedComponent(m.fun.name),
+        components: [normalizedComponent(m.fun.name)],
         tag: tagNames[m.fun.name]!,
       ),
   };
@@ -14544,6 +14601,621 @@ _elabMeasuredMutualBlock(
     body = _encApply(body, [
       for (final p in kind.params) _encId(p.$1),
       _encId('refl'),
+    ]);
+    final wrapperKind = SFunKind(
+      kind.name,
+      kind.typeParams,
+      kind.params,
+      kind.returnType,
+      body,
+      isOpaque: kind.isOpaque,
+      decreases: kind.decreases,
+      usingPairs: kind.usingPairs,
+      usingSpan: kind.usingSpan,
+      decreasingBy: kind.decreasingBy,
+      paramSpans: kind.paramSpans,
+      levelParams: kind.levelParams,
+    );
+    final built = _elabFun(scratch, m.span, wrapperKind, metas: meta);
+    bindings.add(
+      TopBinding(
+        name: built.name,
+        type: built.type,
+        term: built.term,
+        span: built.span,
+        isOpaque: built.isOpaque,
+        levelParams: built.levelParams,
+        terminationEncoding: 'mutual-wf',
+      ),
+    );
+    final wrapper = bindings.last;
+    scratch = TopEnv(
+      [...scratch.bindings, wrapper],
+      scratch.dataDecls,
+      scratch.classRegistry,
+      scratch.namespaceBindings,
+      scratch.importState,
+    );
+  }
+
+  return (
+    bindings: bindings,
+    dataDecls: dataDecls,
+    group: const CorecursiveGroup(<CorecursiveMember>[]),
+    prescopeBindings: true,
+  );
+}
+
+/// Elaborates a measured mutual block with a shared measure tuple.
+///
+/// Each `Acc.rect` level handles one component. The tag-indexed domain carries
+/// all component indices and equality arguments. At a call decreasing level
+/// `d`, later indices are instantiated with the callee measures, so their
+/// equality arguments are reflexive and later components remain unrestricted.
+({
+  List<TopBinding> bindings,
+  List<DataDecl> dataDecls,
+  CorecursiveGroup group,
+  bool prescopeBindings,
+})
+_elabMeasuredMutualTupleBlock(
+  TopEnv topEnv,
+  DoxaSpan blockSpan,
+  List<SFunBlockMember> members,
+  Map<String, TypedMeasure> typedMeasures,
+  List<_WfComponent> sharedComponents, {
+  MetaContext? metas,
+}) {
+  final meta = metas ?? MetaContext();
+  final memberNames = {for (final m in members) m.fun.name};
+  for (final member in members) {
+    final hit = _findFreeSurfaceReference(member.fun.returnType, memberNames);
+    if (hit != null) {
+      throw NonStructuralRecursion(hit.name, hit.span);
+    }
+  }
+
+  final usedNames = <String>{
+    for (final b in topEnv.bindings) b.name,
+    for (final d in topEnv.dataDecls) d.name,
+    for (final d in topEnv.dataDecls)
+      for (final c in d.ctors) c.name,
+    ...memberNames,
+  };
+  for (final m in members) {
+    _collectMutualMemberNames(m.fun, usedNames);
+  }
+  final baseName = '_mutual_${members.map((m) => m.fun.name).join('_')}';
+  String freshDeclaration(String suffix) {
+    final base = '$baseName$suffix';
+    var candidate = base;
+    var suffixNumber = 2;
+    while (!usedNames.add(candidate)) {
+      candidate = '${base}_$suffixNumber';
+      suffixNumber++;
+    }
+    return candidate;
+  }
+
+  final tagName = freshDeclaration('__tag');
+  final domainName = freshDeclaration('__domain');
+  final blockName = freshDeclaration('__block');
+  final tagNames = <String, String>{
+    for (final m in members)
+      m.fun.name: freshDeclaration('__tag_${m.fun.name}'),
+  };
+  final maxTypeParams = members.fold<int>(
+    0,
+    (max, m) => m.fun.typeParams.length > max ? m.fun.typeParams.length : max,
+  );
+  final blockParamNames = [
+    for (var i = 0; i < maxTypeParams; i++) freshDeclaration('__type_$i'),
+  ];
+  final typeEnvironment = _mutualTypeEnvironment(members, blockParamNames);
+  for (final kind in typeEnvironment.renamedKinds.values) {
+    _collectMutualMemberNames(kind, usedNames);
+  }
+  final blockTypeArgs = [for (final name in blockParamNames) _encId(name)];
+  final componentCount = sharedComponents.length;
+  List<_WfComponent> normalizedComponents(String name) {
+    final typed = typedMeasures[name]!;
+    return [
+      for (var i = 0; i < componentCount; i++)
+        _normalizedMutualComponent(
+          sharedComponents[i],
+          typed,
+          measureExpr: typeEnvironment.rename(
+            name,
+            typed.components[i].measureExpr,
+          ),
+          carrier: typeEnvironment.renameShared(sharedComponents[i].carrier),
+          relation: typeEnvironment.renameShared(sharedComponents[i].relation),
+          proof: typeEnvironment.renameShared(sharedComponents[i].proof),
+          componentIndex: i,
+        ),
+    ];
+  }
+
+  final blockShared = normalizedComponents(members.first.fun.name);
+  final localFresh = _WfFresh(usedNames);
+  final qNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_q'),
+  ];
+  final indexNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_index'),
+  ];
+  final xNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_x'),
+  ];
+  final accNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_acc'),
+  ];
+  final ihNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_ih'),
+  ];
+  final yNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_y'),
+  ];
+  final motiveAccNames = [
+    for (var i = 0; i < componentCount; i++)
+      localFresh.fresh('__wf_motive_acc'),
+  ];
+  final motiveTagNames = [
+    for (var i = 0; i < componentCount; i++)
+      localFresh.fresh('__wf_motive_tag'),
+  ];
+  final ihTagNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_ih_tag'),
+  ];
+  final proofFnNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_proof_fn'),
+  ];
+  final proofXNames = [
+    for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_proof_x'),
+  ];
+  final stepTagName = localFresh.fresh('__wf_tag');
+  final stepMotiveTagName = localFresh.fresh('__wf_step_motive_tag');
+  final blockTagName = localFresh.fresh('__wf_block_tag');
+  const typeSort = SExpr(STypeKind(null), DoxaSpan.synthetic);
+  final tagType = _encId(tagName);
+  SExpr domainType(List<SExpr> indices, SExpr tag) =>
+      _encApply(_encId(domainName), [...blockTypeArgs, ...indices, tag]);
+
+  final tagKind = SDataKind(tagName, const <(String, SExpr?)>[], typeSort, [
+    for (final m in members)
+      SCtorDecl(
+        tagNames[m.fun.name]!,
+        _encApply(tagType, const <SExpr>[]),
+        m.span,
+      ),
+  ]);
+  final tagData = _elabData(topEnv, blockSpan, tagKind, metas: meta);
+  final tagEnv = TopEnv(
+    topEnv.bindings,
+    [...topEnv.dataDecls, tagData],
+    topEnv.classRegistry,
+    topEnv.namespaceBindings,
+    topEnv.importState,
+  );
+  final recBindings = _makeRecBindings(tagEnv, tagData, blockSpan);
+  var scratch = TopEnv(
+    [...topEnv.bindings, ...recBindings],
+    [...topEnv.dataDecls, tagData],
+    topEnv.classRegistry,
+    {
+      ...topEnv.namespaceBindings,
+      tagName: {
+        ...{for (final b in recBindings) b.name},
+        ...tagNames.values,
+      },
+    },
+    topEnv.importState,
+  );
+  final bindings = <TopBinding>[...recBindings];
+  final dataDecls = <DataDecl>[tagData];
+
+  SExpr domainBranch(SFunKind kind, List<_WfComponent> components) {
+    var result = kind.returnType;
+    for (var i = componentCount - 1; i >= 0; i--) {
+      result = _encArrow(
+        _encEqSurface(
+          components[i].carrier,
+          components[i].measureExpr,
+          _encId(indexNames[i]),
+        ),
+        result,
+      );
+    }
+    for (final binder
+        in _mutualBinders(kind, typeEnvironment.blockParams.length).reversed) {
+      result = SExpr(
+        SPiKind(
+          binder.name,
+          binder.type,
+          result,
+          icit: binder.icit,
+          paramSpan: binder.span,
+        ),
+        DoxaSpan.synthetic,
+      );
+    }
+    return result;
+  }
+
+  final domainBody = SExpr(
+    SMatchKind(_encId(stepTagName), null, [
+      for (final m in members)
+        SMatchCase(
+          tagNames[m.fun.name]!,
+          const <String>[],
+          domainBranch(
+            typeEnvironment.renamedKinds[m.fun.name]!,
+            normalizedComponents(m.fun.name),
+          ),
+          m.span,
+        ),
+    ]),
+    blockSpan,
+  );
+  final domainKind = SFunKind(
+    domainName,
+    typeEnvironment.blockParams,
+    [
+      for (var i = 0; i < componentCount; i++)
+        (indexNames[i], blockShared[i].carrier),
+      (stepTagName, tagType),
+    ],
+    typeSort,
+    domainBody,
+  );
+  final domainBinding = _elabFun(scratch, blockSpan, domainKind, metas: meta);
+  bindings.add(domainBinding);
+  scratch = TopEnv(
+    [...scratch.bindings, domainBinding],
+    scratch.dataDecls,
+    scratch.classRegistry,
+    scratch.namespaceBindings,
+    scratch.importState,
+  );
+
+  final mutualMembers = <String, _MutualMemberEncoding>{
+    for (final m in members)
+      m.fun.name: _MutualMemberEncoding(
+        kind: typeEnvironment.renamedKinds[m.fun.name]!,
+        typed: typedMeasures[m.fun.name]!,
+        component: normalizedComponents(m.fun.name).first,
+        components: normalizedComponents(m.fun.name),
+        tag: tagNames[m.fun.name]!,
+      ),
+  };
+  final rewrittenBodies = <String, SExpr>{};
+  final rewriters = <String, _GeneralWfEncodingRewriter>{};
+  final memberEqNames = <String, List<String>>{};
+  for (final m in members) {
+    final kind = typeEnvironment.renamedKinds[m.fun.name]!;
+    final components = normalizedComponents(kind.name);
+    final proofBlock = kind.decreasingBy;
+    final proofByKind =
+        proofBlock != null && proofBlock.kind is SByKind
+            ? proofBlock.kind as SByKind
+            : null;
+    if (proofByKind != null && proofByKind.hasArmLabels) {
+      _validateDecreasingByLabelsBasic(kind.name, proofByKind, proofBlock!);
+    }
+    final eqNames = [
+      for (var i = 0; i < componentCount; i++) localFresh.fresh('__wf_eq'),
+    ];
+    memberEqNames[kind.name] = eqNames;
+    final rewriter = _GeneralWfEncodingRewriter(
+      topEnv: scratch,
+      kind: kind,
+      components: components,
+      paramNames: [for (final p in kind.params) p.$1],
+      paramTypes: [for (final p in kind.params) p.$2],
+      ihNames: ihNames,
+      eqNames: eqNames,
+      xNames: xNames,
+      proofBlock: proofBlock,
+      proofByKind: proofByKind,
+      fresh: localFresh,
+      mutualMembers: mutualMembers,
+      mutualTypeParams: typeEnvironment.blockParams,
+      mutualCurrentTypeArgs: typeEnvironment.currentArgs[kind.name]!,
+    );
+    try {
+      rewrittenBodies[kind.name] = rewriter.rewrite(kind.body);
+      if (proofByKind != null && proofByKind.hasArmLabels) {
+        _validateDecreasingByLabelsAgainstCount(
+          kind.name,
+          proofByKind,
+          proofBlock!,
+          rewriter.callSites,
+        );
+      } else if (proofBlock != null && rewriter.callSites != 1) {
+        throw _MeasureEncodingUnsupported(
+          'the decreasing_by block supports one recursive call site; '
+          '${rewriter.callSites} found',
+        );
+      }
+      rewriters[kind.name] = rewriter;
+    } on _MeasureEncodingUnsupported catch (e) {
+      throw DecreasesUnsupportedMeasure(kind.name, e.reason, m.span);
+    }
+  }
+  for (final component in sharedComponents) {
+    if (component.natDefault) {
+      for (final name in const ['ltRel', 'natWf']) {
+        if (topEnv.spanOf(name) == null) {
+          throw DecreasesLibraryMissing(
+            members.first.fun.name,
+            name,
+            component.measureExpr.span,
+          );
+        }
+      }
+    }
+  }
+  for (final rewriter in rewriters.values) {
+    for (final lemma in rewriter.usedNatLemmas) {
+      if (topEnv.spanOf(lemma) == null) {
+        throw DecreasesLibraryMissing(
+          rewriter.kind.name,
+          lemma,
+          rewriter.components.first.measureExpr.span,
+        );
+      }
+    }
+  }
+
+  final stepArms = <SMatchCaseArm>[
+    for (final m in members)
+      () {
+        final kind = typeEnvironment.renamedKinds[m.fun.name]!;
+        final components = normalizedComponents(kind.name);
+        final eqNames = memberEqNames[kind.name]!;
+        var armBody = rewrittenBodies[kind.name]!;
+        for (var i = componentCount - 1; i >= 0; i--) {
+          armBody = _encLam(
+            eqNames[i],
+            _encEqSurface(
+              components[i].carrier,
+              components[i].measureExpr,
+              _encId(xNames[i]),
+            ),
+            armBody,
+          );
+        }
+        for (final binder
+            in _mutualBinders(
+              kind,
+              typeEnvironment.blockParams.length,
+            ).reversed) {
+          armBody = SExpr(
+            SLamKind(
+              binder.name,
+              binder.type,
+              armBody,
+              icit: binder.icit,
+              paramSpan: binder.span,
+            ),
+            DoxaSpan.synthetic,
+          );
+        }
+        return SMatchCase(
+          tagNames[kind.name]!,
+          const <String>[],
+          armBody,
+          m.span,
+        );
+      }(),
+  ];
+  final deepestMatch = SExpr(
+    SMatchKind(
+      _encId(stepTagName),
+      _encLam(
+        stepMotiveTagName,
+        tagType,
+        domainType([
+          for (final name in xNames) _encId(name),
+        ], _encId(stepMotiveTagName)),
+      ),
+      stepArms,
+    ),
+    blockSpan,
+  );
+
+  SExpr levelMotive(int level) {
+    final component = blockShared[level];
+    final indices = [
+      for (var l = 0; l < level; l++) _encId(xNames[l]),
+      _encId(qNames[level]),
+      for (var l = level + 1; l < componentCount; l++) _encId(indexNames[l]),
+    ];
+    var result = _encPi(
+      motiveTagNames[level],
+      tagType,
+      domainType(indices, _encId(motiveTagNames[level])),
+    );
+    for (var l = componentCount - 1; l > level; l--) {
+      result = _encPi(indexNames[l], blockShared[l].carrier, result);
+    }
+    return _encLam(
+      qNames[level],
+      component.carrier,
+      _encLam(
+        motiveAccNames[level],
+        _encApply(_encId('Acc'), [
+          component.carrier,
+          component.relation,
+          _encId(qNames[level]),
+        ]),
+        result,
+      ),
+    );
+  }
+
+  SExpr levelAccessorType(int level) {
+    final component = blockShared[level];
+    return _encPi(
+      yNames[level],
+      component.carrier,
+      _encArrow(
+        _wfRelApply(component, _encId(yNames[level]), _encId(xNames[level])),
+        _encApply(_encId('Acc'), [
+          component.carrier,
+          component.relation,
+          _encId(yNames[level]),
+        ]),
+      ),
+    );
+  }
+
+  SExpr levelIhType(int level) {
+    final component = blockShared[level];
+    final indices = [
+      for (var l = 0; l < level; l++) _encId(xNames[l]),
+      _encId(yNames[level]),
+      for (var l = level + 1; l < componentCount; l++) _encId(indexNames[l]),
+    ];
+    var result = _encPi(
+      ihTagNames[level],
+      tagType,
+      domainType(indices, _encId(ihTagNames[level])),
+    );
+    for (var l = componentCount - 1; l > level; l--) {
+      result = _encPi(indexNames[l], blockShared[l].carrier, result);
+    }
+    return _encPi(
+      yNames[level],
+      component.carrier,
+      _encArrow(
+        _wfRelApply(component, _encId(yNames[level]), _encId(xNames[level])),
+        result,
+      ),
+    );
+  }
+
+  SExpr buildLevel(int level) {
+    final component = blockShared[level];
+    SExpr stepBody;
+    if (level == componentCount - 1) {
+      stepBody = _encLam(stepTagName, tagType, deepestMatch);
+    } else {
+      stepBody = _encLam(
+        indexNames[level + 1],
+        blockShared[level + 1].carrier,
+        buildLevel(level + 1),
+      );
+    }
+    var step = stepBody;
+    step = _encLam(ihNames[level], levelIhType(level), step);
+    step = _encLam(accNames[level], levelAccessorType(level), step);
+    step = _encLam(xNames[level], component.carrier, step);
+
+    final proofFn = proofFnNames[level];
+    final proofX = proofXNames[level];
+    final proofType = _encPi(
+      proofX,
+      component.carrier,
+      _encApply(_encId('Acc'), [
+        component.carrier,
+        component.relation,
+        _encId(proofX),
+      ]),
+    );
+    final wfArg = _encApply(
+      _encLam(
+        proofFn,
+        proofType,
+        _encApply(_encId(proofFn), [_encId(indexNames[level])]),
+      ),
+      [component.proof],
+    );
+    return _encApply(_encDot('Acc', 'rect'), [
+      component.carrier,
+      component.relation,
+      levelMotive(level),
+      _encId(indexNames[level]),
+      step,
+      wfArg,
+    ]);
+  }
+
+  var blockBody = buildLevel(0);
+  if (componentCount > 1) {
+    blockBody = _encApply(blockBody, [
+      for (var i = 1; i < componentCount; i++) _encId(indexNames[i]),
+    ]);
+  }
+  final blockKind = SFunKind(
+    blockName,
+    typeEnvironment.blockParams,
+    [
+      for (var i = 0; i < componentCount; i++)
+        (indexNames[i], blockShared[i].carrier),
+    ],
+    _encPi(
+      blockTagName,
+      tagType,
+      domainType([
+        for (final name in indexNames) _encId(name),
+      ], _encId(blockTagName)),
+    ),
+    blockBody,
+  );
+  DecreasesProofFailed? proofFailure(DoxaSpan span) {
+    for (final rewriter in rewriters.values) {
+      final obligation = _obligationForSpan(rewriter.callObligations, span);
+      if (obligation != null) {
+        return DecreasesProofFailed(
+          rewriter.kind.name,
+          obligation.obligation,
+          obligation.binders,
+          span,
+        );
+      }
+    }
+    return null;
+  }
+
+  final TopBinding blockBinding;
+  try {
+    blockBinding = _elabFun(
+      scratch,
+      blockSpan,
+      blockKind,
+      metas: meta,
+      recursiveBlockMembers: memberNames,
+      recursiveOwner: members.first.fun.name,
+    );
+  } on TacticFailed catch (e) {
+    final failure = proofFailure(e.span);
+    if (failure != null) throw failure;
+    rethrow;
+  } on TacticIncomplete catch (e) {
+    final failure = proofFailure(e.span);
+    if (failure != null) throw failure;
+    rethrow;
+  }
+  bindings.add(blockBinding);
+  scratch = TopEnv(
+    [...scratch.bindings, blockBinding],
+    scratch.dataDecls,
+    scratch.classRegistry,
+    scratch.namespaceBindings,
+    scratch.importState,
+  );
+
+  for (final m in members) {
+    final kind = m.fun;
+    var body = _encApply(_encId(blockName), [
+      ...typeEnvironment.wrapperArgs[kind.name]!,
+      ...kind.decreases!,
+      _encId(tagNames[kind.name]!),
+    ]);
+    body = _encApply(body, [
+      for (final p in kind.params) _encId(p.$1),
+      for (var i = 0; i < componentCount; i++) _encId('refl'),
     ]);
     final wrapperKind = SFunKind(
       kind.name,
@@ -17858,12 +18530,14 @@ final class _MutualMemberEncoding {
   final SFunKind kind;
   final TypedMeasure typed;
   final _WfComponent component;
+  final List<_WfComponent> components;
   final String tag;
 
   const _MutualMemberEncoding({
     required this.kind,
     required this.typed,
     required this.component,
+    required this.components,
     required this.tag,
   });
 }
@@ -20080,6 +20754,16 @@ final class _GeneralWfEncodingRewriter {
       }
     }
     final rewrittenArgs = [for (final arg in valueArgs) _walk(arg, state)];
+    if (components.length > 1) {
+      return _walkMutualTupleApp(
+        callee,
+        rewrittenTypeArgs,
+        rewrittenArgs,
+        state,
+        span,
+        callIndex,
+      );
+    }
 
     final measureNames = _surfaceNames(callee.component.measureExpr);
     for (final tp in callee.kind.typeParams) {
@@ -20186,6 +20870,153 @@ final class _GeneralWfEncodingRewriter {
     ]);
     result = _encApply(result, rewrittenArgs);
     return _encApply(result, [_encId('refl')]);
+  }
+
+  SExpr _walkMutualTupleApp(
+    _MutualMemberEncoding callee,
+    List<SExpr> rewrittenTypeArgs,
+    List<SExpr> rewrittenArgs,
+    _WfState state,
+    DoxaSpan span,
+    int callIndex,
+  ) {
+    for (final component in callee.components) {
+      final measureNames = _surfaceNames(component.measureExpr);
+      for (final tp in callee.kind.typeParams) {
+        if (tp.isImplicit && measureNames.contains(tp.name)) {
+          throw DecreasesUnsupportedMeasure(
+            kind.name,
+            'a mutual measure that depends on an implicit type parameter '
+            'of `${callee.kind.name}` is not supported',
+            component.measureExpr.span,
+          );
+        }
+      }
+    }
+    final paramSubst = <String, SExpr>{
+      for (var i = 0; i < callee.kind.params.length; i++)
+        callee.kind.params[i].$1: rewrittenArgs[i],
+    };
+    final explicitTypeParams = [
+      for (final tp in callee.kind.typeParams)
+        if (!tp.isImplicit) tp,
+    ];
+    for (var i = 0; i < explicitTypeParams.length; i++) {
+      paramSubst[explicitTypeParams[i].name] = rewrittenTypeArgs[i];
+    }
+    final currentSubst = <String, SExpr>{
+      for (final p in paramNames) p: state.current[p]!,
+    };
+    final callMeasures = [
+      for (final component in callee.components)
+        _substSurfaceFree(component.measureExpr, paramSubst),
+    ];
+    final currentMeasures = [
+      for (final component in components)
+        _substSurfaceFree(component.measureExpr, currentSubst),
+    ];
+    int? decreased;
+    for (var i = 0; i < components.length; i++) {
+      if (!_sameSurface(callMeasures[i], currentMeasures[i])) {
+        decreased = i;
+        break;
+      }
+    }
+    if (decreased == null) {
+      throw DecreasesNotDecreasing(
+        kind.name,
+        [
+          for (final component in components)
+            _measureText(component.measureExpr),
+        ],
+        'the call keeps every measure component equal',
+        span,
+      );
+    }
+    final d = decreased;
+    final comp = components[d];
+    final baseObligation = _wfObligationText(
+      comp,
+      callMeasures[d],
+      currentMeasures[d],
+    );
+    final obligationText =
+        proofBlock == null || _proofIsLabelled
+            ? 'call_$callIndex: $baseObligation'
+            : baseObligation;
+    final binders = state.availableBinders.toList()..sort();
+    final callSpan = _proofSpanForCall(callIndex, span);
+    _callObligationsByIndex[callIndex] = _CallObligation(
+      obligationText,
+      binders,
+      callSpan,
+    );
+
+    SExpr proofSource;
+    if (proofBlock == null) {
+      final callerMeasure = comp.measureExpr.kind;
+      final ancestorParam =
+          callerMeasure is SIdentKind ? callerMeasure.name : null;
+      final auto = _autoNatProof(
+        comp,
+        callMeasures[d],
+        currentMeasures[d],
+        state,
+        rewrittenArgs,
+        measureExpr: callee.components[d].measureExpr,
+        measureParamNames: [for (final p in callee.kind.params) p.$1],
+        ancestorParam: ancestorParam,
+      );
+      if (auto == null) {
+        throw DecreasesProofFailed(kind.name, obligationText, binders, span);
+      }
+      proofSource = auto;
+    } else {
+      proofSource = _proofExprForCall(callIndex);
+    }
+    var proofAtBase = proofSource;
+    var baseSubst = <String, SExpr>{
+      for (final p in paramNames) p: state.current[p]!,
+    };
+    if (state.branchEqs.isNotEmpty && !state.eqBinderRefined) {
+      final transportedBranch = _transportAcrossBranchEqs(
+        comp,
+        callMeasures[d],
+        proofAtBase,
+        state,
+      );
+      proofAtBase = transportedBranch.proof;
+      baseSubst = transportedBranch.baseMap;
+    }
+    final baseCurrentMeasure = _substSurfaceFree(comp.measureExpr, baseSubst);
+    final transported = _transportRelationProof(
+      comp,
+      callMeasures[d],
+      proofAtBase,
+      baseCurrentMeasure,
+      _encId(eqNames[d]),
+    );
+    final earlierEqs = [
+      for (var l = 0; l < d; l++)
+        state.branchEqs.isNotEmpty && !state.eqBinderRefined
+            ? _transportEqualityAcrossBranchEqs(
+              components[l],
+              _encId(eqNames[l]),
+              state,
+            )
+            : _encId(eqNames[l]),
+    ];
+    var result = _encApply(_encId(ihNames[d]), [callMeasures[d], transported]);
+    for (var l = d + 1; l < components.length; l++) {
+      result = _encApply(result, [callMeasures[l]]);
+    }
+    result = _encApply(result, [_encId(callee.tag)]);
+    result = _encApply(result, rewrittenArgs);
+    result = _encApply(result, [
+      ...earlierEqs,
+      for (var l = d; l < components.length; l++) _encId('refl'),
+    ]);
+    return result;
   }
 
   bool _isSelfHead(SExpr head, _WfState state) {

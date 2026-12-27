@@ -2004,34 +2004,39 @@ val remainder: Eq Nat (modGuard five two) (succ zero) := refl (succ zero)
 ### Measured mutual recursion
 
 A `fun ... and ...` block is measured when every member has a `decreases`
-clause. Each member has one measure component over its own value-parameter
-telescope. Nat-default measures use `(ltRel, natWf)`; explicit measures use a
-shared `using (R, W)` pair. The carrier, relation, and well-foundedness proof
-must agree by definitional equality. Mixed measured and structural members are
-rejected with `DecreasesInMutualBlock`, and a member with both `{struct}` and
-`decreases` is rejected with `DecreasesWithStruct`.
+clause. Each member supplies one measure expression per component over its own
+value-parameter and type-parameter telescope. All members have the same
+component count. Nat-default measures use `(ltRel, natWf)`; explicit measures
+use one shared `using (R, W)` pair per position. For each position, the carrier,
+relation, and well-foundedness proof must agree by definitional equality. Mixed
+measured and structural members are rejected with `DecreasesInMutualBlock`, and
+a member with both `{struct}` and `decreases` is rejected with
+`DecreasesWithStruct`.
 
-Every self and cross-member call must prove
-`R (mu_callee at call arguments) (mu_caller at current parameters)` in the
-caller's local context. There is no unchanged-parameter exception. Named
-`decreasing_by` arms and automatic Nat descent use the existing single-measure
-rules, including nested call arguments and shadowing.
+Every self and cross-member call is compared in component order in the caller's
+local context. The first differing component must satisfy its relation; earlier
+components have equality proofs, and later components are unrestricted. Equal
+tuples are rejected with `DecreasesNotDecreasing`. Named `decreasing_by` arms
+and automatic Nat descent use the existing measure rules, including nested call
+arguments, shadowing, and branch-equation transport.
 
 The elaborator generates a tag inductive, a domain family, and one block
-function containing a shared `Acc.rect` recursion. Each member wrapper fixes
-its tag and applies the block function. These generated declarations are
-ordinary terms with null core recursion metadata. The wrapper's semantic
-encoding is `mutual-wf`, and evaluation uses ordinary reduction without a
-member-level `VFun` guard. Structural blocks without `decreases` keep their
+function. A single component uses one shared `Acc.rect` recursion; a shared
+tuple uses nested `Acc.rect` levels over the component carriers and relations.
+Each member wrapper fixes its tag and applies the block with its measure tuple,
+value arguments, and reflexive equality/index arguments. These generated
+declarations are ordinary terms with null core recursion metadata. The wrapper's
+semantic encoding is `mutual-wf`, and evaluation uses ordinary reduction without
+a member-level `VFun` guard. Structural blocks without `decreases` keep their
 existing guarded evaluation and unchanged-edge DAG rule.
 
 Members may have different type-parameter telescopes. The encoder
 alpha-renames them to a positional block telescope and pads unused positions
 with `Nat`. Level-parameterized members and calls that change the block's
 current type instantiation are rejected with `DecreasesUnsupportedMeasure`;
-incompatible type-parameter kinds at one position are also rejected. Tuple and
-multi-component shared relations are also rejected; shared lexicographic
-tuples are T4.2. Instance-helper migration remains T5.
+incompatible type-parameter kinds at one position are also rejected. T4.2
+shared lexicographic tuples are delivered. Instance-helper migration remains
+T5, and item 1 for mutual `data` telescopes remains open.
 
 ### Lexicographic measures
 
@@ -2121,10 +2126,10 @@ fallback is removed for ordinary `fun` definitions: every measured definition
 either encodes with a non-null `encoding` or fails with a named diagnostic
 before body elaboration. Structural recursion and instance-method measured
 helpers keep their guarded paths. Recursion-aware `auto`/`omega` is delivered
-in T3. T4.1 shared single-component measured mutual blocks are delivered;
-T4.2 lexicographic tuples and instance-method measured helper migration (T5)
-remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9;
-independent-checker recursion verification is item 12.
+in T3. T4.1 single-component and T4.2 shared lexicographic measured mutual
+blocks are delivered; instance-method measured helper migration (T5) and item 1
+remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5, 9, and the
+item-1 entry; independent-checker recursion verification is item 12.
 
 ---
 

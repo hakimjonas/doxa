@@ -1,0 +1,22 @@
+// Generated tuple helpers and binders avoid every member-local name.
+import "../../../../doxa_stdlib/lib/stdlib/nat.doxa"
+
+import "../../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+val _mutual_a_b__tag: Nat := zero
+
+val _mutual_a_b__domain: Nat := zero
+
+val _mutual_a_b__block: Nat := zero
+
+fun a(__wf_x: Nat, __wf_eq: Nat): Nat decreases (__wf_x, __wf_eq) := match __wf_x {
+  case zero => __wf_eq
+  case succ __wf_x_ => ((__wf_index: Nat) => b __wf_x_ __wf_eq) zero
+} and b(__wf_x: Nat, __wf_eq: Nat): Nat decreases (__wf_x, __wf_eq) := match __wf_x {
+  case zero => __wf_eq
+  case succ __wf_x_ => ((__wf_index: Nat) => a __wf_x_ __wf_eq) zero
+}
+
+val two: Nat := succ (succ zero)
+
+val result: Eq Nat (a two zero) zero := refl zero
