@@ -23,6 +23,7 @@ final class _Command {
   final List<String> arguments;
   final String workingDirectory;
   final String? shellScript;
+  final String? concurrentGroup;
 
   const _Command({
     required this.label,
@@ -30,6 +31,7 @@ final class _Command {
     required this.arguments,
     required this.workingDirectory,
     this.shellScript,
+    this.concurrentGroup,
   });
 
   factory _Command.dart(
@@ -41,6 +43,33 @@ final class _Command {
     executable: 'dart',
     arguments: arguments,
     workingDirectory: workingDirectory,
+  );
+
+  factory _Command.exe(
+    String label,
+    String executable,
+    List<String> arguments,
+    String workingDirectory,
+  ) => _Command(
+    label: label,
+    executable: executable,
+    arguments: arguments,
+    workingDirectory: workingDirectory,
+  );
+
+  factory _Command.shard(int index, int shards, int concurrency) => _Command(
+    label: 'tooling-tests-shard-$index',
+    executable: 'dart',
+    arguments: [
+      'test',
+      '--total-shards',
+      '$shards',
+      '--shard-index',
+      '$index',
+      '--concurrency=$concurrency',
+    ],
+    workingDirectory: 'doxa_tooling',
+    concurrentGroup: 'tooling-tests',
   );
 
   factory _Command.shell(
@@ -94,6 +123,7 @@ final class _Result {
 Future<void> main(List<String> arguments) async {
   var profile = '';
   var concurrency = 1;
+  var shards = 1;
   var json = false;
   var dryRun = false;
   var help = false;
@@ -114,10 +144,18 @@ Future<void> main(List<String> arguments) async {
         } else {
           concurrency = int.tryParse(arguments[++i]) ?? 0;
         }
+      case '--shards':
+        if (i + 1 >= arguments.length) {
+          error = '--shards needs a positive integer';
+        } else {
+          shards = int.tryParse(arguments[++i]) ?? 0;
+        }
       default:
         if (argument.startsWith('--concurrency=')) {
           concurrency =
               int.tryParse(argument.substring('--concurrency='.length)) ?? 0;
+        } else if (argument.startsWith('--shards=')) {
+          shards = int.tryParse(argument.substring('--shards='.length)) ?? 0;
         } else if (argument.startsWith('-')) {
           error = 'unknown option: $argument';
         } else if (profile.isEmpty) {
@@ -133,8 +171,13 @@ Future<void> main(List<String> arguments) async {
     _printHelp();
     return;
   }
-  if (error != null || concurrency < 1) {
-    stderr.writeln(error ?? '--concurrency needs a positive integer');
+  if (error != null || concurrency < 1 || shards < 1) {
+    stderr.writeln(
+      error ??
+          (concurrency < 1
+              ? '--concurrency needs a positive integer'
+              : '--shards needs a positive integer'),
+    );
     stderr.writeln('Run with --help for usage.');
     exitCode = 2;
     return;
@@ -152,7 +195,7 @@ Future<void> main(List<String> arguments) async {
   final temporary = Directory.systemTemp.createTempSync('doxa-agent-gate-');
   var preserveTemporary = false;
   try {
-    final commands = _commandsFor(profile, concurrency, temporary.path);
+    final commands = _commandsFor(profile, concurrency, shards, temporary.path);
     if (dryRun) {
       if (json) {
         stdout.writeln(
@@ -180,41 +223,50 @@ Future<void> main(List<String> arguments) async {
     }
 
     final results = <_Result>[];
-    for (final command in commands) {
-      if (!json) {
-        stdout.writeln('[${command.label}] ${command.command}');
-      }
-      final result = await _run(command, root, temporary);
-      results.add(result);
-      if (!json) {
-        if (result.exitCode == 0) {
-          stdout.writeln('[${command.label}] ok (${result.durationMs} ms)');
-        } else {
-          stderr.writeln(
-            '[${command.label}] failed with exit code ${result.exitCode}',
-          );
-          if (result.failureOutput != null) {
-            stderr.writeln(result.failureOutput);
-          }
-          if (result.outputFile != null) {
-            stderr.writeln('Full output: ${result.outputFile}');
-          }
+    for (var i = 0; i < commands.length;) {
+      final command = commands[i];
+      final group = <_Command>[command];
+      final concurrentGroup = command.concurrentGroup;
+      if (concurrentGroup != null) {
+        while (i + group.length < commands.length &&
+            commands[i + group.length].concurrentGroup == concurrentGroup) {
+          group.add(commands[i + group.length]);
         }
       }
-      if (result.outputFile != null) preserveTemporary = true;
-      if (result.exitCode != 0) {
+
+      if (!json) {
+        for (final item in group) {
+          stdout.writeln('[${item.label}] ${item.command}');
+        }
+      }
+      final groupResults =
+          group.length == 1
+              ? <_Result>[await _run(command, root, temporary)]
+              : await Future.wait(
+                group.map((item) => _run(item, root, temporary)),
+              );
+      final failures =
+          groupResults.where((result) => result.exitCode != 0).toList();
+      for (final result in groupResults) {
+        results.add(result);
+        if (!json) _printResult(result);
+        if (result.outputFile != null) preserveTemporary = true;
+      }
+      if (failures.isNotEmpty) {
+        final failure = failures.first;
         if (json) {
           stdout.writeln(
             jsonEncode({
               'profile': profile,
               'commands': [for (final item in results) item.toJson()],
-              'exitCode': result.exitCode,
+              'exitCode': failure.exitCode,
             }),
           );
         }
-        exitCode = result.exitCode;
+        exitCode = failure.exitCode;
         return;
       }
+      i += group.length;
     }
     if (json) {
       stdout.writeln(
@@ -228,6 +280,22 @@ Future<void> main(List<String> arguments) async {
   } finally {
     if (!preserveTemporary && temporary.existsSync()) {
       temporary.deleteSync(recursive: true);
+    }
+  }
+}
+
+void _printResult(_Result result) {
+  if (result.exitCode == 0) {
+    stdout.writeln('[${result.command.label}] ok (${result.durationMs} ms)');
+  } else {
+    stderr.writeln(
+      '[${result.command.label}] failed with exit code ${result.exitCode}',
+    );
+    if (result.failureOutput != null) {
+      stderr.writeln(result.failureOutput);
+    }
+    if (result.outputFile != null) {
+      stderr.writeln('Full output: ${result.outputFile}');
     }
   }
 }
@@ -292,23 +360,45 @@ Future<_Result> _run(
   }
 }
 
-List<_Command> _commandsFor(String profile, int concurrency, String temporary) {
+List<_Command> _commandsFor(
+  String profile,
+  int concurrency,
+  int shards,
+  String temporary,
+) {
+  final doxaExecutable = '$temporary/doxa';
+  final checkerExecutable = '$temporary/doxa_checker';
   switch (profile) {
     case 'fast':
       return _fastCommands();
     case 'kernel':
-      return _kernelCommands(concurrency);
+      return [
+        _compileDoxa(temporary),
+        ..._kernelCommands(concurrency, doxaExecutable),
+      ];
     case 'tooling':
-      return _toolingCommands(concurrency);
+      return _toolingCommands(concurrency, shards);
     case 'canonical':
-      return _canonicalCommands(concurrency, temporary);
+      return _canonicalCommands(
+        concurrency,
+        temporary,
+        doxaExecutable,
+        checkerExecutable,
+      );
     case 'full':
       return [
         ..._fastCommands(),
-        ..._kernelCommands(concurrency),
-        ..._toolingCommands(concurrency),
+        _compileDoxa(temporary),
+        ..._kernelCommands(concurrency, doxaExecutable),
+        ..._toolingCommands(concurrency, shards),
         _test('stdlib-tests', 'doxa_stdlib', concurrency),
-        ..._canonicalCommands(concurrency, temporary),
+        ..._canonicalCommands(
+          concurrency,
+          temporary,
+          doxaExecutable,
+          checkerExecutable,
+          compileDoxa: false,
+        ),
       ];
     default:
       throw ArgumentError.value(profile, 'profile');
@@ -324,15 +414,18 @@ List<_Command> _fastCommands() => [
   _Command.dart('format-check', ['format', '--set-exit-if-changed', '.'], '.'),
 ];
 
-List<_Command> _kernelCommands(int concurrency) => [
-  ..._keyDoxaChecks(),
-  _formatLoop(),
+List<_Command> _kernelCommands(int concurrency, String doxaExecutable) => [
+  ..._keyDoxaChecks(doxaExecutable),
+  _formatLoop(doxaExecutable),
   _test('kernel-tests', 'doxa', concurrency),
 ];
 
-List<_Command> _toolingCommands(int concurrency) => [
+List<_Command> _toolingCommands(int concurrency, int shards) => [
   _Command.dart('checker-pub-get', ['pub', 'get'], 'doxa_checker'),
-  _test('tooling-tests', 'doxa_tooling', concurrency),
+  if (shards == 1)
+    _test('tooling-tests', 'doxa_tooling', concurrency)
+  else
+    for (var i = 0; i < shards; i++) _Command.shard(i, shards, concurrency),
   _test(
     'doc-blocks',
     'doxa_tooling',
@@ -341,19 +434,22 @@ List<_Command> _toolingCommands(int concurrency) => [
   ),
 ];
 
-List<_Command> _canonicalCommands(int concurrency, String temporary) => [
+List<_Command> _canonicalCommands(
+  int concurrency,
+  String temporary,
+  String doxaExecutable,
+  String checkerExecutable, {
+  bool compileDoxa = true,
+}) => [
   _Command.dart('checker-pub-get', ['pub', 'get'], 'doxa_checker'),
-  _Command.dart('export-rational', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  if (compileDoxa) _compileDoxa(temporary),
+  _Command.exe('export-rational', doxaExecutable, [
     'export',
     '--out',
     '$temporary/rational',
     'doxa_stdlib/lib/stdlib/rational.doxa',
   ], '.'),
-  _Command.dart('audit-rational', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('audit-rational', doxaExecutable, [
     'audit',
     '--export',
     '$temporary/rational/export.json',
@@ -363,18 +459,14 @@ List<_Command> _canonicalCommands(int concurrency, String temporary) => [
     '$temporary/rational/trust.json',
     '--strict',
   ], '.'),
-  _Command.dart('trust-rational', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('trust-rational', doxaExecutable, [
     'trust',
     '--export',
     '$temporary/rational/export.json',
     '--verify',
     'docs/trust/rational-v1.json',
   ], '.'),
-  _Command.dart('export-stdlib', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('export-stdlib', doxaExecutable, [
     'export',
     '--out',
     '$temporary/stdlib',
@@ -382,9 +474,7 @@ List<_Command> _canonicalCommands(int concurrency, String temporary) => [
     'stdlib',
     'doxa_stdlib/lib/stdlib',
   ], '.'),
-  _Command.dart('audit-stdlib', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('audit-stdlib', doxaExecutable, [
     'audit',
     '--export',
     '$temporary/stdlib/export.json',
@@ -394,18 +484,14 @@ List<_Command> _canonicalCommands(int concurrency, String temporary) => [
     '$temporary/stdlib/trust.json',
     '--strict',
   ], '.'),
-  _Command.dart('trust-stdlib', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('trust-stdlib', doxaExecutable, [
     'trust',
     '--export',
     '$temporary/stdlib/export.json',
     '--verify',
     'docs/trust/stdlib.json',
   ], '.'),
-  _Command.dart('compare-statements', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('compare-statements', doxaExecutable, [
     'compare',
     '--spec',
     'doxa_stdlib/lib/spec/statements.doxa',
@@ -415,9 +501,7 @@ List<_Command> _canonicalCommands(int concurrency, String temporary) => [
     'docs/statement-hashes.json',
     '--strict',
   ], '.'),
-  _Command.dart('review-cli', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('review-cli', doxaExecutable, [
     'review',
     '--json',
     'doxa_tooling/test/fixtures/review_fixture.doxa',
@@ -441,17 +525,14 @@ List<_Command> _canonicalCommands(int concurrency, String temporary) => [
     paths: ['test/package_manifest_test.dart', 'test/trust_manifest_test.dart'],
   ),
   _test('checker-tests', 'doxa_checker', concurrency),
-  _Command.dart('check-rational', [
-    'run',
-    'bin/doxa_checker.dart',
+  _compileChecker(temporary),
+  _Command.exe('check-rational', checkerExecutable, [
     '--export',
     '$temporary/rational/export.json',
     '--root',
     '..',
   ], 'doxa_checker'),
-  _Command.dart('check-stdlib', [
-    'run',
-    'bin/doxa_checker.dart',
+  _Command.exe('check-stdlib', checkerExecutable, [
     '--export',
     '$temporary/stdlib/export.json',
     '--root',
@@ -459,7 +540,21 @@ List<_Command> _canonicalCommands(int concurrency, String temporary) => [
   ], 'doxa_checker'),
 ];
 
-List<_Command> _keyDoxaChecks() => [
+_Command _compileDoxa(String temporary) => _Command.dart('compile-doxa-cli', [
+  'compile',
+  'exe',
+  'doxa_tooling/bin/doxa.dart',
+  '-o',
+  '$temporary/doxa',
+], '.');
+
+_Command _compileChecker(String temporary) => _Command.dart(
+  'compile-checker-cli',
+  ['compile', 'exe', 'bin/doxa_checker.dart', '-o', '$temporary/doxa_checker'],
+  'doxa_checker',
+);
+
+List<_Command> _keyDoxaChecks(String doxaExecutable) => [
   for (final name in [
     'nat',
     'proofs',
@@ -469,21 +564,17 @@ List<_Command> _keyDoxaChecks() => [
     'eqbInstances',
     'algebra',
   ])
-    _Command.dart('check-$name', [
-      'run',
-      'doxa_tooling/bin/doxa.dart',
+    _Command.exe('check-$name', doxaExecutable, [
       'check',
       'doxa_stdlib/lib/stdlib/$name.doxa',
     ], '.'),
-  _Command.dart('check-statements', [
-    'run',
-    'doxa_tooling/bin/doxa.dart',
+  _Command.exe('check-statements', doxaExecutable, [
     'check',
     'doxa_stdlib/lib/spec/statements.doxa',
   ], '.'),
 ];
 
-_Command _formatLoop() => _Command.shell(
+_Command _formatLoop(String doxaExecutable) => _Command.shell(
   'format-doxa',
   r'''
 for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/lib/spec \
@@ -491,9 +582,9 @@ for f in $(find doxa_stdlib/lib/stdlib doxa_stdlib/lib/spec \
   -name '*.doxa' -type f \
   ! -path 'doxa_tooling/test/programs/negative/block_no_result.doxa' \
   ! -path 'doxa_tooling/test/programs/negative/parse_error.doxa'); do
-  dart run doxa_tooling/bin/doxa.dart fmt --check "$f" || exit 1
+  @DOXA_EXECUTABLE@ fmt --check "$f" || exit 1
 done
-'''.trim(),
+'''.trim().replaceFirst('@DOXA_EXECUTABLE@', _quote(doxaExecutable)),
   '.',
 );
 
@@ -531,6 +622,9 @@ void _printHelp() {
   stdout.writeln('Options:');
   stdout.writeln(
     '  --concurrency N  Test concurrency; default 1 for local VM stability.',
+  );
+  stdout.writeln(
+    '  --shards N       Tooling test shards; default 1 (tooling and full).',
   );
   stdout.writeln('  --json           Emit one compact JSON result.');
   stdout.writeln('  --dry-run        Print commands without running them.');
