@@ -45,6 +45,43 @@ data Eq[A: Type] : A -> A -> Prop {
 }
 ''';
 
+void _expectCombinedBindings(
+  TopEnv env,
+  List<String> members,
+  List<({String name, String member, List<Term?> sorts})> expected, {
+  List<Level> levels = const <Level>[],
+  Map<String, String> prettyTypes = const <String, String>{},
+}) {
+  final block = <DataDecl>[for (final name in members) env.lookupData(name)!];
+  final branches = <String>[
+    for (final d in block)
+      for (final c in d.ctors) c.name,
+  ];
+  final levelParams = <String>[for (final d in block) ...d.levelParams];
+  expect(
+    env.bindings.where((b) => b.term is TMutualRec).map((b) => b.name).toList(),
+    expected.map((e) => e.name).toList(),
+  );
+  for (final e in expected) {
+    final binding = env.bindings.singleWhere((b) => b.name == e.name);
+    expect(
+      binding.type,
+      synthMutualRecursorType(block, e.member, e.sorts),
+      reason: e.name,
+    );
+    expect(
+      binding.term,
+      TMutualRec(members, e.member, e.sorts, branches, levels: levels),
+      reason: e.name,
+    );
+    expect(binding.span, env.lookupData(e.member)!.span, reason: e.name);
+    expect(binding.levelParams, levelParams, reason: e.name);
+    if (prettyTypes.containsKey(e.name)) {
+      expect(prettyTerm(binding.type), prettyTypes[e.name], reason: e.name);
+    }
+  }
+}
+
 void main() {
   group('parser: `data ... and data ...` produces SDataBlockKind', () {
     test('single data (no and) still parses as SDataKind', () {
@@ -1006,11 +1043,17 @@ val evenICountIota :
       _checkProgram(program);
     });
 
-    test('a block with different parameter telescopes emits no heads', () {
+    test('differing parameter telescopes emit per-member combined heads', () {
       final env = _elab('''
-data Nat : Type { zero : Nat; }
-data T[A: Type] : Type { t : T A; }
-and data F[B: Nat] : Type { f : F B; }
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data T[A: Type] : Type {
+  tbase : T A;
+  tsibling : F zero -> T A;
+}
+and data F[B: Nat] : Type {
+  fbase : F B;
+  fsibling : T Nat -> F B;
+}
 ''');
       expect(env.bindings.map((b) => b.name), [
         'Nat.rec',
@@ -1019,15 +1062,538 @@ and data F[B: Nat] : Type { f : F B; }
         'T.ind',
         'F.rec',
         'F.ind',
+        'T.F.rec',
+        'T.F.ind',
+        'F.T.rec',
+        'F.T.ind',
       ]);
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      const commonRec =
+          '(P: (A: Type) -> T A -> Type) -> (Q: (B: Nat) -> F B -> Type) -> '
+          '((A: Type) -> P A (tbase A)) -> '
+          '((A: Type) -> (_a: F zero) -> Q zero _a -> '
+          'P A (tsibling A _a)) -> ((B: Nat) -> Q B (fbase B)) -> '
+          '((B: Nat) -> (_b: T Nat) -> P Nat _b -> '
+          'Q B (fsibling B _b)) -> ';
+      const commonInd =
+          '(P: (A: Type) -> T A -> Prop) -> (Q: (B: Nat) -> F B -> Prop) -> '
+          '((A: Type) -> P A (tbase A)) -> '
+          '((A: Type) -> (_a: F zero) -> Q zero _a -> '
+          'P A (tsibling A _a)) -> ((B: Nat) -> Q B (fbase B)) -> '
+          '((B: Nat) -> (_b: T Nat) -> P Nat _b -> '
+          'Q B (fsibling B _b)) -> ';
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: recSorts),
+          (name: 'T.F.ind', member: 'T', sorts: indSorts),
+          (name: 'F.T.rec', member: 'F', sorts: recSorts),
+          (name: 'F.T.ind', member: 'F', sorts: indSorts),
+        ],
+        prettyTypes: {
+          'T.F.rec': '$commonRec(A: Type) -> (_c: T A) -> P A _c',
+          'T.F.ind': '$commonInd(A: Type) -> (_c: T A) -> P A _c',
+          'F.T.rec': '$commonRec(B: Nat) -> (_c: F B) -> Q B _c',
+          'F.T.ind': '$commonInd(B: Nat) -> (_c: F B) -> Q B _c',
+        },
+      );
+    });
+
+    test('flat differing heads resolve and reduce cross-member hypotheses', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data T[A: Type] : Type {
+  tbase : T A;
+  tsibling : F zero -> T A;
+}
+and data F[B: Nat] : Type {
+  fbase : F B;
+  fsibling : T Nat -> F B;
+}
+val tCount : (a: T Nat) -> Nat :=
+  (a: T Nat) =>
+    T.F.rec
+      ((A: Type) => (t: T A) => Nat)
+      ((B: Nat) => (f: F B) => Nat)
+      ((A: Type) => zero)
+      ((A: Type) => (f: F zero) => (ih: Nat) => succ ih)
+      ((B: Nat) => zero)
+      ((B: Nat) => (t: T Nat) => (ih: Nat) => succ ih)
+      Nat a
+val fCount : (f: F zero) -> Nat :=
+  (f: F zero) =>
+    F.T.rec
+      ((A: Type) => (t: T A) => Nat)
+      ((B: Nat) => (f: F B) => Nat)
+      ((A: Type) => zero)
+      ((A: Type) => (f: F zero) => (ih: Nat) => succ ih)
+      ((B: Nat) => zero)
+      ((B: Nat) => (t: T Nat) => (ih: Nat) => succ ih)
+      zero f
+val tIota : Eq Nat (tCount (tsibling fbase)) (succ zero) :=
+  refl (succ zero)
+val fIota : Eq Nat (fCount (fsibling tbase)) (succ zero) :=
+  refl (succ zero)
+val tSelf : (a: T Nat) -> Eq (T Nat) a a :=
+  (a: T Nat) =>
+    T.F.ind
+      ((A: Type) => (t: T A) => Eq (T A) t t)
+      ((B: Nat) => (f: F B) => Eq (F B) f f)
+      ((A: Type) => refl tbase)
+      ((A: Type) => (f: F zero) =>
+        (ih: Eq (F zero) f f) => refl (tsibling f))
+      ((B: Nat) => refl fbase)
+      ((B: Nat) => (t: T Nat) =>
+        (ih: Eq (T Nat) t t) => refl (fsibling t))
+      Nat a
+''');
+      expect(env.bindings.map((b) => b.name), contains('T.F.rec'));
+      expect(env.bindings.map((b) => b.name), contains('F.T.rec'));
+      expect(env.bindings.map((b) => b.name), contains('T.F.ind'));
+    });
+
+    test('shared telescopes with different binder names stay shared', () {
+      final env = _elab('''
+data T[X: Type] : Type { t : T X; }
+and data F[Y: Type] : Type { f : F Y; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'T.rec',
+        'T.ind',
+        'F.rec',
+        'F.ind',
+        'T.F.rec',
+        'T.F.ind',
+        'F.T.rec',
+        'F.T.ind',
+      ]);
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: recSorts),
+          (name: 'T.F.ind', member: 'T', sorts: indSorts),
+          (name: 'F.T.rec', member: 'F', sorts: recSorts),
+          (name: 'F.T.ind', member: 'F', sorts: indSorts),
+        ],
+        prettyTypes: {
+          'T.F.rec':
+              '(X: Type) -> (P: T X -> Type) -> (Q: F X -> Type) -> '
+              'P (t X) -> Q (f X) -> (_a: T X) -> P _a',
+          'F.T.rec':
+              '(X: Type) -> (P: T X -> Type) -> (Q: F X -> Type) -> '
+              'P (t X) -> Q (f X) -> (_a: F X) -> Q _a',
+        },
+      );
+    });
+
+    test('differing blocks preserve diagnostics and registration', () {
       expect(
         () => _elab('''
 data Nat : Type { zero : Nat; }
-data T[A: Type] : Type { t : T A; }
-and data F[B: Nat] : Type { f : F B; }
-val probe : T Nat := T.F.rec
+data T[A: Type] : Type {
+  tbase : T A;
+  bad : (F zero -> T A) -> T A;
+}
+and data F[B: Nat] : Type { fbase : F B; }
 '''),
-        throwsA(isA<UnresolvedName>().having((e) => e.name, 'name', 'T.F.rec')),
+        throwsA(isA<PositivityViolation>()),
+      );
+      expect(
+        () => _elab('''
+data Nat : Type { zero : Nat; }
+data T[A: Type] : F zero -> Type {
+  tmk : (x: F zero) -> T A x;
+}
+and data F[B: Nat] : T Nat -> Type {
+  fmk : (x: T Nat) -> F B x;
+}
+'''),
+        throwsA(isA<MutualHeaderCycle>()),
+      );
+      final env = _elabAndCheck('''
+data Nat : Type { zero : Nat; }
+data T[A: Type] : Type { tbase : T A; }
+and data F[B: Nat] : Type { fbase : F B; }
+''');
+      expect(env.dataDecls.map((d) => d.name), ['Nat', 'T', 'F']);
+      expect(
+        env.bindings.map((b) => b.name),
+        containsAll(['T.rec', 'F.rec', 'T.F.rec', 'F.T.rec']),
+      );
+    });
+    test('three differing members include dependent parameters and reduce', () {
+      const block = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data A[X: Type] : Type {
+  a0 : A X;
+  a1 : B zero -> A X;
+}
+and data B[Y: Nat] : Type {
+  b0 : B Y;
+  b1 : C Nat ((x: Nat) => Nat) -> B Y;
+}
+and data C[X: Type, F: X -> Type] : Type {
+  c0 : C X F;
+  c1 : A Nat -> C X F;
+}
+''';
+      final env = _elab(block);
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'A.rec',
+        'A.ind',
+        'B.rec',
+        'B.ind',
+        'C.rec',
+        'C.ind',
+        'A.B.C.rec',
+        'A.B.C.ind',
+        'B.A.C.rec',
+        'B.A.C.ind',
+        'C.A.B.rec',
+        'C.A.B.ind',
+      ]);
+      final recSorts = <Term?>[null, null, null];
+      final indSorts = <Term?>[const TProp(), const TProp(), const TProp()];
+      _expectCombinedBindings(
+        env,
+        ['A', 'B', 'C'],
+        [
+          (name: 'A.B.C.rec', member: 'A', sorts: recSorts),
+          (name: 'A.B.C.ind', member: 'A', sorts: indSorts),
+          (name: 'B.A.C.rec', member: 'B', sorts: recSorts),
+          (name: 'B.A.C.ind', member: 'B', sorts: indSorts),
+          (name: 'C.A.B.rec', member: 'C', sorts: recSorts),
+          (name: 'C.A.B.ind', member: 'C', sorts: indSorts),
+        ],
+      );
+      final printed = prettyTerm(
+        env.bindings.singleWhere((b) => b.name == 'A.B.C.rec').type,
+      );
+      expect(
+        printed,
+        contains('(R: (X: Type) -> (F: X -> Type) -> C X F -> Type)'),
+      );
+      expect(printed, contains('P Nat'));
+      expect(printed, contains('R X F'));
+
+      _checkProgram('''
+$_eq
+$block
+val aSize : (a: A Nat) -> Nat :=
+  (a: A Nat) =>
+    A.B.C.rec
+      ((X: Type) => (a: A X) => Nat)
+      ((Y: Nat) => (b: B Y) => Nat)
+      ((X: Type) => (F: X -> Type) => (c: C X F) => Nat)
+      ((X: Type) => zero)
+      ((X: Type) => (b: B zero) => (ih: Nat) => succ ih)
+      ((Y: Nat) => zero)
+      ((Y: Nat) => (c: C Nat ((x: Nat) => Nat)) =>
+        (ih: Nat) => succ ih)
+      ((X: Type) => (F: X -> Type) => zero)
+      ((X: Type) => (F: X -> Type) => (a: A Nat) =>
+        (ih: Nat) => succ ih)
+      Nat a
+val aIota : Eq Nat (aSize (a1 b0)) (succ zero) :=
+  refl (succ zero)
+''');
+    });
+
+    test('repeated base parameters use the sibling telescope', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data T[A: Type] : Type {
+  tmk : (n: Nat) -> F n n -> T A;
+}
+and data F[B: Nat, C: Nat] : Type { fmk : F B C; }
+val tCount : (a: T Nat) -> Nat :=
+  (a: T Nat) =>
+    T.F.rec
+      ((A: Type) => (t: T A) => Nat)
+      ((B: Nat) => (C: Nat) => (f: F B C) => Nat)
+      ((A: Type) => (n: Nat) => (f: F n n) =>
+        (ih: Nat) => succ ih)
+      ((B: Nat) => (C: Nat) => zero)
+      Nat a
+val tIota : Eq Nat (tCount (tmk zero fmk)) (succ zero) :=
+  refl (succ zero)
+''');
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: recSorts),
+          (name: 'T.F.ind', member: 'T', sorts: indSorts),
+          (name: 'F.T.rec', member: 'F', sorts: recSorts),
+          (name: 'F.T.ind', member: 'F', sorts: indSorts),
+        ],
+      );
+      final printed = prettyTerm(
+        env.bindings.singleWhere((b) => b.name == 'T.F.rec').type,
+      );
+      expect(printed, contains('(_a: F n n) -> Q n n _a'));
+    });
+
+    test('indexed differing heads preserve parameter and index scopes', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data T[A: Type] : A -> Type {
+  tbase : (x: A) -> T A x;
+  tsibling : (x: A) -> (n: Nat) -> F zero n -> T A x;
+}
+and data F[B: Nat] : Nat -> Type {
+  fbase : (n: Nat) -> F B n;
+  fsibling : (n: Nat) -> T Nat n -> F B n;
+}
+val tCount : (t: T Nat zero) -> Nat :=
+  (t: T Nat zero) =>
+    T.F.rec
+      ((A: Type) => (x: A) => (t: T A x) => Nat)
+      ((B: Nat) => (n: Nat) => (f: F B n) => Nat)
+      ((A: Type) => (x: A) => zero)
+      ((A: Type) => (x: A) => (n: Nat) => (f: F zero n) =>
+        (ih: Nat) => succ ih)
+      ((B: Nat) => (n: Nat) => zero)
+      ((B: Nat) => (n: Nat) => (t: T Nat n) =>
+        (ih: Nat) => succ ih)
+      Nat zero t
+val fCount : (f: F zero zero) -> Nat :=
+  (f: F zero zero) =>
+    F.T.rec
+      ((A: Type) => (x: A) => (t: T A x) => Nat)
+      ((B: Nat) => (n: Nat) => (f: F B n) => Nat)
+      ((A: Type) => (x: A) => zero)
+      ((A: Type) => (x: A) => (n: Nat) => (f: F zero n) =>
+        (ih: Nat) => succ ih)
+      ((B: Nat) => (n: Nat) => zero)
+      ((B: Nat) => (n: Nat) => (t: T Nat n) =>
+        (ih: Nat) => succ ih)
+      zero zero f
+val tIota : Eq Nat (tCount (tsibling zero zero (fbase zero))) (succ zero) :=
+  refl (succ zero)
+val fIota : Eq Nat (fCount (fsibling zero (tbase zero))) (succ zero) :=
+  refl (succ zero)
+''');
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: recSorts),
+          (name: 'T.F.ind', member: 'T', sorts: indSorts),
+          (name: 'F.T.rec', member: 'F', sorts: recSorts),
+          (name: 'F.T.ind', member: 'F', sorts: indSorts),
+        ],
+      );
+      final printed = prettyTerm(
+        env.bindings.singleWhere((b) => b.name == 'T.F.rec').type,
+      );
+      expect(printed, contains('Q zero n'));
+      expect(printed, contains('P Nat n'));
+    });
+
+    test('an empty parameter telescope keeps per-member binders', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data T : Type {
+  tbase : T;
+  tsibling : F zero -> T;
+}
+and data F[B: Nat] : Type {
+  fbase : F B;
+  fsibling : T -> F B;
+}
+val tCount : (t: T) -> Nat :=
+  (t: T) =>
+    T.F.rec
+      ((t: T) => Nat)
+      ((B: Nat) => (f: F B) => Nat)
+      zero
+      ((f: F zero) => (ih: Nat) => succ ih)
+      ((B: Nat) => zero)
+      ((B: Nat) => (t: T) => (ih: Nat) => succ ih)
+      t
+val tIota : Eq Nat (tCount (tsibling fbase)) (succ zero) :=
+  refl (succ zero)
+''');
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: recSorts),
+          (name: 'T.F.ind', member: 'T', sorts: indSorts),
+          (name: 'F.T.rec', member: 'F', sorts: recSorts),
+          (name: 'F.T.ind', member: 'F', sorts: indSorts),
+        ],
+      );
+      final printed = prettyTerm(
+        env.bindings.singleWhere((b) => b.name == 'T.F.rec').type,
+      );
+      expect(printed, contains('(P: T -> Type)'));
+      expect(printed, contains('P tbase'));
+    });
+    test('a differing Type and Prop block emits only combined rec heads', () {
+      final env = _elab('''
+data Nat : Type { zero : Nat; }
+data T[A: Type] : Type { t : T A; }
+and data F[B: Nat] : Prop { f : F B; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'T.rec',
+        'T.ind',
+        'F.rec',
+        'F.rect',
+        'T.F.rec',
+        'F.T.rec',
+      ]);
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: const [null, null]),
+          (name: 'F.T.rec', member: 'F', sorts: const [null, null]),
+        ],
+      );
+    });
+
+    test('differing Prop blocks emit rec and rect with Type 0 motives', () {
+      final env = _elab('''
+data Nat : Type { zero : Nat; }
+data P[A: Type] : Prop {
+  psibling : Q zero -> P A;
+}
+and data Q[B: Nat] : Prop { qbase : Q B; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'P.rec',
+        'P.rect',
+        'Q.rec',
+        'Q.rect',
+        'P.Q.rec',
+        'P.Q.rect',
+        'Q.P.rec',
+        'Q.P.rect',
+      ]);
+      const type0 = TType(LLevel(0));
+      _expectCombinedBindings(
+        env,
+        ['P', 'Q'],
+        [
+          (name: 'P.Q.rec', member: 'P', sorts: const [null, null]),
+          (name: 'P.Q.rect', member: 'P', sorts: <Term?>[type0, type0]),
+          (name: 'Q.P.rec', member: 'Q', sorts: const [null, null]),
+          (name: 'Q.P.rect', member: 'Q', sorts: <Term?>[type0, type0]),
+        ],
+      );
+    });
+
+    test('differing Prop rect heads resolve and reduce', () {
+      final env = _checkProgram('''
+$_eq
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data P[A: Type] : Prop {
+  psibling : Q zero -> P A;
+}
+and data Q[B: Nat] : Prop { qbase : Q B; }
+val pRect : (p: P Nat) -> Nat :=
+  (p: P Nat) =>
+    P.Q.rect
+      ((A: Type) => (p: P A) => Nat)
+      ((B: Nat) => (q: Q B) => Nat)
+      ((A: Type) => (q: Q zero) => (ih: Nat) => zero)
+      ((B: Nat) => zero)
+      Nat p
+val qRect : (q: Q zero) -> Nat :=
+  (q: Q zero) =>
+    Q.P.rect
+      ((A: Type) => (p: P A) => Nat)
+      ((B: Nat) => (q: Q B) => Nat)
+      ((A: Type) => (q: Q zero) => (ih: Nat) => zero)
+      ((B: Nat) => zero)
+      zero q
+val qZero : Q zero := qbase
+val pValue : P Nat := psibling qZero
+val pIota : Eq Nat (pRect pValue) zero := refl zero
+val qIota : Eq Nat (qRect qZero) zero := refl zero
+''');
+      expect(env.bindings.map((b) => b.name), contains('P.Q.rect'));
+      expect(env.bindings.map((b) => b.name), contains('Q.P.rect'));
+    });
+
+    test('a differing SProp block emits only combined rec heads', () {
+      final env = _elab('''
+data Nat : Type { zero : Nat; }
+data P[A: Type] : SProp { p : P A; }
+and data Q[B: Nat] : SProp { q : Q B; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'P.rec',
+        'Q.rec',
+        'P.Q.rec',
+        'Q.P.rec',
+      ]);
+      _expectCombinedBindings(
+        env,
+        ['P', 'Q'],
+        [
+          (name: 'P.Q.rec', member: 'P', sorts: const [null, null]),
+          (name: 'Q.P.rec', member: 'Q', sorts: const [null, null]),
+        ],
+      );
+    });
+
+    test('differing heads concatenate member level parameters', () {
+      final env = _elab('''
+data Nat : Type { zero : Nat; }
+data T.{u}[A: Type (u)] : Type (u) { t : T A; }
+and data F.{v}[B: Nat] : Type (v) { f : F B; }
+''');
+      expect(env.bindings.map((b) => b.name), [
+        'Nat.rec',
+        'Nat.ind',
+        'T.rec',
+        'T.ind',
+        'F.rec',
+        'F.ind',
+        'T.F.rec',
+        'T.F.ind',
+        'F.T.rec',
+        'F.T.ind',
+      ]);
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      _expectCombinedBindings(
+        env,
+        ['T', 'F'],
+        [
+          (name: 'T.F.rec', member: 'T', sorts: recSorts),
+          (name: 'T.F.ind', member: 'T', sorts: indSorts),
+          (name: 'F.T.rec', member: 'F', sorts: recSorts),
+          (name: 'F.T.ind', member: 'F', sorts: indSorts),
+        ],
+        levels: const [LVar(0), LVar(1)],
       );
     });
   });

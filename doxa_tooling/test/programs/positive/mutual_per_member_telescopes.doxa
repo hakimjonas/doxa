@@ -1,0 +1,38 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data T[A: Type]: Type {
+  tbase: T A;
+  tsibling: F zero -> T A;
+} and data F[B: Nat]: Type {
+  fbase: F B;
+  fsibling: T Nat -> F B;
+}
+
+val tCount: (a: T Nat) -> Nat :=
+  (a: T Nat) => T.F.rec
+    ((A: Type) => (t: T A) => Nat)
+    ((B: Nat) => (f: F B) => Nat)
+    ((A: Type) => zero)
+    ((A: Type) => (f: F zero) => (ih: Nat) => succ ih)
+    ((B: Nat) => zero)
+    ((B: Nat) => (t: T Nat) => (ih: Nat) => succ ih)
+    Nat
+    a
+
+val fCount: (f: F zero) -> Nat :=
+  (f: F zero) => F.T.rec
+    ((A: Type) => (t: T A) => Nat)
+    ((B: Nat) => (f: F B) => Nat)
+    ((A: Type) => zero)
+    ((A: Type) => (f: F zero) => (ih: Nat) => succ ih)
+    ((B: Nat) => zero)
+    ((B: Nat) => (t: T Nat) => (ih: Nat) => succ ih)
+    zero
+    f
+
+val tIota: Eq Nat (tCount (tsibling fbase)) (succ zero) := refl (succ zero)
+
+val fIota: Eq Nat (fCount (fsibling tbase)) (succ zero) := refl (succ zero)

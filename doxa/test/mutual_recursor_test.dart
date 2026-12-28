@@ -967,9 +967,9 @@ and data E2 : Nat -> Type {
   });
 
   group('per-member parameter form', () {
-    // Surface binding names, flat resolution, `doxa check` definitions using
-    // combined heads, and .rec/.ind/.rect emission remain increment 2 work.
-    // Export records and independent-checker behavior remain increment 3.
+    // Surface emission and resolution are covered in
+    // `doxa_tooling/test/mutual_data_test.dart` by this increment. Export
+    // records and independent-checker behavior remain increment 3 work.
     // These tests build TMutualRec directly and do not add skipped tests.
     const basicProgram = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
@@ -1920,7 +1920,7 @@ and data F[B: Nat] : T Nat -> Type {
       );
     });
 
-    test('valid differing blocks register data without combined bindings', () {
+    test('valid differing blocks register data and emit combined heads', () {
       final env = _elabAndCheck('''
 data Nat : Type { zero : Nat; }
 data T[A: Type] : Type { tbase : T A; }
@@ -1934,9 +1934,35 @@ and data F[B: Nat] : Type { fbase : F B; }
         'T.ind',
         'F.rec',
         'F.ind',
+        'T.F.rec',
+        'T.F.ind',
+        'F.T.rec',
+        'F.T.ind',
       ]);
-      expect(env.bindings.map((b) => b.name), isNot(contains('T.F.rec')));
-      expect(env.bindings.map((b) => b.name), isNot(contains('F.T.rec')));
+      final block = <DataDecl>[env.lookupData('T')!, env.lookupData('F')!];
+      final recSorts = <Term?>[null, null];
+      final indSorts = <Term?>[const TProp(), const TProp()];
+      for (final entry in [
+        ('T.F.rec', 'T', recSorts),
+        ('T.F.ind', 'T', indSorts),
+        ('F.T.rec', 'F', recSorts),
+        ('F.T.ind', 'F', indSorts),
+      ]) {
+        final binding = env.bindings.firstWhere((b) => b.name == entry.$1);
+        expect(
+          binding.type,
+          synthMutualRecursorType(block, entry.$2, entry.$3),
+        );
+        expect(
+          binding.term,
+          TMutualRec(
+            <String>['T', 'F'],
+            entry.$2,
+            entry.$3,
+            <String>['tbase', 'fbase'],
+          ),
+        );
+      }
     });
   });
 }

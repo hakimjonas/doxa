@@ -10620,10 +10620,9 @@ DeclResult _elabDecl(
         // diagnostics on a recursor cite its own data.
         for (final d in dataDecls)
           ..._makeRecBindings(topEnv, d, d.span, block: dataDecls),
-        // Combined block heads follow the per-member bindings. They
-        // are emitted only for the first slice (two members, no
-        // parameters, no indices); every other block keeps just the
-        // per-member heads above.
+        // Combined block heads follow the per-member bindings. The
+        // kernel predicate selects the shared or per-member parameter
+        // form for both shapes.
         ..._makeBlockRecBindings(topEnv, dataDecls),
       ];
       return (
@@ -27289,12 +27288,10 @@ List<TopBinding> _makeRecBindings(
 
 /// Build the combined block-recursor bindings for a mutual data block.
 ///
-/// Supported shape: two or more members sharing one parameter telescope,
-/// with a per-member index telescope. A block whose members have different
-/// parameter telescopes gets no combined heads; its per-member
-/// `T.rec`/`T.ind`/`T.rect` bindings remain. That shape is a surface
-/// decision for the owner, not a per-member parameter form. See
-/// `docs/MUTUAL_RECURSOR_DESIGN.md`.
+/// Supported shapes: two or more members with either a shared parameter
+/// telescope or per-member parameter telescopes. The kernel predicate in
+/// [synthMutualRecursorType] selects the form for the whole block. Each
+/// member retains its own index telescope.
 ///
 /// For each member, with `<suffix>` the member name followed by the
 /// other member names in block order:
@@ -27315,18 +27312,6 @@ List<TopBinding> _makeRecBindings(
 /// eliminated member's span.
 List<TopBinding> _makeBlockRecBindings(TopEnv env, List<DataDecl> block) {
   if (block.length < 2) return const <TopBinding>[];
-  final shared = block.first;
-  for (final d in block.skip(1)) {
-    if (d.params.length != shared.params.length) {
-      return const <TopBinding>[];
-    }
-    for (var i = 0; i < shared.params.length; i++) {
-      if (d.params[i].type != shared.params[i].type) {
-        return const <TopBinding>[];
-      }
-    }
-  }
-
   final members = <String>[for (final d in block) d.name];
   final branches = <String>[
     for (final d in block)
