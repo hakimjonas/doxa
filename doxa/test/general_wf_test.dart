@@ -1024,4 +1024,363 @@ impl C[Color] {
       expect(helper.recArity, isNull);
     });
   });
+
+  group('instance tuple and lexicographic measures', () {
+    test('a plain two-parameter tuple uses the lexicographic encoder', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass Lex[A: Type] {
+  fun f(m: Nat, n: Nat): Nat;
+}
+impl Lex[Nat] {
+  fun f(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+    case zero => match n {
+      case zero => zero
+      case succ n_ => Lex.f m n_
+    }
+    case succ m_ => Lex.f m_ n
+  };
+}
+fun via[A: Lex](m: Nat, n: Nat): Nat := f m n
+val r : Eq Nat (via Nat zero (succ zero)) zero := refl zero
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'lexicographic-tuple');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
+      expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+    });
+
+    test('reordered, later, and three-component tuples use the general '
+        'lexicographic encoder', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass Reorder[A: Type] {
+  fun f(x: A, n: Nat, m: Nat): A;
+}
+impl Reorder[Nat] {
+  fun f(x: Nat, n: Nat, m: Nat): Nat decreases (n, m) := match m {
+    case zero => x
+    case succ m_ => Reorder.f x n m_
+  };
+}
+val rr : Eq Nat (Reorder.f zero zero (succ zero)) zero := refl zero
+
+typeclass Later[A: Type] {
+  fun f(x: A, m: Nat, n: Nat): A;
+}
+impl Later[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat): Nat decreases (m, n) := match n {
+    case zero => x
+    case succ n_ => Later.f x m n_
+  };
+}
+val rl : Eq Nat (Later.f zero zero (succ zero)) zero := refl zero
+
+typeclass Three[A: Type] {
+  fun f(x: A, m: Nat, n: Nat, p: Nat): A;
+}
+impl Three[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat, p: Nat): Nat decreases (m, n, p) := match m {
+    case zero => match n {
+      case zero => match p {
+        case zero => x
+        case succ p_ => Three.f x m n p_
+      }
+      case succ n_ => Three.f x m n_ p
+    }
+    case succ m_ => Three.f x m_ n p
+  };
+}
+val rt1 : Eq Nat (Three.f zero zero zero (succ zero)) zero := refl zero
+val rt2 : Eq Nat (Three.f zero zero (succ zero) zero) zero := refl zero
+val rt3 : Eq Nat (Three.f zero (succ zero) zero zero) zero := refl zero
+''');
+
+      final helpers =
+          env.bindings
+              .where((binding) => binding.instanceHelperMethod == 'f')
+              .toList();
+      expect(helpers, hasLength(3));
+      for (final helper in helpers) {
+        expect(helper.terminationEncoding, 'well-founded');
+        expect(helper.recDecreasingArg, isNull);
+        expect(helper.recArity, isNull);
+      }
+      for (final name in ['rr', 'rl', 'rt1', 'rt2', 'rt3']) {
+        expect(env.bindings.any((binding) => binding.name == name), isTrue);
+      }
+    });
+
+    test('explicit mixed-carrier tuples reduce through the shared encoder', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+data Color: Type { red: Color; blue: Color; }
+fun colorRel(a: Color, b: Color): Prop := No
+fun colorWf(x: Color): Acc Color colorRel x := match x {
+  case red => accIntro red ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+  case blue => accIntro blue ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+}
+typeclass Mixed[A: Type] {
+  fun f(c: Color, n: Nat): A;
+}
+impl Mixed[Color] {
+  fun f(c: Color, n: Nat): Color
+    decreases (c, n)
+    using (colorRel, colorWf), (ltRel, natWf) := match n {
+    case zero => c
+    case succ n_ => Mixed.f c n_
+  };
+}
+fun viaMixed[A: Mixed](c: Color, n: Nat): A := f c n
+val r : Eq Color (viaMixed Color red (succ zero)) red := refl red
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
+      expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+    });
+
+    test('named tuple arms cover first, middle, and last decreases', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass Named[A: Type] {
+  fun f(x: A, m: Nat, n: Nat, p: Nat): A;
+}
+impl Named[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat, p: Nat): Nat
+    decreases (m, n, p)
+    decreasing_by {
+      call_1 => exact ltSucc p_
+      | call_2 => exact ltSucc n_
+      | call_3 => exact ltSucc m_
+    } := match m {
+    case zero => match n {
+      case zero => match p {
+        case zero => x
+        case succ p_ => Named.f x m n p_
+      }
+      case succ n_ => Named.f x m n_ p
+    }
+    case succ m_ => Named.f x m_ n p
+  };
+}
+val r1 : Eq Nat (Named.f zero zero zero (succ zero)) zero := refl zero
+val r2 : Eq Nat (Named.f zero zero (succ zero) zero) zero := refl zero
+val r3 : Eq Nat (Named.f zero (succ zero) zero zero) zero := refl zero
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
+      for (final name in ['r1', 'r2', 'r3']) {
+        expect(env.bindings.any((binding) => binding.name == name), isTrue);
+      }
+    });
+
+    test('instance binders and fresh names reach tuple clauses', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+fun rel[A: Type](x: Nat, y: Nat): Prop := No
+typeclass D[A: Type] {
+  fun wf(x: Nat): Acc Nat (rel[A]) x;
+}
+typeclass C[A: Type] {
+  fun f(x: A, m: Nat, n: Nat, h: No): A;
+}
+impl [__wf_x: D] C[__wf_x] {
+  fun f(x: __wf_x, m: Nat, n: Nat, h: No): __wf_x
+    decreases (m, n)
+    using (rel[__wf_x], ((x: Nat) => wf x)), (ltRel, natWf)
+    decreasing_by { exact h } := match m {
+    case zero => x
+    case succ m_ => C.f x m_ n h
+  };
+}
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(helper.type, isA<TPi>());
+      expect((helper.type as TPi).name, '__wf_x');
+      expect((helper.type as TPi).codomain, isA<TPi>());
+      expect(((helper.type as TPi).codomain as TPi).name, startsWith('inst_'));
+      expect(helper.term, isA<TLam>());
+      expect((helper.term as TLam).name, '__wf_x');
+    });
+
+    test('a same-named top-level measure occurrence stays non-recursive', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(x: Nat): Nat := x
+typeclass C[A: Type] {
+  fun f(x: A, m: Nat, n: Nat): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat): Nat
+    decreases (m, f n)
+    using (ltRel, natWf), (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => x
+    case succ n_ => C.f (f x) m n_
+  };
+}
+val r : Eq Nat (C.f zero zero (succ zero)) zero := refl zero
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+    });
+
+    test('a same-named top-level relation stays outside tuple obligations', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+fun f(a: Nat, b: Nat): Prop := No
+fun fWf(x: Nat): Acc Nat f x := match x {
+  case zero => accIntro zero ((y: Nat) => (h: No) =>
+    No.rec ((_: No) => Acc Nat f y) h)
+  case succ n => accIntro (succ n) ((y: Nat) => (h: No) =>
+    No.rec ((_: No) => Acc Nat f y) h)
+}
+typeclass C[A: Type] {
+  fun f(x: A, m: Nat, n: Nat): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat): Nat
+    decreases (m, n)
+    using (f, fWf), (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => x
+    case succ n_ => C.f x m n_
+  };
+}
+val r : Eq Nat (C.f zero zero (succ zero)) zero := refl zero
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+    });
+
+    test('a same-named top-level proof stays outside tuple obligations', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(n: Nat): Lt n (succ n) := ltSucc n
+typeclass C[A: Type] {
+  fun f(x: A, m: Nat, n: Nat): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat): Nat
+    decreases (m, n)
+    decreasing_by { exact f n_ } := match n {
+    case zero => x
+    case succ n_ => C.f x m n_
+  };
+}
+val r : Eq Nat (C.f zero zero (succ zero)) zero := refl zero
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+    });
+
+    test('plain tuple encoders distinguish same-named non-self calls', () {
+      final inOrder = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(x: Nat): Nat := x
+typeclass Lex[A: Type] {
+  fun f(m: Nat, n: Nat): Nat;
+}
+impl Lex[Nat] {
+  fun f(m: Nat, n: Nat): Nat decreases (m, n) := match n {
+    case zero => f m
+    case succ n_ => Lex.f m n_
+  };
+}
+fun via[A: Lex](m: Nat, n: Nat): Nat := Lex.f m n
+val r : Eq Nat (via Nat zero (succ zero)) zero := refl zero
+''');
+      final general = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(x: Nat): Nat := x
+typeclass C[A: Type] {
+  fun f(x: A, m: Nat, n: Nat): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat): Nat decreases (m, n) := match n {
+    case zero => f x
+    case succ n_ => C.f (f x) m n_
+  };
+}
+val r : Eq Nat (C.f zero zero (succ zero)) zero := refl zero
+''');
+      for (final env in [inOrder, general]) {
+        final helper = env.bindings.firstWhere(
+          (binding) => binding.instanceHelperMethod == 'f',
+        );
+        expect(helper.recDecreasingArg, isNull);
+        expect(helper.recArity, isNull);
+        expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+      }
+    });
+
+    test('a self-reference in a tuple measure keeps a named diagnostic', () {
+      expect(
+        () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type] {
+  fun f(x: A, m: Nat, n: Nat): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat): Nat
+    decreases (C.f x m n, n)
+    using (ltRel, natWf), (ltRel, natWf) := x;
+}
+'''),
+        throwsA(
+          isA<DecreasesUnsupportedMeasure>().having(
+            (e) => e.reason,
+            'reason',
+            contains('references block member'),
+          ),
+        ),
+      );
+    });
+  });
 }

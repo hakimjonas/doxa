@@ -136,13 +136,13 @@ metavariables and rejects unsupported or unresolved carrier term and level
 forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
 `Type` or a constant level. T4.1 single-component and T4.2 shared
 lexicographic measured mutual blocks are delivered. T5.1 explicit-form
-instance single-component measured helper migration is delivered; plain
-single-component Nat methods without `using` or `decreasing_by` retain their
-legacy guarded path. T5.2 tuple migration and item 1 for mutual `data`
-telescopes remain open.
+instance single-component measured helper migration is delivered. T5.2 extends
+the shared encoding to plain single-component Nat and tuple or lexicographic
+instance measures; item 1 for mutual `data` telescopes remains open.
 Recursion-aware `auto`/`omega` (T3) is delivered and the ordinary top-level
-`fun` guarded measured fallback is gone; the plain instance-method path
-remains guarded.
+`fun` guarded measured fallback is gone. Accepted recursive instance-method
+measured helpers use encoded paths; structural recursion keeps its guarded
+path.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeLexFun`,
 `_encodeGeneralLexFun`, `_encodeGeneralWfFun`,
@@ -177,10 +177,10 @@ without `decreases` keep their existing rule. Different member type-parameter
 telescopes are alpha-renamed to a positional block telescope with `Nat` padding
 for unused positions. Level-parameterized members, incompatible type-parameter
 kinds, and changed type instantiations are rejected with
-`DecreasesUnsupportedMeasure`. T5.1 explicit-form instance single-component measured helper
-migration is delivered; plain single-component Nat methods without either
-explicit clause retain their legacy guarded path. T5.2 tuple migration and
-item 1 for mutual `data` telescopes remain open.
+`DecreasesUnsupportedMeasure`. T5.1 explicit-form instance single-component
+measured helper migration is delivered. T5.2 extends the shared encoding to
+plain single-component Nat and tuple or lexicographic instance measures; item
+1 for mutual `data` telescopes remains open.
 
 Anchors: [`SPEC.md`](../SPEC.md) structural and lexicographic recursion
 sections; `doxa_tooling/test/wf_recursion_test.dart`.
@@ -212,11 +212,11 @@ that uses its hypothesis keeps the original hypothesis type, calls through the
 hypothesis are named obligations, and a method that also recurses on a
 constructor binder is rejected with `DecreasesUnsupportedMeasure`.
 Recursion-aware `auto`/`omega` (T3) is delivered. T4.1 single-component and
-T4.2 shared lexicographic measured mutual blocks are delivered. T5.1
-routes only single-component instance measures with explicit `using` or
-explicit `decreasing_by` through the shared encoder; plain single-component
-Nat methods without either clause retain their legacy guarded path. T5.2
-tuple migration and item 1 for mutual `data` telescopes remain open.
+T4.2 shared lexicographic measured mutual blocks are delivered. T5.1 routes
+explicit single-component instance measures through the shared encoder. T5.2
+routes plain single-component Nat and tuple or lexicographic instance measures
+through the shared encoders as well; item 1 for mutual `data` telescopes remains
+open.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
 `_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,
@@ -588,17 +588,17 @@ keep identical elaborated terms, binding order, and export bytes. The
 statement lock, audit results, and independent-checker results are unchanged.
 Increment 9 (T5.1) adds recorded instance-method clause resolution, carries
 instance `implBinders` through typed-measure checking and shared encoding, and
-routes only single-component `decreases` measures with explicit `using (R, W)`
+routes single-component `decreases` measures with explicit `using (R, W)`
 pairs or explicit `decreasing_by` obligations through the shared encoder.
-Encoded helpers export `well-founded` semantic records with null core
-recursion metadata; structural, non-recursive, plain single-component Nat
-methods without either explicit clause, and accepted lexicographic-tuple
-behavior stay on their existing paths. Explicit-form failures, including a
-missing termination library, are rethrown and do not fall back to the legacy
-path. The increment-8 rejection above is superseded only for these explicit
-single-component forms. T5.2 tuple migration remains open.
-The remaining typeclass limits are explicit priority syntax or ordered
-fallback and the T5.2 tuple migration.
+T5.2 records resolution in `decreases` expressions as well and extends the
+shared encoders to plain single-component Nat and tuple or lexicographic
+measures. Accepted recursive instance-method measured helpers export their
+shared encoding with null core recursion metadata. Structural recursion keeps
+its guarded path, and non-recursive methods keep their existing lowering.
+Failures, including a missing termination library, produce named diagnostics
+and do not fall back to the legacy path. The increment-8 rejection above is
+superseded for these measured forms.
+The remaining typeclass limit is explicit priority syntax or ordered fallback.
 Tests: `doxa/test/recursive_instance_test.dart`,
 `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
@@ -697,9 +697,8 @@ readability, then human-facing product work, with dependencies noted.
    and closed instance targets, general parent instantiation, specificity-based
    overlap resolution (with explicit priority syntax and ordered fallback out of
    scope), cycle-aware search with a configurable backstop, dependency-order
-   resolution, and recursive instance methods are delivered (increments 1-9);
-   the remaining agreed typeclass limits are explicit priority syntax or
-   ordered fallback and the T5.2 instance tuple migration.
+   resolution, and recursive instance methods are delivered; the remaining
+   agreed typeclass limit is explicit priority syntax or ordered fallback.
    The track depends on item 2 for constraints and unification and improves
    library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic
