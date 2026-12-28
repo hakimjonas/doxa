@@ -389,7 +389,8 @@ Implemented coverage is pinned by the following tests and fixtures:
 | Tree/Forest and Pi-chain arguments | The same kernel and tooling tests check multiple cross hypotheses and the repeated Pi chain. |
 | Indexed and shared-parameter blocks | The extended-shape groups in both test files check per-member index telescopes and shared parameters. |
 | Three or more members | The extended-shape groups check one combined head per member and reduction at each head. |
-| Per-member path | Both test files pin `T.rec`, `T.ind`, `T.rect`, terms, and family-match lowering. |
+| Per-member path | `doxa/test/mutual_recursor_test.dart` and `doxa_tooling/test/mutual_data_test.dart` pin the per-member `T.rec` and `T.ind` types, terms, and iota. |
+| Family match and `T.rect` | `doxa_tooling/test/mutual_data_test.dart` pins `T.rect` and family-match lowering. |
 | Export fixture | `doxa_tooling/test/export_test.dart`, test `the mutual-block fixture matches its export`, checks `doxa_tooling/test/fixtures/export/mutual_block.export.json`. |
 | Independent checker | `doxa_checker/test/checker_test.dart`, tests `the mutual-block fixture checks` and `the checker agrees with the kernel on the block type and iota`, checks `doxa_checker/test/fixtures/mutual_block.export.json`. |
 | Different telescopes | `doxa_tooling/test/mutual_data_test.dart`, test `a block with different parameter telescopes emits no heads`, checks the current skip and unresolved combined name. |
@@ -435,8 +436,8 @@ fixed.
 - `doxa_tooling/lib/src/export.dart`: `blocksByKey`, `_blockRecursor`,
   `_mutualRecursor`, and `_inductiveRecord`.
 - `doxa_checker/lib/src/checker.dart`: `_inferMutualRec`,
-  `mutualRecursorType`, `_buildMutualRecursor`, `_mutualMethodType`, and
-  `_mutualRecursorIHs`. `doxa_checker/lib/src/value.dart`: `_forceMutualRec`,
+  `mutualRecursorType`, `_buildMutualRecursor`, and `_mutualMethodType`.
+  `doxa_checker/lib/src/value.dart`: `_forceMutualRec`,
   `_mutualRecursorIHs`, `_buildMutualFunctionIH`, and `NMutualRec`.
   `doxa_checker/lib/src/artifact.dart`: artifact blocks and `mutualRecursor`
   decoding. `doxa_checker/lib/src/env.dart`: `DataDecl`.
