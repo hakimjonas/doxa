@@ -290,13 +290,13 @@ derived parent dictionary, local dictionaries, multi-parameter classes,
 default method bodies, postponed typeclass obligations, dependency-order
 resolution for later parent classes, impl classes, and direct parent instances,
 and recursive instance methods with class-scope method resolution, local
-dictionary precedence, standard structural checks and guarded legacy
-`decreases` paths, internal helper lowering, and T5.1 shared encoding for
-single-component instance measures with explicit `using (R, W)` clauses and
-named `decreasing_by` obligations. Plain single-component Nat methods without
-either explicit clause retain the legacy guarded path. The current method's own bare
-name defers to an existing top-level binding; `Class.method` forces
-self-recursion. T5.2 tuple and lexicographic migration remains open.
+dictionary precedence, standard structural checks, internal helper lowering,
+and T5.1/T5.2 shared encoding for plain single-component, tuple or
+lexicographic, explicit `using (R, W)`, and named `decreasing_by` measures.
+Accepted recursive instance-method measured helpers use encoded terms and
+ordinary reduction; structural recursion keeps its guarded path. The current
+method's own bare name defers to an existing top-level binding; `Class.method`
+forces self-recursion.
 A dictionary goal
 whose class target still contains an unsolved term metavariable waits in the
 postponed-constraint store with a placeholder dictionary meta, retries when
@@ -505,12 +505,12 @@ declarations and `mutual-wf` metadata. Recursion-aware `auto` and `omega` are
 delivered in T3: they are allowed in recursive `by` and `decreasing_by` blocks
 when the generated proof term contains no block-member reference, and are
 rejected with `RecursionInTacticBlock` otherwise.
-T5.1 delivers shared encoding for instance single-component helpers with
-explicit `using` or `decreasing_by`; plain methods without either explicit
-clause retain their legacy guarded path. The remaining broader termination
-direction agreed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 keeps
-T5.2 tuple and lexicographic migration and item 1 for mutual `data` telescopes
-as planned work, not delivered.
+T5.1 and T5.2 deliver shared encoding for recursive instance-method measured
+helpers, including plain single-component Nat and tuple or lexicographic
+forms. Unsupported forms produce named diagnostics without the legacy guarded
+fallback. The remaining broader termination direction agreed in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 keeps item 1 for mutual
+`data` telescopes as planned work, not delivered.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review

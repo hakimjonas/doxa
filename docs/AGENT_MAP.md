@@ -1,8 +1,8 @@
 # Agent invariant map
 
-Verified against commit `0fe64e3653919e112cd91f5f3a24299a5a5a3b99` (the
-slice baseline). T5.1 extends the kernel paths below; symbol names are the
-stable anchors when line numbers move.
+Verified against commit `5a6ba750ad79942362f29cdaa7007993e230f962` (the
+T5.1 base). T5.2 extends the kernel paths below; symbol names are the stable
+anchors when line numbers move.
 
 ## Termination routing and pre-binding
 
@@ -23,9 +23,11 @@ stable anchors when line numbers move.
   declaration scope with instance context binders, type parameters, value
   parameters, and constraints; the relation/proof scope omits value
   parameters. Branch scopes record shadowing and index equations. T5.1 passes
-  the instance `implBinders` and helper bindings through this scope and the
-  shared well-founded encoder for explicit `using` or `decreasing_by` forms;
-  plain methods without either clause retain the legacy guarded path.
+  the instance `implBinders` and helper bindings through this scope for explicit
+  `using` or `decreasing_by` forms. T5.2 passes them through the shared typed-
+  measure and encoding paths for plain single-component Nat and tuple or
+  lexicographic measures as well. Accepted measured helpers have null core
+  recursion metadata; structural methods keep their guarded path.
 - `SFunKind` is the source declaration shape. `contextBinders` in
   `_buildFunBody` and `_buildFunBodyFromFieldType` are instance `implBinders`:
   they are pushed for name resolution but omitted from the emitted method
@@ -45,12 +47,12 @@ stable anchors when line numbers move.
 - `_normalizeInstanceSelfExpr` and `_normalizeInstanceMethodKind` rename
   non-self occurrences for the termination walkers. The normalized `SFunKind`
   is walker input, not valid encoding input.
-  `_recordInstanceMethodClauseResolution` records resolution in `using` and
-  `decreasing_by` expressions.
-  `_instanceAnalysisExpr` applies normalization only to individual walker
-  expressions; `_checkTypedMeasure` and `_encodeGeneralWfFun` receive the
-  original `SFunKind`. `_GeneralWfEncodingRewriter` uses the recorded spans
-  when it rewrites the original method. `_elabImpl` keeps the original method
+  `_recordInstanceMethodClauseResolution` records resolution in `decreases`,
+  `using`, and `decreasing_by` expressions. `_instanceAnalysisExpr` applies
+  normalization only to individual walker expressions; `_checkTypedMeasure`
+  and `_encodeGeneralWfFun` receive the original `SFunKind`. The measured,
+  lexicographic, and general well-founded rewriters use the recorded spans
+  when they rewrite the original method. `_elabImpl` keeps the original method
   for `_buildFunBodyFromFieldType` and helper lowering.
 - Tests: `doxa/test/recursive_instance_test.dart`,
   `doxa/test/parameterised_instance_test.dart`,
@@ -61,10 +63,11 @@ stable anchors when line numbers move.
 
 - `_WfFresh.fresh` appends `_` until the name is unused and records the result.
   `_freshSurfaceName` computes against a supplied set; callers add the result
-  when they allocate more than one name. Measured-mutual `freshDeclaration`
-  uses `_2`, `_3`, and later suffixes in a shared `usedNames` set. `_elabImpl`
-  reserves helper names against bindings, data, constructors, and the instance
-  name.
+  when they allocate more than one name. Measured instance encoders include
+  instance context binders in their fresh-name sets. Measured-mutual
+  `freshDeclaration` uses `_2`, `_3`, and later suffixes in a shared `usedNames`
+  set. `_elabImpl` reserves helper names against bindings, data, constructors,
+  and the instance name.
 - Tests and fixtures: `doxa/test/measured_mutual_test.dart`,
   `doxa_tooling/test/measured_mutual_test.dart`,
   `doxa_tooling/test/programs/positive/measured_mutual_collision.doxa`,
@@ -124,10 +127,12 @@ stable anchors when line numbers move.
 ## Export, trust, audit, comparator, and review
 
 - T5.1 single-component instance helpers with explicit `using` or
-  `decreasing_by` use the shared `well-founded` encoding with null core
-  recursion metadata and no recursion group. Plain methods without either
-  clause keep legacy guarded recursion metadata and their recursion group;
-  the export test checks both paths, the instance dictionary link, and the
+  `decreasing_by` use the shared `well-founded` encoding. T5.2 extends the
+  shared `acc-rect`, `lexicographic-tuple`, and `well-founded` encodings to
+  plain single-component Nat and tuple or lexicographic measures. Accepted
+  measured helpers have null core recursion metadata and no recursion group;
+  structural guarded helpers keep their existing metadata and group. The
+  export tests check the encoded metadata, instance dictionary link, and
   independent checker.
 - `doxa_tooling/lib/src/export.dart`: `exportRootPaths` and
   `expandExportRootPaths` sort roots and include the import closure.

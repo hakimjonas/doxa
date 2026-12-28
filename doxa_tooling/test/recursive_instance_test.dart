@@ -87,7 +87,62 @@ impl C[Nat] {
     case succ n_ => C.f x n_
   };
 }
-val r : Eq Nat zero zero := C.f zero zero
+''';
+
+const _tupleMeasureProgram = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass Single[A: Type] {
+  fun f(m: Nat): Nat;
+}
+impl Single[Nat] {
+  fun f(m: Nat): Nat decreases (m) := match m {
+    case zero => zero
+    case succ m_ => Single.f m_
+  };
+}
+typeclass Lex[A: Type] {
+  fun f(m: Nat, n: Nat): Nat;
+}
+impl Lex[Nat] {
+  fun f(m: Nat, n: Nat): Nat decreases (m, n) := match m {
+    case zero => match n {
+      case zero => zero
+      case succ n_ => Lex.f m n_
+    }
+    case succ m_ => Lex.f m_ n
+  };
+}
+fun viaSingle[A: Single](m: Nat): Nat := Single.f m
+fun viaLex[A: Lex](m: Nat, n: Nat): Nat := Lex.f m n
+val single : Eq Nat (viaSingle Nat (succ zero)) zero := refl zero
+val lex : Eq Nat (viaLex Nat zero (succ zero)) zero := refl zero
+''';
+
+const _tupleNamedProgram = '''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass Named[A: Type] {
+  fun f(x: A, m: Nat, n: Nat, p: Nat): A;
+}
+impl Named[Nat] {
+  fun f(x: Nat, m: Nat, n: Nat, p: Nat): Nat
+    decreases (m, n, p)
+    decreasing_by {
+      call_1 => exact ltSucc p_
+      | call_2 => exact ltSucc n_
+      | call_3 => exact ltSucc m_
+    } := match m {
+    case zero => match n {
+      case zero => match p {
+        case zero => x
+        case succ p_ => Named.f x m n p_
+      }
+      case succ n_ => Named.f x m n_ p
+    }
+    case succ m_ => Named.f x m_ n p
+  };
+}
 ''';
 
 Map<String, Object?> _json(String text) =>
@@ -516,59 +571,26 @@ impl [A: Eqb] Eqb[List A] {
     });
   });
 
-  group('single-component instance measures in tooling', () {
-    test('plain Prop results keep legacy export metadata with and without '
-        'the termination library', () {
+  group('instance measured helpers in tooling', () {
+    test('plain Prop results keep a named result-sort diagnostic with and '
+        'without the termination library', () {
       final withoutLibrary = _plainPropProgram.replaceFirst(
         _plainPropLibrary,
         '',
       );
       expect(withoutLibrary, isNot(contains('fun natRel')));
-      final sources = [withoutLibrary, _plainPropProgram];
-      for (var i = 0; i < sources.length; i++) {
-        final source = sources[i];
-        final dir = Directory.systemTemp.createTempSync('doxa-plain-export-');
-        addTearDown(() => dir.deleteSync(recursive: true));
-        final file = File('${dir.path}/plain.doxa')..writeAsStringSync(source);
-        final module = moduleIdForPath(file.path);
-        final result = exportFragment(
-          root: SourceFile(filename: file.path, text: source),
-          allowedModules: {module, preludeModuleId},
-          fragmentName: 'plain-$i',
-          outDir: dir,
-          write: false,
+      for (final source in [withoutLibrary, _plainPropProgram]) {
+        final output = checkSourceOutput(source, filename: 'plain.doxa');
+        final errors = switch (output) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected a result-sort failure'),
+        };
+        expect(errors, hasLength(1));
+        expect(errors.single.kind, 'decreases_unsupported_measure');
+        expect(
+          errors.single.details?['reason'],
+          contains('result type does not fit the Type 0 Acc.rect motive'),
         );
-        final artifact = _json(result.text);
-        final semantic =
-            (artifact['semantic']! as Map<String, Object?>)['declarations']
-                as List;
-        final helper = semantic.cast<Map<String, Object?>>().firstWhere(
-          (declaration) => declaration['id'] == '$module/_impl_C_Nat__f',
-        );
-        final recursion = helper['recursion']! as Map<String, Object?>;
-        expect(recursion['form'], 'decreases');
-        expect(recursion['encoding'], isNull);
-        expect(recursion['group'], isNotNull);
-        expect(recursion['decreasingArg'], 1);
-        expect(recursion['arity'], 2);
-
-        final coreDeclarations =
-            (artifact['core']! as Map<String, Object?>)['declarations'] as List;
-        final coreHelper = coreDeclarations
-            .cast<Map<String, Object?>>()
-            .firstWhere(
-              (declaration) => declaration['id'] == '$module/_impl_C_Nat__f',
-            );
-        expect(coreHelper['recursion'], {
-          'group': recursion['group'],
-          'decreasingArg': 1,
-          'arity': 2,
-        });
-        final value = semantic.cast<Map<String, Object?>>().firstWhere(
-          (declaration) => declaration['id'] == '$module/r',
-        );
-        final display = value['display']! as Map<String, Object?>;
-        expect(display['normalForm'], contains('C.f'));
       }
     });
 
@@ -624,6 +646,72 @@ impl [A: Eqb] Eqb[List A] {
       expect(coreHelper['recursion'], isNull);
       expect(coreHelper['body'], isNotNull);
       expect(jsonEncode(coreHelper), isNot(contains('__instance_nonself_')));
+
+      final exportPath = '${dir.path}/export.json';
+      File(exportPath).writeAsStringSync(result.text);
+      final checked = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa_checker.dart',
+        '--export',
+        exportPath,
+      ], workingDirectory: '../doxa_checker');
+      expect(checked.exitCode, 0, reason: '${checked.stderr}');
+      expect(checked.stdout as String, contains('doxa_checker: OK'));
+    });
+
+    test('plain single and tuple instance helpers export encoded metadata '
+        'and pass the independent checker', () async {
+      final dir = Directory.systemTemp.createTempSync('doxa-tuple-export-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final result = exportRoots(
+        roots: [SourceFile(filename: 'tuple.doxa', text: _tupleMeasureProgram)],
+        fragmentName: 'tuple-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result.text);
+      final semantic =
+          (artifact['semantic']! as Map<String, Object?>)['declarations']
+              as List;
+      final declarations = semantic.cast<Map<String, Object?>>();
+      final single = declarations.firstWhere(
+        (declaration) =>
+            (declaration['id'] as String).endsWith('/_impl_Single_Nat__f'),
+      );
+      final lex = declarations.firstWhere(
+        (declaration) =>
+            (declaration['id'] as String).endsWith('/_impl_Lex_Nat__f'),
+      );
+      for (final (helper, measure, encoding) in [
+        (single, 'm', 'acc-rect'),
+        (lex, 'm, n', 'lexicographic-tuple'),
+      ]) {
+        final recursion = helper['recursion']! as Map<String, Object?>;
+        expect(recursion['form'], 'decreases');
+        expect(recursion['measure'], measure);
+        expect(recursion['encoding'], encoding);
+        expect(recursion['group'], isNull);
+        expect(recursion['decreasingArg'], isNull);
+        expect(recursion['arity'], isNull);
+      }
+      final coreDeclarations =
+          (artifact['core']! as Map<String, Object?>)['declarations'] as List;
+      final coreHelpers =
+          coreDeclarations
+              .cast<Map<String, Object?>>()
+              .where(
+                (declaration) =>
+                    (declaration['id'] as String).endsWith(
+                      '/_impl_Single_Nat__f',
+                    ) ||
+                    (declaration['id'] as String).endsWith('/_impl_Lex_Nat__f'),
+              )
+              .toList();
+      expect(coreHelpers, hasLength(2));
+      for (final helper in coreHelpers) {
+        expect(helper['recursion'], isNull);
+        expect(helper['body'], isNotNull);
+      }
 
       final exportPath = '${dir.path}/export.json';
       File(exportPath).writeAsStringSync(result.text);
@@ -750,6 +838,45 @@ impl [A: Eqb] Eqb[List A] {
       expect(proofErrors.single.span, isA<DoxaSpan>());
     });
 
+    test(
+      'tuple decreasing_by arms retain missing-arm and proof diagnostics',
+      () {
+        final missing = checkSourceOutput(
+          _tupleNamedProgram.replaceFirst(
+            '      | call_2 => exact ltSucc n_\n',
+            '',
+          ),
+          filename: 'tuple.doxa',
+        );
+        final missingErrors = switch (missing) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected a missing-arm failure'),
+        };
+        expect(missingErrors, hasLength(1));
+        expect(missingErrors.single.kind, 'decreases_bad_params');
+        expect(
+          missingErrors.single.details?['reason'],
+          contains('missing an arm for call_2'),
+        );
+
+        final wrong = checkSourceOutput(
+          _tupleNamedProgram.replaceFirst(
+            'call_2 => exact ltSucc n_',
+            'call_2 => exact zero',
+          ),
+          filename: 'tuple.doxa',
+        );
+        final wrongErrors = switch (wrong) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected a failed decrease proof'),
+        };
+        expect(wrongErrors, hasLength(1));
+        expect(wrongErrors.single.kind, 'decreases_proof_failed');
+        expect(wrongErrors.single.details?['obligation'], contains('call_2:'));
+        expect(wrongErrors.single.details?['binders'], contains('n_'));
+      },
+    );
+
     test('unsupported instance measure shapes retain named diagnostics', () {
       final withoutProof = _singleMeasureProgram.replaceFirst(
         ' decreasing_by {\n    exact h\n    }',
@@ -762,7 +889,7 @@ impl [A: Eqb] Eqb[List A] {
             'decreases (n, h) using (natRel, natWf), (natRel, natWf)',
           ),
           'decreases_unsupported_measure',
-          'single measure component',
+          'carrier type of measure component 2',
         ),
         (
           withoutProof.replaceFirst(
@@ -777,8 +904,8 @@ impl [A: Eqb] Eqb[List A] {
             'decreases (n) using (natRel, natWf)',
             'decreases (n, n)',
           ),
-          'decreases_unsupported_measure',
-          'decreasing_by block needs a single measure component',
+          'decreases_bad_params',
+          'appears more than once',
         ),
         (
           _singleMeasureProgram.replaceFirst(

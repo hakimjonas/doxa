@@ -607,8 +607,8 @@ final class DecreasesWellFoundedTypeMismatch extends ElabError {
 }
 
 /// A recursive call in a single measured function cannot be expressed by
-/// the automated encoding. Internal control flow: the caller retains the
-/// guarded recursive path when the measure is a named parameter.
+/// this encoder. The caller tries the other shared encoders or reports a
+/// named diagnostic.
 final class _MeasureEncodingUnsupported implements Exception {
   /// The specific reason, as a sentence fragment.
   final String reason;
@@ -2594,10 +2594,9 @@ final class TopBinding {
   ///
   /// `acc-rect` for a single-measure function encoded by
   /// `_encodeMeasuredFun`, `lexicographic-tuple` for a two-parameter
-  /// lexicographic function encoded by `_encodeLexFun`, and null when the
-  /// function stayed on the guarded recursive path or has no termination
-  /// encoding. This is semantic metadata for export; the core term does not
-  /// inspect it.
+  /// lexicographic function encoded by `_encodeLexFun`, and null for
+  /// structural recursion or when no encoding was produced. This is semantic
+  /// metadata for export; the core term does not inspect it.
   final String? terminationEncoding;
 
   /// Whether `_MeasureEncodingRewriter._recursorMatch` lowered a nested
@@ -13515,7 +13514,7 @@ _elabFunBlock(
 
   // Single-parameter measures with match-bound recursion are elaborated
   // into the sound Acc.rect encoding. A call shape the encoder cannot
-  // express (a recursor step binder) keeps the guarded recursive path;
+  // express (a recursor step binder) tries the general typed encoder;
   // the encoder never emits the parameter-free Acc.rect shape.
   final automated = <String, _EncodedFun>{};
   for (final m in members) {
@@ -15541,9 +15540,9 @@ void _recordImplReturnType(_ElabState state, SExpr returnType) {
 /// clauses without committing their metavariables or proof state.
 ///
 /// The ordinary body elaboration records self references in the body. The
-/// `using` and `decreasing_by` clauses are elaborated later by the shared
-/// encoder, so this small best-effort pass records their resolution decisions
-/// as well. Failures are left for the real elaboration to report.
+/// `decreases`, `using`, and `decreasing_by` clauses are elaborated later by
+/// the shared encoder, so this small best-effort pass records their resolution
+/// decisions as well. Failures are left for the real elaboration to report.
 void _recordInstanceMethodClauseResolution(_ElabState state, SFunKind method) {
   final scope = state.instanceScope!;
   void record(SExpr expr) {
@@ -15588,6 +15587,9 @@ void _recordInstanceMethodClauseResolution(_ElabState state, SFunKind method) {
     );
   }
 
+  for (final expr in method.decreases ?? const <SExpr>[]) {
+    record(expr);
+  }
   for (final pair in method.usingPairs ?? const <SUsingPair>[]) {
     record(pair.relation);
     record(pair.proof);
@@ -15599,6 +15601,9 @@ void _recordInstanceMethodClauseResolution(_ElabState state, SFunKind method) {
   // for earlier methods and for forms whose source shape needs type
   // information; the syntactic pass above covers proof-arm binders whose
   // types are not available until the obligation is elaborated.
+  for (final expr in method.decreases ?? const <SExpr>[]) {
+    _resolveInstanceClauseExpression(state, expr);
+  }
   for (final pair in method.usingPairs ?? const <SUsingPair>[]) {
     _resolveInstanceClauseExpression(state, pair.relation);
     _resolveInstanceClauseExpression(state, pair.proof);
@@ -15682,11 +15687,10 @@ void _resolveInstanceTacticBlock(_ElabState base, SExpr block) {
 ///
 /// [selfSpans] holds the spans of occurrences that resolved to the method
 /// itself during elaboration; other occurrences of the method name are
-/// ignored. A single measured component with explicit `using` or
-/// `decreasing_by` uses the shared typed-measure and well-founded encoder
-/// when the instance context is supplied. Plain single-component Nat methods,
-/// structural methods, non-recursive occurrences, and the existing
-/// lexicographic-tuple path retain the legacy guarded behavior.
+/// ignored. Every accepted measured form uses a shared encoded path when
+/// the instance context is supplied. Structural methods retain their guarded
+/// recursion metadata, and non-self occurrences stay outside the recursion
+/// obligations.
 _EncodedFun? _checkInstanceMethodTermination(
   SFunKind method,
   DoxaSpan methodSpan, {
@@ -15739,13 +15743,6 @@ _EncodedFun? _checkInstanceMethodTermination(
     }
     return null;
   }
-  if (method.decreasingBy != null && tby.length != 1) {
-    throw DecreasesUnsupportedMeasure(
-      method.name,
-      'a decreasing_by block needs a single measure component',
-      methodSpan,
-    );
-  }
   if (tby.isEmpty) {
     throw DecreasesBadParams(method.name, 'the measure is empty', methodSpan);
   }
@@ -15784,13 +15781,13 @@ _EncodedFun? _checkInstanceMethodTermination(
 
   final explicitMeasure =
       method.usingPairs != null || method.decreasingBy != null;
-  if (tby.length == 1 && canEncode && explicitMeasure) {
-    if (selfSpans.isEmpty) {
-      if (method.usingPairs != null) {
-        throw DecreasesUnsupportedMeasure(
+  if (!canEncode) {
+    if (names == null) {
+      if (tby.length > 1) {
+        throw DecreasesBadParams(
           method.name,
-          'a `using` clause is not supported on an instance method',
-          method.usingSpan ?? methodSpan,
+          'a lexicographic measure accepts parameter names only',
+          methodSpan,
         );
       }
       if (method.decreasingBy != null) {
@@ -15800,83 +15797,155 @@ _EncodedFun? _checkInstanceMethodTermination(
           methodSpan,
         );
       }
-      throw DecreasesNonRecursive(method.name, methodSpan);
-    }
-    _checkDecreasingBySelfReference(normalized, {method.name});
-    try {
-      final typed = _checkTypedMeasure(
-        topEnv,
-        method,
-        blockMembers: {helperName, '$className.${method.name}'},
-        declarationSpan: methodSpan,
-        contextBinders: contextBinders,
-        instanceScope: instanceScope,
-        extraTopBindings: extraTopBindings,
-      );
-      return _encodeGeneralWfFun(
-        topEnv,
-        method,
-        typed,
-        instanceSelfSpans: selfSpans,
-        instanceClassName: className,
-      );
-    } on _MeasureEncodingUnsupported catch (e) {
-      throw DecreasesUnsupportedMeasure(method.name, e.reason, methodSpan);
-    } on DecreasesProofFailed {
-      rethrow;
-    }
-  }
-  if (method.usingPairs != null) {
-    throw DecreasesUnsupportedMeasure(
-      method.name,
-      'a `using` clause needs a single measure component on an instance method',
-      method.usingSpan ?? methodSpan,
-    );
-  }
-  if (names == null) {
-    if (tby.length > 1) {
-      throw DecreasesBadParams(
+      throw DecreasesUnsupportedMeasure(
         method.name,
-        'a lexicographic measure accepts parameter names only',
+        'the guarded recursive path on an instance method supports named '
+        'parameter measures only',
         methodSpan,
       );
     }
+    if (selfSpans.isEmpty) {
+      throw DecreasesNonRecursive(method.name, methodSpan);
+    }
+    for (final name in names) {
+      if (!isNatParameter(name)) {
+        throw DecreasesUnsupportedMeasure(
+          method.name,
+          'the measure parameter `$name` must have type Nat',
+          methodSpan,
+        );
+      }
+    }
     if (method.decreasingBy != null) {
+      throw DecreasesUnsupportedMeasure(
+        method.name,
+        'a decreasing_by block is not supported on an instance method; '
+        'the guarded recursive path has no automated decrease proof',
+        methodSpan,
+      );
+    }
+    _checkMeasuredRecursion(normalized, names);
+    return null;
+  }
+
+  if (selfSpans.isEmpty) {
+    if (tby.length == 1 && method.usingPairs != null) {
+      throw DecreasesUnsupportedMeasure(
+        method.name,
+        'a `using` clause is not supported on an instance method',
+        method.usingSpan ?? methodSpan,
+      );
+    }
+    if (tby.length == 1 && method.decreasingBy != null) {
       throw DecreasesUnsupportedMeasure(
         method.name,
         'a decreasing_by block is not supported on an instance method',
         methodSpan,
       );
     }
-    throw DecreasesUnsupportedMeasure(
-      method.name,
-      'the guarded recursive path on an instance method supports named '
-      'parameter measures only',
-      methodSpan,
-    );
-  }
-  if (selfSpans.isEmpty) {
     throw DecreasesNonRecursive(method.name, methodSpan);
   }
-  for (final name in names) {
-    if (!isNatParameter(name)) {
-      throw DecreasesUnsupportedMeasure(
-        method.name,
-        'the measure parameter `$name` must have type Nat',
-        methodSpan,
-      );
+  if (!explicitMeasure && names != null) {
+    for (final name in names) {
+      if (!isNatParameter(name)) {
+        throw DecreasesUnsupportedMeasure(
+          method.name,
+          'the measure parameter `$name` must have type Nat',
+          methodSpan,
+        );
+      }
     }
   }
-  if (method.decreasingBy != null) {
-    throw DecreasesUnsupportedMeasure(
-      method.name,
-      'a decreasing_by block is not supported on an instance method; '
-      'the guarded recursive path has no automated decrease proof',
-      methodSpan,
-    );
+  _checkDecreasingBySelfReference(normalized, {method.name});
+  final typed = _checkTypedMeasure(
+    topEnv,
+    method,
+    blockMembers: {helperName, '$className.${method.name}'},
+    declarationSpan: methodSpan,
+    contextBinders: contextBinders,
+    instanceScope: instanceScope,
+    extraTopBindings: extraTopBindings,
+  );
+  _EncodedFun encodeGeneral() =>
+      _encodeGeneralWfFun(topEnv, method, typed, instanceScope: instanceScope);
+
+  if (tby.length == 1) {
+    if (explicitMeasure) {
+      try {
+        return encodeGeneral();
+      } on _MeasureEncodingUnsupported catch (e) {
+        throw DecreasesUnsupportedMeasure(method.name, e.reason, methodSpan);
+      }
+    }
+    try {
+      return _encodeMeasuredFun(
+        topEnv,
+        method,
+        tby.first,
+        typed: typed,
+        instanceScope: instanceScope,
+        recursionKind: normalized,
+      );
+    } on _MeasureEncodingUnsupported catch (oldError) {
+      try {
+        return encodeGeneral();
+      } on _MeasureEncodingUnsupported catch (_) {
+        throw DecreasesUnsupportedMeasure(
+          method.name,
+          oldError.reason,
+          methodSpan,
+        );
+      }
+    } on DecreasesBadParams catch (oldError) {
+      try {
+        return encodeGeneral();
+      } on _MeasureEncodingUnsupported catch (_) {
+        throw oldError;
+      }
+    } on DecreasesUnsupportedMeasure catch (oldError) {
+      try {
+        return encodeGeneral();
+      } on _MeasureEncodingUnsupported catch (_) {
+        throw DecreasesUnsupportedMeasure(
+          method.name,
+          oldError.reason,
+          methodSpan,
+        );
+      }
+    }
   }
-  _checkMeasuredRecursion(normalized, names);
-  return null;
+
+  if (!explicitMeasure) {
+    if (tby.length == 2) {
+      try {
+        return _encodeLexFun(
+          topEnv,
+          method,
+          typed: typed,
+          instanceScope: instanceScope,
+          recursionKind: normalized,
+        );
+      } on _MeasureEncodingUnsupported {
+        // Try the general encoders below.
+      }
+    }
+    try {
+      return _encodeGeneralLexFun(
+        topEnv,
+        method,
+        typed: typed,
+        instanceScope: instanceScope,
+        recursionKind: normalized,
+      );
+    } on _MeasureEncodingUnsupported {
+      // Try the typed well-founded encoder below.
+    }
+  }
+  try {
+    return encodeGeneral();
+  } on _MeasureEncodingUnsupported catch (e) {
+    throw DecreasesUnsupportedMeasure(method.name, e.reason, methodSpan);
+  }
 }
 
 /// Push [binders] onto [state], returning the extended state and the
@@ -17985,14 +18054,11 @@ void _validateArbitraryMeasure(SFunKind kind, SExpr measure) {
 /// the smaller parameters, transports the decrease proof across the equation,
 /// and supplies the reflexive index equation.
 ///
-/// This increment supports a value parameter as the measure, a sum
+/// This encoder supports a value parameter as the measure, a sum
 /// `p + q` of two Nat value parameters that descends on the first, and an
-/// arbitrary Nat measure with a `decreasing_by` block. A subtraction measure
-/// without a block needs a side condition and a monotonicity chain the
-/// library does not supply yet, so it is rejected with
-/// [DecreasesUnsupportedMeasure]. A call shape the proof builder cannot
-/// express raises [_MeasureEncodingUnsupported], which the caller catches to
-/// retain the guarded recursive path.
+/// arbitrary Nat measure with a `decreasing_by` block. Shapes outside this
+/// encoder's narrow operation vocabulary raise [_MeasureEncodingUnsupported];
+/// the caller tries the general typed encoder or reports a named diagnostic.
 /// An encoded measured function plus the obligation text of its
 /// `decreasing_by` block, for a diagnostic when the block fails.
 ///
@@ -18134,8 +18200,11 @@ void _validateDecreasingByLabelsAgainstCount(
 _EncodedFun _encodeMeasuredFun(
   TopEnv topEnv,
   SFunKind kind,
-  SExpr measureExpr,
-) {
+  SExpr measureExpr, {
+  TypedMeasure? typed,
+  _InstanceMethodScope? instanceScope,
+  SFunKind? recursionKind,
+}) {
   final proofBlock = kind.decreasingBy;
   final proofByKind =
       proofBlock != null && proofBlock.kind is SByKind
@@ -18226,10 +18295,15 @@ _EncodedFun _encodeMeasuredFun(
     // The syntactic checker supplies the call-shape validation and the
     // `by`-block rejection. A non-decreasing call fails here with the
     // existing diagnostic before any term is generated.
-    _checkMeasuredRecursion(kind, [measureName]);
+    _checkMeasuredRecursion(recursionKind ?? kind, [measureName]);
   }
 
-  if (!_resultFitsType0AccRectMotive(topEnv, kind)) {
+  final resultFits =
+      typed == null
+          ? _resultFitsType0AccRectMotive(topEnv, kind)
+          : typed.resultSort is VType &&
+              levelEq(normalizeLevel((typed.resultSort as VType).level), lZero);
+  if (!resultFits) {
     throw const _MeasureEncodingUnsupported(
       'the result type does not fit the Type 0 Acc.rect motive',
     );
@@ -18250,6 +18324,12 @@ _EncodedFun _encodeMeasuredFun(
           for (final p in kind.params) p.$1,
           for (final tp in kind.typeParams) tp.name,
         ]);
+  if (typed != null) {
+    used.addAll([
+      for (final b in typed.declarationScope.binders)
+        if (b.kind == MeasureBinderKind.localBinder) b.name,
+    ]);
+  }
   final xName = _freshSurfaceName('__wf_x', used);
   final ihName = _freshSurfaceName('__wf_ih', used);
   final eqName = _freshSurfaceName('__wf_eq', used);
@@ -18276,6 +18356,7 @@ _EncodedFun _encodeMeasuredFun(
     ihName: ihName,
     xName: xName,
     eqName: eqName,
+    instanceScope: instanceScope,
   );
   final rewrittenBody = rewriter.rewrite(kind.body);
   if (proofBlock != null) {
@@ -18294,8 +18375,8 @@ _EncodedFun _encodeMeasuredFun(
     }
   }
 
-  // The fallback path does not use the encoding, so the library check runs
-  // only after the rewriter accepts the shape.
+  // Check the required bindings only after the rewriter accepts an encoded
+  // shape.
   final required = <String>[
     'Acc',
     'Nat',
@@ -18407,8 +18488,14 @@ _EncodedFun _encodeMeasuredFun(
 /// checker has already accepted every call shape.
 ///
 /// A shape this builder cannot express raises [_MeasureEncodingUnsupported],
-/// so the caller keeps the guarded recursive path.
-_EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
+/// so the caller tries the general lexicographic or typed well-founded encoder.
+_EncodedFun _encodeLexFun(
+  TopEnv topEnv,
+  SFunKind kind, {
+  TypedMeasure? typed,
+  _InstanceMethodScope? instanceScope,
+  SFunKind? recursionKind,
+}) {
   final decreases = kind.decreases;
   if (decreases == null || decreases.length != 2 || kind.decreasingBy != null) {
     throw const _MeasureEncodingUnsupported(
@@ -18443,7 +18530,7 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
     }
   }
   // A dependent return type would need a per-step substitution the nested
-  // scheme does not carry; keep it on the guarded path.
+  // scheme does not carry; the caller tries the general encoders.
   final returnNames = _surfaceNames(kind.returnType);
   if (returnNames.contains(firstParam) ||
       returnNames.contains(secondParam) ||
@@ -18453,19 +18540,30 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
       'mention the measured parameters',
     );
   }
-  if (!_resultFitsType0AccRectMotive(topEnv, kind)) {
+  final resultFits =
+      typed == null
+          ? _resultFitsType0AccRectMotive(topEnv, kind)
+          : typed.resultSort is VType &&
+              levelEq(normalizeLevel((typed.resultSort as VType).level), lZero);
+  if (!resultFits) {
     throw const _MeasureEncodingUnsupported(
       'the lexicographic encoder supports result types that fit the '
       'Type 0 Acc.rect motive',
     );
   }
-  _checkMeasuredRecursion(kind, names);
+  _checkMeasuredRecursion(recursionKind ?? kind, names);
 
   final used =
       _surfaceNames(kind.body)
         ..addAll(returnNames)
         ..addAll(names)
         ..addAll([for (final tp in kind.typeParams) tp.name]);
+  if (typed != null) {
+    used.addAll([
+      for (final b in typed.declarationScope.binders)
+        if (b.kind == MeasureBinderKind.localBinder) b.name,
+    ]);
+  }
   String fresh(String base) => _freshSurfaceName(base, used);
   final xName = fresh('__wf_x');
   final qName = fresh('__wf_q');
@@ -18558,11 +18656,12 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
     outerIh: ihName,
     innerIh: null,
     innerParts: parts,
+    instanceScope: instanceScope,
   );
   final outerBody = rewriter.rewrite(kind.body);
 
-  // The fallback path does not use the encoding, so the library check runs
-  // only after the rewriter accepts the shape.
+  // Check the required bindings only after the rewriter accepts an encoded
+  // shape.
   const required = <String>[
     'Acc',
     'Nat',
@@ -18617,7 +18716,8 @@ _EncodedFun _encodeLexFun(TopEnv topEnv, SFunKind kind) {
 ///
 /// `Prop`- and `SProp`-sorted results, like higher-universe results, do not
 /// fit the current `Type 0` motive; the lexicographic encoders reject those
-/// shapes as unsupported so the guarded recursive path stays reachable.
+/// shapes so the caller can try the general typed encoder or report the
+/// unsupported result sort.
 bool _resultFitsType0AccRectMotive(TopEnv topEnv, SFunKind kind) {
   final metas = MetaContext();
   metas.levelParams = List<String>.unmodifiable(kind.levelParams);
@@ -18650,7 +18750,13 @@ bool _resultFitsType0AccRectMotive(TopEnv topEnv, SFunKind kind) {
 ///
 /// This path emits `encoding: "well-founded"` and leaves the old in-order
 /// two-parameter `_encodeLexFun` path untouched for its existing shapes.
-_EncodedFun _encodeGeneralLexFun(TopEnv topEnv, SFunKind kind) {
+_EncodedFun _encodeGeneralLexFun(
+  TopEnv topEnv,
+  SFunKind kind, {
+  TypedMeasure? typed,
+  _InstanceMethodScope? instanceScope,
+  SFunKind? recursionKind,
+}) {
   final decreases = kind.decreases;
   if (decreases == null || decreases.length < 2 || kind.decreasingBy != null) {
     throw const _MeasureEncodingUnsupported(
@@ -18701,13 +18807,18 @@ _EncodedFun _encodeGeneralLexFun(TopEnv topEnv, SFunKind kind) {
       'mention the value parameters',
     );
   }
-  if (!_resultFitsType0AccRectMotive(topEnv, kind)) {
+  final resultFits =
+      typed == null
+          ? _resultFitsType0AccRectMotive(topEnv, kind)
+          : typed.resultSort is VType &&
+              levelEq(normalizeLevel((typed.resultSort as VType).level), lZero);
+  if (!resultFits) {
     throw const _MeasureEncodingUnsupported(
       'the lexicographic encoder supports result types that fit the '
       'Type 0 Acc.rect motive',
     );
   }
-  _checkMeasuredRecursion(kind, names);
+  _checkMeasuredRecursion(recursionKind ?? kind, names);
 
   final k = names.length;
   final argParams = <List<(String, SExpr)>>[];
@@ -18728,6 +18839,12 @@ _EncodedFun _encodeGeneralLexFun(TopEnv topEnv, SFunKind kind) {
     for (final tp in kind.typeParams) tp.name,
     ...names,
   };
+  if (typed != null) {
+    used.addAll([
+      for (final b in typed.declarationScope.binders)
+        if (b.kind == MeasureBinderKind.localBinder) b.name,
+    ]);
+  }
   String fresh(String base) {
     final generated = _freshSurfaceName(base, used);
     used.add(generated);
@@ -18761,6 +18878,7 @@ _EncodedFun _encodeGeneralLexFun(TopEnv topEnv, SFunKind kind) {
     ],
     ihNames: ihNames,
     initialBound: {for (final tp in kind.typeParams) tp.name},
+    instanceScope: instanceScope,
   );
   final rewrittenBody = rewriter.rewrite(kind.body, initialCurrent);
 
@@ -19062,6 +19180,7 @@ final class _GeneralWfEncodingRewriter {
   final List<SExpr> mutualCurrentTypeArgs;
   final Set<DoxaSpan>? instanceSelfSpans;
   final String? instanceClassName;
+  final Set<String> outerBinders;
 
   int _callSites = 0;
   final Map<int, _CallObligation> _callObligationsByIndex =
@@ -19097,6 +19216,7 @@ final class _GeneralWfEncodingRewriter {
     this.mutualCurrentTypeArgs = const <SExpr>[],
     this.instanceSelfSpans,
     this.instanceClassName,
+    this.outerBinders = const <String>{},
   });
 
   SExpr _analysisExpr(SExpr expr) {
@@ -19163,10 +19283,11 @@ final class _GeneralWfEncodingRewriter {
       binderCurrent: const <String, SExpr>{},
       ancestors: const <String, List<String>>{},
       binderRoot: const <String, String>{},
-      localBound: {for (final tp in kind.typeParams) tp.name},
+      localBound: {for (final tp in kind.typeParams) tp.name, ...outerBinders},
       shadowedParams: const <String>{},
       availableBinders: {
         for (final tp in kind.typeParams) tp.name,
+        ...outerBinders,
         ...paramNames,
       },
       matched: const <String>{},
@@ -22681,9 +22802,14 @@ _EncodedFun _encodeGeneralWfFun(
   TopEnv topEnv,
   SFunKind kind,
   TypedMeasure typed, {
-  Set<DoxaSpan>? instanceSelfSpans,
-  String? instanceClassName,
+  _InstanceMethodScope? instanceScope,
 }) {
+  final instanceSelfSpans = instanceScope?.selfSpans;
+  final instanceClassName = instanceScope?.className;
+  final outerBinders = <String>{
+    for (final b in typed.declarationScope.binders)
+      if (b.kind == MeasureBinderKind.localBinder) b.name,
+  };
   final proofBlock = kind.decreasingBy;
   final proofByKind =
       proofBlock != null && proofBlock.kind is SByKind
@@ -22753,6 +22879,7 @@ _EncodedFun _encodeGeneralWfFun(
     for (final c in comps) ..._surfaceNames(c.carrier),
     for (final c in comps) ..._surfaceNames(c.relation),
     for (final c in comps) ..._surfaceNames(c.proof),
+    ...outerBinders,
   };
   final fresh = _WfFresh(used);
   final k = comps.length;
@@ -22778,6 +22905,7 @@ _EncodedFun _encodeGeneralWfFun(
     fresh: fresh,
     instanceSelfSpans: instanceSelfSpans,
     instanceClassName: instanceClassName,
+    outerBinders: outerBinders,
   );
   final rewrittenBody =
       k == 1
@@ -23013,6 +23141,7 @@ final class _GeneralLexEncodingRewriter {
   final List<List<String>> levelArgParamNames;
   final List<String> ihNames;
   final Set<String> initialBound;
+  final _InstanceMethodScope? instanceScope;
 
   _GeneralLexEncodingRewriter({
     required this.kind,
@@ -23021,6 +23150,7 @@ final class _GeneralLexEncodingRewriter {
     required this.levelArgParamNames,
     required this.ihNames,
     required this.initialBound,
+    this.instanceScope,
   });
 
   SExpr rewrite(SExpr body, Map<String, SExpr> initialCurrent) => _walk(
@@ -23065,7 +23195,7 @@ final class _GeneralLexEncodingRewriter {
         return SExpr(SDotKind(_walk(qualifier, state), name), expr.span);
       case SAppKind():
         final (head, args) = _flattenApp(expr);
-        return _walkApp(head, args, state);
+        return _walkApp(head, args, state, expr.span);
       case SEqKind(:final lhs, :final rhs):
         return SExpr(SEqKind(_walk(lhs, state), _walk(rhs, state)), expr.span);
       case SAppendKind(:final lhs, :final rhs):
@@ -23375,12 +23505,40 @@ final class _GeneralLexEncodingRewriter {
     );
   }
 
-  SExpr _walkApp(SExpr head, List<SExpr> args, _GeneralLexState state) {
-    final headKind = head.kind;
-    final isSelf =
-        headKind is SIdentKind &&
-        headKind.name == kind.name &&
-        !state.bound.contains(kind.name);
+  bool _isSelfHead(SExpr head, _GeneralLexState state, DoxaSpan callSpan) {
+    final scope = instanceScope;
+    if (scope == null) {
+      final headKind = head.kind;
+      return headKind is SIdentKind &&
+          headKind.name == kind.name &&
+          !state.bound.contains(kind.name);
+    }
+    var current = head;
+    if (current.kind is SLevelAppKind) {
+      current = (current.kind as SLevelAppKind).target;
+    }
+    if (!_isInstanceSelfHeadShape(current, kind.name, scope.className)) {
+      return false;
+    }
+    final recorded =
+        scope.selfSpans.contains(head.span) ||
+        scope.selfSpans.contains(current.span) ||
+        scope.selfSpans.contains(callSpan);
+    if (!recorded) return false;
+    if (current.kind is SIdentKind &&
+        state.bound.contains((current.kind as SIdentKind).name)) {
+      return false;
+    }
+    return true;
+  }
+
+  SExpr _walkApp(
+    SExpr head,
+    List<SExpr> args,
+    _GeneralLexState state,
+    DoxaSpan callSpan,
+  ) {
+    final isSelf = _isSelfHead(head, state, callSpan);
     if (!isSelf) {
       return _encApply(_walk(head, state), [
         for (final arg in args) _walk(arg, state),
@@ -23551,6 +23709,7 @@ final class _LexEncodingRewriter {
   final String outerIh;
   final String? innerIh;
   final _LexInnerParts? innerParts;
+  final _InstanceMethodScope? instanceScope;
 
   final Map<int, SExpr> _innerStepCache = <int, SExpr>{};
   int _nextBranchId = 1;
@@ -23564,6 +23723,7 @@ final class _LexEncodingRewriter {
     required this.outerIh,
     required this.innerIh,
     required this.innerParts,
+    this.instanceScope,
   });
 
   SExpr rewrite(SExpr body) => _walk(
@@ -23586,6 +23746,33 @@ final class _LexEncodingRewriter {
     return state.copyWith(bound: {...state.bound, name});
   }
 
+  bool _isSelfHead(SExpr head, _LexState state, DoxaSpan callSpan) {
+    final scope = instanceScope;
+    if (scope == null) {
+      final kind = head.kind;
+      return kind is SIdentKind &&
+          kind.name == funName &&
+          !state.bound.contains(funName);
+    }
+    var current = head;
+    if (current.kind is SLevelAppKind) {
+      current = (current.kind as SLevelAppKind).target;
+    }
+    if (!_isInstanceSelfHeadShape(current, funName, scope.className)) {
+      return false;
+    }
+    final recorded =
+        scope.selfSpans.contains(head.span) ||
+        scope.selfSpans.contains(current.span) ||
+        scope.selfSpans.contains(callSpan);
+    if (!recorded) return false;
+    if (current.kind is SIdentKind &&
+        state.bound.contains((current.kind as SIdentKind).name)) {
+      return false;
+    }
+    return true;
+  }
+
   SExpr _walk(SExpr expr, _LexState state) {
     switch (expr.kind) {
       case SIdentKind(:final name):
@@ -23603,10 +23790,7 @@ final class _LexEncodingRewriter {
         return SExpr(SDotKind(_walk(qualifier, state), name), expr.span);
       case SAppKind():
         final (head, args) = _flattenApp(expr);
-        final headKind = head.kind;
-        if (headKind is SIdentKind &&
-            headKind.name == funName &&
-            !state.bound.contains(funName)) {
+        if (_isSelfHead(head, state, expr.span)) {
           return _walkCall(args, state);
         }
         return _encApply(_walk(head, state), [
@@ -23967,6 +24151,7 @@ final class _LexEncodingRewriter {
       outerIh: outerIh,
       innerIh: parts.ih2Name,
       innerParts: null,
+      instanceScope: instanceScope,
     );
     final innerBody = inner._walk(
       body,
@@ -24152,6 +24337,7 @@ final class _MeasureEncodingRewriter {
   final String ihName;
   final String xName;
   final String eqName;
+  final _InstanceMethodScope? instanceScope;
 
   int _callSites = 0;
 
@@ -24223,6 +24409,7 @@ final class _MeasureEncodingRewriter {
     required this.ihName,
     required this.xName,
     required this.eqName,
+    this.instanceScope,
   });
 
   SExpr rewrite(SExpr body) {
@@ -24255,7 +24442,7 @@ final class _MeasureEncodingRewriter {
         return SExpr(SDotKind(_walk(qualifier, state), name), expr.span);
       case SAppKind():
         final (head, args) = _flattenApp(expr);
-        return _walkApp(head, args, state);
+        return _walkApp(head, args, state, expr.span);
       case SEqKind(:final lhs, :final rhs):
         return SExpr(SEqKind(_walk(lhs, state), _walk(rhs, state)), expr.span);
       case SAppendKind(:final lhs, :final rhs):
@@ -24344,8 +24531,8 @@ final class _MeasureEncodingRewriter {
               scrutineeName == measureName ? 0 : state.depths[scrutineeName]!;
           // One match on the measure parameter is the supported shape. A
           // nested match needs the equality between the outer and inner
-          // binders, which the elaborator does not expose; the caller keeps
-          // the guarded recursive path for that shape.
+          // binders, which the elaborator does not expose; the caller tries
+          // the general typed encoder for that shape.
           if (depth != 0) {
             throw const _MeasureEncodingUnsupported(
               'the encoding supports a single match on the measure parameter',
@@ -24486,7 +24673,7 @@ final class _MeasureEncodingRewriter {
           steps,
           shadowed: state.bound,
           onExpr: (e, scope) {
-            if (!found && _hasRecursiveReferenceAt(e, {kind.name}, scope)) {
+            if (!found && _hasAnalysisRecursiveReference(e, scope)) {
               found = true;
             }
           },
@@ -24496,6 +24683,23 @@ final class _MeasureEncodingRewriter {
         }
         return expr;
     }
+  }
+
+  bool _hasAnalysisRecursiveReference(SExpr expr, Set<String> bound) {
+    final spans = instanceScope?.selfSpans;
+    if (spans == null) {
+      return _hasRecursiveReferenceAt(expr, {kind.name}, bound);
+    }
+    return _hasRecursiveReferenceAt(
+      _instanceAnalysisExpr(
+        expr,
+        methodName: kind.name,
+        className: instanceScope!.className,
+        selfSpans: spans,
+      ),
+      {kind.name},
+      bound,
+    );
   }
 
   SExpr _rewriteArbitraryMeasureMatch(
@@ -24749,12 +24953,40 @@ final class _MeasureEncodingRewriter {
     masked: state.masked,
   );
 
-  SExpr _walkApp(SExpr head, List<SExpr> args, _MeasureRewriteState state) {
-    final headKind = head.kind;
-    final isSelf =
-        headKind is SIdentKind &&
-        headKind.name == kind.name &&
-        !state.bound.contains(kind.name);
+  bool _isSelfHead(SExpr head, _MeasureRewriteState state, DoxaSpan callSpan) {
+    final scope = instanceScope;
+    if (scope == null) {
+      final headKind = head.kind;
+      return headKind is SIdentKind &&
+          headKind.name == kind.name &&
+          !state.bound.contains(kind.name);
+    }
+    var current = head;
+    if (current.kind is SLevelAppKind) {
+      current = (current.kind as SLevelAppKind).target;
+    }
+    if (!_isInstanceSelfHeadShape(current, kind.name, scope.className)) {
+      return false;
+    }
+    final recorded =
+        scope.selfSpans.contains(head.span) ||
+        scope.selfSpans.contains(current.span) ||
+        scope.selfSpans.contains(callSpan);
+    if (!recorded) return false;
+    if (current.kind is SIdentKind &&
+        state.bound.contains((current.kind as SIdentKind).name)) {
+      return false;
+    }
+    return true;
+  }
+
+  SExpr _walkApp(
+    SExpr head,
+    List<SExpr> args,
+    _MeasureRewriteState state,
+    DoxaSpan callSpan,
+  ) {
+    final isSelf = _isSelfHead(head, state, callSpan);
     if (!isSelf) {
       return _encApply(_walk(head, state), [
         for (final arg in args) _walk(arg, state),
@@ -24901,8 +25133,8 @@ final class _MeasureEncodingRewriter {
   /// measure. For a parameter measure the proof is a tower of `ltSucc` steps
   /// over `succ` applied to the deepest binder. For a sum measure it is
   /// `plusLtSucc binder second`. A call passing an outer ancestor needs the
-  /// nested-match equalities the elaborator does not expose, so it falls back
-  /// to the guarded recursive path.
+  /// nested-match equalities the elaborator does not expose, so this encoder
+  /// rejects the shape and the caller tries another shared encoder.
   SExpr _transportProof(
     String callBinder,
     int depth,

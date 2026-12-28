@@ -739,17 +739,12 @@ String reportElabError(SourceFile source, ElabError error, {AnsiColor? color}) {
       sb.write(source.formatContext(span, color: c));
       sb.writeln('  fun "$funName": $reason.');
       sb.writeln(
-        '  The automatic path supports a value parameter or a sum of two',
+        '  The encoded path supports Nat parameters, typed relations, tuples,',
       );
       sb.writeln(
-        '  Nat parameters. A decreasing_by block supports one match on the',
+        '  and lexicographic products. A decreasing_by block can provide named',
       );
-      sb.writeln(
-        '  measure parameter and one recursive call site. A nested match or',
-      );
-      sb.writeln(
-        '  a second call site is rejected rather than falling back silently.',
-      );
+      sb.writeln('  proofs for recursive call sites.');
     case DecreasesLibraryMissing(:final funName, :final name, :final span):
       sb.writeln(
         "${c.error('error')}: decreases measure needs a standard-library "

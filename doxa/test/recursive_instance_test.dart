@@ -3,7 +3,9 @@
 library;
 
 import 'package:doxa/src/elab.dart';
+import 'package:doxa/src/import_resolver.dart';
 import 'package:doxa/src/parse.dart';
+import 'package:doxa/src/prelude.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/value.dart';
 import 'package:rumil/rumil.dart';
@@ -79,6 +81,63 @@ impl [A: Eqb] Eqb[List A] {
 ''';
 
 TopEnv _check(String body) => checkProgram(_pp('$_base$body'));
+
+TopEnv _checkImported(String body) {
+  final result = parseProgram(body);
+  final SProgram program;
+  if (result is Success<ParseError, SProgram>) {
+    program = result.value;
+  } else if (result is Partial<ParseError, SProgram>) {
+    program = result.value;
+  } else {
+    fail('parse failed: $result');
+  }
+  final prelude = loadPrelude();
+  final importState = ImportState()..currentImportPath = 'test.doxa';
+  final resolver = ImportResolver(importState, prelude: prelude);
+  resolver.processTransitiveImports(program);
+
+  var bindings = <TopBinding>[...resolver.bindings];
+  var dataDecls = <DataDecl>[...resolver.dataDecls];
+  var classRegistry = <String, ClassInfo>{...resolver.classRegistry};
+  var namespaceBindings = <String, Set<String>>{...resolver.namespaceBindings};
+  for (final decl in program.decls) {
+    if (decl.kind is SImportKind) continue;
+    final produced = elabDecl(
+      TopEnv(
+        bindings,
+        dataDecls,
+        classRegistry,
+        namespaceBindings,
+        importState,
+      ),
+      decl,
+    );
+    dataDecls = <DataDecl>[...dataDecls, ...produced.dataDecls];
+    bindings = <TopBinding>[
+      ...bindings,
+      ...checkDeclResult(
+        TopEnv(
+          bindings,
+          dataDecls,
+          classRegistry,
+          namespaceBindings,
+          importState,
+        ),
+        produced,
+      ),
+    ];
+    classRegistry = <String, ClassInfo>{
+      ...classRegistry,
+      ...produced.classRegistry,
+    };
+    namespaceBindings = mergeNamespace(
+      namespaceBindings,
+      produced.namespaceBindings,
+    );
+  }
+  return TopEnv(bindings, dataDecls, classRegistry, namespaceBindings);
+}
 
 Value _evalBinding(TopEnv env, String name) =>
     buildTopBindingsEnv(env.bindings, env.dataDecls).lookupTop(name)!.value;
@@ -509,7 +568,9 @@ val r : Bool := via Nat (succ (succ zero))
 
     test('a decreases recursive method with an independent class parameter '
         'passes termination and reduces', () {
-      final env = _check('''
+      final env = _checkImported('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 typeclass C[A: Type] {
   fun f(n: Nat): Bool;
 }
@@ -524,7 +585,10 @@ val r : Bool := via Nat (succ (succ zero))
 ''');
 
       expect(_ctorName(_evalBinding(env, 'r')), 'true_');
-      expect(_helpersFor(env, 'f').single.recDecreasingArg, 0);
+      final helper = _helpersFor(env, 'f').single;
+      expect(helper.terminationEncoding, 'acc-rect');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
     });
 
     test('a multi-parameter class with an unfixed target parameter selects the '
@@ -644,7 +708,9 @@ impl C[Nat] {
     });
 
     test('decreases x is accepted and reduces', () {
-      final env = _check('''
+      final env = _checkImported('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 typeclass C[A: Type] {
   fun f(x: A): A;
 }
@@ -659,12 +725,15 @@ val r : Nat := f (succ zero)
 
       expect(_ctorName(_evalBinding(env, 'r')), 'zero');
       final helper = _helpersFor(env, 'f').single;
-      expect(helper.recDecreasingArg, 0);
-      expect(helper.recArity, 1);
+      expect(helper.terminationEncoding, 'acc-rect');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
     });
 
     test('a lexicographic decreases tuple is accepted and reduces', () {
-      final env = _check('''
+      final env = _checkImported('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
 typeclass C[A: Type] {
   fun f(x: A, y: A): A;
 }
@@ -682,8 +751,9 @@ val r : Nat := f zero (succ zero)
 
       expect(_ctorName(_evalBinding(env, 'r')), 'zero');
       final helper = _helpersFor(env, 'f').single;
-      expect(helper.recDecreasingArg, 0);
-      expect(helper.recArity, 2);
+      expect(helper.terminationEncoding, 'lexicographic-tuple');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
     });
 
     test('a non-decreasing decreases call reports DecreasesNotDecreasing', () {
@@ -763,6 +833,43 @@ impl C[Nat] {
       );
     });
 
+    test('plain measured methods without the termination library report '
+        'the shared missing-library diagnostic', () {
+      for (final source in [
+        '''
+typeclass C[A: Type] {
+  fun f(x: A): A;
+}
+impl C[Nat] {
+  fun f(x: Nat): Nat decreases (x) := match x {
+    case zero => zero
+    case succ k => f k
+  };
+}
+''',
+        '''
+typeclass C[A: Type] {
+  fun f(x: A, y: A): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, y: Nat): Nat decreases (x, y) := match x {
+    case zero => y
+    case succ k => f k y
+  };
+}
+''',
+      ]) {
+        expect(
+          () => _check(source),
+          throwsA(
+            isA<DecreasesLibraryMissing>()
+                .having((e) => e.funName, 'funName', 'f')
+                .having((e) => e.name, 'name', 'Acc'),
+          ),
+        );
+      }
+    });
+
     test('a non-Nat decreases parameter reports '
         'DecreasesUnsupportedMeasure', () {
       expect(
@@ -790,8 +897,8 @@ impl C[Tree] {
       );
     });
 
-    test('an unsupported compound decreases measure reports '
-        'DecreasesUnsupportedMeasure', () {
+    test('a compound decreases measure reports the shared decrease '
+        'obligation', () {
       expect(
         () => _check('''
 fun plus(m: Nat, n: Nat): Nat := m
@@ -806,11 +913,13 @@ impl C[Nat] {
 }
 '''),
         throwsA(
-          isA<DecreasesUnsupportedMeasure>().having(
-            (e) => e.funName,
-            'funName',
-            'f',
-          ),
+          isA<DecreasesProofFailed>()
+              .having((e) => e.funName, 'funName', 'f')
+              .having(
+                (e) => e.obligation,
+                'obligation',
+                allOf(contains('call_1:'), contains('plus')),
+              ),
         ),
       );
     });

@@ -119,7 +119,7 @@ a parameter after the first`, `a Nat.ind step binder is a strict sub-term`,
 `a single-parameter measure checks`, and `a subtraction measure names its
 obligation` pin these limits.
 
-When a measured definition stays on the guarded recursive path, the kernel
+The guarded recursive path remains for structural recursion. The kernel
 stamps core recursion metadata. The decreasing argument is the first named
 parameter of the measure (`_elabFunBlock`, the guarded metadata loop), and
 evaluation uses a `VFun` whose unfolding guard checks that this argument is a
@@ -129,21 +129,19 @@ canonical constructor. A lazy value in that slot is forced before the check
 argument stays stuck`, and `a stuck call quotes and converts by spine`). A
 neutral or stuck first measured parameter keeps the function stuck. The
 export test `auto-encoded functions name their encoding` in
-`doxa_tooling/test/export_test.dart` pins that `holdB(a, b) decreases (b, a)`
-stays on the guarded path with `group` `wf_lex/group/holdB`,
-`decreasingArg` `1`, and `arity` `2`; `doxa/test/wf_lex_test.dart`
-`an unexpressible measure keeps the guarded path` pins the same shape in the
-kernel.
+`doxa_tooling/test/export_test.dart` pins `holdB(a, b) decreases (b, a)` on
+the shared encoded path with null core recursion metadata;
+`doxa/test/wf_lex_test.dart` pins the same shape in the kernel.
 
-Instance methods with single-component `decreases` measures and explicit
-`using (R, W)` pairs or explicit `decreasing_by` obligations use
-`_checkInstanceMethodTermination` and the shared typed-measure encoder in
-`doxa/lib/src/elab.dart`. T5.1 carries instance `implBinders` through the
-check and exports `well-founded` helpers with null core recursion metadata.
-Plain single-component Nat methods without either explicit clause, structural
-methods, and accepted lexicographic tuples retain their legacy guarded paths. `doxa/test/recursive_instance_test.dart` `a lexicographic decreases
-tuple is accepted and reduces` pins a two-parameter
-tuple helper with `recDecreasingArg` `0`.
+Instance methods with `decreases` measures use `_checkInstanceMethodTermination`
+and the shared typed-measure encoders in `doxa/lib/src/elab.dart`. T5.1 carries
+instance `implBinders` through explicit single-component checks. T5.2 extends
+the same paths to plain single-component Nat and tuple or lexicographic
+measures. Encoded helpers have null core recursion metadata; structural
+methods retain their guarded paths. `doxa/test/recursive_instance_test.dart`
+`a lexicographic decreases tuple is accepted and reduces` pins a two-parameter
+tuple helper with `lexicographic-tuple` encoding and null `recDecreasingArg`
+and `recArity`.
 
 ### Encoded `Acc.rect` recursion
 
@@ -320,10 +318,9 @@ rejected. Component-count mismatches, level-parameterized members,
 incompatible type-parameter kinds, and changed type instantiations are
 rejected with `DecreasesUnsupportedMeasure`. Different member telescopes are
 alpha-renamed to a positional block telescope with `Nat` padding for unused
-positions. T5.1 explicit-form instance single-component helper migration is
-delivered; plain methods without `using` or `decreasing_by` retain the legacy
-guarded path. T5.2 tuple migration and item 1 for mutual `data` telescopes
-remain open. The
+positions. T5.1 and T5.2 deliver shared encoding for recursive instance-method
+measured helpers, including plain single-component and tuple or lexicographic
+forms. Item 1 for mutual `data` telescopes remains open. The
 different-member-telescope limit for mutual `data`
 and combined recursors is item 1 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
 and stays out of scope.
@@ -713,12 +710,12 @@ Diagnostics reuse the current error classes where they fit:
 A missing obligation proof, a failed tactic, a malformed relation, or an
 unsupported lowering fails the declaration; it is never replaced by a
 guarded fallback after T2 for ordinary `fun` definitions. T5.1 uses the
-shared encoder only for instance single-component helpers with explicit
-`using` or `decreasing_by`; unsupported explicit forms fail with named
-diagnostics and do not fall back to the legacy path. Plain single-component
-Nat instance methods without either explicit clause remain on the legacy
-guarded path with or without the termination library, as recorded in
-`SPEC.md` and `LIMIT_DECISIONS.md`.
+shared encoder for explicit single-component instance helpers. T5.2 extends
+the shared encoders to plain single-component Nat and tuple or lexicographic
+instance measures. Unsupported forms fail with named diagnostics and do not
+fall back to the legacy path. A missing termination library is reported with
+`DecreasesLibraryMissing`, as recorded in `SPEC.md` and
+`LIMIT_DECISIONS.md`.
 
 ## Encoding and evaluation
 
@@ -829,9 +826,10 @@ first-named-parameter guard remains only on guarded measured definitions if
 any are retained. T2 encodes `holdB` and every accepted plain measured
 definition and removes the ordinary `fun` guarded measured fallback, so every
 accepted ordinary measured definition uses the encoded path. T5.1 migrates
-recursive instance-method single-component helpers with explicit `using` or
-`decreasing_by` to the shared encoded path; plain methods without either clause
-retain the legacy guarded path. T5.2 tuple migration remains open.
+explicit single-component instance helpers to the shared encoded path. T5.2
+extends that path to plain single-component Nat and tuple or lexicographic
+instance measures. Accepted recursive instance-method measured helpers use
+ordinary reduction; structural recursion keeps its guarded path.
 
 The guarded `VFun` rule remains for unmeasured structural definitions. It
 unfolds only when the application is saturated and the designated argument is
@@ -1064,11 +1062,10 @@ Behavior changes and separate owner decisions:
 - Changing the exported helper shape for measured mutual blocks into a
   checked-in fragment or exposing generated helpers as trusted declarations
   in the audit surface.
-- T5.1 changes recursive instance-method measured helpers from guarded to
-  encoded only when a single-component form has explicit `using` or
-  `decreasing_by`; plain methods without either clause keep their existing
-  terms and groups. The canonical `rational-v1` and `stdlib` fragments contain
-  no such explicit-form helper and stay byte-identical.
+- T5.1 and T5.2 move recursive instance-method measured helpers from guarded
+  to encoded paths, including plain single-component Nat and tuple or
+  lexicographic forms. The canonical `rational-v1` and `stdlib` fragments stay
+  byte-identical; this increment onboards no canonical declaration.
 
 ## Tactics
 
@@ -1152,10 +1149,10 @@ implicit:
    explicitly (including its reordered two-parameter tuple) and every
    accepted plain measured definition, removes the ordinary `fun` guarded
    measured fallback, and rejects truly unencodable shapes with a named
-   diagnostic. T5.1 migrates recursive instance-method single-component
-   helpers with explicit `using` or `decreasing_by` to the same encoded path;
-   plain methods without either clause remain guarded. T5.2 tuple migration
-   remains open.
+   diagnostic. T5.1 migrates explicit single-component instance helpers to the
+   same encoded path. T5.2 extends it to plain single-component Nat and tuple
+   or lexicographic instance measures. Accepted recursive instance-method
+   measured helpers use encoded terms; structural recursion remains guarded.
 2. `auto` and `omega` become allowed in recursive `by` blocks when their
    generated proof term has no block-member reference; the two
    blanket-rejection tests change accordingly, while rejection keeps the
@@ -1187,17 +1184,16 @@ increment explicitly lists an approved artifact change.
 | T2: general single-definition encoding and lowering | Items 3, 5 | Generalize the encoder and rewriter for n-ary lex products, general relations/wf proofs, nested matches, recursor step binders, dependent motives, multiple call sites, nested sub-measures, and equation transport. Freeze emitted `acc-rect` and `lexicographic-tuple` terms for the existing shapes (`ack` and the existing single-measure fixtures). Encode `holdB` and every accepted plain named Nat tuple, including reordered and later-parameter tuples, with a new general encoding (proposed `well-founded`); remove the ordinary `fun` guarded measured fallback and reject truly unencodable shapes with named diagnostics. Remove the first-named-parameter guard for encoded paths. Add the direct proof-block self-reference rejection (`RecursionInTacticBlock`) for the baseline crash and its regression test; T3 does not duplicate this. | T1 | Kernel tests for encoded terms (`Acc.rect` head, transport, evaluation on values and symbolic/stuck cases), existing `wf_decreasing_by_test`, `wf_nested_sub_test`, `wf_arithmetic_test`, `wf_automation_test`, `wf_encoding_test`, plus `wf_lex_test` updated so `holdB` is encoded (no `recDecreasingArg`/`recArity`, `Acc.rect` head, computes) and a separate unsupported-shape rejection test; tooling CLI tests and `export_test.dart` `holdB` expectations updated (`encoding` non-null, proposed `"well-founded"`; `group`, `decreasingArg`, `arity` null; independent checker accepts the exported `holdB`); export/trust/statement/audit/compare unchanged for the canonical fragments; independent checker on new fixture artifacts; pre-commit checklist | An existing emitted shape changes, `holdB` remains guarded or is rejected instead of encoded, a wrong measure or missing proof type-checks, a call is silently left non-decreasing, or a test value diverges. |
 | T3: recursion-aware tactics | Item 5 | Make `auto` and `omega` scan generated proof terms for block-member references and allow them in recursive `by` and `decreasing_by` blocks when clean; reject otherwise with `RecursionInTacticBlock`; keep the existing explicit-expression checks. Split the blanket-rejection tests and update SPEC/Roadmap wording. | T1 (or parallel with T2 if diagnostics are stable) | Existing tactic-block recursion suite updated with accepted and rejected cases; new tests where `auto`/`omega` succeed without a block member and fail when they would use one, including in `decreasing_by`; T3 does not add a duplicate direct self-reference regression (T2 owns it); pre-commit checklist; fragment hashes unchanged | A generated proof term references a block member and is accepted, a recursion-free `auto`/`omega` proof is wrongly rejected, or a non-recursive block changes behavior. |
 | T4: measured mutual blocks | Item 4 | Add per-member `decreases` with a shared relation/wf and per-member measures; generate obligations for every cross-member call; encode single components with one shared `Acc.rect` recursion and tuples with nested levels, with generated ordinary tag/domain/block helpers; add export metadata and encoding value; independent checker checks generated ordinary declarations through typing/conversion; preserve the structural mutual rule and reject mixed blocks. | T1, T2 | New parser/elab tests for two- and three-member measured blocks, per-member measures, shared relation, cross-call obligations, shadowing and unapplied references; export tests for helpers and semantic recursion; independent checker fixture on a measured mutual block; existing structural mutual and mutual recursor tests unchanged; fragment hashes unchanged; pre-commit checklist | A cycle can be accepted without a strict measure drop, a helper contains a self-reference or unregistered name, the independent checker rejects a valid block, or an existing structural mutual program changes. |
-| T5: instance-helper migration and cleanup | Items 3-5, coordination with item 10 | T5.1 aligns single-component recursive instance-method helpers with explicit `using` or `decreasing_by` with the shared encoder, leaves plain methods without either clause on the legacy guarded path, and leaves tuple and lexicographic migration to T5.2; update SPEC, LIMIT_DECISIONS status, and export tests for the deliberate behavior changes. T2 already removes the ordinary `fun` guarded measured fallback and encodes `holdB`; T5 does not revisit them. | T2, T4 | Full pre-commit checklist; all measured and structural suites; fragment byte-identity checks; independent checker on both canonical artifacts and new fixtures; behavior-change tests and docs updated | A formerly accepted measured definition is lost without an explicit owner decision, an explicit-form helper changes unchecked, a plain method changes path, or a canonical fragment hash moves without an approved artifact update. |
+| T5: instance-helper migration and cleanup | Items 3-5, coordination with item 10 | T5.1 aligns explicit single-component recursive instance-method helpers with the shared encoder. T5.2 extends the shared encoders to plain single-component Nat and tuple or lexicographic measures and removes the remaining guarded measured fallback for accepted recursive instance-method helpers; structural recursion keeps its guarded path. Update SPEC, LIMIT_DECISIONS status, and export tests for the deliberate behavior changes. | T2, T4 | Full pre-commit checklist; all measured and structural suites; fragment byte-identity checks; independent checker on both canonical artifacts and new fixtures; behavior-change tests and docs updated | An accepted measured instance helper remains guarded, loses reduction, or changes unchecked; a canonical fragment hash moves without an approved artifact update. |
 
 T4.1 is delivered with two- and three-member Nat blocks, explicit shared
 relations, compound measures with named proof arms, shadowing and nested calls,
 helper collision handling, export metadata, and independent-checker coverage.
 T4.2 is delivered with two- and three-component shared tuples, mixed carriers,
 first/middle/last decreases, indexed equality transport, nested call ordering,
-and tuple export fixtures. T5.1 explicit-form instance single-component
-helper migration is delivered; plain methods without `using` or
-`decreasing_by` retain the legacy guarded path. T5.2 tuple migration and item
-1 for mutual `data` telescopes remain open.
+and tuple export fixtures. T5.1 and T5.2 deliver shared encoding for recursive
+instance-method measured helpers, including plain single-component and tuple
+or lexicographic forms. Item 1 for mutual `data` telescopes remains open.
 
 T2 can be split internally into lower-risk slices if the owner prefers: first
 n-ary Nat lexicographic products and multiple call sites, then general
@@ -1263,11 +1259,12 @@ this charter or by an existing decision record.
    blanket rejection (which leaves item 5's tactic requirement unmet).
    This changes the two existing blanket-rejection tests.
 9. **Instance-method measured helpers.** T5.1 delivers the migration for
-   single-component helpers with explicit `using` or `decreasing_by` and lifts
-   the `decreasing_by` rejection for those forms. Plain methods without either
-   explicit clause retain their legacy guarded path. It is coordinated with
-   item 10 and changes exported helper terms only for explicit-form recursive
-   instance methods. T5.2 tuple migration remains a separate open increment.
+   single-component helpers with explicit `using` or `decreasing_by`. T5.2
+   extends the shared encoders to plain single-component Nat and tuple or
+   lexicographic instance measures and removes the remaining guarded measured
+   fallback for accepted recursive instance methods. The work is coordinated
+   with item 10 and changes exported helper terms for these measured forms.
+   Item 1 for mutual `data` telescopes remains a separate open increment.
 10. **Fragment and library artifact policy.** Confirm that `rational-v1` and
     `stdlib` stay byte-identical for items 3-5 and that new measured mutual
     fixtures live in separate fixtures/fragments; any onboarding of a
