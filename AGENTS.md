@@ -27,7 +27,7 @@ dart analyze                  # static analysis (the package you are in)
 
 The tooling suite invokes the independent checker from
 `doxa_tooling/test/recursive_instance_test.dart`, so run `dart pub get` in
-`doxa_checker/` before the tooling tests, matching the CI `doxa-core` job.
+`doxa_checker/` before the tooling tests, matching the CI `doxa-tooling` job.
 
 ### Eldarator eliminators — reference
 

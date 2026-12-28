@@ -6,6 +6,14 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**CI workflow optimization**
+
+- Split `doxa-core` into `doxa-kernel`, three `doxa-tooling` shards, `doxa-stdlib`, and
+  `doxa-artifact`; add workflow concurrency with group
+  `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}` and
+  `cancel-in-progress: true`. The existing steps, commands, tests, triggers, and aggregate
+  `test` gate are preserved.
+
 **Recursive instance-method measured helpers (T5)**
 
 - T5.1 records context-aware instance self-resolution during termination

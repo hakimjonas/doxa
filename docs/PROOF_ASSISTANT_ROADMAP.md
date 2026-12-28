@@ -137,7 +137,7 @@ The LSP in `doxa_tooling/lib/src/lsp/handler.dart` provides hover, definition,
 completion, semantic tokens, document symbols, signature help, and the checked
 prefix. The VS Code, JetBrains, and Zed extensions are in `editors/`. The Wasm
 target builds from `doxa_tooling/web/doxa_check.dart`
-(`.github/workflows/ci.yml:117-119`).
+(`.github/workflows/ci.yml:234-236`).
 
 The tree-sitter grammar is generated from `tool/grammar/doxa.ir.json` by
 `tool/grammar/generate.sh`, pinned in `editors/zed/extension.toml` at
@@ -387,7 +387,7 @@ The release track precedes this phase.
 | Chapter structure | — | Types, functions, data, pattern matching, equality, induction, tactics. Each: read → see example → solve exercise → check in-browser → unlock next. |
 | Check-on-type | — | Live editor on every page. Inline Wasm checker runs client-side. Correct solutions unlock the next chapter. |
 | Gamification | — | Achievements (first proof, first induction, first contradiction). Progress persistence via `localStorage`. Optional leaderboard. |
-| Technical | — | Static HTML/CSS/JS. No backend. The Wasm binary builds from `doxa_tooling/web/doxa_check.dart` (`.github/workflows/ci.yml:117-119`). State in `localStorage`. |
+| Technical | — | Static HTML/CSS/JS. No backend. The Wasm binary builds from `doxa_tooling/web/doxa_check.dart` (`.github/workflows/ci.yml:234-236`). State in `localStorage`. |
 
 ---
 
