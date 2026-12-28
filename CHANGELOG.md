@@ -17,22 +17,6 @@ project is ready.
   exports, trust artifacts, statement lock, audit, comparator, and `VERSION`
   remain unchanged.
 
-**Tuple and lexicographic instance measures (T5.1/T5.2)**
-
-- Route accepted recursive instance-method measured helpers through the shared
-  typed-measure and encoding paths. Plain single-component Nat measures,
-  tuples and lexicographic products, explicit `using (R, W)` pairs, and named
-  `decreasing_by` obligations use `acc-rect`, `lexicographic-tuple`, or
-  `well-founded` encoded helpers with null core recursion metadata and no
-  recursion group. Structural recursion keeps its guarded path.
-- Record self-resolution in `decreases`, `using`, and `decreasing_by`
-  expressions, preserve non-self occurrences, and report unsupported measured
-  forms with named diagnostics instead of the legacy guarded fallback. Export
-  tests cover the encoded metadata and independent checking. Canonical
-  `rational-v1` and `stdlib` export bytes, core hashes, trust manifests,
-  statement lock, audits, and comparator results remain unchanged. Item 1 for
-  mutual `data` telescopes remains open; the publishing hold stands.
-
 **Shared lexicographic tuples for measured mutual blocks (T4.2)**
 
 - Accept per-member `decreases (e_1, ..., e_k)` tuples when every member has
@@ -53,9 +37,8 @@ project is ready.
   `VERSION` remain unchanged.
 - Tests: kernel 1341 with `--concurrency=1`, tooling 1244, checker 159, and
   stdlib 6 passed. Documentation blocks: 78 checked, 26 fragments skipped,
-  and 2 reproducers skipped. T5.1/T5.2 instance-helper migration is delivered
-  above; item 1 for mutual `data` telescopes remains open. The publishing hold
-  stands.
+  and 2 reproducers skipped. T5 instance-helper migration and item 1 for
+  mutual `data` telescopes remain open; the publishing hold stands.
 
 **Measured mutual blocks with a shared single-component relation (T4.1)**
 
@@ -85,9 +68,8 @@ project is ready.
   alpha-renames them to a positional block telescope and pads unused positions
   with `Nat`. Level-parameterized members and changed instantiations at
   recursive calls are rejected with `DecreasesUnsupportedMeasure`, as are
-  incompatible type-parameter kinds at one position. T5.1/T5.2 instance-helper
-  migration is delivered above; item 1 for mutual `data` telescopes remains
-  open.
+  incompatible type-parameter kinds at one position. T5 instance-helper
+  migration and item 1 for mutual `data` telescopes remain open.
 - Tests: kernel 1339, tooling 1232, checker 159, and stdlib
   6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and 2
   reproducers skipped. Canonical `rational-v1` and `stdlib` export bytes,
@@ -159,8 +141,7 @@ project is ready.
   `auto`/`omega` term that references a block member is rejected with
   `RecursionInTacticBlock`, and a block that cannot be preserved under general
   refinement is rejected with `DecreasesUnsupportedMeasure`. Structural
-  recursion keeps its guarded path; instance-method measured helpers are
-  migrated by T5.1/T5.2 below.
+  recursion and guarded instance-method measured helpers are unchanged.
 - Regression follow-up: explicit match lowering emits the data type's recursor
   directly, earlier-equality transport composes the active branch equations,
   and recursors on tracked sub-measure binders lower without a proof block.
@@ -177,9 +158,9 @@ project is ready.
   changelog. Canonical `rational-v1` and `stdlib` export bytes, core hashes,
   trust manifests, statement lock (59/59), audit (15 entries, no findings), and
   comparator results are unchanged. `VERSION` remains 0.8.4 and the publishing
-  hold stands. T3 (recursion-aware `auto`/`omega`), T4 (measured mutual
-  blocks), and T5.1/T5.2 (instance-helper migration) are delivered in the
-  entries above and below; item 1 for mutual `data` telescopes remains open.
+  hold stands. T3 (recursion-aware `auto`/`omega`) is delivered in the entry
+  above; T4 (measured mutual blocks) and T5 (instance-helper migration) remain
+  open.
 
 **General typed-measure relations and dependent motives (T2.2)**
 
@@ -222,9 +203,10 @@ project is ready.
   match/recursor lowering shapes, and unclassified call shapes keep the
   guarded recursive path or their named rejection; a `using` clause or
   multi-component block the general encoder cannot express is rejected rather
-  than guarded. The ordinary guarded measured fallback and T2.3 lowering are
-  delivered above; T3 recursion-aware `auto`/`omega`, measured mutual blocks,
-  and T5.1/T5.2 instance-helper migration are delivered in their entries.
+  than guarded. The ordinary guarded measured fallback, T2.3 lowering and
+  fallback removal, and instance-method measured helpers remain open. T3
+  recursion-aware `auto`/`omega` is delivered in the entry above; measured
+  mutual blocks remain open.
 - Correctness follow-up: the general encoder's surface substitution is
   capture-avoiding, so a lambda binder in a measure expression cannot capture
   a free variable of an inserted call argument; obligation rendering is total

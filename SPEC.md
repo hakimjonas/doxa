@@ -1608,11 +1608,18 @@ Nat measures, tuple and lexicographic measures, explicit `using (R, W)`
 clauses, general typed measures, and explicit
 `decreasing_by` obligations use the shared typed-measure and encoding paths.
 Structural recursion keeps its guarded path. Unsupported measured forms fail
-with a named diagnostic and do not fall back to the legacy path. Termination
-checks inspect only self-resolving occurrences, including occurrences in
-`decreases`, `using`, and `decreasing_by` expressions: an occurrence that
-resolves to a local dictionary, top-level binding, or another instance is not a
-recursive call.
+with a named diagnostic and do not fall back to the legacy path. In particular,
+a plain measured instance method with the `Prop`-sorted result
+`Eq Nat zero zero` is rejected with `DecreasesUnsupportedMeasure` because the
+result does not fit the `Type 0` `Acc.rect` motive. The baseline guarded path
+accepted this result and exported recursion metadata with `decreasingArg` 1 and
+`arity` 2; T5.2 removes that fallback for the shared encoder. The tooling test
+`plain Prop results keep a named result-sort diagnostic with and without the
+termination library` in `doxa_tooling/test/recursive_instance_test.dart` pins the
+result with and without the termination library. Termination checks inspect only
+self-resolving occurrences, including occurrences in `decreases`, `using`, and
+`decreasing_by` expressions: an occurrence that resolves to a local dictionary,
+top-level binding, or another instance is not a recursive call.
 
 Each instance method that needs recursive or current-instance access is lowered
 to a deterministic, collision-free internal top-level helper binding over the

@@ -2209,7 +2209,8 @@ source `encoding`: `acc-rect` for the single-measure measured encoder,
 `well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit
 relations, dependent motives, multi-component proof-block shapes, and lowered
 match and recursor shapes), `mutual-wf` for measured mutual wrappers, or null
-for structural recursive definitions; `nestedMeasuredMatch: true` records a
+for structural recursive definitions and guarded instance-method measured
+helpers; `nestedMeasuredMatch: true` records a
 nested measured match lowered to `Nat.rec` or `Nat.ind` by the single-measure
 encoder), and `restsOn` (the
 transitive trust-bearing declaration ids reachable from the declaration, each
