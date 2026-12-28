@@ -24,7 +24,8 @@ stable anchors when line numbers move.
   parameters, and constraints; the relation/proof scope omits value
   parameters. Branch scopes record shadowing and index equations. T5.1 passes
   the instance `implBinders` and helper bindings through this scope and the
-  shared well-founded encoder.
+  shared well-founded encoder for explicit `using` or `decreasing_by` forms;
+  plain methods without either clause retain the legacy guarded path.
 - `SFunKind` is the source declaration shape. `contextBinders` in
   `_buildFunBody` and `_buildFunBodyFromFieldType` are instance `implBinders`:
   they are pushed for name resolution but omitted from the emitted method
@@ -122,10 +123,12 @@ stable anchors when line numbers move.
 
 ## Export, trust, audit, comparator, and review
 
-- T5.1 single-component instance helpers use the shared `well-founded`
-  encoding with null core recursion metadata and no recursion group; the
-  export test also checks the instance dictionary link and the independent
-  checker.
+- T5.1 single-component instance helpers with explicit `using` or
+  `decreasing_by` use the shared `well-founded` encoding with null core
+  recursion metadata and no recursion group. Plain methods without either
+  clause keep legacy guarded recursion metadata and their recursion group;
+  the export test checks both paths, the instance dictionary link, and the
+  independent checker.
 - `doxa_tooling/lib/src/export.dart`: `exportRootPaths` and
   `expandExportRootPaths` sort roots and include the import closure.
   `doxa_tooling/lib/src/trust.dart`: `buildTrustManifest`,

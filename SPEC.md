@@ -459,9 +459,10 @@ proof term references a block member, is rejected with
 `RecursionInTacticBlock`. A block that cannot be preserved under general
 refinement is rejected with `DecreasesUnsupportedMeasure`. Structural
 recursion keeps its guarded path. T5.1 adds shared well-founded encoding for
-supported single-component instance measured helpers, including explicit
-`using (R, W)` clauses and named `decreasing_by` obligations. T5.2 tuple
-migration remains open.
+single-component instance measured helpers with explicit `using (R, W)`
+clauses or explicit `decreasing_by` obligations. Plain single-component Nat
+methods without either explicit clause retain their legacy guarded path. T5.2
+tuple migration remains open.
 
 The measure names value parameters or a single typed measure expression.
 Arithmetic obligations are not synthesized automatically: a compound Nat
@@ -726,10 +727,11 @@ An ordinary measured `fun` definition has no first-named-parameter constructor
 guard: it is a non-recursive `Acc.rect` application and unfolds normally,
 leaving the term stuck only when a subterm such as its accessibility proof is
 stuck. A neutral measure argument therefore does not by itself trigger a
-constructor guard. Structural recursive definitions and legacy guarded
-instance-method measured helpers keep their guarded `VFun` unfolding and stay
-stuck on a neutral designated parameter. Helpers encoded by T5.1 use ordinary
-reduction.
+constructor guard. Structural recursive definitions, plain single-component
+Nat instance methods without `using` or `decreasing_by`, and other legacy
+guarded instance-method measured helpers keep their guarded `VFun` unfolding
+and stay stuck on a neutral designated parameter. Helpers encoded by T5.1
+from explicit `using` or `decreasing_by` forms use ordinary reduction.
 
 ### Measured mutual blocks
 
@@ -772,10 +774,11 @@ with `Nat`. Level-parameterized members and recursive calls that change the
 block's current type instantiation are rejected with
 `DecreasesUnsupportedMeasure`; incompatible type-parameter kinds at one
 position are also rejected. T4.2 shared lexicographic tuples are delivered.
-T5.1 instance single-component measured helpers are delivered; T5.2 tuple
-migration and item 1 for mutual `data` telescopes remain open. Structural
-mutual blocks without `decreases` keep their existing guarded evaluation and
-unchanged-edge DAG rule.
+T5.1 explicit-form instance single-component measured helpers are delivered;
+plain single-component Nat methods without `using` or `decreasing_by` retain
+the legacy guarded path. T5.2 tuple migration and item 1 for mutual `data`
+telescopes remain open. Structural mutual blocks without `decreases` keep
+their existing guarded evaluation and unchanged-edge DAG rule.
 
 ## Inductive types and matching
 
@@ -1598,15 +1601,15 @@ non-structural self-call or unapplied self-reference and
 `RecursionInTacticBlock` for recursion in a tactic block, and legacy `decreases`
 parameter or lexicographic-tuple measures with the existing parameter,
 non-decreasing, non-recursive, unsupported-measure, and `Nat`-parameter
-diagnostics. Supported single-component instance measures use the shared
-typed-measure and well-founded encoder, including explicit `using (R, W)`
-clauses and named `decreasing_by` obligations. Structural recursion and
-accepted lexicographic-tuple measures retain their existing guarded paths;
-unsupported forms fail with a named diagnostic. A plain single-component Nat
-method without `decreasing_by` that lacks the termination library retains the
-established guarded fallback. Termination checks inspect
-only self-resolving occurrences: an occurrence that resolves to a local
-dictionary, top-level binding, or another instance is not a recursive call.
+diagnostics. Single-component instance measures with explicit `using (R, W)`
+clauses or explicit `decreasing_by` obligations use the shared typed-measure
+and well-founded encoder. Structural recursion, plain single-component Nat
+methods without either explicit clause, and accepted lexicographic-tuple
+measures retain their existing guarded paths; unsupported explicit forms fail
+with a named diagnostic and do not fall back to the legacy path. Termination
+checks inspect only self-resolving occurrences: an occurrence that resolves to
+a local dictionary, top-level binding, or another instance is not a recursive
+call.
 
 Each instance method that needs recursive or current-instance access is lowered
 to a deterministic, collision-free internal top-level helper binding over the

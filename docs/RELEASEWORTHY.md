@@ -292,8 +292,9 @@ resolution for later parent classes, impl classes, and direct parent instances,
 and recursive instance methods with class-scope method resolution, local
 dictionary precedence, standard structural checks and guarded legacy
 `decreases` paths, internal helper lowering, and T5.1 shared encoding for
-supported single-component instance measures with explicit `using (R, W)`
-clauses and named `decreasing_by` obligations. The current method's own bare
+single-component instance measures with explicit `using (R, W)` clauses and
+named `decreasing_by` obligations. Plain single-component Nat methods without
+either explicit clause retain the legacy guarded path. The current method's own bare
 name defers to an existing top-level binding; `Class.method` forces
 self-recursion. T5.2 tuple and lexicographic migration remains open.
 A dictionary goal
@@ -504,9 +505,11 @@ declarations and `mutual-wf` metadata. Recursion-aware `auto` and `omega` are
 delivered in T3: they are allowed in recursive `by` and `decreasing_by` blocks
 when the generated proof term contains no block-member reference, and are
 rejected with `RecursionInTacticBlock` otherwise.
-The remaining broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 keeps item 9
-instance-method helper migration (T5) and item 1 for mutual `data` telescopes
+T5.1 delivers shared encoding for instance single-component helpers with
+explicit `using` or `decreasing_by`; plain methods without either explicit
+clause retain their legacy guarded path. The remaining broader termination
+direction agreed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 keeps
+T5.2 tuple and lexicographic migration and item 1 for mutual `data` telescopes
 as planned work, not delivered.
 
 The detailed order is in

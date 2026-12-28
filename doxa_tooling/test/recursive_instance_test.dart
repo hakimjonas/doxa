@@ -65,6 +65,31 @@ impl [A: Type] C[List A] {
 }
 ''';
 
+const _plainPropLibrary = '''
+fun natRel(a: Nat, b: Nat): Prop := No
+fun natWf(x: Nat): Acc Nat natRel x := match x {
+  case zero => accIntro zero ((y: Nat) => (h: No) => No.rec ((_: No) => Acc Nat natRel y) h)
+  case succ n => accIntro (succ n) ((y: Nat) => (h: No) => No.rec ((_: No) => Acc Nat natRel y) h)
+}
+''';
+
+const _plainPropProgram = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data No : Prop {}
+$_plainPropLibrary
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat): Eq Nat zero zero;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat): Eq Nat zero zero
+    decreases (n) := match n {
+    case zero => refl zero
+    case succ n_ => C.f x n_
+  };
+}
+val r : Eq Nat zero zero := C.f zero zero
+''';
+
 Map<String, Object?> _json(String text) =>
     jsonDecode(text) as Map<String, Object?>;
 
@@ -492,6 +517,61 @@ impl [A: Eqb] Eqb[List A] {
   });
 
   group('single-component instance measures in tooling', () {
+    test('plain Prop results keep legacy export metadata with and without '
+        'the termination library', () {
+      final withoutLibrary = _plainPropProgram.replaceFirst(
+        _plainPropLibrary,
+        '',
+      );
+      expect(withoutLibrary, isNot(contains('fun natRel')));
+      final sources = [withoutLibrary, _plainPropProgram];
+      for (var i = 0; i < sources.length; i++) {
+        final source = sources[i];
+        final dir = Directory.systemTemp.createTempSync('doxa-plain-export-');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final file = File('${dir.path}/plain.doxa')..writeAsStringSync(source);
+        final module = moduleIdForPath(file.path);
+        final result = exportFragment(
+          root: SourceFile(filename: file.path, text: source),
+          allowedModules: {module, preludeModuleId},
+          fragmentName: 'plain-$i',
+          outDir: dir,
+          write: false,
+        );
+        final artifact = _json(result.text);
+        final semantic =
+            (artifact['semantic']! as Map<String, Object?>)['declarations']
+                as List;
+        final helper = semantic.cast<Map<String, Object?>>().firstWhere(
+          (declaration) => declaration['id'] == '$module/_impl_C_Nat__f',
+        );
+        final recursion = helper['recursion']! as Map<String, Object?>;
+        expect(recursion['form'], 'decreases');
+        expect(recursion['encoding'], isNull);
+        expect(recursion['group'], isNotNull);
+        expect(recursion['decreasingArg'], 1);
+        expect(recursion['arity'], 2);
+
+        final coreDeclarations =
+            (artifact['core']! as Map<String, Object?>)['declarations'] as List;
+        final coreHelper = coreDeclarations
+            .cast<Map<String, Object?>>()
+            .firstWhere(
+              (declaration) => declaration['id'] == '$module/_impl_C_Nat__f',
+            );
+        expect(coreHelper['recursion'], {
+          'group': recursion['group'],
+          'decreasingArg': 1,
+          'arity': 2,
+        });
+        final value = semantic.cast<Map<String, Object?>>().firstWhere(
+          (declaration) => declaration['id'] == '$module/r',
+        );
+        final display = value['display']! as Map<String, Object?>;
+        expect(display['normalForm'], contains('C.f'));
+      }
+    });
+
     test('export carries the shared encoding and the independent checker '
         'accepts it', () async {
       expect(

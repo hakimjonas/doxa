@@ -934,7 +934,7 @@ impl C[Nat] {
     });
 
     test(
-      'plain single-component instance failures keep shared diagnostics',
+      'explicit single-component instance failures keep shared diagnostics',
       () {
         expect(
           () => _elabSource('''
@@ -969,7 +969,7 @@ typeclass C[A: Type] {
 }
 impl C[Nat] {
   fun f(x: Nat, n: Nat): Eq Nat zero zero
-    decreases (n) := match n {
+    decreases (n) decreasing_by { exact ltSucc n_ } := match n {
     case zero => refl zero
     case succ n_ => C.f x n_
   };

@@ -15682,10 +15682,11 @@ void _resolveInstanceTacticBlock(_ElabState base, SExpr block) {
 ///
 /// [selfSpans] holds the spans of occurrences that resolved to the method
 /// itself during elaboration; other occurrences of the method name are
-/// ignored. A single measured component uses the shared typed-measure and
-/// well-founded encoder when the instance context is supplied. The legacy
-/// guarded path remains for structural methods, non-recursive occurrences,
-/// and the existing lexicographic-tuple path.
+/// ignored. A single measured component with explicit `using` or
+/// `decreasing_by` uses the shared typed-measure and well-founded encoder
+/// when the instance context is supplied. Plain single-component Nat methods,
+/// structural methods, non-recursive occurrences, and the existing
+/// lexicographic-tuple path retain the legacy guarded behavior.
 _EncodedFun? _checkInstanceMethodTermination(
   SFunKind method,
   DoxaSpan methodSpan, {
@@ -15783,9 +15784,7 @@ _EncodedFun? _checkInstanceMethodTermination(
 
   final explicitMeasure =
       method.usingPairs != null || method.decreasingBy != null;
-  final plainNatMeasure =
-      names != null && names.length == 1 && isNatParameter(names.single);
-  if (tby.length == 1 && canEncode && (explicitMeasure || plainNatMeasure)) {
+  if (tby.length == 1 && canEncode && explicitMeasure) {
     if (selfSpans.isEmpty) {
       if (method.usingPairs != null) {
         throw DecreasesUnsupportedMeasure(
@@ -15821,11 +15820,6 @@ _EncodedFun? _checkInstanceMethodTermination(
         instanceSelfSpans: selfSpans,
         instanceClassName: className,
       );
-    } on DecreasesLibraryMissing {
-      if (method.usingPairs != null) rethrow;
-      // A plain Nat decreasing_by block keeps its established diagnostic
-      // when the minimal prelude has no ltRel/natWf. An explicit using pair
-      // must report its own library error instead of falling back.
     } on _MeasureEncodingUnsupported catch (e) {
       throw DecreasesUnsupportedMeasure(method.name, e.reason, methodSpan);
     } on DecreasesProofFailed {
