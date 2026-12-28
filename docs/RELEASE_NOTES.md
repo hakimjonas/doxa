@@ -135,8 +135,13 @@ checked programs outside the exported fragments and their trust manifests.
   and accepts `quotients` and `quotient-elim`; `sprop` remains unsupported. The
   export semantic layer carries tactic blocks and source recursion
   records. The recursion `encoding` is `acc-rect` for the single-measure
-  measured encoder and `lexicographic-tuple` for the two-parameter
-  lexicographic encoder, and null on the guarded recursive path; a nested
+  measured encoder, `lexicographic-tuple` for the two-parameter lexicographic
+  encoder, `well-founded` for the general typed-measure encoder, and
+  `mutual-wf` for a measured mutual wrapper, and null on the guarded
+  structural path; accepted recursive instance-method measured helpers carry
+  their shared encoding and null core recursion metadata, while structural
+  recursive instance-method helpers keep core recursion metadata and null
+  encoding. A nested
   measured match lowered to a dependent `Nat.rec` or `Nat.ind` is recorded as
   `nestedMeasuredMatch: true`. `doxa trust` writes and verifies the checked-in
   per-declaration manifests with own opaque, quotient, and SProp flags, tactic
@@ -216,17 +221,30 @@ checked programs outside the exported fragments and their trust manifests.
   binding resolves the name first, parent methods remain visible when a later
   own method shares the name, and class default ordering is unchanged. The
   current method's own bare name defers to an existing top-level binding of
-  that name, and `Class.method` forces self-recursion. A
-  recursive method passes the structural-recursion check on the first value
-  parameter or `{struct name}` and the guarded `decreases` path for parameter
-  and lexicographic measures; a `decreasing_by` block on an instance method is
-  rejected with `DecreasesUnsupportedMeasure`, and only self-resolving
-  occurrences are checked. Methods needing recursive or current-instance access
-  lower to internal helper bindings with guarded recursion metadata and
-  separate groups; their dictionary fields never reference the instance
-  binding, and helpers export as ordinary `fun` definitions linked to the
-  class. Programs without recursive instance methods keep unchanged elaborated
-  terms and export bytes. See [`SPEC.md`](../SPEC.md#typeclasses).
+  that name, and `Class.method` forces self-recursion. Recursive methods pass
+  the structural-recursion check on the first value parameter or
+  `{struct name}` or use the shared `decreases` typed-measure and encoding
+  paths for
+  plain single-component Nat measures, single-component measures with explicit
+  `using (R, W)` pairs or `decreasing_by` obligations, and tuple or
+  lexicographic measures. Structural recursion keeps its guarded path.
+  Accepted measured helpers have null core recursion metadata and their shared
+  `acc-rect`, `lexicographic-tuple`, or `well-founded` encoding, while
+  unsupported measured forms fail with a named diagnostic and do not fall back
+  to the legacy guarded path. A plain `Prop`/`Eq`-sorted measured instance
+  result is rejected with `DecreasesUnsupportedMeasure` because the result
+  type does not fit the `Type 0` `Acc.rect` motive. Termination checks inspect
+  only self-resolving occurrences, including occurrences in `decreases`,
+  `using`, and `decreasing_by` expressions, so occurrences resolved to a local
+  dictionary, top-level binding, or another instance are not recursive calls.
+  Methods needing recursive or current-instance access
+  lower to internal helper bindings with separate groups; structural recursive
+  helpers keep their guarded recursion metadata, while accepted measured
+  helpers have null core recursion metadata; their dictionary fields never
+  reference the instance binding, and helpers export as ordinary `fun`
+  definitions linked to the class. Programs without recursive instance methods
+  keep unchanged elaborated terms and export bytes. See
+  [`SPEC.md`](../SPEC.md#typeclasses).
 - Block expressions with `val` bindings
 - Tactics: `by { ... }` with `intro`, `exact`, `apply`, `refl`, `rewrite`,
   `induction`, `cases`, `revert`, `trivial`, `simp`, `auto`, `omega`,
@@ -326,9 +344,8 @@ typing and conversion path. The agreed typeclass-system direction is item 10; pa
 target matching, specificity-based overlap resolution, cycle-aware search,
 general parent instantiation, multiple superclasses, postponed typeclass
 obligations, dependency-order resolution, and recursive instance methods are
-implemented, and the remaining item 10 limits (explicit priority syntax or
-ordered fallback, and the rejected `decreasing_by` form on instance methods)
-are listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
+implemented, and the remaining item 10 limit (explicit priority syntax or
+ordered fallback) is listed in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## What Doxa does not include
 
@@ -482,19 +499,26 @@ agreed dispositions and the proposed priority map are in
   methods remain visible when a later own method shares the name, and class
   default ordering is unchanged. Recursive methods pass the standard
   structural-recursion check on the first value parameter or `{struct name}`
-  and the guarded `decreases` path for parameter and lexicographic measures;
-  termination checks inspect only self-resolving occurrences, so occurrences
-  resolved to a local dictionary, top-level binding, or another instance are
-  not recursive calls. A `decreasing_by` block on an instance method is
-  rejected with `DecreasesUnsupportedMeasure` naming the method and reason
-  because the automated proof encoder does not apply to the instance helper
-  context. Methods needing recursive or current-instance access lower to
-  deterministic internal helper bindings with guarded recursion metadata and
-  separate groups; dictionary fields reference the helper or an earlier field,
-  never the instance binding, and helpers export as ordinary `fun` definitions
-  linked to the class. The remaining typeclass limits are explicit priority
-  syntax or ordered fallback and the rejected `decreasing_by` form on instance
-  methods.
+  and use the shared `decreases` typed-measure and encoding paths for plain
+  single-component Nat measures, single-component measures with explicit
+  `using (R, W)` pairs or `decreasing_by` obligations, and tuple or
+  lexicographic measures; structural recursion keeps its guarded path.
+  Accepted measured helpers have null core recursion metadata and their shared
+  `acc-rect`, `lexicographic-tuple`, or `well-founded` encoding, while
+  unsupported measured forms fail with a named diagnostic and do not fall back
+  to the legacy guarded path. A plain `Prop`/`Eq`-sorted measured instance
+  result is rejected with `DecreasesUnsupportedMeasure` because the result type
+  does not fit the `Type 0` `Acc.rect` motive. Termination checks inspect only
+  self-resolving occurrences, including occurrences in `decreases`, `using`,
+  and `decreasing_by` expressions, so occurrences resolved to a local
+  dictionary, top-level binding, or another instance are not recursive calls.
+  Methods needing recursive or current-instance access lower to deterministic
+  internal helper bindings with separate groups; structural recursive helpers
+  keep their guarded recursion metadata, while accepted measured helpers have
+  null core recursion metadata; dictionary fields reference the helper or an
+  earlier field, never the instance binding, and helpers export as ordinary
+  `fun` definitions linked to the class. The remaining typeclass limit is
+  explicit priority syntax or ordered fallback.
 - **Typeclass method names**: each method becomes a top-level projection
   identified by its class and method, so two classes may declare the same
   field name. A bare name resolves through the current class or a local
@@ -518,15 +542,19 @@ agreed dispositions and the proposed priority map are in
   and `Class.method` forces self-recursion; parent methods remain visible when
   a later own method shares the name, the current instance participates only in
   direct selection for its own class, and class default ordering is unchanged. Recursive methods use the structural-recursion check
-  on the first value parameter or `{struct name}` and the guarded `decreases`
-  path for parameter and lexicographic measures; a `decreasing_by` block on an
-  instance method is rejected with `DecreasesUnsupportedMeasure`, and only
-  self-resolving occurrences are checked. Methods needing recursive or
-  current-instance access lower to internal helper bindings with guarded
-  recursion metadata and separate groups, and their dictionary fields never
-  reference the instance binding. The agreed typeclass-system direction
-  (explicit priority syntax or ordered fallback, and the rejected
-  `decreasing_by` form on instance methods) is in
+  on the first value parameter or `{struct name}` and the shared `decreases`
+  typed-measure and encoding paths for plain single-component Nat measures,
+  single-component measures with explicit `using (R, W)` pairs or
+  `decreasing_by` obligations, and tuple or lexicographic measures; structural
+  recursion keeps its guarded path, accepted measured helpers carry their
+  shared encoding and null core recursion metadata, and only self-resolving
+  occurrences are checked. A plain `Prop`/`Eq`-sorted measured instance result
+  is rejected with `DecreasesUnsupportedMeasure` because it does not fit the
+  `Type 0` `Acc.rect` motive. Methods needing recursive or
+  current-instance access lower to internal helper bindings with separate
+  groups, and their dictionary fields never reference the instance binding. The
+  agreed typeclass-system direction (explicit priority syntax or ordered
+  fallback) is in
   [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
   item 10; target pattern matching, specificity-based overlap resolution,
   cycle-aware search with a configurable backstop, general parent

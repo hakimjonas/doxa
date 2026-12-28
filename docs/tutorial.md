@@ -1264,15 +1264,22 @@ current method, and the later method unless a local dictionary or top-level
 binding resolves the name first. The current method's own bare name defers to
 an existing top-level binding of that name, as existing library bodies such as
 `Monoid.multiply` rely on `x * y`; write `Class.method` to force
-self-recursion. The recursive call passes the standard
-structural-recursion check on the designated value parameter, or a `decreases`
-measure; an unapplied self-reference or non-structural self-call reports
-`NonStructuralRecursion` (or the measure diagnostic), and recursion in a tactic
-block reports `RecursionInTacticBlock`. A `decreasing_by` block on an instance
-method is rejected with `DecreasesUnsupportedMeasure` because the automated
-proof encoder does not apply to the instance helper context. An instance method
+self-recursion. Structural recursion is checked on the designated value
+parameter. Measured recursion uses the shared typed-measure and encoded paths:
+plain single-component Nat measures, single-component measures with explicit
+`using (R, W)` clauses or explicit `decreasing_by` obligations, and tuple or
+lexicographic measures. An unapplied self-reference or non-structural self-call
+reports `NonStructuralRecursion` (or the measure diagnostic), unsupported
+measured forms report `DecreasesUnsupportedMeasure` without falling back to a
+guarded path, and recursion in a tactic block reports
+`RecursionInTacticBlock`. Plain `Prop`/`Eq`-sorted measured instance results
+are rejected with `DecreasesUnsupportedMeasure` because the result type does
+not fit the `Type 0` `Acc.rect` motive. An instance method
 that needs recursive or current-instance access is lowered to an internal
-top-level helper carrying the guarded recursion metadata and group; the
+top-level helper; an accepted measured helper carries its shared `acc-rect`,
+`lexicographic-tuple`, or `well-founded` encoding and null core recursion
+metadata, while a structural recursive helper keeps its guarded recursion
+metadata and group; the
 dictionary field references the helper, never the instance binding being
 defined. The standard library keeps its helper functions, and a body whose
 method-name occurrence resolves to a local dictionary or top-level binding
@@ -2035,8 +2042,9 @@ alpha-renames them to a positional block telescope and pads unused positions
 with `Nat`. Level-parameterized members and calls that change the block's
 current type instantiation are rejected with `DecreasesUnsupportedMeasure`;
 incompatible type-parameter kinds at one position are also rejected. T4.2
-shared lexicographic tuples are delivered. Instance-helper migration remains
-T5, and item 1 for mutual `data` telescopes remains open.
+shared lexicographic tuples are delivered. T5.1 and T5.2 deliver shared encoding
+for recursive instance-method measured helpers, and item 1 for mutual `data`
+telescopes remains open.
 
 ### Lexicographic measures
 
@@ -2091,8 +2099,10 @@ Nat descent may discharge without a block; any remaining obligation requires
 the corresponding arm and otherwise reports `DecreasesProofFailed` with the
 `call_N:` prefix and call-site binders. Missing, extra, duplicate, or
 malformed arms are rejected with `DecreasesBadParams`, and a call that keeps
-every component equal is rejected as non-decreasing. Explicit `using` clauses
-are not accepted on instance methods and keep their named rejection.
+every component equal is rejected as non-decreasing. Explicit `using` clauses,
+named `decreasing_by` arms, plain single-component Nat measures, and tuple or
+lexicographic measures are accepted on recursive instance methods and use the
+shared typed-measure and encoding paths.
 
 The general encoder also lowers matches on measured parameters and on tracked
 sub-measures to the matched inductive type's recursor with an equality-carrying
@@ -2118,18 +2128,26 @@ composition order.
 
 A Prop- or SProp-sorted result measure that does not fit the current `Type 0`
 `Acc.rect` motive is rejected with `DecreasesUnsupportedMeasure`, as is any
-remaining unsupported call, match, recursor, or body shape. A transparent
+remaining unsupported call, match, recursor, or body shape. A plain
+`Prop`/`Eq`-sorted measured instance result is rejected with the same named
+diagnostic because the result type does not fit the `Type 0` `Acc.rect` motive.
+A transparent
 non-recursive body `by` block is preserved in an encoded function; a block with
 a recursive reference or an `auto`/`omega` proof term that references a block
 member is rejected with `RecursionInTacticBlock`. The ordinary guarded measured
 fallback is removed for ordinary `fun` definitions: every measured definition
 either encodes with a non-null `encoding` or fails with a named diagnostic
-before body elaboration. Structural recursion and instance-method measured
-helpers keep their guarded paths. Recursion-aware `auto`/`omega` is delivered
+before body elaboration. The guarded measured-helper fallback is also removed
+for accepted recursive instance-method measured forms: plain single-component
+Nat and tuple or lexicographic measured instance helpers use the shared
+`acc-rect`, `lexicographic-tuple`, and `well-founded` paths, and structural
+recursion keeps its guarded path. Recursion-aware `auto`/`omega` is delivered
 in T3. T4.1 single-component and T4.2 shared lexicographic measured mutual
-blocks are delivered; instance-method measured helper migration (T5) and item 1
-remain open in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5, 9, and the
-item-1 entry; independent-checker recursion verification is item 12.
+blocks are delivered. T5.1 routes explicit single-component instance measures
+through the shared path, and T5.2 extends it to plain single-component Nat and
+tuple or lexicographic measures. Item 1 remains open in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5, 9, and the item-1 entry;
+independent-checker recursion verification is item 12.
 
 ---
 
@@ -2209,8 +2227,10 @@ source `encoding`: `acc-rect` for the single-measure measured encoder,
 `well-founded` for the general typed-measure encoder (n-ary Nat lex, explicit
 relations, dependent motives, multi-component proof-block shapes, and lowered
 match and recursor shapes), `mutual-wf` for measured mutual wrappers, or null
-for structural recursive definitions and guarded instance-method measured
-helpers; `nestedMeasuredMatch: true` records a
+for structural recursive definitions and structural instance-method helpers;
+accepted recursive instance-method measured helpers carry their shared
+encoding (`acc-rect`, `lexicographic-tuple`, or `well-founded`) and null
+core recursion metadata; `nestedMeasuredMatch: true` records a
 nested measured match lowered to `Nat.rec` or `Nat.ind` by the single-measure
 encoder), and `restsOn` (the
 transitive trust-bearing declaration ids reachable from the declaration, each
