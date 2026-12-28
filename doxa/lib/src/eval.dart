@@ -1405,7 +1405,7 @@ final class _RecCollectIH extends _Frame {
   final List<Value> methodArgs;
   final List<Value> ihs;
 
-  /// The block the ctor belongs to, or null for a per-member recursor.
+  /// The block the ctor belongs to, or null for a single-data VRec.
   final List<DataDecl>? block;
 
   /// Motive-sort overrides parallel to [block], for rebuilding the
@@ -1413,21 +1413,23 @@ final class _RecCollectIH extends _Frame {
   final List<Term?>? motiveSorts;
 
   /// The member index of the current recursive sub-argument, or null
-  /// for a per-member recursor. The sibling head for this IH is
+  /// for a single-data VRec. The sibling head for this IH is
   /// `VMutualRec(block, memberIndex, ...)`.
   final int? memberIndex;
 
-  /// The shared parameter values of a block head, or null for a
-  /// per-member recursor.
+  /// Shared outer parameters for the shared shape, or the eliminated
+  /// member's parameters for the per-member shape. Null for a VRec.
   final List<Value>? blockParams;
 
-  /// The motive values of a block head, or null for a per-member
-  /// recursor.
+  /// The motive values in block order, or null for a single-data VRec.
   final List<Value>? blockMotives;
 
-  /// The method values of a block head, or null for a per-member
-  /// recursor.
+  /// The method values in block order, or null for a single-data VRec.
   final List<Value>? blockMethods;
+
+  /// Concatenated block level arguments used when rebuilding a per-member
+  /// sibling head in a Pi-chain IH.
+  final List<Level>? blockLevels;
 
   const _RecCollectIH({
     required this.method,
@@ -1445,6 +1447,7 @@ final class _RecCollectIH extends _Frame {
     this.blockParams,
     this.blockMotives,
     this.blockMethods,
+    this.blockLevels,
   });
 }
 
@@ -4050,6 +4053,92 @@ Object _drive(
               );
             }
             final ctorDecl = owner.ctors[ctorIndex];
+            if (!_hasSharedMutualParams(block)) {
+              // Per-member spine: [motives, methods, eliminated params,
+              // eliminated indices, scrutinee]. The method binds the
+              // eliminated member's params before ctor args and IHs.
+              var globalIndex = ctorIndex;
+              for (var i = 0; i < memberIndex; i++) {
+                globalIndex += block[i].ctors.length;
+              }
+              final method = newSpine[memberCount + globalIndex];
+              final motives = newSpine.sublist(0, memberCount);
+              final methods = newSpine.sublist(
+                memberCount,
+                memberCount + branchCount,
+              );
+              final params = newSpine.sublist(
+                memberCount + branchCount,
+                memberCount + branchCount + paramCount,
+              );
+              final methodArgs = <Value>[
+                ...params,
+                for (var j = 0; j < ctorDecl.args.length; j++)
+                  scrut.args[paramCount + j],
+              ];
+              final firstRecJ = _mutualFirstRecursiveArg(block, ctorDecl);
+              if (firstRecJ < 0) {
+                if (methodArgs.isEmpty) {
+                  step = _YieldV(method);
+                } else if (methodArgs.length == 1) {
+                  step = _Apply(method, methodArgs[0]);
+                } else {
+                  stack.add(_ApplyChain(methodArgs, 1));
+                  step = _Apply(method, methodArgs[0]);
+                }
+                break;
+              }
+              final firstMember =
+                  _mutualRecursiveArgMember(
+                    block,
+                    ctorDecl.args[firstRecJ].type,
+                  )!;
+              final firstBaseType =
+                  _mutualBaseType(ctorDecl.args[firstRecJ].type)!;
+              final firstBaseArgs = _mutualEvalBaseTerms(
+                firstBaseType.args,
+                params,
+                scrut.args.sublist(paramCount, paramCount + firstRecJ),
+                dataDecls,
+                topBindings,
+              );
+              final firstSiblingSpine = <Value>[
+                ...motives,
+                ...methods,
+                ...firstBaseArgs,
+              ];
+              stack.add(
+                _RecCollectIH(
+                  method: method,
+                  dataDecl: owner,
+                  ctorDecl: ctorDecl,
+                  headSpine: const <Value>[],
+                  scrutArgs: scrut.args,
+                  paramCount: paramCount,
+                  subArgIndex: firstRecJ,
+                  methodArgs: methodArgs,
+                  ihs: <Value>[],
+                  block: block,
+                  motiveSorts: motiveSorts,
+                  memberIndex: firstMember,
+                  blockParams: params,
+                  blockMotives: motives,
+                  blockMethods: methods,
+                  blockLevels: levels,
+                ),
+              );
+              step = _Apply(
+                VMutualRec(
+                  block,
+                  firstMember,
+                  motiveSorts,
+                  firstSiblingSpine,
+                  levels: levels,
+                ),
+                scrut.args[paramCount + firstRecJ],
+              );
+              break;
+            }
             // Global constructor index in block order selects the
             // method after the leading arguments.
             var globalIndex = ctorIndex;
@@ -5154,6 +5243,7 @@ Object _drive(
             :final blockParams,
             :final blockMotives,
             :final blockMethods,
+            :final blockLevels,
           ):
             // `value` is the IH for ctor-arg [subArgIndex] (the
             // recursive call's result). Accumulate and look for the
@@ -5194,11 +5284,13 @@ Object _drive(
                   final outer =
                       block == null
                           ? headSpine
-                          : <Value>[
+                          : _hasSharedMutualParams(block)
+                          ? <Value>[
                             ...blockParams!,
                             ...blockMotives!,
                             ...blockMethods!,
-                          ];
+                          ]
+                          : <Value>[...blockMotives!, ...blockMethods!];
                   final headLen = outer.length;
                   // Keep the exact DataDecl instance so the recursor
                   // head in the IH body resolves to the same value
@@ -5253,7 +5345,7 @@ Object _drive(
                     for (var h = 0; h < headLen; h++) {
                       bodyTerm = TApp(bodyTerm, TBound(nPis + teleLen + h));
                     }
-                  } else {
+                  } else if (_hasSharedMutualParams(block)) {
                     bodyTerm = TMutualRec(
                       _mutualMemberNames(block),
                       block[memberIndex!].name,
@@ -5275,6 +5367,27 @@ Object _drive(
                     }
                     for (var h = prefixCount; h < headLen; h++) {
                       bodyTerm = TApp(bodyTerm, TBound(nPis + teleLen + h));
+                    }
+                  } else {
+                    // Per-member sibling spine: motives and methods come
+                    // first, followed by every base parameter and index
+                    // argument. Raw base terms already see the Pi-chain
+                    // binders and the owner's constructor telescope.
+                    bodyTerm = TMutualRec(
+                      _mutualMemberNames(block),
+                      block[memberIndex!].name,
+                      motiveSorts!,
+                      _mutualBranches(block),
+                      levels: blockLevels ?? const <Level>[],
+                    );
+                    for (var h = 0; h < headLen; h++) {
+                      bodyTerm = TApp(bodyTerm, TBound(nPis + teleLen + h));
+                    }
+                    final baseType = _mutualBaseType(ctorArgType);
+                    if (baseType != null) {
+                      for (final arg in baseType.args) {
+                        bodyTerm = TApp(bodyTerm, arg);
+                      }
                     }
                   }
                   Term appliedF = TBound(fDepth);
@@ -5352,6 +5465,7 @@ Object _drive(
                   blockParams: blockParams,
                   blockMotives: blockMotives,
                   blockMethods: blockMethods,
+                  blockLevels: blockLevels,
                 ),
               );
               if (block == null) {
@@ -5359,7 +5473,7 @@ Object _drive(
                   VRec(dataDecl, headSpine),
                   scrutArgs[paramCount + nextJ],
                 );
-              } else {
+              } else if (_hasSharedMutualParams(block)) {
                 final baseType = _mutualBaseType(ctorDecl.args[nextJ].type)!;
                 final subIndices = _mutualSubIndices(
                   block[nextMember!],
@@ -5377,6 +5491,30 @@ Object _drive(
                 ];
                 step = _Apply(
                   VMutualRec(block, nextMember, motiveSorts!, siblingSpine),
+                  scrutArgs[paramCount + nextJ],
+                );
+              } else {
+                final baseType = _mutualBaseType(ctorDecl.args[nextJ].type)!;
+                final baseArgs = _mutualEvalBaseTerms(
+                  baseType.args,
+                  blockParams!,
+                  scrutArgs.sublist(paramCount, paramCount + nextJ),
+                  dataDecls,
+                  topBindings,
+                );
+                final siblingSpine = <Value>[
+                  ...blockMotives!,
+                  ...blockMethods!,
+                  ...baseArgs,
+                ];
+                step = _Apply(
+                  VMutualRec(
+                    block,
+                    nextMember!,
+                    motiveSorts!,
+                    siblingSpine,
+                    levels: blockLevels ?? const <Level>[],
+                  ),
                   scrutArgs[paramCount + nextJ],
                 );
               }
@@ -10045,14 +10183,25 @@ int _mutualCtorCount(List<DataDecl> block) {
   return count;
 }
 
-/// The saturated spine length of a block recursor:
-/// `params ++ motives ++ eliminated indices ++ methods ++ scrutinee`.
-int _mutualRecursorArity(List<DataDecl> block, int memberIndex) =>
-    block.first.params.length +
-    block.length +
-    block[memberIndex].indices.length +
-    _mutualCtorCount(block) +
-    1;
+/// The saturated spine length of a block recursor. Shared-telescope
+/// blocks keep `[params, motives, indices, methods, scrutinee]`; per-member
+/// blocks use `[motives, methods, eliminated params, eliminated indices,
+/// scrutinee]`.
+int _mutualRecursorArity(List<DataDecl> block, int memberIndex) {
+  if (_hasSharedMutualParams(block)) {
+    return block.first.params.length +
+        block.length +
+        block[memberIndex].indices.length +
+        _mutualCtorCount(block) +
+        1;
+  }
+  final eliminated = block[memberIndex];
+  return block.length +
+      _mutualCtorCount(block) +
+      eliminated.params.length +
+      eliminated.indices.length +
+      1;
+}
 
 /// The peeled base data type of a recursive argument, or null.
 TData? _mutualBaseType(Term type) {
@@ -10080,7 +10229,27 @@ List<Value> _mutualSubIndices(
   Map<String, TopBindingEntry>? topBindings,
 ) {
   final indexTerms = baseType.args.skip(baseDecl.params.length).toList();
-  if (indexTerms.isEmpty) return const <Value>[];
+  return _mutualEvalBaseTerms(
+    indexTerms,
+    params,
+    priorArgs,
+    dataDecls,
+    topBindings,
+  );
+}
+
+/// Evaluate base parameter and index terms under the owner's parameter
+/// telescope followed by the constructor arguments before the recursive
+/// position. The per-member shape uses every entry of the base type; the
+/// shared shape calls [_mutualSubIndices] with only its index suffix.
+List<Value> _mutualEvalBaseTerms(
+  Iterable<Term> terms,
+  List<Value> params,
+  List<Value> priorArgs,
+  List<DataDecl>? dataDecls,
+  Map<String, TopBindingEntry>? topBindings,
+) {
+  if (terms.isEmpty) return const <Value>[];
   Env env = ENil.withRegistries(
     dataDecls: dataDecls ?? const <DataDecl>[],
     topBindings: topBindings ?? const <String, TopBindingEntry>{},
@@ -10091,7 +10260,7 @@ List<Value> _mutualSubIndices(
   for (final value in priorArgs) {
     env = env.extend(value);
   }
-  return [for (final term in indexTerms) eval(term, env)];
+  return [for (final term in terms) eval(term, env)];
 }
 
 /// Block member names in declaration order.
@@ -10592,6 +10761,17 @@ bool _sameMutualParams(DataDecl a, DataDecl b) {
   return true;
 }
 
+/// One block-wide shape predicate. Binder names and spans do not
+/// participate; a differing telescope anywhere selects per-member form for
+/// every head of the block.
+bool _hasSharedMutualParams(List<DataDecl> block) {
+  final shared = block.first;
+  for (final d in block.skip(1)) {
+    if (!_sameMutualParams(shared, d)) return false;
+  }
+  return true;
+}
+
 String _mutualMotiveName(int i) =>
     i < 26 ? String.fromCharCode('P'.codeUnitAt(0) + i) : 'M$i';
 
@@ -10620,9 +10800,9 @@ String _mutualMotiveName(int i) =>
 /// binders, the same rule [_synthMethodType] uses.
 ///
 /// [motiveSorts] is parallel to [block]; a null entry uses that member's
-/// declared sort (the `.ind`/`.rect` override mechanism). A block whose
-/// members differ in parameter telescope is not supported; the elaborator
-/// emits no combined heads for it.
+/// declared sort (the `.ind`/`.rect` override mechanism). Differing
+/// parameter telescopes use the per-member form below. The elaborator still
+/// emits no combined heads for that form in this increment.
 Term synthMutualRecursorType(
   List<DataDecl> block,
   String member,
@@ -10651,16 +10831,6 @@ Term synthMutualRecursorType(
     );
   }
   final sharedParams = block.first;
-  for (final d in block.skip(1)) {
-    if (!_sameMutualParams(sharedParams, d)) {
-      throw UnsupportedError(
-        'synthMutualRecursorType: ${d.name} and ${sharedParams.name} have '
-        'different parameter telescopes; a combined block head needs one '
-        'shared telescope.',
-      );
-    }
-  }
-
   final memberCount = block.length;
   final paramCount = sharedParams.params.length;
   final eliminated = block[memberIndex];
@@ -10671,6 +10841,14 @@ Term synthMutualRecursorType(
       for (var i = 0; i < d.levelParams.length; i++) LVar(levelCursor + i),
     ]);
     levelCursor += d.levelParams.length;
+  }
+  if (!_hasSharedMutualParams(block)) {
+    return _synthMutualRecursorTypePerMember(
+      block,
+      memberIndex,
+      motiveSorts,
+      levelSlices,
+    );
   }
   final indexCount = eliminated.indices.length;
   final branchCount = _mutualCtorCount(block);
@@ -10757,6 +10935,224 @@ Term synthMutualRecursorType(
     );
   }
 
+  return result;
+}
+
+/// Synthesize the per-member parameter form. Every motive binds its own
+/// member's parameters and indices. Methods bind their owner's parameters
+/// inside the common method prefix, followed by the eliminated member's
+/// parameters, indices, and scrutinee.
+Term _synthMutualRecursorTypePerMember(
+  List<DataDecl> block,
+  int memberIndex,
+  List<Term?> motiveSorts,
+  List<List<Level>> levelSlices,
+) {
+  final memberCount = block.length;
+  final branchCount = _mutualCtorCount(block);
+  final eliminated = block[memberIndex];
+  final paramCount = eliminated.params.length;
+  final indexCount = eliminated.indices.length;
+
+  int motiveDepth(int i) =>
+      1 + indexCount + paramCount + branchCount + (memberCount - 1 - i);
+
+  // M_m params indices z, at the innermost point.
+  Term result = TBound(motiveDepth(memberIndex));
+  for (var i = 0; i < paramCount; i++) {
+    result = TApp(result, TBound(indexCount + paramCount - i));
+  }
+  for (var j = 0; j < indexCount; j++) {
+    result = TApp(result, TBound(indexCount - j));
+  }
+  result = TApp(result, const TBound(0));
+
+  // The scrutinee's type is outside z but inside the eliminated indices and
+  // parameters. Those binders are outside methods and motives in this shape,
+  // so their raw telescope terms keep their de Bruijn indices.
+  final scrutineeArgs = <Term>[
+    for (var i = 0; i < paramCount; i++)
+      TBound(indexCount + paramCount - 1 - i),
+    for (var j = 0; j < indexCount; j++) TBound(indexCount - 1 - j),
+  ];
+  result = TPi(
+    TData(eliminated.name, scrutineeArgs, levels: levelSlices[memberIndex]),
+    result,
+  );
+  for (var k = indexCount - 1; k >= 0; k--) {
+    result = TPi(
+      eliminated.indices[k].type,
+      result,
+      name: eliminated.indices[k].name,
+    );
+  }
+  for (var i = paramCount - 1; i >= 0; i--) {
+    result = TPi(
+      eliminated.params[i].type,
+      result,
+      name: eliminated.params[i].name,
+    );
+  }
+
+  // Methods are inside the motives and outside the eliminated suffix.
+  var globalIndex = branchCount - 1;
+  for (var i = memberCount - 1; i >= 0; i--) {
+    final owner = block[i];
+    for (var c = owner.ctors.length - 1; c >= 0; c--) {
+      result = TPi(
+        _synthMutualMethodTypePerMember(block, i, c, globalIndex, levelSlices),
+        result,
+      );
+      globalIndex--;
+    }
+  }
+
+  // [_synthMotiveType] leaves params in the outer scope. Bind each member's
+  // own telescope inside its motive; sibling motives then need no shift.
+  for (var i = memberCount - 1; i >= 0; i--) {
+    final owner = block[i];
+    var motiveType = _synthMotiveType(
+      owner,
+      motiveSort: motiveSorts[i],
+      levels: levelSlices[i],
+    );
+    for (var p = owner.params.length - 1; p >= 0; p--) {
+      motiveType = TPi(
+        owner.params[p].type,
+        motiveType,
+        name: owner.params[p].name,
+      );
+    }
+    result = TPi(motiveType, result, name: _mutualMotiveName(i));
+  }
+  return result;
+}
+
+/// Build one method type in the per-member parameter form. The owner's
+/// parameters are leading binders of the method. Constructor argument and
+/// result-index terms therefore need only the IH and later-argument shifts;
+/// parameters and motives remain outside those raw telescope terms.
+Term _synthMutualMethodTypePerMember(
+  List<DataDecl> block,
+  int ownerIndex,
+  int ctorIndex,
+  int globalMethodIndex,
+  List<List<Level>> levelSlices,
+) {
+  final owner = block[ownerIndex];
+  final ctor = owner.ctors[ctorIndex];
+  final memberCount = block.length;
+  final paramCount = owner.params.length;
+  final argCount = ctor.args.length;
+
+  final recursivePositions = <int>[];
+  final argMembers = <int?>[];
+  for (var j = 0; j < argCount; j++) {
+    final m = _mutualRecursiveArgMember(block, ctor.args[j].type);
+    argMembers.add(m);
+    if (m != null) recursivePositions.add(j);
+  }
+  final ihCount = recursivePositions.length;
+
+  int argDepthAtInner(int j) => ihCount + (argCount - 1 - j);
+  int paramDepthAtInner(int p) => ihCount + argCount + (paramCount - 1 - p);
+  int motiveDepthAtInner(int memberIdx) =>
+      ihCount +
+      argCount +
+      paramCount +
+      globalMethodIndex +
+      (memberCount - 1 - memberIdx);
+
+  // Apply the owner motive to its bound params, result indices, and ctor.
+  // Result indices are elaborated under all constructor args and params.
+  // At the innermost method point, the IHs sit before those args.
+  Term inner = TBound(motiveDepthAtInner(ownerIndex));
+  for (var p = 0; p < paramCount; p++) {
+    inner = TApp(inner, TBound(paramDepthAtInner(p)));
+  }
+  for (final index in ctor.resultIndices) {
+    inner = TApp(
+      inner,
+      _shiftTBoundPastThreshold(index, threshold: 0, shiftBy: ihCount),
+    );
+  }
+  final ctorInstance = TConstr(owner.name, ctor.name, <Term>[
+    for (var p = 0; p < paramCount; p++) TBound(paramDepthAtInner(p)),
+    for (var j = 0; j < argCount; j++) TBound(argDepthAtInner(j)),
+  ], levels: levelSlices[ownerIndex]);
+  inner = TApp(inner, ctorInstance);
+
+  Term buildIHDomain(int mOutward) {
+    final posIdx = recursivePositions[ihCount - 1 - mOutward];
+    final ihMember = argMembers[posIdx]!;
+    final argType = ctor.args[posIdx].type;
+    final outerCount = ihCount - 1 - mOutward;
+    int argDepth(int j) => outerCount + (argCount - 1 - j);
+    int motiveDepth(int memberIdx) =>
+        outerCount +
+        argCount +
+        paramCount +
+        globalMethodIndex +
+        (memberCount - 1 - memberIdx);
+
+    // At this IH domain, earlier IHs and all constructor args sit before the
+    // owner's params. Raw terms at posIdx see only prior args and params, so
+    // later args and earlier IHs shift every free source reference by this
+    // amount. Pi-chain binders below [depth] stay fixed.
+    final shift = outerCount + argCount - posIdx;
+    Term rebase(Term t, int depth) =>
+        _shiftTBoundPastThreshold(t, threshold: depth, shiftBy: shift);
+
+    if (argType is TPi) {
+      final piChain = <(String?, Term, Icit)>[];
+      Term baseType = argType;
+      while (baseType is TPi) {
+        piChain.add((baseType.name, baseType.domain, baseType.icit));
+        baseType = baseType.codomain;
+      }
+      if (baseType is TData) {
+        final nPis = piChain.length;
+        Term body = TBound(motiveDepth(ihMember) + nPis);
+        for (final arg in baseType.args) {
+          body = TApp(body, rebase(arg, nPis));
+        }
+        Term appliedF = TBound(argDepth(posIdx) + nPis);
+        for (var i = 0; i < nPis; i++) {
+          appliedF = TApp(appliedF, TBound(nPis - 1 - i));
+        }
+        body = TApp(body, appliedF);
+        Term ih = body;
+        for (var i = nPis - 1; i >= 0; i--) {
+          final (name, domain, icit) = piChain[i];
+          ih = TPi(rebase(domain, i), ih, name: name, icit: icit);
+        }
+        return ih;
+      }
+    }
+
+    Term ihType = TBound(motiveDepth(ihMember));
+    final baseType = _mutualBaseType(argType);
+    if (baseType != null) {
+      for (final arg in baseType.args) {
+        ihType = TApp(ihType, rebase(arg, 0));
+      }
+    }
+    return TApp(ihType, TBound(argDepth(posIdx)));
+  }
+
+  Term result = inner;
+  for (var mOutward = 0; mOutward < ihCount; mOutward++) {
+    result = TPi(buildIHDomain(mOutward), result);
+  }
+
+  // Methods and motives are outside the owner's params, so raw ctor arg and
+  // param telescope types already have the required binder order.
+  for (var j = argCount - 1; j >= 0; j--) {
+    result = TPi(ctor.args[j].type, result, name: ctor.args[j].name);
+  }
+  for (var i = paramCount - 1; i >= 0; i--) {
+    result = TPi(owner.params[i].type, result, name: owner.params[i].name);
+  }
   return result;
 }
 
