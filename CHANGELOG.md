@@ -6,6 +6,13 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Local gate speedup**
+
+- Compile the Doxa CLI once in `kernel`, `canonical`, and `full`, and the
+  checker CLI once in `canonical` and `full`; add `--shards N` for concurrent
+  tooling tests in `tooling` and `full`. Existing checks, the default single
+  tooling invocation, and canonical outputs remain unchanged.
+
 **CI workflow optimization**
 
 - Split `doxa-core` into `doxa-kernel`, three `doxa-tooling` shards, `doxa-stdlib`, and

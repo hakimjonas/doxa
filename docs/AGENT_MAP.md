@@ -167,7 +167,11 @@ anchors when line numbers move.
 
 `tool/agent_gate.dart` runs from the repository root. Its default test
 concurrency is 1; `--concurrency N` is forwarded to package `dart test`
-commands. Exports and failure logs use the system temporary directory.
+commands. The `kernel`, `canonical`, and `full` profiles compile the Doxa CLI
+once into the gate temporary directory and reuse it for repeated checks, the
+format loop, and canonical commands. The `canonical` and `full` profiles also
+compile the independent checker CLI once. Exports and failure logs use the
+system temporary directory.
 
 | Profile | Repository checklist mapping |
 |---|---|
@@ -178,4 +182,9 @@ commands. Exports and failure logs use the system temporary directory.
 | `full` | Checklist items 1-7 in order, then the canonical artifact and checker gates. |
 
 Use `--dry-run` to inspect the exact command list and `--json` for per-command
-results. `AGENTS.md` links to this map.
+results. `tooling` and `full` accept `--shards N` with default 1. For `N > 1`,
+they run N concurrent processes with
+`dart test --total-shards N --shard-index i --concurrency=<concurrency>`
+and wait for all of them. `--shards` is accepted globally and validated in
+every profile; it has no effect on `fast`, `kernel`, or `canonical`.
+`AGENTS.md` links to this map.
