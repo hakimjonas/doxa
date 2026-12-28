@@ -34,6 +34,10 @@ parameter form for blocks whose members differ. The exact motive and method
 shape, and whether export and checker carry a shape flag or derive it from the
 member declarations, are design decisions to settle before implementation.
 
+Status: The per-member parameter design is settled in
+[`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md); implementation is
+pending.
+
 Anchors: [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md) "Gaps";
 [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md);
 `doxa_tooling/test/mutual_data_test.dart`.
