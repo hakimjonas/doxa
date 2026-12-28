@@ -11736,31 +11736,44 @@ void _forEachSurfaceIdent(
   SExpr expr,
   void Function(String name, DoxaSpan span) visit, {
   Set<String> bound = const {},
+  void Function(SExpr expr, Set<String> bound)? visitExpr,
 }) {
+  visitExpr?.call(expr, bound);
   switch (expr.kind) {
     case SIdentKind(:final name):
       if (!bound.contains(name)) visit(name, expr.span);
     case SLevelAppKind(:final target):
-      _forEachSurfaceIdent(target, visit, bound: bound);
+      _forEachSurfaceIdent(target, visit, bound: bound, visitExpr: visitExpr);
     case SDotKind(:final qualifier):
-      _forEachSurfaceIdent(qualifier, visit, bound: bound);
+      _forEachSurfaceIdent(
+        qualifier,
+        visit,
+        bound: bound,
+        visitExpr: visitExpr,
+      );
     case SAppKind(:final fn, :final arg):
-      _forEachSurfaceIdent(fn, visit, bound: bound);
-      _forEachSurfaceIdent(arg, visit, bound: bound);
+      _forEachSurfaceIdent(fn, visit, bound: bound, visitExpr: visitExpr);
+      _forEachSurfaceIdent(arg, visit, bound: bound, visitExpr: visitExpr);
     case SEqKind(:final lhs, :final rhs) || SAppendKind(:final lhs, :final rhs):
-      _forEachSurfaceIdent(lhs, visit, bound: bound);
-      _forEachSurfaceIdent(rhs, visit, bound: bound);
+      _forEachSurfaceIdent(lhs, visit, bound: bound, visitExpr: visitExpr);
+      _forEachSurfaceIdent(rhs, visit, bound: bound, visitExpr: visitExpr);
     case SLamKind(:final param, :final domain, :final body):
       if (domain != null) {
-        _forEachSurfaceIdent(domain, visit, bound: bound);
+        _forEachSurfaceIdent(domain, visit, bound: bound, visitExpr: visitExpr);
       }
-      _forEachSurfaceIdent(body, visit, bound: {...bound, param});
+      _forEachSurfaceIdent(
+        body,
+        visit,
+        bound: {...bound, param},
+        visitExpr: visitExpr,
+      );
     case SPiKind(:final param, :final domain, :final codomain):
-      _forEachSurfaceIdent(domain, visit, bound: bound);
+      _forEachSurfaceIdent(domain, visit, bound: bound, visitExpr: visitExpr);
       _forEachSurfaceIdent(
         codomain,
         visit,
         bound: param == null ? bound : {...bound, param},
+        visitExpr: visitExpr,
       );
     case SLetKind(
       :final param,
@@ -11769,42 +11782,82 @@ void _forEachSurfaceIdent(
       :final body,
     ):
       if (domain != null) {
-        _forEachSurfaceIdent(domain, visit, bound: bound);
+        _forEachSurfaceIdent(domain, visit, bound: bound, visitExpr: visitExpr);
       }
-      _forEachSurfaceIdent(boundExpr, visit, bound: bound);
-      _forEachSurfaceIdent(body, visit, bound: {...bound, param});
+      _forEachSurfaceIdent(
+        boundExpr,
+        visit,
+        bound: bound,
+        visitExpr: visitExpr,
+      );
+      _forEachSurfaceIdent(
+        body,
+        visit,
+        bound: {...bound, param},
+        visitExpr: visitExpr,
+      );
     case SMatchKind(:final scrutinee, :final motive, :final cases):
-      _forEachSurfaceIdent(scrutinee, visit, bound: bound);
+      _forEachSurfaceIdent(
+        scrutinee,
+        visit,
+        bound: bound,
+        visitExpr: visitExpr,
+      );
       if (motive != null) {
-        _forEachSurfaceIdent(motive, visit, bound: bound);
+        _forEachSurfaceIdent(motive, visit, bound: bound, visitExpr: visitExpr);
       }
       for (final arm in cases) {
         final binders = arm is SMatchCase ? arm.binders : const <String>[];
-        _forEachSurfaceIdent(arm.body, visit, bound: {...bound, ...binders});
+        _forEachSurfaceIdent(
+          arm.body,
+          visit,
+          bound: {...bound, ...binders},
+          visitExpr: visitExpr,
+        );
       }
     case SQuotKind(:final carrier, :final relation):
-      _forEachSurfaceIdent(carrier, visit, bound: bound);
-      _forEachSurfaceIdent(relation, visit, bound: bound);
+      _forEachSurfaceIdent(carrier, visit, bound: bound, visitExpr: visitExpr);
+      _forEachSurfaceIdent(relation, visit, bound: bound, visitExpr: visitExpr);
     case SQuotMkKind(:final arg):
-      _forEachSurfaceIdent(arg, visit, bound: bound);
+      _forEachSurfaceIdent(arg, visit, bound: bound, visitExpr: visitExpr);
     case SQuotLiftKind(:final fn, :final proof):
-      _forEachSurfaceIdent(fn, visit, bound: bound);
-      _forEachSurfaceIdent(proof, visit, bound: bound);
+      _forEachSurfaceIdent(fn, visit, bound: bound, visitExpr: visitExpr);
+      _forEachSurfaceIdent(proof, visit, bound: bound, visitExpr: visitExpr);
     case SQuotSoundKind(:final proof):
-      _forEachSurfaceIdent(proof, visit, bound: bound);
+      _forEachSurfaceIdent(proof, visit, bound: bound, visitExpr: visitExpr);
     case SQuotIndKind(:final proof):
-      _forEachSurfaceIdent(proof, visit, bound: bound);
+      _forEachSurfaceIdent(proof, visit, bound: bound, visitExpr: visitExpr);
     case SIntersectionKind(:final constraints):
       for (final constraint in constraints) {
-        _forEachSurfaceIdent(constraint, visit, bound: bound);
+        _forEachSurfaceIdent(
+          constraint,
+          visit,
+          bound: bound,
+          visitExpr: visitExpr,
+        );
       }
     case SCalcHoleKind():
       break;
     case SCalcKind(:final steps):
       for (final step in steps) {
-        _forEachSurfaceIdent(step.lhs, visit, bound: bound);
-        _forEachSurfaceIdent(step.rhs, visit, bound: bound);
-        _forEachSurfaceIdent(step.proof, visit, bound: bound);
+        _forEachSurfaceIdent(
+          step.lhs,
+          visit,
+          bound: bound,
+          visitExpr: visitExpr,
+        );
+        _forEachSurfaceIdent(
+          step.rhs,
+          visit,
+          bound: bound,
+          visitExpr: visitExpr,
+        );
+        _forEachSurfaceIdent(
+          step.proof,
+          visit,
+          bound: bound,
+          visitExpr: visitExpr,
+        );
       }
     case SByKind(:final steps):
       // A `by` block carries expressions inside its tactic steps. A step's
@@ -11815,7 +11868,12 @@ void _forEachSurfaceIdent(
         steps,
         shadowed: bound,
         onExpr:
-            (expr, scope) => _forEachSurfaceIdent(expr, visit, bound: scope),
+            (expr, scope) => _forEachSurfaceIdent(
+              expr,
+              visit,
+              bound: scope,
+              visitExpr: visitExpr,
+            ),
       );
     case STypeKind() || SPropKind() || SSPropKind():
       break;
@@ -12814,6 +12872,7 @@ DeclResult _elabImpl(
           returnType: method.returnType,
           metas: metas,
           contextBinders: implBinders,
+          method: method,
           instanceScope: scope,
           extraTopBindings: helperEntries,
           recursiveBlockMembers: {helperName, '$className.$methodName'},
@@ -12843,18 +12902,61 @@ DeclResult _elabImpl(
         }
         rethrow;
       }
-      _checkInstanceMethodTermination(
+      final encoded = _checkInstanceMethodTermination(
         method,
         span,
         selfSpans: scope.selfSpans,
         className: className,
         dataDecls: implState.topEnv.dataDecls,
+        topEnv: topEnv,
+        contextBinders: implBinders,
+        instanceScope: scope,
+        extraTopBindings: helperEntries,
+        helperName: helperName,
       );
+      if (encoded != null) {
+        try {
+          built = _buildFunBody(
+            topEnv,
+            methodBinders,
+            encoded.kind.body,
+            encoded.kind.returnType,
+            metas: metas,
+            contextBinders: implBinders,
+            instanceScope: scope,
+            extraTopBindings: helperEntries,
+            recursiveBlockMembers: {helperName, '$className.$methodName'},
+            recursiveOwner: methodName,
+          );
+        } on TacticFailed catch (e) {
+          final obligation = _obligationForSpan(encoded.obligations, e.span);
+          if (obligation != null) {
+            throw DecreasesProofFailed(
+              methodName,
+              obligation.obligation,
+              obligation.binders,
+              e.span,
+            );
+          }
+          rethrow;
+        } on TacticIncomplete catch (e) {
+          final obligation = _obligationForSpan(encoded.obligations, e.span);
+          if (obligation != null) {
+            throw DecreasesProofFailed(
+              methodName,
+              obligation.obligation,
+              obligation.binders,
+              e.span,
+            );
+          }
+          rethrow;
+        }
+      }
       if (scope.usedCurrentInstance) {
         final helperTerm = _wrapLambdas(implDomains, implBinders, built);
         int? recDecreasingArg;
         int? recArity;
-        if (scope.selfSpans.isNotEmpty) {
+        if (scope.selfSpans.isNotEmpty && encoded == null) {
           final designatedName =
               method.structAnn ??
               (method.decreases != null
@@ -12877,6 +12979,8 @@ DeclResult _elabImpl(
             recDecreasingArg: recDecreasingArg,
             recArity: recArity,
             levelParams: levelParams,
+            terminationEncoding: encoded?.encoding,
+            nestedMeasuredMatch: encoded?.nestedMeasuredMatch ?? false,
             instanceHelperMethod: methodName,
           ),
         );
@@ -15305,6 +15409,8 @@ Term _buildFunBody(
   MetaContext? metas,
   List<_FunBinder> contextBinders = const [],
   String? currentClass,
+  _InstanceMethodScope? instanceScope,
+  Map<String, TopBindingEntry>? extraTopBindings,
   Set<String> recursiveBlockMembers = const <String>{},
   String? recursiveOwner,
 }) {
@@ -15322,6 +15428,8 @@ Term _buildFunBody(
     const _LocalNil(),
     metas: metas,
     currentClass: currentClass,
+    instanceScope: instanceScope,
+    extraTopBindings: extraTopBindings,
     recursiveBlockMembers: recursiveBlockMembers,
     recursiveOwner: recursiveOwner,
   );
@@ -15352,6 +15460,7 @@ Term _buildFunBody(
   SExpr? returnType,
   MetaContext? metas,
   List<_FunBinder> contextBinders = const [],
+  SFunKind? method,
   _InstanceMethodScope? instanceScope,
   Map<String, TopBindingEntry>? extraTopBindings,
   Set<String> recursiveBlockMembers = const <String>{},
@@ -15368,6 +15477,9 @@ Term _buildFunBody(
   );
   final (contextState, _) = _pushBinders(state, contextBinders);
   final (innerState, domains) = _pushBinders(contextState, binders);
+  if (method != null && instanceScope != null) {
+    _recordInstanceMethodClauseResolution(innerState, method);
+  }
   var current = fieldType;
   var binderState = contextState;
   for (final binder in binders) {
@@ -15425,21 +15537,170 @@ void _recordImplReturnType(_ElabState state, SExpr returnType) {
   }
 }
 
-/// Run the standard termination checks on an instance method body.
+/// Resolve the explicit expressions in an instance method's measure
+/// clauses without committing their metavariables or proof state.
+///
+/// The ordinary body elaboration records self references in the body. The
+/// `using` and `decreasing_by` clauses are elaborated later by the shared
+/// encoder, so this small best-effort pass records their resolution decisions
+/// as well. Failures are left for the real elaboration to report.
+void _recordInstanceMethodClauseResolution(_ElabState state, SFunKind method) {
+  final scope = state.instanceScope!;
+  void record(SExpr expr) {
+    _forEachSurfaceIdent(
+      expr,
+      (name, span) {
+        if (name != scope.currentMethod || state.lookupLocal(name) != null) {
+          return;
+        }
+        // A top-level binding wins for a bare reference to the current
+        // method. Class-qualified references below do not have that rule.
+        if (state.topEnv.spanOf(name) != null) return;
+        if (scope.methodIndex[name] == scope.currentIndex) {
+          scope.selfSpans.add(span);
+          scope.usedCurrentInstance = true;
+        }
+      },
+      visitExpr: (expr, bound) {
+        final kind = expr.kind;
+        if (kind is! SDotKind ||
+            kind.name != scope.currentMethod ||
+            !_isCurrentClassQualifier(kind.qualifier, scope.className)) {
+          return;
+        }
+        final qualifier = kind.qualifier;
+        final qualifierKind = qualifier.kind;
+        final qualifierName =
+            qualifierKind is SIdentKind
+                ? qualifierKind.name
+                : qualifierKind is SLevelAppKind &&
+                    qualifierKind.target.kind is SIdentKind
+                ? (qualifierKind.target.kind as SIdentKind).name
+                : null;
+        if (qualifierName != null &&
+            (bound.contains(qualifierName) ||
+                state.lookupLocal(qualifierName) != null)) {
+          return;
+        }
+        scope.selfSpans.add(expr.span);
+        scope.usedCurrentInstance = true;
+      },
+    );
+  }
+
+  for (final pair in method.usingPairs ?? const <SUsingPair>[]) {
+    record(pair.relation);
+    record(pair.proof);
+  }
+  final proof = method.decreasingBy;
+  if (proof != null) record(proof);
+
+  // Keep the elaboration-based pass as well. It records resolution decisions
+  // for earlier methods and for forms whose source shape needs type
+  // information; the syntactic pass above covers proof-arm binders whose
+  // types are not available until the obligation is elaborated.
+  for (final pair in method.usingPairs ?? const <SUsingPair>[]) {
+    _resolveInstanceClauseExpression(state, pair.relation);
+    _resolveInstanceClauseExpression(state, pair.proof);
+  }
+  if (proof != null) _resolveInstanceTacticBlock(state, proof);
+}
+
+void _resolveInstanceClauseExpression(_ElabState state, SExpr expr) {
+  if (expr.kind is SByKind) {
+    _resolveInstanceTacticBlock(state, expr);
+    return;
+  }
+  if (expr.kind is SAppKind) {
+    final (head, args) = _flattenApp(expr);
+    _resolveInstanceClauseExpression(state, head);
+    for (final arg in args) {
+      _resolveInstanceClauseExpression(state, arg);
+    }
+  }
+  final metas = state.ctx.metas;
+  final snapshot = metas?.snapshot();
+  final semInfoCount = metas?.semInfos?.length;
+  final proofStateCount = metas?.proofStateSink?.length;
+  try {
+    _inferExpr(state, expr);
+  } on Object {
+    // Resolution is only a source of span information here. The actual
+    // typed-measure or encoded-body elaboration reports any invalid clause.
+  } finally {
+    if (metas != null && snapshot != null) metas.restore(snapshot);
+    if (metas?.semInfos != null) metas!.semInfos!.length = semInfoCount!;
+    if (metas?.proofStateSink != null) {
+      metas!.proofStateSink!.length = proofStateCount!;
+    }
+  }
+}
+
+void _resolveInstanceTacticBlock(_ElabState base, SExpr block) {
+  final kind = block.kind;
+  if (kind is! SByKind) {
+    _resolveInstanceClauseExpression(base, block);
+    return;
+  }
+  for (final alternative in kind.steps) {
+    var state = base;
+    for (final step in alternative) {
+      switch (step) {
+        case STacticExact(:final expr):
+          _resolveInstanceClauseExpression(state, expr);
+        case STacticApply(:final expr):
+          _resolveInstanceClauseExpression(state, expr);
+        case STacticRewrite(:final expr):
+          _resolveInstanceClauseExpression(state, expr);
+        case STacticSimp(:final lemmas):
+          for (final lemma in lemmas) {
+            _resolveInstanceClauseExpression(state, lemma);
+          }
+        case STacticHave(:final name, :final type, :final proof):
+          if (proof != null) _resolveInstanceClauseExpression(state, proof);
+          _resolveInstanceClauseExpression(state, type);
+          state = state.push(name, const VUnknown());
+        case STacticIntro(:final name):
+          if (name != null) state = state.push(name, const VUnknown());
+        case STacticCases(:final name):
+          state = state.push(name, const VUnknown());
+        case STacticInduction(:final name):
+          state = state.push(name, const VUnknown());
+        case STacticAuto() ||
+            STacticOmega() ||
+            STacticRefl() ||
+            STacticTrivial() ||
+            STacticConstructor() ||
+            STacticRevert():
+          break;
+      }
+    }
+  }
+}
+
+/// Run the termination checks on an instance method body.
 ///
 /// [selfSpans] holds the spans of occurrences that resolved to the method
 /// itself during elaboration; other occurrences of the method name are
-/// ignored. The method uses the guarded recursive path for `decreases`
-/// measures; `decreasing_by` blocks are rejected because the automated
-/// proof encoder is not applicable to the instance helper context.
-void _checkInstanceMethodTermination(
+/// ignored. A single measured component uses the shared typed-measure and
+/// well-founded encoder when the instance context is supplied. The legacy
+/// guarded path remains for structural methods, non-recursive occurrences,
+/// and the existing lexicographic-tuple path.
+_EncodedFun? _checkInstanceMethodTermination(
   SFunKind method,
   DoxaSpan methodSpan, {
   required Set<DoxaSpan> selfSpans,
   required String className,
   List<DataDecl> dataDecls = const <DataDecl>[],
+  TopEnv? topEnv,
+  List<_FunBinder> contextBinders = const [],
+  _InstanceMethodScope? instanceScope,
+  Map<String, TopBindingEntry>? extraTopBindings,
+  String? helperName,
 }) {
-  if (method.usingPairs != null) {
+  final canEncode =
+      topEnv != null && instanceScope != null && helperName != null;
+  if (!canEncode && method.usingPairs != null) {
     throw DecreasesUnsupportedMeasure(
       method.name,
       'a `using` clause is not supported on an instance method',
@@ -15475,7 +15736,7 @@ void _checkInstanceMethodTermination(
         dataDecls: dataDecls,
       );
     }
-    return;
+    return null;
   }
   if (method.decreasingBy != null && tby.length != 1) {
     throw DecreasesUnsupportedMeasure(
@@ -15495,6 +15756,89 @@ void _checkInstanceMethodTermination(
     );
   }
   final names = _plainMeasureNames(tby);
+  if (names != null) {
+    final seen = <String>{};
+    for (final name in names) {
+      if (!seen.add(name)) {
+        throw DecreasesBadParams(
+          method.name,
+          '`$name` appears more than once in the measure',
+          methodSpan,
+        );
+      }
+      if (_findParamIndex(method, name) < 0) {
+        throw DecreasesBadParams(
+          method.name,
+          '`$name` is not a value parameter of `${method.name}`',
+          methodSpan,
+        );
+      }
+    }
+  }
+  bool isNatParameter(String name) {
+    final index = _findParamIndex(method, name);
+    final measureType = method.params[index].$2.kind;
+    return measureType is SIdentKind && measureType.name == 'Nat';
+  }
+
+  final explicitMeasure =
+      method.usingPairs != null || method.decreasingBy != null;
+  final plainNatMeasure =
+      names != null && names.length == 1 && isNatParameter(names.single);
+  if (tby.length == 1 && canEncode && (explicitMeasure || plainNatMeasure)) {
+    if (selfSpans.isEmpty) {
+      if (method.usingPairs != null) {
+        throw DecreasesUnsupportedMeasure(
+          method.name,
+          'a `using` clause is not supported on an instance method',
+          method.usingSpan ?? methodSpan,
+        );
+      }
+      if (method.decreasingBy != null) {
+        throw DecreasesUnsupportedMeasure(
+          method.name,
+          'a decreasing_by block is not supported on an instance method',
+          methodSpan,
+        );
+      }
+      throw DecreasesNonRecursive(method.name, methodSpan);
+    }
+    _checkDecreasingBySelfReference(normalized, {method.name});
+    try {
+      final typed = _checkTypedMeasure(
+        topEnv,
+        method,
+        blockMembers: {helperName, '$className.${method.name}'},
+        declarationSpan: methodSpan,
+        contextBinders: contextBinders,
+        instanceScope: instanceScope,
+        extraTopBindings: extraTopBindings,
+      );
+      return _encodeGeneralWfFun(
+        topEnv,
+        method,
+        typed,
+        instanceSelfSpans: selfSpans,
+        instanceClassName: className,
+      );
+    } on DecreasesLibraryMissing {
+      if (method.usingPairs != null) rethrow;
+      // A plain Nat decreasing_by block keeps its established diagnostic
+      // when the minimal prelude has no ltRel/natWf. An explicit using pair
+      // must report its own library error instead of falling back.
+    } on _MeasureEncodingUnsupported catch (e) {
+      throw DecreasesUnsupportedMeasure(method.name, e.reason, methodSpan);
+    } on DecreasesProofFailed {
+      rethrow;
+    }
+  }
+  if (method.usingPairs != null) {
+    throw DecreasesUnsupportedMeasure(
+      method.name,
+      'a `using` clause needs a single measure component on an instance method',
+      method.usingSpan ?? methodSpan,
+    );
+  }
   if (names == null) {
     if (tby.length > 1) {
       throw DecreasesBadParams(
@@ -15517,30 +15861,11 @@ void _checkInstanceMethodTermination(
       methodSpan,
     );
   }
-  final seen = <String>{};
-  for (final name in names) {
-    if (!seen.add(name)) {
-      throw DecreasesBadParams(
-        method.name,
-        '`$name` appears more than once in the measure',
-        methodSpan,
-      );
-    }
-    if (_findParamIndex(method, name) < 0) {
-      throw DecreasesBadParams(
-        method.name,
-        '`$name` is not a value parameter of `${method.name}`',
-        methodSpan,
-      );
-    }
-  }
   if (selfSpans.isEmpty) {
     throw DecreasesNonRecursive(method.name, methodSpan);
   }
   for (final name in names) {
-    final parameterIndex = method.params.indexWhere((p) => p.$1 == name);
-    final measureType = method.params[parameterIndex].$2.kind;
-    if (measureType is! SIdentKind || measureType.name != 'Nat') {
+    if (!isNatParameter(name)) {
       throw DecreasesUnsupportedMeasure(
         method.name,
         'the measure parameter `$name` must have type Nat',
@@ -15557,6 +15882,7 @@ void _checkInstanceMethodTermination(
     );
   }
   _checkMeasuredRecursion(normalized, names);
+  return null;
 }
 
 /// Push [binders] onto [state], returning the extended state and the
@@ -16145,6 +16471,21 @@ TypedMeasure checkTypedMeasure(
   SFunKind kind, {
   Set<String> blockMembers = const <String>{},
   DoxaSpan? declarationSpan,
+}) => _checkTypedMeasure(
+  topEnv,
+  kind,
+  blockMembers: blockMembers,
+  declarationSpan: declarationSpan,
+);
+
+TypedMeasure _checkTypedMeasure(
+  TopEnv topEnv,
+  SFunKind kind, {
+  Set<String> blockMembers = const <String>{},
+  DoxaSpan? declarationSpan,
+  List<_FunBinder> contextBinders = const [],
+  _InstanceMethodScope? instanceScope,
+  Map<String, TopBindingEntry>? extraTopBindings,
 }) {
   final span = declarationSpan ?? kind.returnType.span;
   _checkMeasureClausePreconditions(kind, span, checkRecursive: false);
@@ -16157,6 +16498,17 @@ TypedMeasure checkTypedMeasure(
     );
   }
   final members = <String>{...blockMembers, kind.name};
+  SExpr analysisExpr(SExpr expr) {
+    final scope = instanceScope;
+    if (scope == null) return expr;
+    return _instanceAnalysisExpr(
+      expr,
+      methodName: scope.currentMethod,
+      className: scope.className,
+      selfSpans: scope.selfSpans,
+    );
+  }
+
   final metas = MetaContext();
   metas.levelParams = List<String>.unmodifiable(kind.levelParams);
 
@@ -16165,12 +16517,18 @@ TypedMeasure checkTypedMeasure(
     metas,
     kind,
     includeValueParams: true,
+    contextBinders: contextBinders,
+    instanceScope: instanceScope,
+    extraTopBindings: extraTopBindings,
   );
   final closed = _buildMeasureScopeState(
     topEnv,
     metas,
     kind,
     includeValueParams: false,
+    contextBinders: contextBinders,
+    instanceScope: instanceScope,
+    extraTopBindings: extraTopBindings,
   );
   final declarationScope = MeasureScope(
     levelParams: List<String>.unmodifiable(kind.levelParams),
@@ -16226,12 +16584,16 @@ TypedMeasure checkTypedMeasure(
   final valueParamBoundIndices = _valueParamBoundIndices(
     kind,
     decl.state.ctx.level,
+    contextBinderCount: contextBinders.length,
   );
 
   final components = <TypedMeasureComponent>[];
   for (var i = 0; i < decreases.length; i++) {
     final measureExpr = decreases[i];
-    final blockRef = _findFreeSurfaceReference(measureExpr, members);
+    final blockRef = _findFreeSurfaceReference(
+      analysisExpr(kind.decreases![i]),
+      members,
+    );
     if (blockRef != null) {
       throw DecreasesUnsupportedMeasure(
         kind.name,
@@ -16366,7 +16728,10 @@ TypedMeasure checkTypedMeasure(
       component: i,
       role: 'well-foundedness proof',
     );
-    final relationBlockRef = _findFreeSurfaceReference(pair.relation, members);
+    final relationBlockRef = _findFreeSurfaceReference(
+      analysisExpr(kind.usingPairs![i].relation),
+      members,
+    );
     if (relationBlockRef != null) {
       throw DecreasesUnsupportedMeasure(
         kind.name,
@@ -16375,7 +16740,10 @@ TypedMeasure checkTypedMeasure(
         relationBlockRef.span,
       );
     }
-    final proofBlockRef = _findFreeSurfaceReference(pair.proof, members);
+    final proofBlockRef = _findFreeSurfaceReference(
+      analysisExpr(kind.usingPairs![i].proof),
+      members,
+    );
     if (proofBlockRef != null) {
       throw DecreasesUnsupportedMeasure(
         kind.name,
@@ -16540,10 +16908,21 @@ void _checkMeasureClausePreconditions(
   MetaContext metas,
   SFunKind kind, {
   required bool includeValueParams,
+  List<_FunBinder> contextBinders = const [],
+  _InstanceMethodScope? instanceScope,
+  Map<String, TopBindingEntry>? extraTopBindings,
 }) {
-  var state = _shimState(topEnv, const _LocalNil(), metas: metas);
+  var state = _shimState(
+    topEnv,
+    const _LocalNil(),
+    metas: metas,
+    instanceScope: instanceScope,
+    extraTopBindings: extraTopBindings,
+  );
   final binders = <MeasureBinder>[];
   final specs = <(String, SExpr, DoxaSpan, MeasureBinderKind)>[
+    for (final binder in contextBinders)
+      (binder.name, binder.type, binder.span, MeasureBinderKind.localBinder),
     for (final tp in kind.typeParams)
       (
         tp.name,
@@ -16577,8 +16956,12 @@ void _checkMeasureClausePreconditions(
   return (state: state, binders: binders);
 }
 
-Set<int> _valueParamBoundIndices(SFunKind kind, int totalDepth) {
-  final start = kind.typeParams.length;
+Set<int> _valueParamBoundIndices(
+  SFunKind kind,
+  int totalDepth, {
+  int contextBinderCount = 0,
+}) {
+  final start = contextBinderCount + kind.typeParams.length;
   return {
     for (var i = 0; i < kind.params.length; i++) totalDepth - 1 - (start + i),
   };
@@ -18683,6 +19066,8 @@ final class _GeneralWfEncodingRewriter {
   final Map<String, _MutualMemberEncoding>? mutualMembers;
   final List<SFunTypeParam> mutualTypeParams;
   final List<SExpr> mutualCurrentTypeArgs;
+  final Set<DoxaSpan>? instanceSelfSpans;
+  final String? instanceClassName;
 
   int _callSites = 0;
   final Map<int, _CallObligation> _callObligationsByIndex =
@@ -18716,7 +19101,26 @@ final class _GeneralWfEncodingRewriter {
     this.mutualMembers,
     this.mutualTypeParams = const <SFunTypeParam>[],
     this.mutualCurrentTypeArgs = const <SExpr>[],
+    this.instanceSelfSpans,
+    this.instanceClassName,
   });
+
+  SExpr _analysisExpr(SExpr expr) {
+    final spans = instanceSelfSpans;
+    if (spans == null) return expr;
+    return _instanceAnalysisExpr(
+      expr,
+      methodName: kind.name,
+      className: instanceClassName,
+      selfSpans: spans,
+    );
+  }
+
+  bool _hasAnalysisRecursiveReference(
+    SExpr expr,
+    Set<String> names,
+    Set<String> bound,
+  ) => _hasRecursiveReferenceAt(_analysisExpr(expr), names, bound);
 
   bool get _proofIsLabelled => proofByKind?.hasArmLabels ?? false;
 
@@ -19415,6 +19819,7 @@ final class _GeneralWfEncodingRewriter {
     Set<String> bound,
   ) {
     if (ctorNames.isEmpty) return false;
+    expr = _analysisExpr(expr);
     switch (expr.kind) {
       case SIdentKind():
       case STypeKind():
@@ -19670,7 +20075,9 @@ final class _GeneralWfEncodingRewriter {
       );
     }
     final motiveExpr = args[motiveIndex];
-    if (_hasRecursiveReferenceAt(motiveExpr, {kind.name}, state.localBound)) {
+    if (_hasAnalysisRecursiveReference(motiveExpr, {
+      kind.name,
+    }, state.localBound)) {
       throw const _MeasureEncodingUnsupported(
         'a recursive call in a recursor motive is not supported',
       );
@@ -21019,10 +21426,26 @@ final class _GeneralWfEncodingRewriter {
     return result;
   }
 
-  bool _isSelfHead(SExpr head, _WfState state) {
+  bool _isSelfHead(SExpr head, _WfState state, [DoxaSpan? callSpan]) {
     var current = head;
     if (current.kind is SLevelAppKind) {
       current = (current.kind as SLevelAppKind).target;
+    }
+    final spans = instanceSelfSpans;
+    if (spans != null) {
+      if (!_isInstanceSelfHeadShape(current, kind.name, instanceClassName)) {
+        return false;
+      }
+      final recorded =
+          spans.contains(head.span) ||
+          spans.contains(current.span) ||
+          (callSpan != null && spans.contains(callSpan));
+      if (!recorded) return false;
+      final bare = current.kind is SIdentKind;
+      final name = bare ? (current.kind as SIdentKind).name : kind.name;
+      if (bare && state.localBound.contains(name)) return false;
+      if (bare && paramNames.contains(name)) return false;
+      return true;
     }
     final k = current.kind;
     if (k is! SIdentKind) return false;
@@ -21178,7 +21601,8 @@ final class _GeneralWfEncodingRewriter {
           onExpr: (e, scope) {
             final recursiveNames =
                 mutualMembers?.keys.toSet() ?? <String>{kind.name};
-            if (!found && _hasRecursiveReferenceAt(e, recursiveNames, scope)) {
+            if (!found &&
+                _hasAnalysisRecursiveReference(e, recursiveNames, scope)) {
               found = true;
             }
           },
@@ -21367,7 +21791,7 @@ final class _GeneralWfEncodingRewriter {
     if (mutualMembers != null) {
       return _walkMutualApp(head, args, state, span);
     }
-    if (!_isSelfHead(head, state)) {
+    if (!_isSelfHead(head, state, span)) {
       final flatHead = _flattenDottedIdent(head);
       if (flatHead != null && _isInductiveRecursor(flatHead)) {
         final dot = flatHead.lastIndexOf('.');
@@ -22262,8 +22686,10 @@ SExpr _substSurfaceFreeAt(
 _EncodedFun _encodeGeneralWfFun(
   TopEnv topEnv,
   SFunKind kind,
-  TypedMeasure typed,
-) {
+  TypedMeasure typed, {
+  Set<DoxaSpan>? instanceSelfSpans,
+  String? instanceClassName,
+}) {
   final proofBlock = kind.decreasingBy;
   final proofByKind =
       proofBlock != null && proofBlock.kind is SByKind
@@ -22279,7 +22705,16 @@ _EncodedFun _encodeGeneralWfFun(
       'Acc.rect motive',
     );
   }
-  if (_hasRecursiveReference(kind.returnType, {kind.name})) {
+  final returnType =
+      instanceSelfSpans == null
+          ? kind.returnType
+          : _instanceAnalysisExpr(
+            kind.returnType,
+            methodName: kind.name,
+            className: instanceClassName,
+            selfSpans: instanceSelfSpans,
+          );
+  if (_hasRecursiveReference(returnType, {kind.name})) {
     throw const _MeasureEncodingUnsupported(
       'a recursive call in the return type is not supported',
     );
@@ -22347,6 +22782,8 @@ _EncodedFun _encodeGeneralWfFun(
     proofBlock: proofBlock,
     proofByKind: proofByKind,
     fresh: fresh,
+    instanceSelfSpans: instanceSelfSpans,
+    instanceClassName: instanceClassName,
   );
   final rewrittenBody =
       k == 1
@@ -24957,6 +25394,19 @@ bool _isCurrentClassQualifier(SExpr qualifier, String? className) {
   return false;
 }
 
+SExpr _instanceAnalysisExpr(
+  SExpr expr, {
+  required String methodName,
+  required String? className,
+  required Set<DoxaSpan> selfSpans,
+}) => _normalizeInstanceSelfExpr(
+  expr,
+  methodName: methodName,
+  className: className,
+  selfSpans: selfSpans,
+  freshName: '__instance_nonself_$methodName',
+);
+
 /// Rewrite a surface expression for an instance method termination check.
 ///
 /// Occurrences that resolved to the current method keep (or normalize to)
@@ -25161,6 +25611,16 @@ SFunKind _normalizeInstanceMethodKind(
   };
   _collectAllSurfaceNames(kind.body, used);
   _collectAllSurfaceNames(kind.returnType, used);
+  for (final expr in kind.decreases ?? const <SExpr>[]) {
+    _collectAllSurfaceNames(expr, used);
+  }
+  for (final pair in kind.usingPairs ?? const <SUsingPair>[]) {
+    _collectAllSurfaceNames(pair.relation, used);
+    _collectAllSurfaceNames(pair.proof, used);
+  }
+  if (kind.decreasingBy != null) {
+    _collectAllSurfaceNames(kind.decreasingBy!, used);
+  }
   for (final p in kind.params) {
     _collectAllSurfaceNames(p.$2, used);
   }
@@ -25189,10 +25649,19 @@ SFunKind _normalizeInstanceMethodKind(
     norm(kind.body),
     isOpaque: kind.isOpaque,
     structAnn: kind.structAnn,
-    decreases: kind.decreases,
-    usingPairs: kind.usingPairs,
+    decreases:
+        kind.decreases == null
+            ? null
+            : [for (final expr in kind.decreases!) norm(expr)],
+    usingPairs:
+        kind.usingPairs == null
+            ? null
+            : [
+              for (final pair in kind.usingPairs!)
+                SUsingPair(norm(pair.relation), norm(pair.proof), pair.span),
+            ],
     usingSpan: kind.usingSpan,
-    decreasingBy: kind.decreasingBy,
+    decreasingBy: kind.decreasingBy == null ? null : norm(kind.decreasingBy!),
     paramSpans: kind.paramSpans,
     levelParams: kind.levelParams,
   );

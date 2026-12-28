@@ -653,4 +653,375 @@ $shallow$arms := match m {
     expect(g.terminationEncoding, 'well-founded');
     expect(g.recDecreasingArg, isNull);
   });
+
+  group('instance methods with a single measured component', () {
+    test('impl binders and reduction survive the shared encoding', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat): A;
+}
+impl [A: Type] C[List A] {
+  fun f(xs: List A, n: Nat): List A
+    decreases (n)
+    using (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => xs
+    case succ n_ => C.f xs n_
+  };
+}
+val r : Eq (List Nat)
+    (C.f (cons zero nil) (succ zero)) (cons zero nil) :=
+  refl (cons zero nil)
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
+      expect(helper.type, isA<TPi>());
+      expect((helper.type as TPi).name, 'A');
+      expect(helper.term, isA<TLam>());
+      expect((helper.term as TLam).name, 'A');
+      expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+    });
+
+    test(
+      'recorded resolution distinguishes the method from a top-level name',
+      () {
+        final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+fun f(x: Nat): Nat := x
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat): Nat
+    decreases (n)
+    using (ltRel, natWf)
+    decreasing_by { exact ltSucc (f n_) } := match n {
+    case zero => x
+    case succ n_ => C.f (f x) n_
+  };
+}
+val r : Eq Nat (C.f zero (succ zero)) zero := refl zero
+''');
+
+        final helper = env.bindings.firstWhere(
+          (binding) => binding.instanceHelperMethod == 'f',
+        );
+        expect(helper.terminationEncoding, 'well-founded');
+        expect(env.bindings.any((binding) => binding.name == 'r'), isTrue);
+      },
+    );
+
+    test('a local dictionary occurrence stays non-recursive', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/list.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type, B: Type] {
+  fun f(x: A, y: B, n: Nat): Nat;
+}
+impl C[Nat, Nat] {
+  fun f(x: Nat, y: Nat, n: Nat): Nat := zero;
+}
+impl [A: Type, B: C[B]] C[List A, B] {
+  fun f(xs: List A, y: B, n: Nat): Nat
+    decreases (n)
+    using (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => f y y zero
+    case succ n_ => C.f xs y n_
+  };
+}
+''');
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+    });
+
+    test('an earlier method occurrence stays non-recursive', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat): Nat;
+  fun g(x: A, n: Nat): Nat;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat): Nat := zero;
+  fun g(x: Nat, n: Nat): Nat
+    decreases (n)
+    using (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => f x zero
+    case succ n_ => C.g x n_
+  };
+}
+''');
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'g',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+    });
+
+    test('a parent method occurrence stays non-recursive', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass P[A: Type] {
+  fun m(x: A, n: Nat): Nat;
+}
+typeclass C[A: Type]: P[A] {
+  fun f(x: A, n: Nat): Nat;
+  fun m(x: A, n: Nat): Nat;
+}
+impl P[Nat] {
+  fun m(x: Nat, n: Nat): Nat := succ zero;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat): Nat
+    decreases (n)
+    using (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => m x zero
+    case succ n_ => C.f x n_
+  };
+  fun m(x: Nat, n: Nat): Nat := zero;
+}
+''');
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+    });
+
+    test('another instance method occurrence stays non-recursive', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat): Nat;
+}
+typeclass D[A: Type] {
+  fun f(x: A, n: Nat): Nat;
+}
+impl D[Nat] {
+  fun f(x: Nat, n: Nat): Nat := zero;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat): Nat
+    decreases (n)
+    using (ltRel, natWf)
+    decreasing_by { exact ltSucc n_ } := match n {
+    case zero => D.f x zero
+    case succ n_ => C.f x n_
+  };
+}
+''');
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+    });
+
+    test('instance type and dictionary binders reach clauses and helper '
+        'telescopes', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+fun rel[A: Type](x: Nat, y: Nat): Prop := No
+typeclass D[A: Type] {
+  fun wf(x: Nat): Acc Nat (rel[A]) x;
+}
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat, h: No): A;
+}
+impl [B: D] C[B] {
+  fun f(x: B, n: Nat, h: No): B
+    decreases (n)
+    using (rel[B], ((x: Nat) => wf x))
+    decreasing_by { exact h } := match n {
+    case zero => x
+    case succ n_ => C.f x n_ h
+  };
+}
+''');
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(helper.type, isA<TPi>());
+      final typePi = helper.type as TPi;
+      expect(typePi.name, 'B');
+      expect(typePi.codomain, isA<TPi>());
+      expect((typePi.codomain as TPi).name, startsWith('inst_B_'));
+      expect(helper.term, isA<TLam>());
+      final termLam = helper.term as TLam;
+      expect(termLam.name, 'B');
+      expect(termLam.body, isA<TLam>());
+      expect((termLam.body as TLam).name, startsWith('inst_B_'));
+    });
+
+    test('instance result sorts and carrier projections keep named '
+        'diagnostics', () {
+      expect(
+        () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+fun rel(a: Nat, b: Nat): Prop := No
+fun wf(x: Nat): Acc Nat rel x :=
+  accIntro x ((y: Nat) => (h: No) =>
+    No.rec ((_: No) => Acc Nat rel y) h)
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat, h: No): Eq Nat zero zero;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat, h: No): Eq Nat zero zero
+    decreases (n)
+    using (rel, wf)
+    decreasing_by { exact h } := match n {
+    case zero => refl zero
+    case succ n_ => C.f x n_ h
+  };
+}
+'''),
+        throwsA(
+          isA<DecreasesUnsupportedMeasure>().having(
+            (e) => e.reason,
+            'reason',
+            contains('result types that fit the Type 0'),
+          ),
+        ),
+      );
+      expect(
+        () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+data BoxRec: Type 1 { T: Type; elem: T; }
+opaque val packed: BoxRec := BoxRec.mk Nat zero
+fun recRel(a: packed.T, b: packed.T): Prop := No
+fun recWf(x: packed.T): Acc (packed.T) (recRel) x :=
+  accIntro x ((y: packed.T) => (h: No) =>
+    No.rec ((_: No) => Acc (packed.T) (recRel) y) h)
+typeclass C[A: Type] {
+  fun f(x: A, h: No): A;
+}
+impl C[Nat] {
+  fun f(x: Nat, h: No): Nat
+    decreases (packed.elem)
+    using (recRel, recWf)
+    decreasing_by { exact h } := C.f x h;
+}
+'''),
+        throwsA(
+          isA<DecreasesUnsupportedMeasure>().having(
+            (e) => e.reason,
+            'reason',
+            contains('carrier term contains a projection'),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'plain single-component instance failures keep shared diagnostics',
+      () {
+        expect(
+          () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type] {
+  fun f(n: A): A;
+}
+impl C[Nat] {
+  fun f(n: Nat): Nat
+    decreases (n)
+    decreasing_by { exact zero } := match n {
+    case zero => zero
+    case succ n_ => C.f n_
+  };
+}
+'''),
+          throwsA(
+            isA<DecreasesProofFailed>().having(
+              (e) => e.obligation,
+              'obligation',
+              contains('Lt n_ (succ n_)'),
+            ),
+          ),
+        );
+        expect(
+          () => _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat): Eq Nat zero zero;
+}
+impl C[Nat] {
+  fun f(x: Nat, n: Nat): Eq Nat zero zero
+    decreases (n) := match n {
+    case zero => refl zero
+    case succ n_ => C.f x n_
+  };
+}
+'''),
+          throwsA(
+            isA<DecreasesUnsupportedMeasure>().having(
+              (e) => e.reason,
+              'reason',
+              contains('result types that fit the Type 0'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test('non-Nat carriers and labelled call arms use named obligations', () {
+      final env = _elabSource('''
+import "../doxa_stdlib/lib/stdlib/nat.doxa"
+import "../doxa_stdlib/lib/stdlib/proofs.doxa"
+data No: Prop {}
+data Color: Type { red: Color; blue: Color; }
+fun colorRel(a: Color, b: Color): Prop := No
+fun colorWf(x: Color): Acc Color colorRel x := match x {
+  case red => accIntro red ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+  case blue => accIntro blue ((y: Color) => (h: No) =>
+    No.rec ((_: No) => Acc Color colorRel y) h)
+}
+typeclass C[A: Type] {
+  fun f(x: A, h: No): A;
+}
+impl C[Color] {
+  fun f(c: Color, h: No): Color
+    decreases (c)
+    using (colorRel, colorWf)
+    decreasing_by {
+      call_1 => exact h
+      | call_2 => exact h
+    } := match c {
+    case red => C.f blue h
+    case blue => C.f red h
+  };
+}
+''');
+
+      final helper = env.bindings.firstWhere(
+        (binding) => binding.instanceHelperMethod == 'f',
+      );
+      expect(helper.terminationEncoding, 'well-founded');
+      expect(helper.recDecreasingArg, isNull);
+      expect(helper.recArity, isNull);
+    });
+  });
 }

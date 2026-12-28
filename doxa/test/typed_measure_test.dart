@@ -587,7 +587,7 @@ fun f(n: Nat): Nat decreases (f n) := f n
       );
     });
 
-    test('using on an instance method is rejected as unsupported', () {
+    test('using on a non-recursive instance method remains unsupported', () {
       const base = '''
 data Nat: Type { zero: Nat; succ: Nat -> Nat; }
 typeclass C[A: Type] {

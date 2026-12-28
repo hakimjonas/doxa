@@ -135,8 +135,9 @@ shapes are frozen. Direct proof-block self-references are rejected with
 metavariables and rejects unsupported or unresolved carrier term and level
 forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
 `Type` or a constant level. T4.1 single-component and T4.2 shared
-lexicographic measured mutual blocks are delivered; instance-method measured
-helper migration (T5) and item 1 for mutual `data` telescopes remain open.
+lexicographic measured mutual blocks are delivered. T5.1 instance
+single-component measured helper migration is delivered; T5.2 tuple migration
+and item 1 for mutual `data` telescopes remain open.
 Recursion-aware `auto`/`omega` (T3) is delivered and the ordinary guarded
 measured fallback is gone.
 
@@ -173,8 +174,9 @@ without `decreases` keep their existing rule. Different member type-parameter
 telescopes are alpha-renamed to a positional block telescope with `Nat` padding
 for unused positions. Level-parameterized members, incompatible type-parameter
 kinds, and changed type instantiations are rejected with
-`DecreasesUnsupportedMeasure`. T5 instance-helper migration and item 1 for
-mutual `data` telescopes remain open.
+`DecreasesUnsupportedMeasure`. T5.1 instance single-component measured helper
+migration is delivered; T5.2 tuple migration and item 1 for mutual `data`
+telescopes remain open.
 
 Anchors: [`SPEC.md`](../SPEC.md) structural and lexicographic recursion
 sections; `doxa_tooling/test/wf_recursion_test.dart`.
@@ -206,9 +208,9 @@ that uses its hypothesis keeps the original hypothesis type, calls through the
 hypothesis are named obligations, and a method that also recurses on a
 constructor binder is rejected with `DecreasesUnsupportedMeasure`.
 Recursion-aware `auto`/`omega` (T3) is delivered. T4.1 single-component and
-T4.2 shared lexicographic measured mutual blocks are delivered; instance-method
-measured helper migration (T5) and item 1 for mutual `data` telescopes remain
-open.
+T4.2 shared lexicographic measured mutual blocks are delivered. T5.1 instance
+single-component measured helper migration is delivered; T5.2 tuple migration
+and item 1 for mutual `data` telescopes remain open.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
 `_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,
@@ -543,9 +545,11 @@ terms, binding and data order, and export bytes. Incremental checking records
 forward typeclass and impl dependencies per declaration and lowers the reuse
 start to the earliest declaration in the transitive backward closure of a
 changed declaration, including a renamed or newly added later parent class or
-parent instance. Increment 8, recursive instance methods, is implemented. An
-instance method body resolves method references through the current class
-scope: method parameters and ordinary local binders shadow method names, local
+parent instance. Increment 8 introduced recursive instance methods. The
+following increment-8 behavior is historical; increment 9 (T5.1) extends it
+below. An instance method body resolves method references through the current
+class scope: method parameters and ordinary local binders shadow method
+names, local
 dictionaries of the matching class and target keep precedence over the current
 instance, earlier methods use their field values, the current method is
 recursion, and a later own method is rejected with `TypeclassUnsupported`
@@ -555,28 +559,40 @@ method's own bare name defers to an existing top-level binding of that name,
 and `Class.method` forces self-recursion. Parent methods
 remain visible when a later own method shares the name, the current instance
 participates only in direct selection for its own class and never as a derived
-parent provider, and class default ordering is unchanged. Recursive instance
-methods use the standard structural-recursion check on the first value
-parameter or `{struct name}` and the guarded `decreases` path for parameter and
-lexicographic measures; termination checks inspect only self-resolving
-occurrences, so occurrences resolved to a local dictionary, top-level binding,
-or another instance are not recursive calls. A `decreasing_by` block on an
-instance method is rejected with `DecreasesUnsupportedMeasure` naming the
-method and reason because the automated proof encoder does not apply to the
-instance helper context. Each method that needs recursive or current-instance
-access lowers to a deterministic, collision-free internal top-level helper
-binding with the existing guarded-recursion metadata and corecursion group;
-dictionary fields reference the helper or an earlier field, never the instance
-binding, and helpers export as ordinary `fun` definitions linked to the class
-with valid semantic and recursion records and separate groups for independent
-recursive helpers. `checkDeclResult` checks group members and non-member
-bindings together with helper stubs available. Programs without recursive
+parent provider, and class default ordering is unchanged. At increment 8,
+recursive instance methods used the standard structural-recursion check on the
+first value parameter or `{struct name}` and the guarded `decreases` path for
+parameter and lexicographic measures. Termination checks inspect only
+self-resolving occurrences, so occurrences resolved to a local dictionary,
+top-level binding, or another instance are not recursive calls. At increment
+8, a `decreasing_by` block on an instance method was rejected with
+`DecreasesUnsupportedMeasure`
+naming the method and reason because the automated proof encoder did not apply
+to the instance helper context. Each method that needed recursive or
+current-instance access lowered to a deterministic, collision-free internal
+top-level helper binding with the existing guarded-recursion metadata and
+corecursion group. Dictionary fields then referenced the helper or an earlier
+field, never the instance binding, and helpers exported as ordinary `fun`
+definitions linked to the class with valid semantic and recursion records and
+separate groups for independent recursive helpers. `checkDeclResult` checks
+group members and non-member bindings together with helper stubs available. Programs without recursive
 instance methods, including the checked-in standard library and `rational-v1`,
 keep identical elaborated terms, binding order, and export bytes. The
 `rational-v1` and `stdlib` export hashes, core hashes, trust manifests,
 statement lock, audit results, and independent-checker results are unchanged.
-The remaining typeclass limits are explicit priority syntax or ordered fallback
-and the rejected `decreasing_by` form on instance methods.
+Increment 9 (T5.1) adds recorded instance-method clause resolution, carries
+instance `implBinders` through typed-measure checking and shared encoding, and
+accepts supported single-component `decreases` measures with explicit
+`using (R, W)` pairs and named `decreasing_by` obligations. Encoded helpers
+export `well-founded` semantic records with null core recursion metadata;
+structural, non-recursive, and accepted lexicographic-tuple behavior stays on
+its existing path. A plain single-component Nat method without `decreasing_by`
+that lacks the termination library retains its established guarded fallback;
+explicit `using` pairs rethrow that library error. The increment-8 rejection
+above is superseded for these supported single-component forms. T5.2 tuple
+migration remains open.
+The remaining typeclass limits are explicit priority syntax or ordered
+fallback and the T5.2 tuple migration.
 Tests: `doxa/test/recursive_instance_test.dart`,
 `doxa/test/parameterised_instance_test.dart`,
 `doxa/test/typeclass_elab_test.dart`,
@@ -675,9 +691,9 @@ readability, then human-facing product work, with dependencies noted.
    and closed instance targets, general parent instantiation, specificity-based
    overlap resolution (with explicit priority syntax and ordered fallback out of
    scope), cycle-aware search with a configurable backstop, dependency-order
-   resolution, and recursive instance methods are delivered (increments 1-8);
-   the only remaining agreed typeclass limits are explicit priority syntax or
-   ordered fallback and the rejected `decreasing_by` form on instance methods.
+   resolution, and recursive instance methods are delivered (increments 1-9);
+   the remaining agreed typeclass limits are explicit priority syntax or
+   ordered fallback and the T5.2 instance tuple migration.
    The track depends on item 2 for constraints and unification and improves
    library readability and extension.
 3. **Termination architecture (items 3, 4, and 5).** General lexicographic

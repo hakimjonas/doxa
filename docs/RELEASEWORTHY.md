@@ -290,10 +290,12 @@ derived parent dictionary, local dictionaries, multi-parameter classes,
 default method bodies, postponed typeclass obligations, dependency-order
 resolution for later parent classes, impl classes, and direct parent instances,
 and recursive instance methods with class-scope method resolution, local
-dictionary precedence, standard structural and guarded `decreases` termination
-checks, internal helper lowering, and `decreasing_by` rejection on instance
-methods. The current method's own bare name defers to an existing top-level
-binding; `Class.method` forces self-recursion.
+dictionary precedence, standard structural checks and guarded legacy
+`decreases` paths, internal helper lowering, and T5.1 shared encoding for
+supported single-component instance measures with explicit `using (R, W)`
+clauses and named `decreasing_by` obligations. The current method's own bare
+name defers to an existing top-level binding; `Class.method` forces
+self-recursion. T5.2 tuple and lexicographic migration remains open.
 A dictionary goal
 whose class target still contains an unsolved term metavariable waits in the
 postponed-constraint store with a placeholder dictionary meta, retries when

@@ -741,8 +741,8 @@ impl C[Nat] {
       );
     });
 
-    test('a decreasing_by block on an instance method is rejected as '
-        'unsupported', () {
+    test('a decreasing_by block without the required termination library '
+        'remains unsupported', () {
       expect(
         () => _check('''
 typeclass C[A: Type] {

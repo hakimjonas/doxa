@@ -43,6 +43,28 @@ val r : Bool := equals (cons zero nil) (cons zero nil)
 fun sameList(xs: List Nat, ys: List Nat): Bool := equals xs ys
 ''';
 
+const _singleMeasureProgram = '''
+data Nat : Type { zero : Nat; succ : Nat -> Nat; }
+data No : Prop {}
+data List[A: Type] : Type { nil : List A; cons : A -> List A -> List A; }
+fun natRel(a: Nat, b: Nat): Prop := No
+fun natWf(x: Nat): Acc Nat natRel x := match x {
+  case zero => accIntro zero ((y: Nat) => (h: No) => No.rec ((_: No) => Acc Nat natRel y) h)
+  case succ n => accIntro (succ n) ((y: Nat) => (h: No) => No.rec ((_: No) => Acc Nat natRel y) h)
+}
+typeclass C[A: Type] {
+  fun f(x: A, n: Nat, h: No): A;
+}
+impl [A: Type] C[List A] {
+  fun f(xs: List A, n: Nat, h: No): List A decreases (n) using (natRel, natWf) decreasing_by {
+    exact h
+    } := match n {
+    case zero => xs
+    case succ n_ => C.f xs n_ h
+  };
+}
+''';
+
 Map<String, Object?> _json(String text) =>
     jsonDecode(text) as Map<String, Object?>;
 
@@ -466,6 +488,238 @@ impl [A: Eqb] Eqb[List A] {
       final (norm, _) = next.processInput(':norm r');
       expect(norm, isA<ReplMeta>());
       expect((norm as ReplMeta).text, 'true_');
+    });
+  });
+
+  group('single-component instance measures in tooling', () {
+    test('export carries the shared encoding and the independent checker '
+        'accepts it', () async {
+      expect(
+        checkSourceOutput(_singleMeasureProgram, filename: 'single.doxa'),
+        isA<CheckSuccess>(),
+      );
+      final dir = Directory.systemTemp.createTempSync('doxa-single-export-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/single.doxa')
+        ..writeAsStringSync(_singleMeasureProgram);
+      final module = moduleIdForPath(file.path);
+      final result = exportFragment(
+        root: SourceFile(filename: file.path, text: _singleMeasureProgram),
+        allowedModules: {module, preludeModuleId},
+        fragmentName: 'single-v1',
+        outDir: dir,
+        write: false,
+      );
+      final artifact = _json(result.text);
+      final helperId = '$module/_impl_C_List__f';
+      final semantic =
+          (artifact['semantic']! as Map<String, Object?>)['declarations']
+              as List;
+      final helper = semantic.cast<Map<String, Object?>>().firstWhere(
+        (declaration) => declaration['id'] == helperId,
+      );
+      final recursion = helper['recursion']! as Map<String, Object?>;
+      expect(recursion['form'], 'decreases');
+      expect(recursion['measure'], 'n');
+      expect(recursion['encoding'], 'well-founded');
+      final decreasingBy = recursion['decreasingBy']! as Map<dynamic, dynamic>;
+      expect(decreasingBy['start'], isA<int>());
+      expect(decreasingBy['end'], isA<int>());
+      expect(recursion['group'], isNull);
+      expect(recursion['decreasingArg'], isNull);
+      expect(recursion['arity'], isNull);
+      final display = helper['display']! as Map<String, Object?>;
+      expect(display['type'], contains('(_a: Type)'));
+      expect(display['type'], contains('List _a'));
+      final impl = semantic.cast<Map<String, Object?>>().firstWhere(
+        (declaration) => declaration['id'] == '$module/_impl_C_List',
+      );
+      final implDisplay = impl['display']! as Map<String, Object?>;
+      expect(implDisplay['normalForm'], contains('_impl_C_List__f'));
+      final coreDeclarations =
+          (artifact['core']! as Map<String, Object?>)['declarations'] as List;
+      final coreHelper = coreDeclarations
+          .cast<Map<String, Object?>>()
+          .firstWhere((declaration) => declaration['id'] == helperId);
+      expect(coreHelper['recursion'], isNull);
+      expect(coreHelper['body'], isNotNull);
+      expect(jsonEncode(coreHelper), isNot(contains('__instance_nonself_')));
+
+      final exportPath = '${dir.path}/export.json';
+      File(exportPath).writeAsStringSync(result.text);
+      final checked = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/doxa_checker.dart',
+        '--export',
+        exportPath,
+      ], workingDirectory: '../doxa_checker');
+      expect(checked.exitCode, 0, reason: '${checked.stderr}');
+      expect(checked.stdout as String, contains('doxa_checker: OK'));
+    });
+
+    test('relation and well-foundedness errors retain component details', () {
+      final relation = checkSourceOutput(
+        _singleMeasureProgram.replaceFirst(
+          'using (natRel, natWf)',
+          'using (natWf, natWf)',
+        ),
+        filename: 'single.doxa',
+      );
+      final relationErrors = switch (relation) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a relation type failure'),
+      };
+      expect(relationErrors, hasLength(1));
+      expect(relationErrors.single.kind, 'decreases_relation_type_mismatch');
+      expect(relationErrors.single.details?['funName'], 'f');
+      expect(relationErrors.single.details?['component'], 1);
+      expect(
+        relationErrors.single.details?['componentSpan'],
+        isA<Map<dynamic, dynamic>>(),
+      );
+      expect(relationErrors.single.span, isA<DoxaSpan>());
+
+      final wellFounded = checkSourceOutput(
+        _singleMeasureProgram.replaceFirst(
+          'using (natRel, natWf)',
+          'using (natRel, zero)',
+        ),
+        filename: 'single.doxa',
+      );
+      final wellFoundedErrors = switch (wellFounded) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a well-foundedness type failure'),
+      };
+      expect(wellFoundedErrors, hasLength(1));
+      expect(
+        wellFoundedErrors.single.kind,
+        'decreases_well_founded_type_mismatch',
+      );
+      expect(wellFoundedErrors.single.details?['funName'], 'f');
+      expect(wellFoundedErrors.single.details?['component'], 1);
+      expect(
+        wellFoundedErrors.single.details?['componentSpan'],
+        isA<Map<dynamic, dynamic>>(),
+      );
+      expect(wellFoundedErrors.single.span, isA<DoxaSpan>());
+    });
+
+    test('missing named arms and recursive proof references keep their '
+        'diagnostics', () {
+      final twoCalls = _singleMeasureProgram.replaceFirst(
+        'case succ n_ => C.f xs n_ h',
+        '''case succ n_ => match n_ {
+      case zero => C.f xs zero h
+      case succ n__ => C.f xs n__ h
+    }''',
+      );
+      final missingArm = checkSourceOutput(
+        twoCalls.replaceFirst(
+          'decreasing_by {\n    exact h\n    }',
+          'decreasing_by {\n    call_1 => exact h\n    }',
+        ),
+        filename: 'single.doxa',
+      );
+      final missingErrors = switch (missingArm) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a missing arm failure'),
+      };
+      expect(missingErrors, hasLength(1));
+      expect(missingErrors.single.kind, 'decreases_bad_params');
+      expect(missingErrors.single.details?['funName'], 'f');
+      expect(
+        missingErrors.single.details?['reason'],
+        contains('missing an arm for call_2'),
+      );
+
+      final wrongProof = checkSourceOutput(
+        _singleMeasureProgram.replaceFirst(
+          'decreasing_by {\n    exact h\n    }',
+          'decreasing_by {\n    call_1 => exact zero\n    }',
+        ),
+        filename: 'single.doxa',
+      );
+      final wrongProofErrors = switch (wrongProof) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a failed decrease proof'),
+      };
+      expect(wrongProofErrors, hasLength(1));
+      expect(wrongProofErrors.single.kind, 'decreases_proof_failed');
+      expect(wrongProofErrors.single.details?['funName'], 'f');
+      expect(
+        wrongProofErrors.single.details?['obligation'],
+        contains('call_1:'),
+      );
+      expect(wrongProofErrors.single.details?['binders'], contains('n_'));
+      expect(wrongProofErrors.single.span, isA<DoxaSpan>());
+
+      final recursiveProof = checkSourceOutput(
+        _singleMeasureProgram.replaceFirst(
+          '    exact h\n',
+          '    exact C.f xs n h\n',
+        ),
+        filename: 'single.doxa',
+      );
+      final proofErrors = switch (recursiveProof) {
+        CheckFailure(:final errors) => errors,
+        CheckSuccess() => fail('expected a recursive proof failure'),
+      };
+      expect(proofErrors, hasLength(1));
+      expect(proofErrors.single.kind, 'recursion_in_tactic_block');
+      expect(proofErrors.single.details?['funName'], 'f');
+      expect(proofErrors.single.span, isA<DoxaSpan>());
+    });
+
+    test('unsupported instance measure shapes retain named diagnostics', () {
+      final withoutProof = _singleMeasureProgram.replaceFirst(
+        ' decreasing_by {\n    exact h\n    }',
+        '',
+      );
+      final cases = <(String, String, String)>[
+        (
+          withoutProof.replaceFirst(
+            'decreases (n) using (natRel, natWf)',
+            'decreases (n, h) using (natRel, natWf), (natRel, natWf)',
+          ),
+          'decreases_unsupported_measure',
+          'single measure component',
+        ),
+        (
+          withoutProof.replaceFirst(
+            'using (natRel, natWf)',
+            'using (natRel, natWf), (natRel, natWf)',
+          ),
+          'decreases_bad_params',
+          'using needs 1 pair(s)',
+        ),
+        (
+          _singleMeasureProgram.replaceFirst(
+            'decreases (n) using (natRel, natWf)',
+            'decreases (n, n)',
+          ),
+          'decreases_unsupported_measure',
+          'decreasing_by block needs a single measure component',
+        ),
+        (
+          _singleMeasureProgram.replaceFirst(
+            'decreases (n) using (natRel, natWf)',
+            'decreases (xs)',
+          ),
+          'decreases_unsupported_measure',
+          'non-Nat component needs a `using (R, W)` pair',
+        ),
+      ];
+      for (final (source, kind, reason) in cases) {
+        final result = checkSourceOutput(source, filename: 'single.doxa');
+        final errors = switch (result) {
+          CheckFailure(:final errors) => errors,
+          CheckSuccess() => fail('expected an unsupported measure failure'),
+        };
+        expect(errors, isNotEmpty);
+        expect(errors.first.kind, kind);
+        expect(errors.first.details?['funName'], 'f');
+        expect(errors.first.details?['reason'], contains(reason));
+      }
     });
   });
 }
