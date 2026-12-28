@@ -6,6 +6,36 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Recursive instance-method measured helpers (T5)**
+
+- T5.1 records context-aware instance self-resolution during termination
+  checking, carries instance context binders in typed measure checking and
+  encoding, and routes single-component recursive instance-method measures
+  with explicit `using (R, W)` pairs or explicit `decreasing_by` obligations
+  through the shared `well-founded` encoded path. Plain single-component Nat
+  methods without either explicit clause remained on the legacy guarded path
+  in T5.1 to preserve baseline behavior.
+- T5.2 routes plain single-component Nat and tuple or lexicographic measured
+  recursive instance-method helpers through the shared `acc-rect`,
+  `lexicographic-tuple`, and `well-founded` paths, and removes the guarded
+  measured-helper fallback for accepted recursive instance-method measured
+  forms. Structural recursion and ordinary T2 `fun` paths remain unchanged.
+- Behavior change: a plain `Prop`/`Eq`-sorted measured instance result that
+  previously passed through the guarded fallback is now rejected with
+  `DecreasesUnsupportedMeasure` because the result type does not fit the
+  `Type 0` `Acc.rect` motive. The tooling test
+  `plain Prop results keep a named result-sort diagnostic with and without the termination library`
+  pins the rejection with and without the termination library.
+- Accepted encoded helpers export their shared encoding with null core
+  recursion metadata and no recursion group; structural guarded helpers keep
+  their existing core recursion metadata and group. Canonical `rational-v1`
+  and `stdlib` exports, core hashes, trust manifests, statement lock, audit,
+  comparator, and `VERSION` remain unchanged. Item 1 for mutual `data`
+  telescopes remains open; the publishing hold stands.
+- Tests: kernel 1362 with `--concurrency=1`, tooling 1268, checker 159, and
+  stdlib 6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and
+  2 reproducers skipped.
+
 **Agent support tooling**
 
 - Add optional structured recursion and measure details to `doxa check --json`
