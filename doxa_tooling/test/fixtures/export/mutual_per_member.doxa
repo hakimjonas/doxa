@@ -1,0 +1,55 @@
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+data D[A: Type]: Nat -> Type {
+  dbase: (n: Nat) -> D A n;
+  dsibling: (n: Nat) -> F zero n -> D A n;
+  dpi: (n: Nat) -> ((y: Nat) -> F n y) -> D A n;
+} and data F[B: Nat]: Nat -> Type {
+  fbase: (n: Nat) -> F B n;
+  fsibling: (n: Nat) -> D Nat n -> F B n;
+}
+
+val dCount: (n: Nat) -> (d: D Nat n) -> Nat :=
+  (n: Nat) => (d: D Nat n) => D.F.rec
+    ((A: Type) => (x: Nat) => (d: D A x) => Nat)
+    ((B: Nat) => (x: Nat) => (f: F B x) => Nat)
+    ((A: Type) => (n: Nat) => zero)
+    ((A: Type) => (n: Nat) => (f: F zero n) => (ih: Nat) => succ ih)
+    ((A: Type) => (n: Nat) => (f: (y: Nat) -> F n y) => (ih: (y: Nat) -> Nat) => succ (ih zero))
+    ((B: Nat) => (n: Nat) => zero)
+    ((B: Nat) => (n: Nat) => (d: D Nat n) => (ih: Nat) => succ ih)
+    Nat
+    n
+    d
+
+val fCount: (n: Nat) -> (f: F zero n) -> Nat :=
+  (n: Nat) => (f: F zero n) => F.D.rec
+    ((A: Type) => (x: Nat) => (d: D A x) => Nat)
+    ((B: Nat) => (x: Nat) => (f: F B x) => Nat)
+    ((A: Type) => (n: Nat) => zero)
+    ((A: Type) => (n: Nat) => (f: F zero n) => (ih: Nat) => succ ih)
+    ((A: Type) => (n: Nat) => (f: (y: Nat) -> F n y) => (ih: (y: Nat) -> Nat) => succ (ih zero))
+    ((B: Nat) => (n: Nat) => zero)
+    ((B: Nat) => (n: Nat) => (d: D Nat n) => (ih: Nat) => succ ih)
+    zero
+    n
+    f
+
+val dZero: D Nat zero := dbase zero
+
+val fZero: F zero zero := fbase zero
+
+val dDirect: D Nat zero := dsibling zero fZero
+
+val fDirect: F zero zero := fsibling zero dZero
+
+val dPi: D Nat zero := dpi zero ((y: Nat) => fbase y)
+
+val dDirectCount: Eq Nat (dCount zero dDirect) (succ zero) := refl (succ zero)
+
+val fDirectCount: Eq Nat (fCount zero fDirect) (succ zero) := refl (succ zero)
+
+val dPiCount: Eq Nat (dCount zero dPi) (succ zero) := refl (succ zero)

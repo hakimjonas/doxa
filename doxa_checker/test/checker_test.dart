@@ -550,6 +550,59 @@ void main() {
     }
   });
 
+  test('the differing-telescope mutual fixture checks and reduces', () {
+    final artifact = loadArtifact(
+      'test/fixtures/mutual_per_member.export.json',
+    );
+    final summary = checkArtifact(artifact);
+    expect(summary.fragment, 'mutual-per-member-v1');
+    expect(summary.declarations, 15);
+    expect(summary.inductives, 5);
+    expect(summary.definitions, 10);
+    expect(summary.groups, 0);
+    expect(artifact.globals.blocks, [
+      ['mutual_per_member/D', 'mutual_per_member/F'],
+    ]);
+
+    final globals = artifact.globals;
+    const nat = 'mutual_per_member/Nat';
+    Term natValue(int n) {
+      var value = const TConstr(nat, 'zero', <Term>[]);
+      for (var i = 0; i < n; i++) {
+        value = TConstr(nat, 'succ', <Term>[value]);
+      }
+      return value;
+    }
+
+    Term normalForm(String id, List<Term> arguments) {
+      final body = globals.defs['mutual_per_member/$id']!.body;
+      var value = eval(body, Env(const <Value>[], globals));
+      for (final argument in arguments) {
+        value = apply(value, eval(argument, Env(const <Value>[], globals)));
+      }
+      return quote(value, 0);
+    }
+
+    expect(
+      normalForm('dCount', [
+        natValue(0),
+        const TTop('mutual_per_member/dDirect'),
+      ]),
+      natValue(1),
+    );
+    expect(
+      normalForm('fCount', [
+        natValue(0),
+        const TTop('mutual_per_member/fDirect'),
+      ]),
+      natValue(1),
+    );
+    expect(
+      normalForm('dCount', [natValue(0), const TTop('mutual_per_member/dPi')]),
+      natValue(1),
+    );
+  });
+
   test('the checker agrees with the kernel on the block type and iota', () {
     final artifact = loadArtifact('test/fixtures/mutual_block.export.json');
     final globals = artifact.globals;

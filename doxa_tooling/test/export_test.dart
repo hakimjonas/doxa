@@ -1389,6 +1389,49 @@ fun withUnrelatedMatch(m: Nat): Nat decreases (m) decreasing_by {
     );
   });
 
+  test('the differing-telescope mutual fixture exports and checks', () async {
+    final dir = Directory.systemTemp.createTempSync(
+      'doxa-export-mutual-per-member-',
+    );
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final result = exportFragment(
+      root: _source('test/fixtures/export/mutual_per_member.doxa'),
+      allowedModules: {'mutual_per_member', preludeModuleId},
+      fragmentName: 'mutual-per-member-v1',
+      outDir: dir,
+    );
+    expect(
+      result.text,
+      File(
+        'test/fixtures/export/mutual_per_member.export.json',
+      ).readAsStringSync(),
+    );
+    final json = _json(result);
+    final core = json['core']! as Map<String, Object?>;
+    expect(core['blocks'], [
+      {
+        'members': ['mutual_per_member/D', 'mutual_per_member/F'],
+      },
+    ]);
+    final subterms = (core['subterms']! as List<Object?>).cast<List<Object?>>();
+    final blockHeads = subterms.where((node) => node.first == 17).toList();
+    expect(blockHeads, hasLength(2));
+    expect(
+      blockHeads.map((node) => node[2]),
+      containsAll(['mutual_per_member/D', 'mutual_per_member/F']),
+    );
+
+    final exportPath = '${dir.path}/export.json';
+    final checked = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'bin/doxa_checker.dart',
+      '--export',
+      exportPath,
+    ], workingDirectory: '../doxa_checker');
+    expect(checked.exitCode, 0, reason: '${checked.stderr}');
+    expect(checked.stdout as String, contains('doxa_checker: OK'));
+  });
+
   test('a polymorphic data declaration exports with concrete Eq levels', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-poly-data-');
     addTearDown(() => dir.deleteSync(recursive: true));
