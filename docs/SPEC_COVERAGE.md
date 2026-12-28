@@ -89,13 +89,15 @@ the reason is noted in the gaps section.
 
 The cross-recursor gap and the sibling-typed `Prop` gap are closed; see "Closed
 gaps". One limitation remains in the mutual block slice: the different-telescope
-shape's skip is tested in `mutual_data_test`.
+shape's skip is tested in `mutual_data_test`. The per-member parameter design is
+settled in [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md); implementation
+is pending.
 
 **Different parameter telescopes.** A block whose members do not share one
-parameter telescope gets no combined heads; its per-member heads remain. A
-per-member parameter form for that shape is a documented limit; the agreed
-disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-item 1). `doxa_tooling/test/mutual_data_test.dart` checks the skip.
+parameter telescope currently gets no combined heads; its per-member heads remain.
+The per-member parameter form is settled in
+[`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md); implementation is
+pending. `doxa_tooling/test/mutual_data_test.dart` checks the current skip.
 
 The agreed dispositions for the documented limits, including the different
 telescope shape, are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current
