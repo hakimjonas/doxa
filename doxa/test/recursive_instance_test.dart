@@ -741,8 +741,8 @@ impl C[Nat] {
       );
     });
 
-    test('a decreasing_by block on an instance method is rejected as '
-        'unsupported', () {
+    test('a decreasing_by block without the required termination library '
+        'reports the missing library', () {
       expect(
         () => _check('''
 typeclass C[A: Type] {
@@ -756,9 +756,9 @@ impl C[Nat] {
 }
 '''),
         throwsA(
-          isA<DecreasesUnsupportedMeasure>()
+          isA<DecreasesLibraryMissing>()
               .having((e) => e.funName, 'funName', 'f')
-              .having((e) => e.reason, 'reason', contains('decreasing_by')),
+              .having((e) => e.name, 'name', 'ltRel'),
         ),
       );
     });

@@ -1,8 +1,8 @@
 # Agent invariant map
 
 Verified against commit `0fe64e3653919e112cd91f5f3a24299a5a5a3b99` (the
-slice baseline). This branch changes tooling output, tests, the gate runner,
-and documentation; the kernel anchors below are unchanged.
+slice baseline). T5.1 extends the kernel paths below; symbol names are the
+stable anchors when line numbers move.
 
 ## Termination routing and pre-binding
 
@@ -20,16 +20,21 @@ and documentation; the kernel anchors below are unchanged.
 ## Typed measure scope and instance context
 
 - `checkTypedMeasure`, `_buildMeasureScopeState`, and `MeasureScope` build a
-  declaration scope with type parameters, value parameters, and constraints;
-  the relation/proof scope omits value parameters. Branch scopes record
-  shadowing and index equations.
+  declaration scope with instance context binders, type parameters, value
+  parameters, and constraints; the relation/proof scope omits value
+  parameters. Branch scopes record shadowing and index equations. T5.1 passes
+  the instance `implBinders` and helper bindings through this scope and the
+  shared well-founded encoder for explicit `using` or `decreasing_by` forms;
+  plain methods without either clause retain the legacy guarded path.
 - `SFunKind` is the source declaration shape. `contextBinders` in
   `_buildFunBody` and `_buildFunBodyFromFieldType` are instance `implBinders`:
   they are pushed for name resolution but omitted from the emitted method
-  lambda chain.
+  lambda chain. The helper telescope keeps those binders before the method
+  binders.
 - Tests: `doxa/test/typed_measure_test.dart`,
   `doxa/test/recursive_instance_test.dart`,
-  `doxa/test/parameterised_instance_test.dart`.
+  `doxa/test/parameterised_instance_test.dart`,
+  `doxa/test/general_wf_test.dart`.
 
 ## Instance self-resolution and normalization
 
@@ -39,10 +44,17 @@ and documentation; the kernel anchors below are unchanged.
   records only occurrences resolved to the current method.
 - `_normalizeInstanceSelfExpr` and `_normalizeInstanceMethodKind` rename
   non-self occurrences for the termination walkers. The normalized `SFunKind`
-  is walker input, not valid encoding input. `_elabImpl` keeps the original
-  method for `_buildFunBodyFromFieldType` and helper lowering.
+  is walker input, not valid encoding input.
+  `_recordInstanceMethodClauseResolution` records resolution in `using` and
+  `decreasing_by` expressions.
+  `_instanceAnalysisExpr` applies normalization only to individual walker
+  expressions; `_checkTypedMeasure` and `_encodeGeneralWfFun` receive the
+  original `SFunKind`. `_GeneralWfEncodingRewriter` uses the recorded spans
+  when it rewrites the original method. `_elabImpl` keeps the original method
+  for `_buildFunBodyFromFieldType` and helper lowering.
 - Tests: `doxa/test/recursive_instance_test.dart`,
   `doxa/test/parameterised_instance_test.dart`,
+  `doxa/test/general_wf_test.dart`,
   `doxa_tooling/test/recursive_instance_test.dart`.
 
 ## Fresh names and collisions
@@ -111,6 +123,12 @@ and documentation; the kernel anchors below are unchanged.
 
 ## Export, trust, audit, comparator, and review
 
+- T5.1 single-component instance helpers with explicit `using` or
+  `decreasing_by` use the shared `well-founded` encoding with null core
+  recursion metadata and no recursion group. Plain methods without either
+  clause keep legacy guarded recursion metadata and their recursion group;
+  the export test checks both paths, the instance dictionary link, and the
+  independent checker.
 - `doxa_tooling/lib/src/export.dart`: `exportRootPaths` and
   `expandExportRootPaths` sort roots and include the import closure.
   `doxa_tooling/lib/src/trust.dart`: `buildTrustManifest`,

@@ -458,8 +458,11 @@ scan; a block that references a recursive member, or whose `auto` or `omega`
 proof term references a block member, is rejected with
 `RecursionInTacticBlock`. A block that cannot be preserved under general
 refinement is rejected with `DecreasesUnsupportedMeasure`. Structural
-recursion and instance-method measured helpers keep their guarded paths;
-instance-helper migration remains T5 work.
+recursion keeps its guarded path. T5.1 adds shared well-founded encoding for
+single-component instance measured helpers with explicit `using (R, W)`
+clauses or explicit `decreasing_by` obligations. Plain single-component Nat
+methods without either explicit clause retain their legacy guarded path. T5.2
+tuple migration remains open.
 
 The measure names value parameters or a single typed measure expression.
 Arithmetic obligations are not synthesized automatically: a compound Nat
@@ -724,9 +727,11 @@ An ordinary measured `fun` definition has no first-named-parameter constructor
 guard: it is a non-recursive `Acc.rect` application and unfolds normally,
 leaving the term stuck only when a subterm such as its accessibility proof is
 stuck. A neutral measure argument therefore does not by itself trigger a
-constructor guard. Structural recursive definitions and instance-method
-measured helpers keep their guarded `VFun` unfolding and stay stuck on a
-neutral designated parameter.
+constructor guard. Structural recursive definitions, plain single-component
+Nat instance methods without `using` or `decreasing_by`, and other legacy
+guarded instance-method measured helpers keep their guarded `VFun` unfolding
+and stay stuck on a neutral designated parameter. Helpers encoded by T5.1
+from explicit `using` or `decreasing_by` forms use ordinary reduction.
 
 ### Measured mutual blocks
 
@@ -768,10 +773,12 @@ alpha-renames them to a positional block telescope and pads unused positions
 with `Nat`. Level-parameterized members and recursive calls that change the
 block's current type instantiation are rejected with
 `DecreasesUnsupportedMeasure`; incompatible type-parameter kinds at one
-position are also rejected. T4.2 shared lexicographic tuples are delivered. T5
-instance-helper migration and item 1 for mutual `data` telescopes remain open.
-Structural mutual blocks without `decreases` keep their existing guarded
-evaluation and unchanged-edge DAG rule.
+position are also rejected. T4.2 shared lexicographic tuples are delivered.
+T5.1 explicit-form instance single-component measured helpers are delivered;
+plain single-component Nat methods without `using` or `decreasing_by` retain
+the legacy guarded path. T5.2 tuple migration and item 1 for mutual `data`
+telescopes remain open. Structural mutual blocks without `decreases` keep
+their existing guarded evaluation and unchanged-edge DAG rule.
 
 ## Inductive types and matching
 
@@ -1584,33 +1591,38 @@ binding, then unique declaring class, with the current-method top-level
 exception above, and the current instance participates only in direct instance
 selection for its own class, not as a derived parent provider for another
 class goal. Class default ordering is unchanged: direct superclass methods in
-parent order and methods declared earlier in the class, with self and later
-own references rejected.
+parent order and methods declared earlier in the class, with later own
+references rejected.
 
 A recursive instance method passes the same termination checks as a top-level
 `fun` where they apply: structural recursion on the default first value
 parameter or a `{struct name}` parameter, with `NonStructuralRecursion` for a
 non-structural self-call or unapplied self-reference and
-`RecursionInTacticBlock` for recursion in a tactic block, and `decreases`
+`RecursionInTacticBlock` for recursion in a tactic block, and legacy `decreases`
 parameter or lexicographic-tuple measures with the existing parameter,
 non-decreasing, non-recursive, unsupported-measure, and `Nat`-parameter
-diagnostics. The guarded recursive path is used for instance `decreases`
-measures; a `decreasing_by` block is rejected with
-`DecreasesUnsupportedMeasure` naming the method and reason because the
-automated proof encoder does not apply to the instance helper context. Termination checks inspect only self-resolving
-occurrences: an occurrence that resolves to a local dictionary, top-level
-binding, or another instance is not a recursive call.
+diagnostics. Single-component instance measures with explicit `using (R, W)`
+clauses or explicit `decreasing_by` obligations use the shared typed-measure
+and well-founded encoder. Structural recursion, plain single-component Nat
+methods without either explicit clause, and accepted lexicographic-tuple
+measures retain their existing guarded paths; unsupported explicit forms fail
+with a named diagnostic and do not fall back to the legacy path. Termination
+checks inspect only self-resolving occurrences: an occurrence that resolves to
+a local dictionary, top-level binding, or another instance is not a recursive
+call.
 
 Each instance method that needs recursive or current-instance access is lowered
 to a deterministic, collision-free internal top-level helper binding over the
-instance binders and the method binders, carrying the existing guarded
-recursion metadata and corecursion group. The dictionary field references the
-helper or an earlier field directly and never the instance binding being
-defined, so no self-referential dictionary value or recursive `TLet` is
-created. Helper bindings are ordinary exported definitions with a `fun`
-semantic record linked to the class, and their dictionary fields evaluate in
-dependency order. An instance method whose body does not use the current
-instance keeps its original term and emits no helper, so programs without
+instance binders and the method binders. A T5.1 encoded helper carries
+`well-founded` semantic encoding and null core recursion metadata; a legacy
+guarded helper keeps its existing recursion metadata and corecursion group.
+The dictionary field references the helper or an earlier field directly and
+never the instance binding being defined, so no self-referential dictionary
+value or recursive `TLet` is created. Helper bindings are ordinary exported
+definitions with a `fun` semantic record linked to the class, and their
+dictionary fields evaluate in dependency order. An instance method whose body
+does not use the current instance keeps its original term and emits no
+helper, so programs without
 recursive instance methods produce unchanged elaborated terms and export bytes.
 
 An instance that omits a method with
