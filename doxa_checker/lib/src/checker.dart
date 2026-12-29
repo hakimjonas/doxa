@@ -1027,6 +1027,11 @@ bool _neutralEquals(Neutral a, Neutral b) {
         a.motiveSort == b.motiveSort &&
         _listEquals(a.branches, b.branches);
   }
+  if (a is NMutualRec && b is NMutualRec) {
+    return _listEquals(a.members, b.members) &&
+        a.member == b.member &&
+        _levelsEqual(a.levels, b.levels);
+  }
   if (a is NQuotLift && b is NQuotLift) {
     return _valueEquals(a.fn, b.fn) && _valueEquals(a.proof, b.proof);
   }
@@ -1053,6 +1058,11 @@ bool _sameHead(Neutral a, Neutral b) {
     return a.dataName == b.dataName &&
         a.motiveSort == b.motiveSort &&
         _listEquals(a.branches, b.branches);
+  }
+  if (a is NMutualRec && b is NMutualRec) {
+    return _listEquals(a.members, b.members) &&
+        a.member == b.member &&
+        _levelsEqual(a.levels, b.levels);
   }
   if (a is NQuotLift && b is NQuotLift) {
     return _valueEquals(a.fn, b.fn) && _valueEquals(a.proof, b.proof);
