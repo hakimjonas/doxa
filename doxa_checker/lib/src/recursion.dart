@@ -509,15 +509,84 @@ final class _GuardVerifier {
         left: recursor,
       );
     }
+    if (block.isEmpty) {
+      _fail(caller.id, 'mutual recursor has no block members', left: recursor);
+    }
+    if (!recursor.members.contains(recursor.member)) {
+      _fail(
+        caller.id,
+        'mutual recursor eliminated member "${recursor.member}" is not in '
+        'the block member list',
+        left: recursor,
+      );
+    }
     for (final sort in recursor.motiveSorts) {
       if (sort != null) _walk(sort, depth, strict);
     }
-    final shared = block.first;
-    final paramCount = shared.paramCount;
-    final motiveStart = paramCount;
-    final indexStart = motiveStart + recursor.members.length;
-    final methodStart = indexStart + eliminated.indexCount;
-    final scrutineeIndex = methodStart + recursor.branches.length;
+    final ctors = <CtorDecl>[for (final data in block) ...data.ctors];
+    if (hasSharedMutualParams(block)) {
+      final shared = block.first;
+      final paramCount = shared.paramCount;
+      final motiveStart = paramCount;
+      final indexStart = motiveStart + recursor.members.length;
+      final methodStart = indexStart + eliminated.indexCount;
+      final scrutineeIndex = methodStart + recursor.branches.length;
+      final required = scrutineeIndex + 1;
+      if (args.length < required) {
+        _fail(
+          caller.id,
+          'mutual recursor application is under-applied: ${args.length} '
+          'argument(s), needs $required',
+          left: recursor,
+        );
+      }
+      for (var i = 0; i < paramCount; i++) {
+        _walk(args[i], depth, strict);
+      }
+      for (var i = motiveStart; i < indexStart; i++) {
+        _walk(args[i], depth, strict);
+      }
+      for (var i = indexStart; i < methodStart; i++) {
+        _walk(args[i], depth, strict);
+      }
+      if (recursor.branches.length != ctors.length) {
+        _fail(
+          caller.id,
+          'mutual recursor branch list has ${recursor.branches.length} '
+          'entries; the block has ${ctors.length} constructors',
+          left: recursor,
+        );
+      }
+      final scrutinee = args[scrutineeIndex];
+      final source = _isSubtermSource(scrutinee, depth, strict);
+      for (var i = 0; i < recursor.branches.length; i++) {
+        final ctorName = recursor.branches[i];
+        if (ctors[i].name != ctorName) {
+          _fail(
+            caller.id,
+            'mutual recursor branch $i is "$ctorName"; the block order is '
+            '"${ctors[i].name}"',
+            left: recursor,
+          );
+        }
+        _walkMethod(
+          args[methodStart + i],
+          depth,
+          strict,
+          ctors[i].args.length,
+          source,
+        );
+      }
+      for (var i = scrutineeIndex; i < args.length; i++) {
+        _walk(args[i], depth, strict);
+      }
+      return;
+    }
+    final motiveStart = 0;
+    final methodStart = block.length;
+    final paramStart = methodStart + ctors.length;
+    final indexStart = paramStart + eliminated.paramCount;
+    final scrutineeIndex = indexStart + eliminated.indexCount;
     final required = scrutineeIndex + 1;
     if (args.length < required) {
       _fail(
@@ -527,16 +596,12 @@ final class _GuardVerifier {
         left: recursor,
       );
     }
-    for (var i = 0; i < paramCount; i++) {
+    for (var i = motiveStart; i < methodStart; i++) {
       _walk(args[i], depth, strict);
     }
-    for (var i = motiveStart; i < indexStart; i++) {
+    for (var i = paramStart; i < scrutineeIndex; i++) {
       _walk(args[i], depth, strict);
     }
-    for (var i = indexStart; i < methodStart; i++) {
-      _walk(args[i], depth, strict);
-    }
-    final ctors = <CtorDecl>[for (final data in block) ...data.ctors];
     if (recursor.branches.length != ctors.length) {
       _fail(
         caller.id,
@@ -547,6 +612,10 @@ final class _GuardVerifier {
     }
     final scrutinee = args[scrutineeIndex];
     final source = _isSubtermSource(scrutinee, depth, strict);
+    final owners = <DataDecl>[
+      for (final data in block)
+        for (var i = 0; i < data.ctors.length; i++) data,
+    ];
     for (var i = 0; i < recursor.branches.length; i++) {
       final ctorName = recursor.branches[i];
       if (ctors[i].name != ctorName) {
@@ -557,10 +626,11 @@ final class _GuardVerifier {
           left: recursor,
         );
       }
-      _walkMethod(
+      _walkPerMemberMethod(
         args[methodStart + i],
         depth,
         strict,
+        owners[i].paramCount,
         ctors[i].args.length,
         source,
       );
@@ -575,6 +645,52 @@ final class _GuardVerifier {
       if (ctor.name == name) return ctor;
     }
     return null;
+  }
+
+  void _walkPerMemberMethod(
+    Term method,
+    int depth,
+    Set<int> strict,
+    int ownerParamCount,
+    int ctorArgCount,
+    bool source,
+  ) {
+    var term = method;
+    var currentDepth = depth;
+    var currentStrict = strict;
+    for (var i = 0; i < ownerParamCount; i++) {
+      if (term is! TLam) {
+        _fail(
+          caller.id,
+          'mutual recursor method for a member with $ownerParamCount '
+          'parameter(s) and a constructor with $ctorArgCount argument(s) '
+          'has only $i leading lambda binder(s)',
+          left: method,
+        );
+      }
+      _walk(term.domain, currentDepth, currentStrict);
+      term = term.body;
+      currentDepth++;
+    }
+    for (var i = 0; i < ctorArgCount; i++) {
+      if (term is! TLam) {
+        final bound = ownerParamCount + i;
+        _fail(
+          caller.id,
+          'mutual recursor method for a member with $ownerParamCount '
+          'parameter(s) and a constructor with $ctorArgCount argument(s) '
+          'has only $bound leading lambda binder(s)',
+          left: method,
+        );
+      }
+      _walk(term.domain, currentDepth, currentStrict);
+      if (source) {
+        currentStrict = {...currentStrict, currentDepth};
+      }
+      term = term.body;
+      currentDepth++;
+    }
+    _walk(term, currentDepth, currentStrict);
   }
 
   void _walkMethod(

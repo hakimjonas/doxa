@@ -310,9 +310,10 @@ The different-telescope mutual block gap is closed. A block whose members have
 different parameter telescopes emits combined heads in the per-member parameter
 form across the kernel, elaborator and surface, export, and independent
 checker. One block-wide shape predicate in
-`doxa/lib/src/eval.dart::_sameMutualParams` and
-`doxa_checker/lib/src/checker.dart::_sameMutualParams` selects the shared or
-per-member shape. It compares equal parameter counts and pointwise parameter
+`doxa/lib/src/eval.dart::_sameMutualParams` and the independent checker's
+`doxa_checker/lib/src/env.dart::sameMutualParams` and
+`hasSharedMutualParams` selects the shared or per-member shape. It compares
+equal parameter counts and pointwise parameter
 types as de Bruijn terms, excludes binder names, spans, and telescope entry
 implicit flags, and includes an implicit flag inside a Pi parameter type.
 Shared telescopes with different binder names stay shared; a mismatch against
@@ -350,13 +351,18 @@ fixture exports and checks`. Checker coverage is
 `doxa_checker/test/checker_test.dart` test `the differing-telescope mutual
 fixture checks and reduces` and `doxa_checker/test/mutual_per_member_test.dart`.
 
-One independent-checker recursion-verifier boundary remains:
-`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` derives spine
-positions from `block.first.paramCount` and `eliminated.indexCount` using the
-shared-shape layout. It is reached from `_walkApp` while verifying a member of
-a recursion group in `_verifyGroup`, and a per-member spine does not match that
-slicing. The differing-telescope fixture defines `dCount` and `fCount` as
-non-recursive `val` definitions with null core recursion metadata and no
-recursion group, so `verifyRecursion` runs only
-`_rejectNonRecursiveSelfReference` and does not exercise
-`_walkMutualRecursorApp`.
+The independent checker recursion verifier in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` uses
+`hasSharedMutualParams` from `doxa_checker/lib/src/env.dart` to select the
+shared or per-member spine. Shared blocks keep their existing arity, method
+handling, strict-subterm semantics, and `RecursionUnverified` diagnostics.
+Per-member blocks use `[motives, methods, eliminated parameters, eliminated
+indices, scrutinee]`, consume each method's owning-member parameter lambdas
+without marking them strict, then its constructor-argument lambdas. Malformed
+blocks, branches, methods, and unguarded calls fail closed with
+`RecursionUnverified`. `doxa_checker/test/recursion_test.dart` covers a guarded
+per-member application, an unguarded owner-parameter call, a swapped branch
+list, a missing binder, and malformed block membership. The differing-telescope
+fixture still defines `dCount` and `fCount` as non-recursive `val` definitions
+with null core recursion metadata; the regression tests construct recursion
+groups that exercise `_walkMutualRecursorApp`.

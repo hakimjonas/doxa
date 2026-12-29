@@ -35,14 +35,18 @@ project is ready.
   field, and `core.blocks` and the `mutualRecursor` tag fields are unchanged.
   The independent checker derives the shared or per-member shape from the
   member inductive records using the same predicate as the kernel.
-- Document the remaining checker recursion-verifier boundary:
-  `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` derives spine
-  positions from `block.first.paramCount` and `eliminated.indexCount` using the
-  shared-shape layout. It is reached from `_walkApp` when a definition carrying
-  core recursion metadata (a verified recursion group) applies a per-member
-  `mutualRecursor`. The differing-telescope fixture defines `dCount` and
-  `fCount` as non-recursive `val` definitions with null core recursion metadata
-  and no recursion group, so it does not exercise that path.
+- Fix the independent checker recursion verifier for per-member mutual
+  recursors. `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`
+  selects the shared or per-member spine with the shared shape predicate in
+  `doxa_checker/lib/src/env.dart` (`sameMutualParams` and
+  `hasSharedMutualParams`, also used by `doxa_checker/lib/src/checker.dart`).
+  Shared behavior and `RecursionUnverified` diagnostics stay unchanged.
+  Per-member applications use `[motives, methods, eliminated parameters,
+  eliminated indices, scrutinee]`, consume each method's owning-member
+  parameter lambdas without marking them strict, then constructor-argument
+  lambdas, and reject malformed or unguarded applications. Add regression
+  tests in `doxa_checker/test/recursion_test.dart`; the artifact schema and
+  existing fixtures are unchanged.
 - Canonical `rational-v1` and `stdlib` exports, core hashes, trust manifests,
   statement lock, audit, comparator, and `VERSION` remain unchanged (638 and
   641 declaration records; `rational-v1` core hash

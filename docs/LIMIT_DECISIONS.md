@@ -42,10 +42,11 @@ switch; there is no mixed form, no new keyword or surface syntax, and no
 schema flag or new record or term field. `core.blocks` and the
 `mutualRecursor` tag fields are unchanged. The shared `mutual_block` fixtures,
 canonical fragments, trust manifests, statement lock, audit, comparator, and
-`VERSION` are unchanged. One checker recursion-verifier boundary remains in
-`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`, which uses the
-shared-shape spine layout; the differing-telescope fixture uses null core
-recursion metadata and does not exercise it.
+`VERSION` are unchanged. The independent checker recursion verifier in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` verifies both
+shared and per-member spines using the shared shape predicate in
+`doxa_checker/lib/src/env.dart`; `doxa_checker/test/recursion_test.dart` covers
+guarded and malformed per-member applications.
 
 Anchors: `SPEC.md` "Mutual block recursors";
 [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md);
@@ -55,6 +56,7 @@ Anchors: `SPEC.md` "Mutual block recursors";
 `doxa_tooling/test/export_test.dart`;
 `doxa_checker/test/checker_test.dart`;
 `doxa_checker/test/mutual_per_member_test.dart`;
+`doxa_checker/test/recursion_test.dart`;
 `doxa_tooling/test/fixtures/export/mutual_per_member.doxa`;
 `doxa_tooling/test/fixtures/export/mutual_per_member.export.json`; and
 `doxa_checker/test/fixtures/mutual_per_member.export.json`.
@@ -738,8 +740,10 @@ readability, then human-facing product work, with dependencies noted.
    [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md) "Closed gaps",
    `doxa_tooling/test/mutual_data_test.dart`,
    `doxa_checker/test/mutual_per_member_test.dart`, and the `mutual_per_member`
-   fixtures. The remaining checker recursion-verifier boundary is
-   `_walkMutualRecursorApp`.
+   fixtures. The independent checker recursion verifier in
+   `_walkMutualRecursorApp` handles both shared and per-member spines with the
+   shared shape predicate, and `doxa_checker/test/recursion_test.dart` covers
+   the per-member cases.
 
 ### Third: human-facing product and usability
 

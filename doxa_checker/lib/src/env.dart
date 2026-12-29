@@ -195,6 +195,29 @@ final class TopDef {
   bool get recursive => group != null;
 }
 
+/// True when two members have pointwise equal parameter types.
+///
+/// Binder names, spans, and parameter icities do not participate in the
+/// kernel's shape predicate. An implicit flag inside a Pi parameter type is
+/// part of the type and does participate.
+bool sameMutualParams(DataDecl a, DataDecl b) {
+  if (a.paramCount != b.paramCount) return false;
+  for (var i = 0; i < a.paramCount; i++) {
+    if (a.params[i].type != b.params[i].type) return false;
+  }
+  return true;
+}
+
+/// Selects the shared shape only when the first member matches every later
+/// member. Any mismatch selects the per-member shape for the whole block.
+bool hasSharedMutualParams(List<DataDecl> block) {
+  final shared = block.first;
+  for (final data in block.skip(1)) {
+    if (!sameMutualParams(shared, data)) return false;
+  }
+  return true;
+}
+
 /// A recursion group.
 final class Group {
   /// The group id.

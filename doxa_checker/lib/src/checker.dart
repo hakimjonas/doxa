@@ -3004,28 +3004,6 @@ Value _motiveType(DataDecl data, Term? motiveSort, List<Value> params) {
   return _buildMotiveIndices(data, params, const <Value>[], sort);
 }
 
-/// True when two members have pointwise equal parameter types.
-///
-/// Binder names, spans, and parameter icities do not participate in the
-/// kernel's shape predicate.
-bool _sameMutualParams(DataDecl a, DataDecl b) {
-  if (a.paramCount != b.paramCount) return false;
-  for (var i = 0; i < a.paramCount; i++) {
-    if (a.params[i].type != b.params[i].type) return false;
-  }
-  return true;
-}
-
-/// Selects the shared shape only when the first member matches every later
-/// member. Any mismatch selects the per-member shape for the whole block.
-bool _hasSharedMutualParams(List<DataDecl> block) {
-  final shared = block.first;
-  for (final data in block.skip(1)) {
-    if (!_sameMutualParams(shared, data)) return false;
-  }
-  return true;
-}
-
 /// The full Pi type of a combined block eliminator.
 ///
 /// The shape is derived from the member declarations. Shared telescopes keep
@@ -3037,7 +3015,7 @@ Value mutualRecursorType(
   List<Term?> motiveSorts, {
   List<Level>? levels,
 }) {
-  final sharedShape = _hasSharedMutualParams(block);
+  final sharedShape = hasSharedMutualParams(block);
   final usedBlock = <DataDecl>[];
   var offset = 0;
   for (final data in block) {
@@ -3079,7 +3057,7 @@ Value _buildMutualRecursor(
   List<Value> methods, {
   bool? sharedShape,
 }) {
-  final isShared = sharedShape ?? _hasSharedMutualParams(block);
+  final isShared = sharedShape ?? hasSharedMutualParams(block);
   if (!isShared) {
     return _buildMutualRecursorPerMember(
       block,
