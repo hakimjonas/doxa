@@ -22,16 +22,20 @@ Item 1 was implemented in four commits:
   `docs/PROOF_ASSISTANT_ROADMAP.md`, and `docs/SPEC_COVERAGE.md`.
 - `daf48b3` implemented the kernel per-member term, type synthesis, evaluator,
   conversion, and stack-safe reduction in `doxa/lib/src/eval.dart` and
-  `doxa/test/mutual_recursor_test.dart`. The tests cover Even/Odd,
-  Tree/Forest, Pi-chain arguments, cross-member induction hypotheses, iota
-  reduction, conversion, term invariants, and stack safety. The `per-member
-  parameter form` group covers the per-member shape.
-- `d1fe015` implemented elaborator binding emission in
-  `_makeBlockRecBindings` and `synthMutualRecursorType` in
-  `doxa/lib/src/elab.dart`. `doxa_tooling/test/mutual_data_test.dart` covers
-  the extended-shape group, including the per-member combined heads, flat
-  resolution, reduction, diagnostics, indexed and dependent parameters, empty
-  telescopes, and level concatenation. It also adds the positive program
+  `doxa/test/mutual_recursor_test.dart`. The per-member branch of
+  `synthMutualRecursorType` and `_synthMutualRecursorTypePerMember` are in
+  `doxa/lib/src/eval.dart`. The tests cover Even/Odd, Tree/Forest, Pi-chain
+  arguments, cross-member induction hypotheses, iota reduction, conversion,
+  term invariants, and stack safety. The `per-member parameter form` group
+  covers the per-member shape.
+- `d1fe015` implemented elaborator binding emission in `_makeBlockRecBindings`
+  in `doxa/lib/src/elab.dart`, removing the differing-telescope early return
+  and delegating shape selection to `synthMutualRecursorType` in
+  `doxa/lib/src/eval.dart`.
+  `doxa_tooling/test/mutual_data_test.dart` covers the extended-shape group,
+  including the per-member combined heads, flat resolution, reduction,
+  diagnostics, indexed and dependent parameters, empty telescopes, and level
+  concatenation. It also adds the positive program
   `doxa_tooling/test/programs/positive/mutual_per_member_telescopes.doxa`.
 - `37889b5` implemented export fixture coverage and the independent checker
   per-member form in `doxa_checker/lib/src/checker.dart` and
@@ -289,16 +293,17 @@ not convert `VMutualRec` with `VRec`. The pretty printer still uses
 
 ## Elaborator
 
-`_makeBlockRecBindings` keeps the existing binding names, suffix variants,
-binding order, flat lookup behavior, per-member spans, combined
-level-parameter concatenation, and `TMutualRec` term fields. It has no
-early return for differing parameter telescopes and calls the shared shape
-predicate.
+`_makeBlockRecBindings` in `doxa/lib/src/elab.dart` keeps the existing binding
+names, suffix variants, binding order, flat lookup behavior, per-member spans,
+combined level-parameter concatenation, and `TMutualRec` term fields. It has no
+early return for differing parameter telescopes and delegates shape selection
+to `synthMutualRecursorType` in `doxa/lib/src/eval.dart`, which applies the
+shared shape predicate.
 
-`synthMutualRecursorType` handles both shapes. The shared branch is unchanged,
-and the per-member branch builds the type described above. The per-member
-recursor bindings (`T.rec`, `T.ind`, `T.rect`) and the family-match lowering
-are unchanged.
+`synthMutualRecursorType` in `doxa/lib/src/eval.dart` handles both shapes. The
+shared branch is unchanged, and the per-member branch builds the type described
+above. The per-member recursor bindings (`T.rec`, `T.ind`, `T.rect`) and the
+family-match lowering are unchanged.
 
 ## Export and independent checker
 
@@ -415,10 +420,11 @@ cover the corresponding file sets.
 - Design, `622f917`: `docs/MUTUAL_RECURSOR_DESIGN.md`,
   `docs/LIMIT_DECISIONS.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`, and
   `docs/SPEC_COVERAGE.md`. Gate profiles: `fast`, `tooling`, and `canonical`.
-- Kernel per-member form, `daf48b3`: `doxa/lib/src/eval.dart` and
+- Kernel per-member form, `daf48b3`: `doxa/lib/src/eval.dart`
+  (`synthMutualRecursorType` and `_synthMutualRecursorTypePerMember`) and
   `doxa/test/mutual_recursor_test.dart`. Gate profiles: `fast` and `kernel`.
-- Elaborator and surface emission, `d1fe015`: `doxa/lib/src/elab.dart`,
-  `doxa/test/mutual_recursor_test.dart`,
+- Elaborator and surface emission, `d1fe015`: `doxa/lib/src/elab.dart`
+  (`_makeBlockRecBindings`), `doxa/test/mutual_recursor_test.dart`,
   `doxa_tooling/test/mutual_data_test.dart`, and
   `doxa_tooling/test/programs/positive/mutual_per_member_telescopes.doxa`.
   Gate profiles: `fast`, `kernel`, and `tooling`.
@@ -485,7 +491,8 @@ iota reduction, Pi-chain rebasing, and stack safety. The shared
 
 ## References
 
-- `doxa/lib/src/eval.dart`: `synthMutualRecursorType`, `_sameMutualParams`,
+- `doxa/lib/src/eval.dart`: `synthMutualRecursorType`,
+  `_synthMutualRecursorTypePerMember`, `_sameMutualParams`,
   `_synthMutualMethodType`, `_mutualRecursorArity`, the `VMutualRec` apply and
   iota path, and `_RecCollectIH`.
 - `doxa/lib/src/elab.dart`: `_makeBlockRecBindings`, `_elabDataHeader`,
