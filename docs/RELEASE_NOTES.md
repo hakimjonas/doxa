@@ -306,8 +306,9 @@ motive `(k) => Eq Nat scrutinee k -> R` is applied to `eqSelf scrutinee`, each
 arm receives `h : Eq Nat scrutinee (constructor)`, and the call site transports
 the step equation along `h` with `Eq.rec` to the refined measure. A nested shape
 that cannot lower to a two-arm Nat recursor is rejected with a diagnostic, and
-the block is not silently ignored. A measured member cannot join a mutual block
-or carry `{struct name}`.
+the block is not silently ignored. Measured mutual blocks are delivered; mixed
+measured and structural blocks and `{struct}` combined with `decreases` remain
+rejected with named diagnostics.
 
 The parameter-free `Acc.rect` encoding of a measured function is unsound when a
 non-measured parameter changes: the induction hypothesis is indexed only by the
@@ -325,33 +326,39 @@ sum measure. `wf_decreasing_by.doxa` holds the block-driven sub step; its proof
 `wf_nested_sub.doxa` holds the pure nested sub measure, lowered to `Nat.rec`.
 `wf_encoding.doxa` keeps the hand-written foundation and the parameter-free
 encoding as the documented negative. Without a block, a recursor step binder
-and a nested match on a named parameter keep the guarded recursive path. A
-plain two-parameter Nat lexicographic tuple is encoded automatically as
-`lexicographic-tuple`; only a tuple the builder does not express keeps the
-guarded path. With a block, a second call site and a nested arm that cannot
-lower to a two-arm Nat recursor are rejected with a diagnostic; the block is
-not silently ignored.
+or a nested match on a named parameter routes to the general typed-measure
+encoder and is encoded when expressible or rejected with
+`DecreasesUnsupportedMeasure`. A plain two-parameter Nat lexicographic tuple
+is encoded as `lexicographic-tuple`; other plain named Nat tuples use
+`well-founded`. Every measured `fun` either encodes with a non-null `encoding`
+or fails with a named diagnostic before body elaboration. Accepted recursive
+instance-method measured helpers use the shared encoders (T5.1/T5.2), while
+structural recursion keeps the guarded path. With a block, labelled arms
+support multiple call sites and an unlabelled block with a second call site is
+rejected; a nested match shape the encoder cannot lower is rejected with a
+diagnostic, and the block is not silently ignored.
 
 ## 1.0.0 scope
 
 The termination surface covers structural recursion, the parameter measure,
 the automated sum measure, the `decreasing_by` proof surface, the dependent
 lowering of nested measured matches, and the automated encoding of a plain
-two-parameter Nat lexicographic tuple as `lexicographic-tuple`. Only a tuple
-the builder does not express keeps the guarded recursive path.
+two-parameter Nat lexicographic tuple as `lexicographic-tuple`. Every measured
+`fun` either encodes with a non-null `encoding` or fails with a named
+diagnostic before body elaboration.
 Quotients were completed: `mk`, `lift`, `Quot.sound`, and `Quot.ind` are
 checked, over a checked relation. Typeclass declarations, instances, and
 instance search are partially implemented; the supported subset is described in
 the feature list and the known limitations below.
 
-The recursion limits in this document describe current behavior. The agreed
-direction for general lexicographic encoding, measured mutual blocks, general
-typed measures, and recursion-aware tactics is in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5; that work remains the
-planned direction. The independent checker verifies the structural recursion
-guard under the hybrid contract: guarded recursive definitions are checked
-against the strict-subterm rule and the unchanged-parameter cross-member
-exception, cycles in unchanged edges are rejected, and definitions with null
+The recursion limits in this document describe current behavior. General
+lexicographic encoding, measured mutual blocks, general typed measures, and
+recursion-aware tactics are delivered; their status and remaining limits are
+recorded in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5. The
+independent checker verifies the structural recursion guard under the hybrid
+contract: guarded recursive definitions are checked against the strict-subterm
+rule and the unchanged-parameter cross-member exception, cycles in unchanged
+edges are rejected, and definitions with null
 core recursion, including encoded well-founded recursion, stay on the ordinary
 typing and conversion path. The agreed typeclass-system direction is item 10; pattern
 target matching, specificity-based overlap resolution, cycle-aware search,

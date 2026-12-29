@@ -2043,8 +2043,9 @@ with `Nat`. Level-parameterized members and calls that change the block's
 current type instantiation are rejected with `DecreasesUnsupportedMeasure`;
 incompatible type-parameter kinds at one position are also rejected. T4.2
 shared lexicographic tuples are delivered. T5.1 and T5.2 deliver shared encoding
-for recursive instance-method measured helpers, and item 1 for mutual `data`
-telescopes remains open.
+for recursive instance-method measured helpers. Item 1 for mutual `data`
+telescopes is delivered across the kernel, elaborator and surface, export, and
+independent checker.
 
 ### Lexicographic measures
 
@@ -2145,9 +2146,11 @@ recursion keeps its guarded path. Recursion-aware `auto`/`omega` is delivered
 in T3. T4.1 single-component and T4.2 shared lexicographic measured mutual
 blocks are delivered. T5.1 routes explicit single-component instance measures
 through the shared path, and T5.2 extends it to plain single-component Nat and
-tuple or lexicographic measures. Item 1 remains open in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5, 9, and the item-1 entry;
-independent-checker recursion verification is item 12.
+tuple or lexicographic measures. Item 1 for mutual `data` telescopes is
+delivered across the kernel, elaborator and surface, export, and independent
+checker; independent-checker recursion verification is delivered. The
+remaining recursion limits are recorded in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 and 9.
 
 ---
 
