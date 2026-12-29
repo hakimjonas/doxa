@@ -320,10 +320,12 @@ rejected with `DecreasesUnsupportedMeasure`. Different member telescopes are
 alpha-renamed to a positional block telescope with `Nat` padding for unused
 positions. T5.1 and T5.2 deliver shared encoding for recursive instance-method
 measured helpers, including plain single-component and tuple or lexicographic
-forms. Item 1 for mutual `data` telescopes remains open. The
-different-member-telescope limit for mutual `data`
-and combined recursors is item 1 in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-and stays out of scope.
+forms. Item 1 for mutual `data` telescopes is delivered across the kernel,
+elaborator and surface, export, and independent checker. Both shared and
+per-member parameter forms are available, selected by the block-wide shape
+predicate with no schema change, and item 1 does not change the termination
+architecture. See [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md) and
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) item 1.
 
 ## Goals and principled boundary
 
@@ -610,9 +612,9 @@ unchanged is the automatic case.
 Existing `decreases (p)` and `decreases (m, n)` forms keep their meaning.
 Existing Nat `decreasing_by` blocks keep their needed bindings and obligation
 text. The `{struct name}` annotation remains only for structural recursion and
-is rejected together with `decreases` (`DecreasesWithStruct`). A measured
-definition remains rejected in a mutual block until the item 4 increment
-defined below is approved and implemented.
+is rejected together with `decreases` (`DecreasesWithStruct`). T4.1/T4.2 are
+delivered for all-measured blocks, while mixed blocks and `{struct name}` plus
+`decreases` remain rejected.
 
 ## Obligations and automation
 
@@ -1193,7 +1195,8 @@ T4.2 is delivered with two- and three-component shared tuples, mixed carriers,
 first/middle/last decreases, indexed equality transport, nested call ordering,
 and tuple export fixtures. T5.1 and T5.2 deliver shared encoding for recursive
 instance-method measured helpers, including plain single-component and tuple
-or lexicographic forms. Item 1 for mutual `data` telescopes remains open.
+or lexicographic forms. Item 1 for mutual `data` telescopes is delivered and
+does not change the termination architecture.
 
 T2 can be split internally into lower-risk slices if the owner prefers: first
 n-ary Nat lexicographic products and multiple call sites, then general
@@ -1264,7 +1267,9 @@ this charter or by an existing decision record.
    lexicographic instance measures and removes the remaining guarded measured
    fallback for accepted recursive instance methods. The work is coordinated
    with item 10 and changes exported helper terms for these measured forms.
-   Item 1 for mutual `data` telescopes remains a separate open increment.
+   Item 1 for mutual `data` telescopes is delivered across the kernel,
+   elaborator and surface, export, and independent checker, and does not change
+   the termination architecture.
 10. **Fragment and library artifact policy.** Confirm that `rational-v1` and
     `stdlib` stay byte-identical for items 3-5 and that new measured mutual
     fixtures live in separate fixtures/fragments; any onboarding of a

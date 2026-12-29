@@ -40,21 +40,34 @@ release must meet is [`RELEASEWORTHY.md`](RELEASEWORTHY.md).
   dependency cycle is rejected with `MutualHeaderCycle`
   (`doxa_tooling/test/programs/positive/mutual_data_forward_header.doxa`,
   `doxa_tooling/test/mutual_data_test.dart`)
-- Combined mutual-block recursors for two or more members that share one
-  parameter telescope, with a per-member index telescope:
-  `M0.M1.rec`/`M1.M0.rec` and the valid `.ind`/`.rect` variants, with the
-  shared parameters, one motive per member, the eliminated member's indices,
-  and one method per constructor of the block. A method receives an induction
-  hypothesis at a sibling-typed argument's own member and indices. A `Prop`
-  block whose constructor takes a sibling-typed argument emits its per-member
-  and combined `.rect` heads because singleton elimination runs in the
-  whole-block context, so `data P : Prop { cp : Q -> P; } and data
+- Combined mutual-block recursors for two or more members, in a shared
+  parameter form and a per-member parameter form. One block-wide shape
+  predicate selects the form: it compares equal parameter counts and pointwise
+  parameter types as de Bruijn terms, ignores binder names, spans, and
+  telescope entry implicit flags, and includes an implicit flag inside a Pi
+  parameter type; any mismatch against the first member selects the per-member
+  form for every head of the block. Shared-telescope blocks keep the shared
+  parameters, one motive per member, the eliminated member's indices, and one
+  method per constructor. Per-member methods bind their own member's parameter
+  telescope, and the spine is `[motives, methods, eliminated parameters,
+  eliminated indices, scrutinee]`. The naming rule is unchanged:
+  `M0.M1.rec`/`M1.M0.rec` and the valid `.ind`/`.rect` variants. A method
+  receives an induction hypothesis at a sibling-typed argument's own member and
+  indices. A `Prop` block whose constructor takes a sibling-typed argument
+  emits its per-member and combined `.rect` heads because singleton elimination
+  runs in the whole-block context, so `data P : Prop { cp : Q -> P; } and data
   Q : Prop { cq : P -> Q; }` gives `P.rect`, `Q.rect`, `P.Q.rect`, and
-  `Q.P.rect` (`doxa_tooling/test/mutual_data_test.dart`). The heads export as
-  a `core.blocks` record and a `mutualRecursor` term tag, and the independent
-  checker derives the same type and iota
-  (`doxa/test/mutual_recursor_test.dart`,
-  `doxa_checker/test/fixtures/mutual_block.export.json`)
+  `Q.P.rect` (`doxa_tooling/test/mutual_data_test.dart`,
+  `doxa/test/mutual_recursor_test.dart`,
+  `doxa_tooling/test/export_test.dart`, `doxa_checker/test/checker_test.dart`,
+  `doxa_checker/test/mutual_per_member_test.dart`). The differing-telescope
+  fixture is `doxa_tooling/test/fixtures/export/mutual_per_member.doxa` with
+  exports `doxa_tooling/test/fixtures/export/mutual_per_member.export.json`
+  and `doxa_checker/test/fixtures/mutual_per_member.export.json`. The heads
+  export as a `core.blocks` record and a `mutualRecursor` term tag with no
+  shape flag and no new record or term field, and the independent checker
+  derives the same type and iota
+  (`doxa_checker/test/fixtures/mutual_block.export.json`)
 - Strict-positivity check with nested-positivity support
 - Auto-synthesised dependent eliminators (`T.ind`, `T.rec`) for every inductive
 - Singleton-elimination for Prop-sorted inductives with 1 non-informative constructor
@@ -374,11 +387,16 @@ agreed dispositions and the proposed priority map are in
   at concrete levels. `docs/SPEC_COVERAGE.md` maps the universe clauses in
   "Terms and sorts" (`doxa/test/subtype_test.dart`,
   `doxa/test/level_test.dart`, `doxa/test/quotient_test.dart`).
-- **Mutual block parameter telescopes**: a block whose members do not share
-  one parameter telescope gets no combined heads; its per-member recursors
-  remain. A per-member parameter form is a documented limit; the agreed
-  disposition is to implement it ([`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)
-  item 1).
+- **Mutual block parameter telescopes**: the per-member parameter form is
+  delivered. The remaining limit is the independent-checker recursion
+  verifier. `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`
+  derives spine positions from the shared-shape layout
+  (`block.first.paramCount` and `eliminated.indexCount`). It is reached from
+  `_walkApp` when a definition carrying core recursion metadata (a verified
+  recursion group) applies a per-member `mutualRecursor`. The
+  differing-telescope fixture defines `dCount` and `fCount` as non-recursive
+  `val` definitions with null core recursion metadata and no recursion group,
+  so it does not exercise that path.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
   `(x: A) -> (y: A) -> Prop`; the quotient preserves the carrier's sort over
   `Type`, `Prop`, and `SProp`. `mk`, `lift`, `Quot.sound`, and `Quot.ind` are

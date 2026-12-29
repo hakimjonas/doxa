@@ -779,9 +779,11 @@ block's current type instantiation are rejected with
 position are also rejected. T4.2 shared lexicographic tuples are delivered.
 T5.1 and T5.2 deliver shared encoding for recursive instance-method measured
 helpers, including plain single-component and tuple or lexicographic forms.
-Item 1 for mutual `data` telescopes remains open. Structural mutual blocks
-without `decreases` keep their existing guarded evaluation and unchanged-edge
-DAG rule.
+The shared and per-member mutual recursor forms for mutual `data` blocks are
+delivered; see "Mutual block recursors" below and
+[`docs/MUTUAL_RECURSOR_DESIGN.md`](docs/MUTUAL_RECURSOR_DESIGN.md). Structural
+mutual blocks without `decreases` keep their existing guarded evaluation and
+unchanged-edge DAG rule.
 
 ## Inductive types and matching
 
@@ -847,21 +849,48 @@ Each product-form declaration generates its own `mk` constructor, scoped to that
 
 ### Mutual block recursors
 
-A mutual block of two or more members also emits a combined recursor for each
-member. All members share one parameter telescope; a member's motive takes that
-member's index telescope. For members `M0, ..., Mn-1` in declaration order, the
-head that eliminates `Mi` is named `Mi` followed by the other members in block
-order and the suffix `rec`, `ind`, or `rect`; Even/Odd gives `Even.Odd.rec` and
-`Odd.Even.rec`, and a three-member block gives `A.B.C.rec`, `B.A.C.rec`, and
-`C.A.B.rec`.
+A mutual block of two or more members emits a combined recursor for each
+member. The block uses the shared parameter form when one block-wide shape
+predicate holds between the first member and every later member, and the
+per-member parameter form when the predicate fails for any member against the
+first member. The predicate holds when the members have equal parameter counts
+and pointwise structurally equal parameter types as elaborated de Bruijn
+terms. Binder names, spans, and the telescope entry's implicit flag do not
+participate in the comparison; an implicit flag inside a Pi parameter type is
+part of that type and does participate. The predicate is the only
+shared-versus-per-member switch, and a block uses one form for every head. For
+members `M0, ..., Mn-1` in declaration order, the head that eliminates `Mi` is
+named `Mi` followed by the other members in block order and the suffix `rec`,
+`ind`, or `rect`; Even/Odd gives `Even.Odd.rec` and `Odd.Even.rec`, and a
+three-member block gives `A.B.C.rec`, `B.A.C.rec`, and `C.A.B.rec`.
 
-Each head takes the shared parameter telescope, one motive per member in block
-order, the eliminated member's indices, one method per constructor of every
-member in block order, and the scrutinee. A method takes its constructor's
-arguments and one induction hypothesis per recursive argument. The hypothesis
-uses the argument's own member and that argument's indices, so the `esucc`
-method of `Even` receives a `Q` hypothesis for its `Odd` argument. A
-function-typed recursive argument repeats its Pi chain in the hypothesis.
+In the shared form, all members share one parameter telescope, and each
+member's motive takes that member's index telescope. Each head takes the shared
+parameter telescope, one motive per member in block order, the eliminated
+member's indices, one method per constructor of every member in block order,
+and the scrutinee. A method takes its constructor's arguments and one induction
+hypothesis per recursive argument. The hypothesis uses the argument's own
+member and that argument's indices at the shared parameter values, so the
+`esucc` method of `Even` receives a `Q` hypothesis for its `Odd` argument. A
+function-typed recursive argument repeats its Pi chain in the hypothesis. With
+`B` constructors in the block, the shared head's arity is
+`sharedParamCount + n + eliminatedIndexCount + B + 1`.
+
+In the per-member form, each member's motive binds that member's own parameter
+telescope, then its index telescope, then the value, then the motive sort. Each
+head takes one motive per member in block order, one method per constructor of
+every member in block order, the eliminated member's parameter telescope, the
+eliminated member's index telescope, and the scrutinee. A method for a
+constructor of member `i` binds member `i`'s parameter telescope as leading Pi
+binders, then the constructor arguments, then one induction hypothesis per
+recursive argument. Each hypothesis applies the recursive argument's own
+member motive to that member's base parameter arguments and index arguments at
+the argument's scope. A function-typed recursive argument repeats its Pi chain
+with domains and base arguments rebased under the chain binders. The per-member
+head's arity is
+`n + B + eliminatedParamCount + eliminatedIndexCount + 1`, where
+`eliminatedParamCount` is the eliminated member's parameter count. The motives
+and methods form a common prefix shared by every head of the block.
 
 ```doxa
 data Nat : Type {
@@ -889,7 +918,7 @@ is emitted when every member is `Prop`-sorted and admits singleton elimination.
 An `SProp`-sorted block emits `.rec` only, with each motive at the member's
 declared `SProp` sort. A mixed block emits only the variants valid for every
 member, so a `Type`/`Prop` block emits `.rec` only; the per-member heads cover
-the rest.
+the rest. The variants and naming rules apply to both shapes.
 
 A `Prop` block whose constructor takes a sibling-typed argument, as in
 `data P : Prop { cp : Q -> P; } and data Q : Prop { cq : P -> Q; }`, emits the
@@ -902,22 +931,34 @@ singleton elimination.
 
 The block heads are ordinary flat top-level names. A dotted reference such as
 `Even.Odd.rec` resolves by flattening the dotted name and looking it up in the
-top-level bindings; no namespace entry is added. A block whose members have
-different parameter telescopes gets no combined heads; its per-member heads
-remain. A per-member parameter form for that shape is a documented limit; the
-agreed disposition is in [`docs/LIMIT_DECISIONS.md`](docs/LIMIT_DECISIONS.md)
-item 1. A
-family `match` over a mutual member keeps the per-member recursor, because its
-arms cover the scrutinee's constructors only.
+top-level bindings; no namespace entry is added. A family `match` over a mutual
+member keeps the per-member recursor, because its arms cover the scrutinee's
+constructors only. Positivity, coverage, sort restrictions,
+singleton-elimination admission, and block-wide duplicate checks are unchanged
+by the shape selection. No mutual `match` syntax or induction tactic is added.
 
 The export skips a block head binding as a derived recursor and records each
 fragment mutual block under `core.blocks` as the member ids in declaration
 order. A definition that uses a block head encodes the head as a
 `mutualRecursor` term tag carrying the member ids, the eliminated member, the
 motive sorts, and the constructor list; the manifest edge from that definition
-maps to the eliminated member's inductive. The independent checker decodes the
-record and the tag and derives the same block type and ι from the member
-declarations.
+maps to the eliminated member's inductive. The shape is derived from the member
+declarations; the schema has no shape flag and no new record or term field. The
+independent checker decodes the record and the tag and derives the same shared
+or per-member shape from the member inductive records (`params`, constructor
+telescopes, `paramCount`, and `indexCount`) using the same pointwise
+parameter-telescope equality predicate as the kernel. One verifier boundary
+remains in `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`: it
+derives spine positions from `block.first.paramCount` and
+`eliminated.indexCount` using the shared-shape layout. It is reached from
+`_walkApp` when a `TMutualRec` application is walked while verifying a member
+of a recursion group in `_verifyGroup`. A per-member spine `[motives, methods,
+eliminated parameters, eliminated indices, scrutinee]` does not match that
+slicing, so a definition carrying core recursion metadata (a verified recursion
+group) whose body applies a per-member `mutualRecursor` reaches the boundary.
+The differing-telescope fixture uses non-recursive `val` definitions with null
+core recursion metadata and no recursion group, so `verifyRecursion` runs only
+`_rejectNonRecursiveSelfReference` and does not reach `_walkMutualRecursorApp`.
 
 `match` examines an inductive value. A constructor arm introduces one binder per constructor argument; a constructor pattern is a constructor name followed by zero or more binders. `case _ => body` is a wildcard arm. Arms do not need a separator. `returning` is optional when the arms determine the result type: the scrutinee is non-indexed and the first arm's body type does not mention the arm's binders. It is required when the result type depends on the scrutinee or its indices, and for an indexed scrutinee or an empty match. A match on a local variable refines the goal and the types of local hypotheses that mention the scrutinee or its indices in each arm. The scrutinee is replaced by the constructor value carrying the data parameters, the data parameter values and arm binder types are refined under the same index substitution, and the hypotheses are refined under the constructor's result indices. A constructor result index that is itself the neutral bound to an unnamed `_` pattern binder keeps the outer index variable in binder types; naming that binder refines the hypothesis. The refinement covers function codomains, data and constructor arguments, quotient types, neutral applications, the arm bodies of a stuck match, and the spine of a stuck function; a Pi nested in a stuck function or match value is not traversed. When `returning` is a function type, its body is refined at the arm's binder. A match used as an application argument must be parenthesized, as in `(match n returning T { ... }) x`.
 

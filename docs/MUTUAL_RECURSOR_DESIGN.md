@@ -1,56 +1,84 @@
 # Mutual recursor design
 
-Status: implemented shared-parameter combined heads and a settled design for
-the pending per-member parameter form. This document records the design; it
-does not implement the per-member form. The current differing-telescope skip
-remains in place until the implementation increments below land.
+Status: implemented. Shared-parameter combined heads keep their existing
+behavior. A block whose members have different parameter telescopes uses the
+per-member parameter form in the kernel, elaborator and surface, export, and
+independent checker. Item 1 is delivered through commit `622f917` (design),
+`daf48b3` (kernel), `d1fe015` (elaborator and surface), and `37889b5` (export
+fixture and independent checker). One verifier boundary remains in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`; see "Preserved
+boundaries".
 
-This is a documentation-only change. It does not change production code,
-tests, fixtures, export artifacts, trust manifests, or the statement lock.
+This document records the implemented behavior. The documentation update
+does not change production code, tests, fixtures, export artifacts, trust
+manifests, or the statement lock.
 
 ## Implemented history
 
-The original combined-head work has implemented increments 1, 2, and 3:
+Item 1 was implemented in four commits:
 
-- Increment 1 implemented the kernel term, type synthesis, and evaluator for
-  combined mutual recursors. `doxa/test/mutual_recursor_test.dart` covers
-  Even/Odd, Tree/Forest, Pi-chain arguments, cross-member induction
-  hypotheses, iota reduction, conversion, term invariants, and stack safety.
-- Increment 2 implemented elaborator binding emission in
-  `_makeBlockRecBindings`. `doxa_tooling/test/mutual_data_test.dart` covers
-  binding names, flat resolution, suffix variants, and definitions that use
-  the combined heads.
-- Increment 3 implemented export and independent-checker support. The
-  existing `mutual_block` export fixture and checker fixture cover block
-  records, `mutualRecursor` terms, checker typing, and iota reduction.
+- `622f917` recorded this design and the shared-versus-per-member shape
+  decision in this document, `docs/LIMIT_DECISIONS.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, and `docs/SPEC_COVERAGE.md`.
+- `daf48b3` implemented the kernel per-member term, type synthesis, evaluator,
+  conversion, and stack-safe reduction in `doxa/lib/src/eval.dart` and
+  `doxa/test/mutual_recursor_test.dart`. The tests cover Even/Odd,
+  Tree/Forest, Pi-chain arguments, cross-member induction hypotheses, iota
+  reduction, conversion, term invariants, and stack safety. The `per-member
+  parameter form` group covers the per-member shape.
+- `d1fe015` implemented elaborator binding emission in
+  `_makeBlockRecBindings` and `synthMutualRecursorType` in
+  `doxa/lib/src/elab.dart`. `doxa_tooling/test/mutual_data_test.dart` covers
+  the extended-shape group, including the per-member combined heads, flat
+  resolution, reduction, diagnostics, indexed and dependent parameters, empty
+  telescopes, and level concatenation. It also adds the positive program
+  `doxa_tooling/test/programs/positive/mutual_per_member_telescopes.doxa`.
+- `37889b5` implemented export fixture coverage and the independent checker
+  per-member form in `doxa_checker/lib/src/checker.dart` and
+  `doxa_checker/lib/src/value.dart`. The differing-telescope fixture is
+  `doxa_tooling/test/fixtures/export/mutual_per_member.doxa`, with exports
+  `doxa_tooling/test/fixtures/export/mutual_per_member.export.json` and
+  `doxa_checker/test/fixtures/mutual_per_member.export.json`. Tests are in
+  `doxa_tooling/test/export_test.dart`, `doxa_checker/test/checker_test.dart`,
+  and `doxa_checker/test/mutual_per_member_test.dart`.
 
-Shared-parameter combined heads with per-member index telescopes are
-implemented. Blocks with three or more members are implemented when their
-parameter telescopes satisfy the shape predicate. The indexed, shared-
-parameter, and larger-block portions of the former increment 4 are therefore
-implemented. The differing-telescope portion remains pending and has the
-settled design below.
-
-The current limit is specific: `_makeBlockRecBindings` returns no combined
-bindings when the members have different parameter telescopes, and
-`doxa_tooling/test/mutual_data_test.dart` checks that skip. Per-member
-recursor bindings remain available for such a block.
+The former differing-telescope skip is gone from `_makeBlockRecBindings`, and
+the former `UnsupportedMutualRecursor` rejection is gone from the checker.
+Shared-parameter blocks with per-member index telescopes and blocks with three
+or more members remain implemented. The shared `mutual_block` fixtures and
+their pinned bytes stay unchanged.
 
 ## Baseline measurements
 
-The baseline commit is `b99fe5efcd7978249a3f4877712dee4828021f4b`. A JSON
-parse of the checked-in trust manifests at that commit measured:
+The historical pre-implementation baseline commit is
+`b99fe5efcd7978249a3f4877712dee4828021f4b`. A JSON parse of the checked-in
+trust manifests at that commit measured:
 
 - `docs/trust/rational-v1.json`: 638 declaration records and `coreSha256`
   `34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f`.
 - `docs/trust/stdlib.json`: 641 declaration records and `coreSha256`
   `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`.
 
+The current checked baseline is
+`37889b55e8d0840e459c52ce1d3e3a05beb25f5d`. A JSON parse of the checked-in
+trust manifests at that commit measures the same values:
+
+- `docs/trust/rational-v1.json`: 638 declaration records and `coreSha256`
+  `34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f`.
+- `docs/trust/stdlib.json`: 641 declaration records and `coreSha256`
+  `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`.
+
+The canonical export file SHA-256 values at that baseline are
+`a8b9528b53fb1a57146ee85f4f2d5765460b922ef8d642fd6235f2e904519a71` for
+`rational-v1` and
+`6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1` for
+`stdlib`. The statement lock, audit, and comparator results stay unchanged.
+
 The command `grep -rn "and data" doxa_stdlib/lib doxa_stdlib/example example`
-returned no matches at the baseline. This command covers those source
+returned no matches at both baselines. This command covers those source
 directories and is the source for the statement that the canonical fragments
 contain no mutual `data` block. The counts and hashes above describe the two
-named trust manifests, not a new export measurement.
+named trust manifests and export files.
 
 ## Decision summary
 
@@ -71,21 +99,28 @@ named trust manifests, not a new export measurement.
 - The export schema keeps `core.blocks` and the existing `mutualRecursor` tag
   fields. The independent checker derives both shapes from the member
   inductive records.
-- The per-member parameter form is settled here and pending implementation.
+- The per-member parameter form is implemented; item 1 is delivered across
+  the kernel, elaborator and surface, export, and independent checker.
 
 ## Shape predicate and parameter scope
 
 For two members `a` and `b`, the shape predicate holds when their parameter
 counts are equal and their parameter types are pointwise structurally equal
-elaborated de Bruijn terms. Binder names and spans do not participate in the
-comparison. This is the existing `_sameMutualParams` predicate in
-`doxa/lib/src/eval.dart`.
+elaborated de Bruijn terms. Binder names, spans, and the telescope entry's
+implicit flag do not participate in the comparison. An implicit flag inside a
+Pi parameter type is part of that type and does participate. The kernel
+`_sameMutualParams` in `doxa/lib/src/eval.dart` compares `a.params.length`
+and each `a.params[i].type` term. The checker `_sameMutualParams` in
+`doxa_checker/lib/src/checker.dart` compares `a.paramCount` and each
+`a.params[i].type`. `doxa_checker/test/mutual_per_member_test.dart` pins the
+implicit-flag behavior in `shape predicate compares parameter type implicit
+flags`.
 
 The block uses the shared shape when the predicate holds between the first
 member and each later member. It uses the per-member shape when the predicate
-fails for any pair of members. The elaborator, kernel, and independent
-checker must apply this same predicate. The predicate is the only shared-
-versus-per-member switch.
+fails for any member against the first member. The elaborator, kernel, and
+independent checker apply this same predicate. The predicate is the only
+shared-versus-per-member switch.
 
 Parameter dependency follows `_elabDataHeader` in `doxa/lib/src/elab.dart`.
 It elaborates `kind.typeParams` in declaration order, pushes each parameter
@@ -254,45 +289,50 @@ not convert `VMutualRec` with `VRec`. The pretty printer still uses
 
 ## Elaborator
 
-The pending `_makeBlockRecBindings` implementation keeps the current binding
-names, suffix variants, binding order, flat lookup behavior, per-member spans,
-combined level-parameter concatenation, and `TMutualRec` term fields. It
-removes the early return for differing parameter telescopes and uses the
-shared shape predicate.
+`_makeBlockRecBindings` keeps the existing binding names, suffix variants,
+binding order, flat lookup behavior, per-member spans, combined
+level-parameter concatenation, and `TMutualRec` term fields. It has no
+early return for differing parameter telescopes and calls the shared shape
+predicate.
 
-`synthMutualRecursorType` handles both shapes. The shared branch stays
-identical, and the per-member branch builds the type described above. Keep
-the per-member recursor bindings (`T.rec`, `T.ind`, `T.rect`) and the
-family-match lowering unchanged.
+`synthMutualRecursorType` handles both shapes. The shared branch is unchanged,
+and the per-member branch builds the type described above. The per-member
+recursor bindings (`T.rec`, `T.ind`, `T.rect`) and the family-match lowering
+are unchanged.
 
 ## Export and independent checker
 
-The export format does not gain a shape flag or a new record field. Keep
-`core.blocks` as the existing member-id list and keep the `mutualRecursor`
-tag fields unchanged. `blocksByKey`, `_blockRecursor`, and `_mutualRecursor`
-in `doxa_tooling/lib/src/export.dart` retain their current records. The
-`_inductiveRecord` writer stores parameter terms in each inductive record.
-`docs/CORE.md` section 7.2 records the inductives and the optional
-`core.blocks` member lists.
+The export format has no shape flag and no new record field. `core.blocks` is
+the existing member-id list, and the `mutualRecursor` tag fields are
+unchanged. `blocksByKey`, `_blockRecursor`, and `_mutualRecursor` in
+`doxa_tooling/lib/src/export.dart` retain their records. The `_inductiveRecord`
+writer stores parameter terms in each inductive record. `docs/CORE.md` section
+7.2 records the inductives and the optional `core.blocks` member lists.
 
-The smallest conditional change to emitted artifacts is none for the schema.
-When a differing-telescope block gains combined head bindings, the existing
-exporter emits the existing block record and `mutualRecursor` tags only for
-material that exists in that artifact. Artifacts without such heads keep
-identical bytes.
+The exporter emits the existing block record and `mutualRecursor` tags only
+for material that exists in the artifact. Artifacts without per-member
+combined heads keep identical bytes, and the checked canonical export hashes
+and the shared `mutual_block` fixtures stay unchanged.
 
-The pending checker increment replaces the differing-telescope
-`UnsupportedMutualRecursor` rejection in `_inferMutualRec` with shape-aware
-type construction, method typing, induction-hypothesis construction, and
-reduction that mirror the kernel's per-member form. `mutualRecursorType`,
-`_buildMutualRecursor`, `_mutualMethodType`, `_mutualRecursorIHs`,
-`_buildMutualFunctionIH`, and `_forceMutualRec` carry both shapes. `NMutualRec`,
-`TMutualRec`, artifact decoding, `Globals.blocks`, and the `mutualRecursor`
-tag stay unchanged.
+The checker derives the shared or per-member shape from the member inductive
+records (`params`, constructor telescopes, `paramCount`, and `indexCount`)
+using `_sameMutualParams`, the same pointwise parameter-telescope equality
+predicate as the kernel. The former differing-telescope
+`UnsupportedMutualRecursor` rejection is gone from `_inferMutualRec`.
+`mutualRecursorType`, `_buildMutualRecursor`, `_mutualMethodType`,
+`_mutualRecursorIHs`, `_buildMutualFunctionIH`, and `_forceMutualRec` carry
+both shapes. `NMutualRec`, `TMutualRec`, artifact decoding, `Globals.blocks`,
+and the `mutualRecursor` tag are unchanged.
 
-A later increment adds a new differing-telescope fixture and checker test.
-The existing shared `mutual_block` fixtures and their pinned bytes stay
-unchanged:
+The differing-telescope fixtures are
+`doxa_tooling/test/fixtures/export/mutual_per_member.doxa`,
+`doxa_tooling/test/fixtures/export/mutual_per_member.export.json`, and
+`doxa_checker/test/fixtures/mutual_per_member.export.json`.
+`doxa_tooling/test/export_test.dart` checks that the fixture exports and
+checks; `doxa_checker/test/checker_test.dart` checks that it checks and
+reduces; `doxa_checker/test/mutual_per_member_test.dart` checks conversion,
+partial and saturated spines, and shape selection. The shared `mutual_block`
+fixtures and their pinned bytes stay unchanged:
 
 - `doxa_tooling/test/fixtures/export/mutual_block.doxa`
 - `doxa_tooling/test/fixtures/export/mutual_block.export.json`
@@ -300,18 +340,16 @@ unchanged:
 
 ## Preserved boundaries
 
-The following are binding constraints for the implementation:
+The following are the constraints the implementation preserves:
 
 - Shared-telescope blocks keep identical bindings, names, types, terms, export
   bytes, and behavior. Existing tested types in
   `doxa/test/mutual_recursor_test.dart` and
   `doxa_tooling/test/mutual_data_test.dart` stay pinned.
-- Indexed blocks keep current behavior. Differing-telescope blocks may carry
-  the existing per-member index telescope inside the per-member form, using
-  the existing index-term and rebasing rules. Do not add a new index
-  mechanism, change index order, or expand indexed behavior beyond the
-  existing per-member index handling. If an indexed differing-telescope case
-  needs more than the existing index handling, stop and surface it.
+- Indexed blocks keep the existing behavior. Differing-telescope blocks carry
+  the per-member index telescope inside the per-member form, using the
+  existing index-term and rebasing rules. Index order is unchanged, and no new
+  index mechanism is added.
 - Per-member recursor heads and family-match lowering are unchanged. Family
   `match` still lowers to the per-member recursor.
 - Positivity, coverage, sort restrictions, singleton-elimination admission,
@@ -326,6 +364,21 @@ The following are binding constraints for the implementation:
   `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`), the
   statement lock, audit, compare, and the existing `mutual_block` export
   fixtures stay unchanged.
+- Independent checker recursion verifier boundary.
+  `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` derives spine
+  positions from `block.first.paramCount` and `eliminated.indexCount` using
+  the shared-shape layout. It is reached from `_walkApp` when a `TMutualRec`
+  application is walked while verifying a member of a recursion group in
+  `_verifyGroup`. A per-member shape uses `[motives, methods, eliminated
+  parameters, eliminated indices, scrutinee]`, so the shared-shape slicing
+  does not match it. Trigger: any definition carrying core recursion metadata
+  (a verified recursion group) whose body applies a per-member
+  `mutualRecursor`. The differing-telescope fixture defines `dCount` and
+  `fCount` as non-recursive `val` definitions with null core recursion metadata
+  and no recursion group, so `verifyRecursion` runs only
+  `_rejectNonRecursiveSelfReference` and does not reach
+  `_walkMutualRecursorApp`. This is a documented boundary, not a claim about a
+  specific runtime diagnostic.
 
 ## Derived constraint and falsifier
 
@@ -354,30 +407,36 @@ and still proves the same block for an arbitrary outer `B` with a dependent
 This is a derivation from the type shape and the example. The claim has no
 runtime measurement behind it.
 
-## Proposed increments after this docs-only PR
+## Implemented increments
 
-These increments implement the pending per-member parameter form. None is
-implemented by this documentation change.
+Item 1 is implemented in the following landed commits. The gate profiles
+cover the corresponding file sets.
 
-1. Kernel per-member type and evaluator: `doxa/lib/src/eval.dart`, including a
-   shared shape predicate helper if needed, and
-   `doxa/test/mutual_recursor_test.dart`. Gates: `fast` and `kernel`.
-2. Elaborator binding emission: `doxa/lib/src/elab.dart` and
-   `doxa_tooling/test/mutual_data_test.dart`, with a positive CLI program if
-   useful. Gates: `fast`, `kernel`, and `tooling`.
-3. Export and independent checker with a new differing-telescope fixture:
-   `doxa_checker/lib/src/checker.dart` and `doxa_checker/lib/src/value.dart`.
-   Change `artifact.dart`, `term.dart`, or `export.dart` only if implementation
-   proves it necessary, and stop if that needs a schema change. Add new
-   fixture files and tests. Gates: `fast`, `tooling`, and `canonical`. Existing
-   shared fixtures and canonical hashes must remain fixed.
-4. Normative documentation and status: `SPEC.md` mutual recursor section,
-   `docs/CORE.md` wording if it needs the derived-shape rule with the schema
-   unchanged, `docs/SPEC_COVERAGE.md` closing the gap,
-   `docs/LIMIT_DECISIONS.md` item 1 status,
-   `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/RELEASEWORTHY.md`,
-   `docs/RELEASE_NOTES.md`, and a `CHANGELOG.md`
-   entry. Gates: `fast`, `tooling`, and `canonical`.
+- Design, `622f917`: `docs/MUTUAL_RECURSOR_DESIGN.md`,
+  `docs/LIMIT_DECISIONS.md`, `docs/PROOF_ASSISTANT_ROADMAP.md`, and
+  `docs/SPEC_COVERAGE.md`. Gate profiles: `fast`, `tooling`, and `canonical`.
+- Kernel per-member form, `daf48b3`: `doxa/lib/src/eval.dart` and
+  `doxa/test/mutual_recursor_test.dart`. Gate profiles: `fast` and `kernel`.
+- Elaborator and surface emission, `d1fe015`: `doxa/lib/src/elab.dart`,
+  `doxa/test/mutual_recursor_test.dart`,
+  `doxa_tooling/test/mutual_data_test.dart`, and
+  `doxa_tooling/test/programs/positive/mutual_per_member_telescopes.doxa`.
+  Gate profiles: `fast`, `kernel`, and `tooling`.
+- Export and independent checker, `37889b5`:
+  `doxa_checker/lib/src/checker.dart`, `doxa_checker/lib/src/value.dart`,
+  `doxa_checker/test/checker_test.dart`,
+  `doxa_checker/test/mutual_per_member_test.dart`,
+  `doxa_tooling/test/export_test.dart`, and the three
+  `mutual_per_member` fixture files. Gate profiles: `fast`, `tooling`, and
+  `canonical`.
+- Normative documentation and status, this increment: `SPEC.md`,
+  `docs/CORE.md`, `docs/SPEC_COVERAGE.md`, `docs/MUTUAL_RECURSOR_DESIGN.md`,
+  `docs/LIMIT_DECISIONS.md`, `docs/TERMINATION_ARCHITECTURE_DESIGN.md`,
+  `docs/PROOF_ASSISTANT_ROADMAP.md`, `docs/RELEASEWORTHY.md`,
+  `docs/RELEASE_NOTES.md`, and `CHANGELOG.md`. Gate profiles: `fast`,
+  `tooling`, `canonical`, and `full`.
+
+The shared `mutual_block` fixtures and their pinned bytes stay fixed.
 
 ## Test matrix
 
@@ -393,14 +452,12 @@ Implemented coverage is pinned by the following tests and fixtures:
 | Family match and `T.rect` | `doxa_tooling/test/mutual_data_test.dart` pins `T.rect` and family-match lowering. |
 | Export fixture | `doxa_tooling/test/export_test.dart`, test `the mutual-block fixture matches its export`, checks `doxa_tooling/test/fixtures/export/mutual_block.export.json`. |
 | Independent checker | `doxa_checker/test/checker_test.dart`, tests `the mutual-block fixture checks` and `the checker agrees with the kernel on the block type and iota`, checks `doxa_checker/test/fixtures/mutual_block.export.json`. |
-| Different telescopes | `doxa_tooling/test/mutual_data_test.dart`, test `a block with different parameter telescopes emits no heads`, checks the current skip and unresolved combined name. |
+| Different telescopes | `doxa/test/mutual_recursor_test.dart` group `per-member parameter form`; `doxa_tooling/test/mutual_data_test.dart` tests under `combined block heads: extended shapes`: `differing parameter telescopes emit per-member combined heads`, `flat differing heads resolve and reduce cross-member hypotheses`, `shared telescopes with different binder names stay shared`, `differing blocks preserve diagnostics and registration`, `three differing members include dependent parameters and reduce`, `repeated base parameters use the sibling telescope`, `indexed differing heads preserve parameter and index scopes`, `an empty parameter telescope keeps per-member binders`, `a differing Type and Prop block emits only combined rec heads`, `differing Prop blocks emit rec and rect with Type 0 motives`, `differing Prop rect heads resolve and reduce`, `a differing SProp block emits only combined rec heads`, and `differing heads concatenate member level parameters`, plus `per-member types, terms, and iota are the pre-change outputs`; `doxa_tooling/test/export_test.dart` test `the differing-telescope mutual fixture exports and checks`; `doxa_checker/test/checker_test.dart` test `the differing-telescope mutual fixture checks and reduces`; `doxa_checker/test/mutual_per_member_test.dart`. Fixtures: `doxa_tooling/test/fixtures/export/mutual_per_member.doxa`, `doxa_tooling/test/fixtures/export/mutual_per_member.export.json`, and `doxa_checker/test/fixtures/mutual_per_member.export.json`. |
 
-The pending per-member implementation adds tests for the per-member head
-type, method parameter binders, sibling parameter and index arguments in
-induction hypotheses, spine slicing, arity, iota reduction, Pi-chain
-rebasing, and stack safety. Increment 3 adds a new differing-telescope
-export fixture and checker test. The existing `mutual_block` fixtures stay
-fixed.
+The per-member tests cover the head type, method parameter binders, sibling
+parameter and index arguments in induction hypotheses, spine slicing, arity,
+iota reduction, Pi-chain rebasing, and stack safety. The shared
+`mutual_block` fixtures stay fixed.
 
 ## Risks
 
@@ -412,17 +469,19 @@ fixed.
   shared by the block heads.
 - Recursive-site consistency. Type synthesis, evaluator iota and IH
   collection, checker method typing and IH construction, and export branch
-  lists must use the same member-aware rules. The current tests exercise the
-  shared sites; the pending per-member tests must exercise parameter
-  rebasing.
-- Artifact movement. The schema stays unchanged. Artifacts without new
-  differing-telescope heads keep identical bytes, and the existing shared
-  fixtures stay pinned.
-- Parameter and index scope. The per-member implementation must evaluate
-  base parameters and indices in the declared scope. An indexed case that
-  needs more than the existing index handling stops for review.
+  lists use the same member-aware rules. The shared and per-member tests
+  exercise parameter rebasing in the elaborator, evaluator, and checker.
+- Artifact movement. The schema stays unchanged. Artifacts without
+  per-member combined heads keep identical bytes, and the shared fixtures
+  stay pinned.
+- Parameter and index scope. The per-member path evaluates base parameters
+  and indices in the declared scope. An indexed case that needs more than the
+  existing index handling is a separate change.
 - Stack safety. `_RecCollectIH` keeps one driver-native sub-iota per recursive
-  argument. The pending per-member tests must retain the deep-tower check.
+  argument. The per-member tests retain the deep-tower check.
+- Checker recursion-verifier boundary. The `_walkMutualRecursorApp` shared-shape
+  slicing issue is documented under "Preserved boundaries" and is not fixed
+  by item 1.
 
 ## References
 
@@ -435,20 +494,26 @@ fixed.
   `VMutualRec`.
 - `doxa_tooling/lib/src/export.dart`: `blocksByKey`, `_blockRecursor`,
   `_mutualRecursor`, and `_inductiveRecord`.
-- `doxa_checker/lib/src/checker.dart`: `_inferMutualRec`,
+- `doxa_checker/lib/src/checker.dart`: `_inferMutualRec`, `_sameMutualParams`,
   `mutualRecursorType`, `_buildMutualRecursor`, and `_mutualMethodType`.
   `doxa_checker/lib/src/value.dart`: `_forceMutualRec`,
   `_mutualRecursorIHs`, `_buildMutualFunctionIH`, and `NMutualRec`.
   `doxa_checker/lib/src/artifact.dart`: artifact blocks and `mutualRecursor`
   decoding. `doxa_checker/lib/src/env.dart`: `DataDecl`.
+  `doxa_checker/lib/src/recursion.dart`: `verifyRecursion`, `_verifyGroup`,
+  `_walkApp`, and `_walkMutualRecursorApp`.
 - `doxa/test/mutual_recursor_test.dart`,
   `doxa_tooling/test/mutual_data_test.dart`,
-  `doxa_tooling/test/export_test.dart`, and
-  `doxa_checker/test/checker_test.dart`.
+  `doxa_tooling/test/export_test.dart`,
+  `doxa_checker/test/checker_test.dart`, and
+  `doxa_checker/test/mutual_per_member_test.dart`.
 - `doxa_tooling/test/fixtures/export/mutual_block.doxa`,
   `doxa_tooling/test/fixtures/export/mutual_block.export.json`, and
   `doxa_checker/test/fixtures/mutual_block.export.json`.
-- `docs/SPEC_COVERAGE.md` "Gaps", `docs/LIMIT_DECISIONS.md` item 1,
+- `doxa_tooling/test/fixtures/export/mutual_per_member.doxa`,
+  `doxa_tooling/test/fixtures/export/mutual_per_member.export.json`, and
+  `doxa_checker/test/fixtures/mutual_per_member.export.json`.
+- `docs/SPEC_COVERAGE.md` "Closed gaps", `docs/LIMIT_DECISIONS.md` item 1,
   `docs/PROOF_ASSISTANT_ROADMAP.md` "Known gaps", `SPEC.md` "Mutual block
   recursors", and `docs/CORE.md` sections 2.2, 7.2, 7.3, and 8.3.
 - `docs/trust/rational-v1.json` and `docs/trust/stdlib.json` for the baseline
