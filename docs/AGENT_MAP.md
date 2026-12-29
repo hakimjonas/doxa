@@ -152,12 +152,16 @@ anchors when line numbers move.
 ## Independent checker
 
 - `doxa_checker/lib/src/artifact.dart`: `loadArtifact` validates artifact
-  shape. `doxa_checker/lib/src/checker.dart`: `checkArtifact` and
-  `_Checker.checkGroups` validate groups and recursion metadata.
-  `doxa_checker/lib/src/recursion.dart`: `verifyRecursion` checks strict
-  subterms, rejects null-recursion self references, and rejects cycles in
-  unchanged-parameter cross-call edges. Encoded well-founded recursion stays
-  on ordinary typing and conversion.
+  shape. `doxa_checker/lib/src/env.dart`: `sameMutualParams` and
+  `hasSharedMutualParams` implement the block-wide shared-versus-per-member
+  shape predicate used by `doxa_checker/lib/src/checker.dart` and
+  `doxa_checker/lib/src/recursion.dart`. `doxa_checker/lib/src/checker.dart`:
+  `checkArtifact` and `_Checker.checkGroups` validate groups and recursion
+  metadata. `doxa_checker/lib/src/recursion.dart`: `verifyRecursion` checks
+  strict subterms, rejects null-recursion self references, rejects cycles in
+  unchanged-parameter cross-call edges, and walks shared and per-member mutual
+  recursor spines with `_walkMutualRecursorApp`. Encoded well-founded recursion
+  stays on ordinary typing and conversion.
 - Tests and fixtures: `doxa_checker/test/recursion_test.dart`,
   `doxa_checker/test/checker_test.dart`, `acc_rect.export.json`,
   `stuck_recursor_spine.json`, and `quotient_pair.export.json` under

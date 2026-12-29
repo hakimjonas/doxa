@@ -5,9 +5,10 @@ behavior. A block whose members have different parameter telescopes uses the
 per-member parameter form in the kernel, elaborator and surface, export, and
 independent checker. Item 1 is delivered through commit `622f917` (design),
 `daf48b3` (kernel), `d1fe015` (elaborator and surface), and `37889b5` (export
-fixture and independent checker). One verifier boundary remains in
-`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`; see "Preserved
-boundaries".
+fixture and independent checker). The independent checker recursion verifier in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` verifies both
+shared and per-member spines using the shared block-wide shape predicate in
+`doxa_checker/lib/src/env.dart`; see "Preserved boundaries".
 
 This document records the implemented behavior. The documentation update
 does not change production code, tests, fixtures, export artifacts, trust
@@ -114,9 +115,12 @@ elaborated de Bruijn terms. Binder names, spans, and the telescope entry's
 implicit flag do not participate in the comparison. An implicit flag inside a
 Pi parameter type is part of that type and does participate. The kernel
 `_sameMutualParams` in `doxa/lib/src/eval.dart` compares `a.params.length`
-and each `a.params[i].type` term. The checker `_sameMutualParams` in
-`doxa_checker/lib/src/checker.dart` compares `a.paramCount` and each
-`a.params[i].type`. `doxa_checker/test/mutual_per_member_test.dart` pins the
+and each `a.params[i].type` term. The independent checker's `sameMutualParams`
+in `doxa_checker/lib/src/env.dart` compares `a.paramCount` and each
+`a.params[i].type`; `hasSharedMutualParams` applies the pair predicate from the
+first member to every later member, and `doxa_checker/lib/src/checker.dart` and
+`doxa_checker/lib/src/recursion.dart` both use those helpers.
+`doxa_checker/test/mutual_per_member_test.dart` pins the
 implicit-flag behavior in `shape predicate compares parameter type implicit
 flags`.
 
@@ -321,13 +325,17 @@ and the shared `mutual_block` fixtures stay unchanged.
 
 The checker derives the shared or per-member shape from the member inductive
 records (`params`, constructor telescopes, `paramCount`, and `indexCount`)
-using `_sameMutualParams`, the same pointwise parameter-telescope equality
+using `sameMutualParams` and `hasSharedMutualParams` in
+`doxa_checker/lib/src/env.dart`, the same pointwise parameter-telescope equality
 predicate as the kernel. The former differing-telescope
 `UnsupportedMutualRecursor` rejection is gone from `_inferMutualRec`.
 `mutualRecursorType`, `_buildMutualRecursor`, `_mutualMethodType`,
 `_mutualRecursorIHs`, `_buildMutualFunctionIH`, and `_forceMutualRec` carry
 both shapes. `NMutualRec`, `TMutualRec`, artifact decoding, `Globals.blocks`,
-and the `mutualRecursor` tag are unchanged.
+and the `mutualRecursor` tag are unchanged. The recursion verifier in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` selects the same
+shared or per-member spine with `hasSharedMutualParams` and applies the
+per-member method parameter binders.
 
 The differing-telescope fixtures are
 `doxa_tooling/test/fixtures/export/mutual_per_member.doxa`,
@@ -369,21 +377,19 @@ The following are the constraints the implementation preserves:
   `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`), the
   statement lock, audit, compare, and the existing `mutual_block` export
   fixtures stay unchanged.
-- Independent checker recursion verifier boundary.
-  `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` derives spine
-  positions from `block.first.paramCount` and `eliminated.indexCount` using
-  the shared-shape layout. It is reached from `_walkApp` when a `TMutualRec`
-  application is walked while verifying a member of a recursion group in
-  `_verifyGroup`. A per-member shape uses `[motives, methods, eliminated
-  parameters, eliminated indices, scrutinee]`, so the shared-shape slicing
-  does not match it. Trigger: any definition carrying core recursion metadata
-  (a verified recursion group) whose body applies a per-member
-  `mutualRecursor`. The differing-telescope fixture defines `dCount` and
-  `fCount` as non-recursive `val` definitions with null core recursion metadata
-  and no recursion group, so `verifyRecursion` runs only
-  `_rejectNonRecursiveSelfReference` and does not reach
-  `_walkMutualRecursorApp`. This is a documented boundary, not a claim about a
-  specific runtime diagnostic.
+- Independent checker recursion verifier.
+  `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` uses
+  `hasSharedMutualParams` from `doxa_checker/lib/src/env.dart` to select the
+  shared `[shared parameters, motives, eliminated indices, methods, scrutinee]`
+  spine or the per-member `[motives, methods, eliminated parameters, eliminated
+  indices, scrutinee]` spine. The shared branch keeps its existing arity,
+  method handling, strict-subterm semantics, and `RecursionUnverified`
+  diagnostics. The per-member branch uses the eliminated member's parameter and
+  index telescope counts, consumes each method's owning-member parameter
+  lambdas without marking them strict, then consumes its constructor-argument
+  lambdas, and rejects malformed blocks, branches, methods, and unguarded calls
+  with `RecursionUnverified`. Regression coverage is in
+  `doxa_checker/test/recursion_test.dart`.
 
 ## Derived constraint and falsifier
 
@@ -485,9 +491,11 @@ iota reduction, Pi-chain rebasing, and stack safety. The shared
   existing index handling is a separate change.
 - Stack safety. `_RecCollectIH` keeps one driver-native sub-iota per recursive
   argument. The per-member tests retain the deep-tower check.
-- Checker recursion-verifier boundary. The `_walkMutualRecursorApp` shared-shape
-  slicing issue is documented under "Preserved boundaries" and is not fixed
-  by item 1.
+- Checker recursion verification. The `_walkMutualRecursorApp` shared-shape
+  slicing issue is closed. The verifier selects the shared or per-member spine
+  with the shared shape predicate and handles per-member method parameter
+  binders. `doxa_checker/test/recursion_test.dart` covers the guarded and
+  rejected cases.
 
 ## References
 
@@ -501,12 +509,13 @@ iota reduction, Pi-chain rebasing, and stack safety. The shared
   `VMutualRec`.
 - `doxa_tooling/lib/src/export.dart`: `blocksByKey`, `_blockRecursor`,
   `_mutualRecursor`, and `_inductiveRecord`.
-- `doxa_checker/lib/src/checker.dart`: `_inferMutualRec`, `_sameMutualParams`,
-  `mutualRecursorType`, `_buildMutualRecursor`, and `_mutualMethodType`.
+- `doxa_checker/lib/src/checker.dart`: `_inferMutualRec`, `mutualRecursorType`,
+  `_buildMutualRecursor`, and `_mutualMethodType`.
   `doxa_checker/lib/src/value.dart`: `_forceMutualRec`,
   `_mutualRecursorIHs`, `_buildMutualFunctionIH`, and `NMutualRec`.
   `doxa_checker/lib/src/artifact.dart`: artifact blocks and `mutualRecursor`
-  decoding. `doxa_checker/lib/src/env.dart`: `DataDecl`.
+  decoding. `doxa_checker/lib/src/env.dart`: `DataDecl`, `TelescopeEntry`,
+  `sameMutualParams`, and `hasSharedMutualParams`.
   `doxa_checker/lib/src/recursion.dart`: `verifyRecursion`, `_verifyGroup`,
   `_walkApp`, and `_walkMutualRecursorApp`.
 - `doxa/test/mutual_recursor_test.dart`,

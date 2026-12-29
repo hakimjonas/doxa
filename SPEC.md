@@ -946,19 +946,19 @@ maps to the eliminated member's inductive. The shape is derived from the member
 declarations; the schema has no shape flag and no new record or term field. The
 independent checker decodes the record and the tag and derives the same shared
 or per-member shape from the member inductive records (`params`, constructor
-telescopes, `paramCount`, and `indexCount`) using the same pointwise
-parameter-telescope equality predicate as the kernel. One verifier boundary
-remains in `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`: it
-derives spine positions from `block.first.paramCount` and
-`eliminated.indexCount` using the shared-shape layout. It is reached from
-`_walkApp` when a `TMutualRec` application is walked while verifying a member
-of a recursion group in `_verifyGroup`. A per-member spine `[motives, methods,
-eliminated parameters, eliminated indices, scrutinee]` does not match that
-slicing, so a definition carrying core recursion metadata (a verified recursion
-group) whose body applies a per-member `mutualRecursor` reaches the boundary.
-The differing-telescope fixture uses non-recursive `val` definitions with null
-core recursion metadata and no recursion group, so `verifyRecursion` runs only
-`_rejectNonRecursiveSelfReference` and does not reach `_walkMutualRecursorApp`.
+telescopes, `paramCount`, and `indexCount`) using `sameMutualParams` and
+`hasSharedMutualParams` in `doxa_checker/lib/src/env.dart`, the same pointwise
+parameter-telescope equality predicate as the kernel. The recursion verifier in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` selects the spine
+layout with that block-wide predicate. Shared blocks use `[shared parameters,
+motives, eliminated indices, methods, scrutinee]`. Per-member blocks use
+`[motives, methods, eliminated parameters, eliminated indices, scrutinee]` with
+the eliminated member's parameter and index telescope counts. Per-member
+methods consume their owning member's leading parameter lambdas without marking
+them as strict subterms, then consume constructor-argument lambdas. A
+`TMutualRec` application reaches that path from `_walkApp` when verifying a
+member of a recursion group in `_verifyGroup`. Malformed or unguarded per-member
+applications fail closed with `RecursionUnverified` (CORE 8.4).
 
 `match` examines an inductive value. A constructor arm introduces one binder per constructor argument; a constructor pattern is a constructor name followed by zero or more binders. `case _ => body` is a wildcard arm. Arms do not need a separator. `returning` is optional when the arms determine the result type: the scrutinee is non-indexed and the first arm's body type does not mention the arm's binders. It is required when the result type depends on the scrutinee or its indices, and for an indexed scrutinee or an empty match. A match on a local variable refines the goal and the types of local hypotheses that mention the scrutinee or its indices in each arm. The scrutinee is replaced by the constructor value carrying the data parameters, the data parameter values and arm binder types are refined under the same index substitution, and the hypotheses are refined under the constructor's result indices. A constructor result index that is itself the neutral bound to an unnamed `_` pattern binder keeps the outer index variable in binder types; naming that binder refines the hypothesis. The refinement covers function codomains, data and constructor arguments, quotient types, neutral applications, the arm bodies of a stuck match, and the spine of a stuck function; a Pi nested in a stuck function or match value is not traversed. When `returning` is a function type, its body is refined at the arm's binder. A match used as an application argument must be parenthesized, as in `(match n returning T { ... }) x`.
 

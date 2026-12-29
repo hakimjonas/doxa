@@ -195,8 +195,8 @@ levels. Generated ordinary tag, domain, block, and wrapper declarations use
 `doxa_tooling/test/measured_mutual_test.dart`). Item 1 delivers shared and
 per-member mutual recursor forms for mutual `data` blocks, selected by one
 block-wide shape predicate, with no schema change; the checker
-recursion-verifier boundary is `_walkMutualRecursorApp` for definitions carrying
-core recursion metadata whose body applies a per-member `mutualRecursor`. The
+recursion verifier in `_walkMutualRecursorApp` verifies both shared and
+per-member spines for definitions carrying core recursion metadata. The
 unifier implements the Miller pattern fragment: arbitrary distinct-variable
 spines over a metavariable's real telescope, flex-flex intersection with
 projection pruning, same-meta aligned projection, and postponed constraints
@@ -516,13 +516,14 @@ fallback. Item 1 for mutual `data` telescopes is delivered: shared-telescope
 combined heads keep their existing form, and differing-telescope blocks use the
 per-member parameter form across the kernel, elaborator and surface, export,
 and independent checker. One block-wide shape predicate selects the form, and
-there is no shape flag, new record field, or schema change. The remaining
-checker recursion-verifier boundary is
-`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`, which uses the
-shared-shape spine layout for definitions carrying core recursion metadata; the
-differing-telescope fixture uses null core recursion metadata and does not
-exercise it. Canonical fragments, trust manifests, statement lock, audit,
-comparator, and `VERSION` remain unchanged.
+there is no shape flag, new record field, or schema change. The independent
+checker recursion verifier in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` verifies both
+shared and per-member spines for definitions carrying core recursion metadata,
+using the shared block-wide shape predicate; `doxa_checker/test/recursion_test.dart`
+covers guarded and malformed per-member applications. Canonical fragments,
+trust manifests, statement lock, audit, comparator, and `VERSION` remain
+unchanged.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review

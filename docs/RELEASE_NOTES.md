@@ -388,15 +388,18 @@ agreed dispositions and the proposed priority map are in
   "Terms and sorts" (`doxa/test/subtype_test.dart`,
   `doxa/test/level_test.dart`, `doxa/test/quotient_test.dart`).
 - **Mutual block parameter telescopes**: the per-member parameter form is
-  delivered. The remaining limit is the independent-checker recursion
-  verifier. `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`
-  derives spine positions from the shared-shape layout
-  (`block.first.paramCount` and `eliminated.indexCount`). It is reached from
-  `_walkApp` when a definition carrying core recursion metadata (a verified
-  recursion group) applies a per-member `mutualRecursor`. The
-  differing-telescope fixture defines `dCount` and `fCount` as non-recursive
-  `val` definitions with null core recursion metadata and no recursion group,
-  so it does not exercise that path.
+  delivered, including independent-checker recursion verification.
+  `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` selects the
+  shared or per-member spine with the shared block-wide shape predicate from
+  `doxa_checker/lib/src/env.dart`. Shared blocks keep the existing spine
+  `[shared parameters, motives, eliminated indices, methods, scrutinee]`;
+  per-member blocks use `[motives, methods, eliminated parameters, eliminated
+  indices, scrutinee]`, and per-member methods consume their owning member's
+  parameter lambdas without marking them strict before constructor-argument
+  lambdas. Malformed or unguarded per-member applications fail with
+  `RecursionUnverified`. `doxa_checker/test/recursion_test.dart` covers guarded
+  and rejected per-member cases; the differing-telescope fixture still uses
+  non-recursive `val` definitions with null core recursion metadata.
 - **Quotients**: `Quot(A, R)` formation checks that the relation inhabits
   `(x: A) -> (y: A) -> Prop`; the quotient preserves the carrier's sort over
   `Type`, `Prop`, and `SProp`. `mk`, `lift`, `Quot.sound`, and `Quot.ind` are

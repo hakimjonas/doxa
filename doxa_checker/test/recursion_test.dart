@@ -172,9 +172,13 @@ Map<String, Object?> _defDecl(
 
 Map<String, Object?> _artifact(
   List<Map<String, Object?>> declarations,
-  List<Map<String, Object?>> groups,
-) {
-  final core = {'declarations': declarations};
+  List<Map<String, Object?>> groups, {
+  List<Map<String, Object?>>? blocks,
+}) {
+  final core = <String, Object?>{
+    'declarations': declarations,
+    if (blocks != null) 'blocks': blocks,
+  };
   final hash = sha256.convert(utf8.encode(canonicalJson(core))).toString();
   return {
     'manifest': {
@@ -588,6 +592,120 @@ Map<String, Object?> _recursorDefinition({required bool passConstructor}) {
   );
 }
 
+Map<String, Object?> _perMemberDDecl() => {
+  'id': 'test/D',
+  'kind': 'inductive',
+  'params': [
+    {'name': 'A', 'type': _term(const TType(LConst(0)))},
+  ],
+  'indices': <Object?>[],
+  'sort': _term(const TType(LConst(0))),
+  'paramsCovariant': <Object?>[true],
+  'constructors': [
+    {
+      'name': 'dwrap',
+      'type': _term(
+        TPi(
+          const TType(LConst(0)),
+          TPi(_nat(), const TData('test/D', <Term>[TBound(1)])),
+        ),
+      ),
+      'resultParams': [_term(const TBound(1))],
+    },
+  ],
+};
+
+Map<String, Object?> _perMemberFDecl() => {
+  'id': 'test/F',
+  'kind': 'inductive',
+  'params': [
+    {'name': 'B', 'type': _term(_nat())},
+  ],
+  'indices': <Object?>[],
+  'sort': _term(const TType(LConst(0))),
+  'paramsCovariant': <Object?>[false],
+  'constructors': [
+    {
+      'name': 'fbase',
+      'type': _term(TPi(_nat(), const TData('test/F', <Term>[TBound(0)]))),
+      'resultParams': [_term(const TBound(0))],
+    },
+  ],
+};
+
+Term _perMemberMotiveD() => TLam(
+  const TType(LConst(0)),
+  TLam(const TData('test/D', <Term>[TBound(0)]), _nat()),
+);
+
+Term _perMemberMotiveF() =>
+    TLam(_nat(), TLam(const TData('test/F', <Term>[TBound(0)]), _nat()));
+
+Term _perMemberMethodD() => TLam(
+  const TType(LConst(0)),
+  TLam(_nat(), _app(_top('nCount'), const TBound(0))),
+);
+
+Term _perMemberMethodF() => TLam(_nat(), _zero());
+
+Map<String, Object?> _perMemberArtifact({
+  Term? methodD,
+  Term? methodF,
+  List<String> branches = const <String>['dwrap', 'fbase'],
+  List<String> members = const <String>['test/D', 'test/F'],
+  String member = 'test/D',
+}) {
+  final recursor = TMutualRec(members, member, const <Term?>[
+    null,
+    null,
+  ], branches);
+  final body = TLam(
+    TData('test/D', <Term>[_nat()]),
+    _apply(recursor, [
+      _perMemberMotiveD(),
+      _perMemberMotiveF(),
+      methodD ?? _perMemberMethodD(),
+      methodF ?? _perMemberMethodF(),
+      _nat(),
+      const TBound(0),
+    ]),
+  );
+  return _artifact(
+    [
+      _natDecl(),
+      _perMemberDDecl(),
+      _perMemberFDecl(),
+      _defDecl(
+        'dRec',
+        type: TPi(TData('test/D', <Term>[_nat()]), _nat()),
+        body: body,
+        group: 'test/group/rec',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+      _defDecl(
+        'nCount',
+        type: _natFun(),
+        body: _lamNat(const TBound(0)),
+        group: 'test/group/rec',
+        decreasingArg: 0,
+        arity: 1,
+      ),
+    ],
+    [
+      {
+        'id': 'test/group/rec',
+        'members': <String>['dRec', 'nCount'],
+      },
+    ],
+    blocks: [
+      {
+        'members': <String>['test/D', 'test/F'],
+      },
+    ],
+  );
+}
+
 void main() {
   test('the toy recursive double passes the guard verifier', () {
     final artifact = loadArtifact('test/fixtures/toy.export.json');
@@ -825,6 +943,68 @@ void main() {
       _recursorDefinition(passConstructor: false),
       declaration: 'test/rec',
       messageContains: 'not guarded',
+    );
+  });
+
+  test('a guarded per-member mutual recursor application verifies', () {
+    final artifact = _perMemberArtifact();
+    final dir = Directory.systemTemp.createTempSync('doxa_recursion-');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final file = File('${dir.path}/artifact.json')
+      ..writeAsStringSync(jsonEncode(artifact));
+    final loaded = loadArtifact(file.path);
+    final summary = checkArtifact(loaded);
+    expect(summary.groups, 1);
+    expect(loaded.globals.defs['test/dRec']!.verified, isTrue);
+    expect(loaded.globals.defs['test/nCount']!.verified, isTrue);
+  });
+
+  test('a per-member mutual recursor method using an owner parameter '
+      'is rejected', () {
+    final artifact = _perMemberArtifact(
+      methodF: TLam(_nat(), _app(_top('nCount'), const TBound(0))),
+    );
+    _expectUnverified(
+      artifact,
+      declaration: 'test/dRec',
+      messageContains: 'not guarded',
+    );
+  });
+
+  test('a malformed per-member mutual recursor branch layout is rejected', () {
+    final artifact = _perMemberArtifact(
+      branches: const <String>['fbase', 'dwrap'],
+    );
+    _expectUnverified(
+      artifact,
+      declaration: 'test/dRec',
+      messageContains: 'branch 0 is "fbase"',
+    );
+  });
+
+  test('a per-member mutual recursor method missing a binder is rejected', () {
+    final artifact = _perMemberArtifact(
+      methodD: TLam(const TType(LConst(0)), _zero()),
+    );
+    _expectUnverified(
+      artifact,
+      declaration: 'test/dRec',
+      messageContains: 'leading lambda binder',
+    );
+  });
+
+  test('a malformed per-member mutual recursor block fails closed', () {
+    _expectUnverified(
+      _perMemberArtifact(members: const <String>[]),
+      declaration: 'test/dRec',
+      messageContains: 'no block members',
+    );
+    _expectUnverified(
+      _perMemberArtifact(members: const <String>['test/F'], member: 'test/D'),
+      declaration: 'test/dRec',
+      messageContains: 'block member list',
     );
   });
 }
