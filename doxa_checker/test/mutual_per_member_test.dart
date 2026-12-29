@@ -141,16 +141,31 @@ DataDecl _shapeData(String name, List<TelescopeEntry> params) => DataDecl(
   fieldNames: [for (final param in params) param.name ?? ''],
 );
 
-Value _shapeType(List<DataDecl> block, int memberIndex) => mutualRecursorType(
-  block,
-  memberIndex,
-  List<Term?>.filled(block.length, null),
-);
+Value _shapeType(List<DataDecl> block, int memberIndex) {
+  loadArtifact('test/fixtures/mutual_per_member.export.json');
+  return mutualRecursorType(
+    block,
+    memberIndex,
+    List<Term?>.filled(block.length, null),
+  );
+}
 
 Term _firstDomain(Value type) {
   final quoted = quote(type, 0);
   if (quoted is! TPi) throw StateError('expected a Pi type: $quoted');
   return quoted.domain;
+}
+
+Term _nestedDomain(Value type) {
+  final quoted = quote(type, 0);
+  if (quoted is! TPi || quoted.codomain is! TPi) {
+    throw StateError('expected two Pi binders: $quoted');
+  }
+  final secondDomain = (quoted.codomain as TPi).domain;
+  if (secondDomain is! TPi) {
+    throw StateError('expected a Pi second domain: $secondDomain');
+  }
+  return secondDomain.domain;
 }
 
 void main() {
@@ -306,7 +321,17 @@ void main() {
     final implicit = _shapeData('Implicit', [
       const TelescopeEntry('A', implicitPi),
     ]);
-    expect(_firstDomain(_shapeType([explicit, implicit], 0)), isA<TPi>());
+    // The second motive's parameter is still a Pi type in the per-member
+    // shape; a shared shape would expose the motive result's data domain.
+    expect(_nestedDomain(_shapeType([explicit, implicit], 0)), isA<TPi>());
+
+    final sharedA = _shapeData('SharedA', [
+      const TelescopeEntry('A', explicitPi),
+    ]);
+    final sharedB = _shapeData('SharedB', [
+      const TelescopeEntry('A', explicitPi),
+    ]);
+    expect(_nestedDomain(_shapeType([sharedA, sharedB], 0)), isA<TData>());
 
     final entryExplicit = _shapeData('EntryExplicit', [
       const TelescopeEntry('A', TType(LConst(0)), implicit: false),
