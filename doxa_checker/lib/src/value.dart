@@ -1549,6 +1549,42 @@ Value _recursiveCall(
   );
 }
 
+/// True when two members have pointwise equal parameter types.
+bool _sameMutualParams(DataDecl a, DataDecl b) {
+  if (a.paramCount != b.paramCount) return false;
+  for (var i = 0; i < a.paramCount; i++) {
+    if (a.params[i].type != b.params[i].type) return false;
+  }
+  return true;
+}
+
+/// Selects the shared shape only when every later member matches the first.
+bool _hasSharedMutualParams(List<DataDecl> block) {
+  final shared = block.first;
+  for (final data in block.skip(1)) {
+    if (!_sameMutualParams(shared, data)) return false;
+  }
+  return true;
+}
+
+/// Reads the uninstantiated member declarations used by the kernel's shape
+/// predicate before applying the concatenated level arguments.
+List<DataDecl> _rawMutualBlock(Globals globals, List<String> members) {
+  final result = <DataDecl>[];
+  for (final member in members) {
+    final data = globals.data[member];
+    if (data == null) {
+      throw CheckerError(
+        'UnknownInductive',
+        'CORE 2.2',
+        'no inductive "$member" for a mutual block',
+      );
+    }
+    result.add(data);
+  }
+  return result;
+}
+
 List<DataDecl> _instantiateBlock(
   Globals globals,
   List<String> members,
@@ -1587,16 +1623,30 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
       'no inductive "${head.member}" for a mutual block recursor',
     );
   }
+  final rawBlock = _rawMutualBlock(globals, head.members);
+  final sharedShape = _hasSharedMutualParams(rawBlock);
   final eliminated = block[memberPosition];
   final n = head.members.length;
   final b = head.branches.length;
   final p = eliminated.paramCount;
   final i = eliminated.indexCount;
-  final total = p + n + i + b + 1;
+  final total = sharedShape ? p + n + i + b + 1 : n + b + p + i + 1;
   if (spine.length < total) return VNeutral(head, spine);
-  final motives = spine.sublist(p, p + n);
-  final methods = spine.sublist(p + n + i, p + n + i + b);
-  final raw = whnf(spine[p + n + i + b]);
+  final List<Value> motives;
+  final List<Value> methods;
+  final List<Value> params;
+  final Value raw;
+  if (sharedShape) {
+    motives = spine.sublist(p, p + n);
+    methods = spine.sublist(p + n + i, p + n + i + b);
+    params = spine.sublist(0, p);
+    raw = whnf(spine[p + n + i + b]);
+  } else {
+    motives = spine.sublist(0, n);
+    methods = spine.sublist(n, n + b);
+    params = spine.sublist(n + b, n + b + p);
+    raw = whnf(spine[n + b + p + i]);
+  }
   final scrutinee = _resolution(raw) ?? raw;
   final extra = spine.sublist(total);
   if (scrutinee is VConstr) {
@@ -1632,6 +1682,25 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
     final ctorParams = scrutinee.args.sublist(0, eliminated.paramCount);
     final specArgs = scrutinee.args.sublist(eliminated.paramCount);
     var result = methods[branchIndex];
+    if (!sharedShape) {
+      for (var i = 0; i < params.length; i++) {
+        try {
+          result = apply(result, params[i]);
+        } on CheckerError catch (error) {
+          if (error.kind == 'NotAFunction') {
+            throw _mutualIotaApplyError(
+              head,
+              branchIndex,
+              'parameter',
+              i,
+              result,
+              error,
+            );
+          }
+          rethrow;
+        }
+      }
+    }
     for (var i = 0; i < specArgs.length; i++) {
       try {
         result = apply(result, specArgs[i]);
@@ -1654,11 +1723,12 @@ Value _forceMutualRec(NMutualRec head, List<Value> spine) {
       head,
       eliminated,
       ctor,
-      ctorParams,
+      sharedShape ? ctorParams : params,
       motives,
       methods,
       specArgs,
       block,
+      sharedShape: sharedShape,
     );
     for (var i = 0; i < ihs.length; i++) {
       try {
@@ -1726,8 +1796,9 @@ List<Value> _mutualRecursorIHs(
   List<Value> motives,
   List<Value> methods,
   List<Value> specArgs,
-  List<DataDecl> block,
-) {
+  List<DataDecl> block, {
+  bool sharedShape = true,
+}) {
   final result = <Value>[];
   for (var j = 0; j < ctor.args.length; j++) {
     final (piChain, base) = _peelPis(ctor.args[j].type);
@@ -1742,21 +1813,37 @@ List<Value> _mutualRecursorIHs(
             : block[memberIndex].instantiate(base.levels);
     if (piChain.isEmpty) {
       final env = Env([...params, ...priorArgs], globals);
-      final subIndices = [
-        for (final index in base.args.sublist(memberData.paramCount))
-          eval(index, env),
-      ];
-      result.add(
-        _mutualRecursiveCall(
-          head,
-          params,
-          memberIndex,
-          motives,
-          methods,
-          subIndices,
-          argValue,
-        ),
-      );
+      if (!sharedShape) {
+        final baseArgs = [for (final index in base.args) eval(index, env)];
+        result.add(
+          _mutualRecursiveCall(
+            head,
+            baseArgs.sublist(0, memberData.paramCount),
+            memberIndex,
+            motives,
+            methods,
+            baseArgs.sublist(memberData.paramCount),
+            argValue,
+            sharedShape: false,
+          ),
+        );
+      } else {
+        final subIndices = [
+          for (final index in base.args.sublist(memberData.paramCount))
+            eval(index, env),
+        ];
+        result.add(
+          _mutualRecursiveCall(
+            head,
+            params,
+            memberIndex,
+            motives,
+            methods,
+            subIndices,
+            argValue,
+          ),
+        );
+      }
     } else {
       result.add(
         _buildMutualFunctionIH(
@@ -1775,6 +1862,7 @@ List<Value> _mutualRecursorIHs(
           0,
           const <Value>[],
           block,
+          sharedShape: sharedShape,
         ),
       );
     }
@@ -1797,11 +1885,45 @@ Value _buildMutualFunctionIH(
   int argIndex,
   int index,
   List<Value> bound,
-  List<DataDecl> block,
-) {
+  List<DataDecl> block, {
+  bool sharedShape = true,
+}) {
   final memberData = block[memberIndex];
   if (index == piChain.length) {
     final env = Env([...params, ...priorArgs, ...bound], globals);
+    if (!sharedShape) {
+      final baseArgs = [for (final idx in base.args) eval(idx, env)];
+      var applied = argValue;
+      for (final value in bound) {
+        try {
+          applied = apply(applied, value);
+        } on CheckerError catch (error) {
+          if (error.kind == 'NotAFunction') {
+            throw CheckerError(
+              'NotAFunction',
+              'CORE 8.3',
+              '${error.message}; mutual IH for ${head.member}.$ctorName '
+                  'argument $argIndex, arg value ${describeValue(argValue)}, '
+                  'bound ${bound.length}',
+              declaration: error.declaration,
+              left: error.left,
+              right: error.right,
+            );
+          }
+          rethrow;
+        }
+      }
+      return _mutualRecursiveCall(
+        head,
+        baseArgs.sublist(0, memberData.paramCount),
+        memberIndex,
+        motives,
+        methods,
+        baseArgs.sublist(memberData.paramCount),
+        applied,
+        sharedShape: false,
+      );
+    }
     final subIndices = [
       for (final idx in base.args.sublist(memberData.paramCount))
         eval(idx, env),
@@ -1857,6 +1979,7 @@ Value _buildMutualFunctionIH(
         index + 1,
         [...bound, value],
         block,
+        sharedShape: sharedShape,
       ),
     ),
     implicit: piChain[index].implicit,
@@ -1870,15 +1993,13 @@ Value _mutualRecursiveCall(
   List<Value> motives,
   List<Value> methods,
   List<Value> indices,
-  Value scrutinee,
-) {
-  final spine = <Value>[
-    ...params,
-    ...motives,
-    ...indices,
-    ...methods,
-    scrutinee,
-  ];
+  Value scrutinee, {
+  bool sharedShape = true,
+}) {
+  final spine =
+      sharedShape
+          ? <Value>[...params, ...motives, ...indices, ...methods, scrutinee]
+          : <Value>[...motives, ...methods, ...params, ...indices, scrutinee];
   return whnf(
     VNeutral(
       NMutualRec(
