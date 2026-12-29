@@ -1,7 +1,8 @@
 /// Kernel-level mutual recursor: term, type synthesis, and ι-reduction.
 ///
-/// The combined block head does not exist in the surface yet (that is a
-/// later increment), so these tests build `TMutualRec` terms directly.
+/// Combined block heads exist and are emitted now; these tests construct
+/// `TMutualRec` terms directly to pin kernel behavior. Surface emission,
+/// export, and independent-checker coverage are delivered in later increments.
 /// They pin the synthesized Even/Odd, Tree/Forest, and Pi-chain types,
 /// the cross-member induction hypothesis, every constructor's ι rule,
 /// stack safety, and the unchanged per-member recursor path.
@@ -102,7 +103,7 @@ and data E : Type {
 ''';
 
 // Block heads for the three blocks. `branches` lists every constructor
-// in block order, exactly as the later elaborator increment will emit.
+// in block order, exactly as the elaborator emits.
 const _evenOddBranches = <String>['ezero', 'esucc', 'osucc'];
 const _treeForestBranches = <String>['leaf', 'node', 'fnil', 'fcons'];
 const _deBranches = <String>['dmk', 'emk'];
@@ -968,9 +969,9 @@ and data E2 : Nat -> Type {
 
   group('per-member parameter form', () {
     // Surface emission and resolution are covered in
-    // `doxa_tooling/test/mutual_data_test.dart` by this increment. Export
-    // records and independent-checker behavior remain increment 3 work.
-    // These tests build TMutualRec directly and do not add skipped tests.
+    // `doxa_tooling/test/mutual_data_test.dart`. Export records and
+    // independent-checker behavior are delivered in later increments. These
+    // tests build `TMutualRec` directly and do not add skipped tests.
     const basicProgram = '''
 data Nat : Type { zero : Nat; succ : Nat -> Nat; }
 data T[A: Type] : Type {

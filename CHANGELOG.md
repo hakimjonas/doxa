@@ -131,8 +131,9 @@ project is ready.
   `VERSION` remain unchanged.
 - Tests: kernel 1341 with `--concurrency=1`, tooling 1244, checker 159, and
   stdlib 6 passed. Documentation blocks: 78 checked, 26 fragments skipped,
-  and 2 reproducers skipped. T5 instance-helper migration remains open and
-  item 1 for mutual `data` telescopes is delivered; the publishing hold stands.
+  and 2 reproducers skipped. At this increment T5 instance-helper migration
+  and item 1 for mutual `data` telescopes were still open; later entries
+  deliver both. The publishing hold stands.
 
 **Measured mutual blocks with a shared single-component relation (T4.1)**
 
@@ -162,8 +163,9 @@ project is ready.
   alpha-renames them to a positional block telescope and pads unused positions
   with `Nat`. Level-parameterized members and changed instantiations at
   recursive calls are rejected with `DecreasesUnsupportedMeasure`, as are
-  incompatible type-parameter kinds at one position. T5 instance-helper
-  migration remains open and item 1 for mutual `data` telescopes is delivered.
+  incompatible type-parameter kinds at one position. At this increment T5
+  instance-helper migration and item 1 for mutual `data` telescopes were still
+  open; later entries deliver both.
 - Tests: kernel 1339, tooling 1232, checker 159, and stdlib
   6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and 2
   reproducers skipped. Canonical `rational-v1` and `stdlib` export bytes,
@@ -1368,9 +1370,10 @@ project is ready.
   elaborates: singleton elimination for the per-member and combined `.rect`
   decisions runs in a context that registers every block member, so
   `data P : Prop { cp : Q -> P; } and data Q : Prop { cq : P -> Q; }` emits
-  `P.rect`, `Q.rect`, `P.Q.rect`, and `Q.P.rect`. A block whose members have
-  different parameter telescopes gets no combined heads; a per-member
-  parameter form is an owner decision. Each head takes the shared parameters,
+  `P.rect`, `Q.rect`, `P.Q.rect`, and `Q.P.rect`. A block whose members had
+  different parameter telescopes got no combined heads; a per-member parameter
+  form was an owner decision at this increment. Item 1 later delivered the
+  per-member parameter form. Each head takes the shared parameters,
   one motive per member, the eliminated member's indices, and one method per
   constructor of the whole block, so a method receives an induction
   hypothesis at a sibling-typed argument's own member and indices. The names
