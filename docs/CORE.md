@@ -642,7 +642,16 @@ When the fragment contains a mutual `data` block, `blocks` is an array of
 in declaration order. The key is omitted when the fragment has no mutual
 block, so an artifact without one is byte-identical to an artifact from before
 the field existed. The block records let the checker resolve a
-`mutualRecursor` head's member list to the inductive declarations.
+`mutualRecursor` head's member list to the inductive declarations. There is no
+shape flag and no new record or term field. The checker derives the shared or
+per-member shape from the member inductive records (`params`, constructor
+telescopes, `paramCount`, and `indexCount`) using the same pointwise
+parameter-telescope equality predicate as the kernel: equal parameter counts
+and pointwise structurally equal parameter types as de Bruijn terms, with
+binder names, spans, and telescope entry implicit flags excluded and an
+implicit flag inside a Pi parameter type included. The first member is compared
+with every later member, and any mismatch selects the per-member shape for the
+whole block.
 
 A definition record is:
 
@@ -827,11 +836,16 @@ when the class has two or more direct superclasses it carries an ordered
 the legacy `superclass` field.
 
 The `mutualRecursor` head is the combined mutual-block eliminator. Its
-application supplies the motives in `members` order, the methods in `branches`
-order, and the scrutinee. `members` and `member` are inductive ids;
-`branches` is every constructor of every member in block order; `motiveSorts`
-is parallel to `members`, and a null entry means that member's declared sort.
-The head's use edge maps to the eliminated member's inductive id.
+application supplies the spine for the block's shape. The shared form's spine
+is `[shared parameters, motives in members order, eliminated member's indices,
+methods in branches order, scrutinee]`. The per-member form's spine is
+`[motives in members order, methods in branches order, eliminated member's
+parameters, eliminated member's indices, scrutinee]`. The checker derives the
+shape from the member inductive records as in section 7.2; no shape flag or
+new field is added. `members` and `member` are inductive ids; `branches` is
+every constructor of every member in block order; `motiveSorts` is parallel to
+`members`, and a null entry means that member's declared sort. The head's use
+edge maps to the eliminated member's inductive id.
 
 The `match` and `proj` nodes are sugar. The checker expands them to the
 derived eliminator by section 4 before checking. The cases are in source order;

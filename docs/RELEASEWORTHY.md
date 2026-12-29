@@ -192,7 +192,11 @@ delivers shared lexicographic tuples with per-position agreement,
 first-difference obligations, earlier equality transport, and nested `Acc.rect`
 levels. Generated ordinary tag, domain, block, and wrapper declarations use
 `mutual-wf` metadata (`doxa/test/measured_mutual_test.dart`,
-`doxa_tooling/test/measured_mutual_test.dart`). The
+`doxa_tooling/test/measured_mutual_test.dart`). Item 1 delivers shared and
+per-member mutual recursor forms for mutual `data` blocks, selected by one
+block-wide shape predicate, with no schema change; the checker
+recursion-verifier boundary is `_walkMutualRecursorApp` for definitions carrying
+core recursion metadata whose body applies a per-member `mutualRecursor`. The
 unifier implements the Miller pattern fragment: arbitrary distinct-variable
 spines over a metavariable's real telescope, flex-flex intersection with
 projection pruning, same-meta aligned projection, and postponed constraints
@@ -201,8 +205,8 @@ with declaration and tactic boundary diagnostics (`doxa/test/meta_unify_test.dar
 `doxa/test/meta_flex_flex_general_test.dart`,
 `doxa/test/meta_postponed_constraints_test.dart`). Full higher-order
 unification outside the pattern fragment remains a principled undecidable
-boundary, and the completeness limits are that boundary plus the SPEC
-coverage limits in [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md).
+boundary, and the documented limits are in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 The checker's stuck-recursor reduction is fixed. `_forceRec` returned
 `VNeutral(head, [...spine, ...extra])` while `extra = spine.sublist(total)`, so
@@ -508,9 +512,17 @@ rejected with `RecursionInTacticBlock` otherwise.
 T5.1 and T5.2 deliver shared encoding for recursive instance-method measured
 helpers, including plain single-component Nat and tuple or lexicographic
 forms. Unsupported forms produce named diagnostics without the legacy guarded
-fallback. The remaining broader termination direction agreed in
-[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) items 3-5 keeps item 1 for mutual
-`data` telescopes as planned work, not delivered.
+fallback. Item 1 for mutual `data` telescopes is delivered: shared-telescope
+combined heads keep their existing form, and differing-telescope blocks use the
+per-member parameter form across the kernel, elaborator and surface, export,
+and independent checker. One block-wide shape predicate selects the form, and
+there is no shape flag, new record field, or schema change. The remaining
+checker recursion-verifier boundary is
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`, which uses the
+shared-shape spine layout for definitions carrying core recursion metadata; the
+differing-telescope fixture uses null core recursion metadata and does not
+exercise it. Canonical fragments, trust manifests, statement lock, audit,
+comparator, and `VERSION` remain unchanged.
 
 The detailed order is in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The review
@@ -522,12 +534,7 @@ usable alternative. The tokenization harnesses remain. Authoring ergonomics
 ranks 1-6 are delivered. Phase 30 follows. The list below records the open
 legs, not their order.
 
-1. **SPEC coverage limits** (`docs/SPEC_COVERAGE.md`, sections "Gaps" and
-   "Closed gaps"):
-   - a per-member parameter form for a block whose members do not share one
-     telescope (`docs/SPEC_COVERAGE.md` "Gaps";
-     `doxa_tooling/test/mutual_data_test.dart`);
-2. **Guard matches.** Delivered for a Type-sorted decision.
+1. **Guard matches.** Delivered for a Type-sorted decision.
    `LtDecision`'s `ltYes` branch binds `hpos : Lt zero n`, and the
    `decreasing_by` block uses it
    (`doxa_stdlib/lib/stdlib/guardDescent.doxa`,
@@ -536,7 +543,7 @@ legs, not their order.
    proof-parameter side condition remains in `descent.doxa`, and the guarded
    unfolding forces a lazy decreasing argument
    (`doxa/test/vfun_lazy_dec_test.dart`).
-3. **Checker `Acc.rect` support and skipped groups.** `Acc.rect` is supported
+2. **Checker `Acc.rect` support and skipped groups.** `Acc.rect` is supported
    and already exercised by the fragment
    (`doxa_stdlib/lib/stdlib/descent.doxa`,
    `doxa_stdlib/lib/stdlib/guardDescent.doxa`, including `divBySub`,
@@ -555,16 +562,16 @@ legs, not their order.
    the nested `Acc.rect` scheme, with the corresponding export and
    statement-lock changes, so it is a separate owner decision, and the current
    fragment is unchanged.
-4. **Notation and the remaining gated surface.** Needs the owner's
+3. **Notation and the remaining gated surface.** Needs the owner's
    specification; no document in the repository defines the scope, and this
    record does not invent it.
-5. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
+4. **Authoring ergonomics rank 6.** Delivered. The number-theory layer is
    `doxa_stdlib/lib/stdlib/natTheory.doxa` (`IsSquare`, the parity and
    quadratic-descent lemmas, and the primality facts), and `omega` runs the
    literal Nat arithmetic stage. `caseStudy.doxa` imports the layer and keeps
    the `sqrt2` statement and proof. No authoring-ergonomics rank remains:
    `docs/READABILITY_COMPARISON.md` "Ranked improvement list", ranks 1-6.
-6. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
+5. **Library/usefulness leg.** The algebra instances cover `Nat`, `List A`,
    `Int`, `Rat`, `Bool`, and `Vec A n` for the additive monoids; `Nat`, `Bool`,
    `Int`, `Rat`, and `Vec A n` for `Monoid` and `CommMonoid`; `Int`, `Rat`,
    `Bool`, and `Vec A n` for `AddGroup` and `AddCommGroup`; and `Int`, `Rat`,
@@ -631,7 +638,7 @@ legs, not their order.
    `doxa_stdlib/lib/stdlib/algebraInt.doxa`,
    `doxa_stdlib/lib/stdlib/Algebra/package.doxa`,
    `doxa_stdlib/lib/stdlib/rational.doxa`.
-7. **Release track, then the deferred GUI/book pass and further LSP/editor
+6. **Release track, then the deferred GUI/book pass and further LSP/editor
    polish.** The `doxa review` command, the `doxa/review` request, the VS Code
    review panel, the JetBrains review tool window, and the grammar lockstep's
    first slice are delivered. The Zed extension API has no panel or arbitrary

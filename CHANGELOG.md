@@ -6,6 +6,51 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Per-member mutual recursors (item 1)**
+
+- Keep the shared-telescope combined mutual recursor form unchanged and add
+  the per-member parameter-telescope form for mutual `data` blocks whose
+  members do not share one parameter telescope. One block-wide shape predicate
+  selects the form: equal parameter counts and pointwise structurally equal
+  parameter types as de Bruijn terms, excluding binder names, spans, and
+  telescope entry implicit flags while including an implicit flag inside a Pi
+  parameter type. A mismatch against the first member selects the per-member
+  form for every head of the block; there is no mixed form.
+- Implement the per-member form across the kernel, elaborator and surface,
+  export, and independent checker. Per-member methods bind their own member's
+  parameter telescope, and the spine is `[motives, methods, eliminated
+  parameters, eliminated indices, scrutinee]`. The per-member recursor heads
+  and family-`match` lowering are unchanged.
+- Add the differing-telescope fixture
+  `doxa_tooling/test/fixtures/export/mutual_per_member.doxa` with exports
+  `doxa_tooling/test/fixtures/export/mutual_per_member.export.json` and
+  `doxa_checker/test/fixtures/mutual_per_member.export.json`, with tests in
+  `doxa/test/mutual_recursor_test.dart`,
+  `doxa_tooling/test/mutual_data_test.dart`,
+  `doxa_tooling/test/export_test.dart`,
+  `doxa_checker/test/checker_test.dart`, and
+  `doxa_checker/test/mutual_per_member_test.dart`. The shared `mutual_block`
+  fixtures and their pinned bytes remain unchanged.
+- Keep the schema unchanged: there is no shape flag and no new record or term
+  field, and `core.blocks` and the `mutualRecursor` tag fields are unchanged.
+  The independent checker derives the shared or per-member shape from the
+  member inductive records using the same predicate as the kernel.
+- Document the remaining checker recursion-verifier boundary:
+  `doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` derives spine
+  positions from `block.first.paramCount` and `eliminated.indexCount` using the
+  shared-shape layout. It is reached from `_walkApp` when a definition carrying
+  core recursion metadata (a verified recursion group) applies a per-member
+  `mutualRecursor`. The differing-telescope fixture defines `dCount` and
+  `fCount` as non-recursive `val` definitions with null core recursion metadata
+  and no recursion group, so it does not exercise that path.
+- Canonical `rational-v1` and `stdlib` exports, core hashes, trust manifests,
+  statement lock, audit, comparator, and `VERSION` remain unchanged (638 and
+  641 declaration records; `rational-v1` core hash
+  `34e4ce817b863b9f20feed09631223db92b5e1d648f2b0387415331555e91b4f`, `stdlib`
+  core hash
+  `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`). The
+  publishing hold stands.
+
 **Local gate speedup**
 
 - Compile the Doxa CLI once in `kernel`, `canonical`, and `full`, and the
@@ -46,7 +91,7 @@ project is ready.
   their existing core recursion metadata and group. Canonical `rational-v1`
   and `stdlib` exports, core hashes, trust manifests, statement lock, audit,
   comparator, and `VERSION` remain unchanged. Item 1 for mutual `data`
-  telescopes remains open; the publishing hold stands.
+  telescopes is delivered; the publishing hold stands.
 - Tests: kernel 1362 with `--concurrency=1`, tooling 1268, checker 159, and
   stdlib 6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and
   2 reproducers skipped.
@@ -82,8 +127,8 @@ project is ready.
   `VERSION` remain unchanged.
 - Tests: kernel 1341 with `--concurrency=1`, tooling 1244, checker 159, and
   stdlib 6 passed. Documentation blocks: 78 checked, 26 fragments skipped,
-  and 2 reproducers skipped. T5 instance-helper migration and item 1 for
-  mutual `data` telescopes remain open; the publishing hold stands.
+  and 2 reproducers skipped. T5 instance-helper migration remains open and
+  item 1 for mutual `data` telescopes is delivered; the publishing hold stands.
 
 **Measured mutual blocks with a shared single-component relation (T4.1)**
 
@@ -114,7 +159,7 @@ project is ready.
   with `Nat`. Level-parameterized members and changed instantiations at
   recursive calls are rejected with `DecreasesUnsupportedMeasure`, as are
   incompatible type-parameter kinds at one position. T5 instance-helper
-  migration and item 1 for mutual `data` telescopes remain open.
+  migration remains open and item 1 for mutual `data` telescopes is delivered.
 - Tests: kernel 1339, tooling 1232, checker 159, and stdlib
   6 passed. Documentation blocks: 78 checked, 26 fragments skipped, and 2
   reproducers skipped. Canonical `rational-v1` and `stdlib` export bytes,

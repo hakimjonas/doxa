@@ -34,13 +34,30 @@ parameter form for blocks whose members differ. The exact motive and method
 shape, and whether export and checker carry a shape flag or derive it from the
 member declarations, are design decisions to settle before implementation.
 
-Status: The per-member parameter design is settled in
-[`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md); implementation is
-pending.
+Status: implemented. Shared-telescope combined heads keep their existing
+behavior, and per-member parameter telescopes use the per-member combined
+head form in the kernel, elaborator and surface, export, and independent
+checker. One block-wide shape predicate is the only shared-versus-per-member
+switch; there is no mixed form, no new keyword or surface syntax, and no
+schema flag or new record or term field. `core.blocks` and the
+`mutualRecursor` tag fields are unchanged. The shared `mutual_block` fixtures,
+canonical fragments, trust manifests, statement lock, audit, comparator, and
+`VERSION` are unchanged. One checker recursion-verifier boundary remains in
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp`, which uses the
+shared-shape spine layout; the differing-telescope fixture uses null core
+recursion metadata and does not exercise it.
 
-Anchors: [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md) "Gaps";
+Anchors: `SPEC.md` "Mutual block recursors";
 [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md);
-`doxa_tooling/test/mutual_data_test.dart`.
+[`SPEC_COVERAGE.md`](SPEC_COVERAGE.md) "Closed gaps"; `docs/CORE.md` sections
+7.2 and 7.3; `doxa/test/mutual_recursor_test.dart` group
+`per-member parameter form`; `doxa_tooling/test/mutual_data_test.dart`;
+`doxa_tooling/test/export_test.dart`;
+`doxa_checker/test/checker_test.dart`;
+`doxa_checker/test/mutual_per_member_test.dart`;
+`doxa_tooling/test/fixtures/export/mutual_per_member.doxa`;
+`doxa_tooling/test/fixtures/export/mutual_per_member.export.json`; and
+`doxa_checker/test/fixtures/mutual_per_member.export.json`.
 
 ### 2. General pattern unification
 
@@ -142,7 +159,8 @@ forms with a named `DecreasesUnsupportedMeasure` rather than synthesizing
 lexicographic measured mutual blocks are delivered. T5.1 explicit-form
 instance single-component measured helper migration is delivered. T5.2 extends
 the shared encoding to plain single-component Nat and tuple or lexicographic
-instance measures; item 1 for mutual `data` telescopes remains open.
+instance measures. Item 1 for mutual `data` telescopes is delivered; see item
+1.
 Recursion-aware `auto`/`omega` (T3) is delivered and the ordinary top-level
 `fun` guarded measured fallback is gone. Accepted recursive instance-method
 measured helpers use encoded paths; structural recursion keeps its guarded
@@ -183,8 +201,8 @@ for unused positions. Level-parameterized members, incompatible type-parameter
 kinds, and changed type instantiations are rejected with
 `DecreasesUnsupportedMeasure`. T5.1 explicit-form instance single-component
 measured helper migration is delivered. T5.2 extends the shared encoding to
-plain single-component Nat and tuple or lexicographic instance measures; item
-1 for mutual `data` telescopes remains open.
+plain single-component Nat and tuple or lexicographic instance measures. Item
+1 for mutual `data` telescopes is delivered; see item 1.
 
 Anchors: [`SPEC.md`](../SPEC.md) structural and lexicographic recursion
 sections; `doxa_tooling/test/wf_recursion_test.dart`.
@@ -219,8 +237,8 @@ Recursion-aware `auto`/`omega` (T3) is delivered. T4.1 single-component and
 T4.2 shared lexicographic measured mutual blocks are delivered. T5.1 routes
 explicit single-component instance measures through the shared encoder. T5.2
 routes plain single-component Nat and tuple or lexicographic instance measures
-through the shared encoders as well; item 1 for mutual `data` telescopes remains
-open.
+through the shared encoders as well. Item 1 for mutual `data` telescopes is
+delivered; see item 1.
 
 Anchors: `doxa/lib/src/elab.dart` (`_encodeMeasuredFun`,
 `_MeasureEncodingRewriter`, `_encodeGeneralWfFun`,
@@ -709,9 +727,19 @@ readability, then human-facing product work, with dependencies noted.
    well-founded recursion, measured mutual blocks, general typed measures,
    per-call obligations, general match and recursor lowering, recursion-aware
    tactics, and an evaluation and checker strategy. Coordinate with item 12.
-4. **Different mutual-block parameter telescopes (item 1).** Core mutual
-   inductive completeness, independent of the termination track; lower frequency
-   than the items above, but it contains no principled reason to stay limited.
+4. **Different mutual-block parameter telescopes (item 1).** Delivered. A
+   block whose members have different parameter telescopes emits combined heads
+   in the per-member parameter form across the kernel, elaborator and surface,
+   export, and independent checker; the shared form is unchanged. The
+   block-wide shape predicate is the only switch, no schema changed, and
+   canonical artifacts, trust manifests, statement lock, audit, comparator, and
+   `VERSION` are unchanged. Anchors: `SPEC.md` "Mutual block recursors",
+   [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md),
+   [`SPEC_COVERAGE.md`](SPEC_COVERAGE.md) "Closed gaps",
+   `doxa_tooling/test/mutual_data_test.dart`,
+   `doxa_checker/test/mutual_per_member_test.dart`, and the `mutual_per_member`
+   fixtures. The remaining checker recursion-verifier boundary is
+   `_walkMutualRecursorApp`.
 
 ### Third: human-facing product and usability
 

@@ -87,21 +87,14 @@ the reason is noted in the gaps section.
 
 ## Gaps
 
-The cross-recursor gap and the sibling-typed `Prop` gap are closed; see "Closed
-gaps". One limitation remains in the mutual block slice: the different-telescope
-shape's skip is tested in `mutual_data_test`. The per-member parameter design is
-settled in [`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md); implementation
-is pending.
+The cross-recursor gap, the sibling-typed `Prop` gap, and the different-telescope
+gap are closed; see "Closed gaps". No open SPEC coverage gap remains in this
+audit. Documented limits outside this coverage map are recorded in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md) and the other status documents; this
+section does not claim the absence of limits documented elsewhere.
 
-**Different parameter telescopes.** A block whose members do not share one
-parameter telescope currently gets no combined heads; its per-member heads remain.
-The per-member parameter form is settled in
-[`MUTUAL_RECURSOR_DESIGN.md`](MUTUAL_RECURSOR_DESIGN.md); implementation is
-pending. `doxa_tooling/test/mutual_data_test.dart` checks the current skip.
-
-The agreed dispositions for the documented limits, including the different
-telescope shape, are in [`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md); current
-behavior is unchanged.
+The agreed dispositions for the documented limits are in
+[`LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md).
 
 ## Closed gaps
 
@@ -312,3 +305,58 @@ obligation to `unsolved_typeclass_obligation`, and
 checks the standard-library forms through `doxa check`. The rational and
 package-wide `stdlib` export file hashes, declaration counts, core hashes,
 trust manifests, audit, compare, and statement lock are unchanged.
+
+The different-telescope mutual block gap is closed. A block whose members have
+different parameter telescopes emits combined heads in the per-member parameter
+form across the kernel, elaborator and surface, export, and independent
+checker. One block-wide shape predicate in
+`doxa/lib/src/eval.dart::_sameMutualParams` and
+`doxa_checker/lib/src/checker.dart::_sameMutualParams` selects the shared or
+per-member shape. It compares equal parameter counts and pointwise parameter
+types as de Bruijn terms, excludes binder names, spans, and telescope entry
+implicit flags, and includes an implicit flag inside a Pi parameter type.
+Shared telescopes with different binder names stay shared; a mismatch against
+the first member selects the per-member form for every head of the block. A
+per-member method binds its own member's parameter telescope, and the spine is
+`[motives, methods, eliminated parameters, eliminated indices, scrutinee]`. The
+shared form, its spines, and its bindings are unchanged. There is no shape flag
+and no new schema, record, or term field; `core.blocks` and the
+`mutualRecursor` tag fields are unchanged. The rational fragment has no mutual
+block, and the `rational-v1` and `stdlib` fragments, their trust manifests,
+statement lock, audit, comparator, canonical hashes, and `VERSION` are
+unchanged. The shared `mutual_block` fixtures and their pinned bytes stay
+unchanged.
+
+The new fixtures are
+`doxa_tooling/test/fixtures/export/mutual_per_member.doxa`,
+`doxa_tooling/test/fixtures/export/mutual_per_member.export.json`, and
+`doxa_checker/test/fixtures/mutual_per_member.export.json`. Kernel coverage is
+the `per-member parameter form` group in `doxa/test/mutual_recursor_test.dart`.
+Elaborator coverage is `doxa_tooling/test/mutual_data_test.dart` under
+`combined block heads: extended shapes` (`differing parameter telescopes emit
+per-member combined heads`, `flat differing heads resolve and reduce
+cross-member hypotheses`, `shared telescopes with different binder names stay
+shared`, `differing blocks preserve diagnostics and registration`, `three
+differing members include dependent parameters and reduce`, `repeated base
+parameters use the sibling telescope`, `indexed differing heads preserve
+parameter and index scopes`, `an empty parameter telescope keeps per-member
+binders`, `a differing Type and Prop block emits only combined rec heads`,
+`differing Prop blocks emit rec and rect with Type 0 motives`, `differing Prop
+rect heads resolve and reduce`, `a differing SProp block emits only combined
+rec heads`, and `differing heads concatenate member level parameters`) plus
+`per-member types, terms, and iota are the pre-change outputs`. Export coverage
+is `doxa_tooling/test/export_test.dart` test `the differing-telescope mutual
+fixture exports and checks`. Checker coverage is
+`doxa_checker/test/checker_test.dart` test `the differing-telescope mutual
+fixture checks and reduces` and `doxa_checker/test/mutual_per_member_test.dart`.
+
+One independent-checker recursion-verifier boundary remains:
+`doxa_checker/lib/src/recursion.dart::_walkMutualRecursorApp` derives spine
+positions from `block.first.paramCount` and `eliminated.indexCount` using the
+shared-shape layout. It is reached from `_walkApp` while verifying a member of
+a recursion group in `_verifyGroup`, and a per-member spine does not match that
+slicing. The differing-telescope fixture defines `dCount` and `fCount` as
+non-recursive `val` definitions with null core recursion metadata and no
+recursion group, so `verifyRecursion` runs only
+`_rejectNonRecursiveSelfReference` and does not exercise
+`_walkMutualRecursorApp`.
