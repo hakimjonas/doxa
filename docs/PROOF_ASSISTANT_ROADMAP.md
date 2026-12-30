@@ -25,18 +25,18 @@ the proof's structure visible. The two systems are complements, not competitors.
 - Let a manifesto outrun the artifact.
 - Publish before the bar in `docs/RELEASEWORTHY.md` is met.
 
-## Current position (2026-12-27)
+## Current position (2026-12-29)
 
 These are measurements on this date. `docs/RELEASEWORTHY.md` is the bar; this
 roadmap is the order of the work that meets it.
 
 | Fact | Value | Anchor |
 |---|---|---|
-| Kernel tests | 1341 | `cd doxa && dart test --concurrency=1` |
-| Tooling tests | 1244 | `cd doxa_tooling && dart test` |
-| Checker tests | 159 | `cd doxa_checker && dart test` |
-| Stdlib tests | 6 | `cd doxa_stdlib && dart test` |
-| Doc blocks | 78 checked, 26 fragments skipped, 2 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
+| Kernel tests | 1375 | `cd doxa && dart test --concurrency 1` |
+| Tooling tests | 1282 | `cd doxa_tooling && dart test --concurrency 1` |
+| Checker tests | 172 | `cd doxa_checker && dart test --concurrency 1` |
+| Stdlib tests | 6 | `cd doxa_stdlib && dart test --concurrency 1` |
+| Doc blocks | 75 checked, 25 fragments skipped, 0 reproducers skipped | `doxa_tooling/test/doc_blocks_test.dart` |
 | Export (rational-v1 slice) | 638 declarations, 1.26 MB; file SHA-256 `a8b9528b53fb1a57146ee85f4f2d5765460b922ef8d642fd6235f2e904519a71` | `doxa export --out ... doxa_stdlib/lib/stdlib/rational.doxa` |
 | Export (package-wide `stdlib`) | 641 declarations, 38 modules; file SHA-256 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1` | `doxa export --out ... --fragment stdlib doxa_stdlib/lib/stdlib` |
 | Trust manifest (rational-v1) | 638 declarations, 24 modules; SHA-256 `ca394a75c78531503022f481724de0882550b0eab84f27ecf37723699c956169` | `docs/trust/rational-v1.json` |
