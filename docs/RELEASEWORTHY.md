@@ -124,11 +124,13 @@ proceed in parallel, but it is not evidence that an earlier item is done.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-27)
+## Current position (2026-12-29)
 
-Verified on 2026-12-27: kernel 1341 tests with `--concurrency=1`, tooling 1244
-tests, checker 159 tests, and stdlib 6 tests; the doc-block run checks 78
-blocks, 26 fragments, and 2 reproducers. The package-wide `stdlib` export is
+Verified on 2026-12-29: kernel 1375 tests, tooling 1282 tests, checker 172
+tests, and stdlib 6 tests, each run with `--concurrency 1`; the doc-block
+command `cd doxa_tooling && dart test test/doc_blocks_test.dart --concurrency 1`
+reports 75 checked, 25 fragments skipped, 0 reproducers skipped. The
+package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
 (641 declarations, 28 inductives, 613 definitions, 38 modules, 36 groups; core
 hash `47fa6f99c8156c349164d754def0f8336d1648f18aac2921005746029cf7afc0`;

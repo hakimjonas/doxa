@@ -285,8 +285,8 @@ checked programs outside the exported fragments and their trust manifests.
 - Stack-safety regression tests at depths up to 10,000 binder/β-redex layers
 - stdlib files type-checked on every commit
 - Documentation `doxa` blocks are checked by
-  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 78 blocks,
-  skips 26 marked fragments, and skips 2 marked reproducers
+  `doxa_tooling/test/doc_blocks_test.dart`; the current run checks 75 blocks,
+  skips 25 marked fragments, and skips 0 marked reproducers
 
 ## Recursion measures
 
