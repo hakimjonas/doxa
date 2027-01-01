@@ -2253,6 +2253,22 @@ accepted, and an empty or malformed value is rejected with
 `MalformedFragment`. Section 7.4 of [`CORE.md`](CORE.md) states the semantic
 field schema.
 
+From a source checkout, the independent checker reads only an export artifact
+and has no dependency on `doxa`, `doxa_tooling`, or `doxa_stdlib`. Install its
+dependencies, export an artifact, and check it from the repository root:
+
+```sh
+(cd doxa_checker && dart pub get)
+dart run doxa_tooling/bin/doxa.dart export --out /tmp/doxa-stdlib --fragment stdlib doxa_stdlib/lib/stdlib
+dart run doxa_checker/bin/doxa_checker.dart --export /tmp/doxa-stdlib/export.json --root .
+```
+
+The `--root` option is optional and verifies every module hash against the
+given repository root. `--json` prints the deterministic JSON summary. Exit
+codes are `0` on success, `1` on a check or filesystem failure, and `2` on a
+usage error. See [`doxa_checker/README.md`](../doxa_checker/README.md) for the
+full option list.
+
 `doxa review` reads the export and the audit for a file and prints a review
 report. The same data is available in the editor through the `doxa/review`
 request, the VS Code `Doxa: Show Review` panel, and the JetBrains Doxa Review

@@ -6,6 +6,13 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Documentation**
+
+- Correct the mutual-declaration syntax in `SPEC.md`: a function block starts
+  with `fun` and chains later members with `and` and no repeated `fun`, and a
+  data block chains `data` and `and data`. Document the independent checker
+  workflow in `README.md` and `docs/tutorial.md`.
+
 **Per-member mutual recursors (item 1)**
 
 - Keep the shared-telescope combined mutual recursor form unchanged and add
