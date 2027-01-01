@@ -2643,7 +2643,7 @@ final class TopBinding {
 /// atomic scoping unit: they must all be in `Ctx` before any of their
 /// bodies is type-checked, because each member's body may reference
 /// any member (itself or siblings). Mutual-block declarations
-/// (`fun f ... and fun g ...`) produce one group with all members;
+/// (`fun f ... and g ...`) produce one group with all members;
 /// a single recursive `fun` produces a one-member group.
 ///
 /// Rationale for first-class group structure (vs. a boolean flag on

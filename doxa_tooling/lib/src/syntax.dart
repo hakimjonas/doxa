@@ -236,7 +236,7 @@ enum DoxaSyntax {
   /// the body expression of a `fun` declaration
   funBody,
 
-  /// a single member of a `fun ... and fun ...` block
+  /// a single member of a mutual `fun` block (`fun f ... and g ...`)
   funMember,
 
   /// the body (ctor list) of a `data` declaration
