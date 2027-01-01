@@ -113,6 +113,10 @@ different question from the one this document sets.
 Work on a later item does not move an earlier one. Distribution work can
 proceed in parallel, but it is not evidence that an earlier item is done.
 
+External adoption evidence is recorded in [`GOALPOSTS.md`](GOALPOSTS.md). Those
+goalposts sit alongside this bar; they do not change it, and the publishing
+hold stands.
+
 ## The rule for agents
 
 - Do not bump `VERSION`, tag, publish, or describe the project as

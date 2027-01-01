@@ -266,6 +266,9 @@ The arithmetic semantics are specified in `docs/arithmetic.md` and tested, and
 
 ## Release track (next, before the book)
 
+External adoption goalposts for human-centric mathematics are separate from
+this release track and live in [`GOALPOSTS.md`](GOALPOSTS.md).
+
 This track precedes Phase 30. The review surface's `doxa review` command,
 the `doxa/review` LSP request, the VS Code review panel, and the JetBrains
 review tool window are delivered. The Zed extension API has no panel, so Zed
