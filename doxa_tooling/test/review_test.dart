@@ -13,6 +13,7 @@ import 'package:doxa_tooling/src/review.dart';
 import 'package:test/test.dart';
 
 const _fixture = 'test/fixtures/review_fixture.doxa';
+const _tacticMetaFixture = 'test/fixtures/tactic_indexed_induction_meta.doxa';
 
 Map<String, Object?> _declaration(Map<String, Object?> json, String name) {
   final declarations =
@@ -572,6 +573,21 @@ void main() {
     expect(byRefl['tacticBlocks'], isEmpty);
     expect(byRefl['recursion'], isNull);
     expect(_declaration(json, 'useByRefl')['restsOn'], isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a nested open tactic goal meta reviews without export failure', () {
+    final json = _review(_tacticMetaFixture);
+    final inIsCons = _declaration(json, 'inIsCons');
+    expect(inIsCons['id'], '${moduleIdForPath(_tacticMetaFixture)}/inIsCons');
+    final statement = inIsCons['statement']! as Map<String, Object?>;
+    expect(
+      statement['type'],
+      '(_a: Nat) -> (_b: List Nat) -> In _a _b -> '
+      'Eq Bool (isConsList _b) true_',
+    );
+    expect(statement['hash'], matches(RegExp(r'^[0-9a-f]{64}$')));
+    final trust = inIsCons['trust']! as Map<String, Object?>;
+    expect(trust['tacticBlockHeadline'], isTrue);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('the CLI emits the review JSON', () async {

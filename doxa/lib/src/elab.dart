@@ -3913,11 +3913,10 @@ void _validateSolvedMeta(MetaContext metas, int id, TermMetaSolved entry) {
       inlineSolvedMetas(
         entry.solution,
         metas,
-        // An open solution (free indices into localCtx) lives at the
-        // declaration ambient; a closed one (its own λ-chain binds the
-        // context) lives at 0. Match the root ambient the inliner assumes.
-        outerDepth:
-            solutionHasFreeIndices(entry.solution) ? entry.localCtx.level : 0,
+        // An open solution is quoted at the declaration ambient; a closed
+        // one (its own λ-chain binds the context) lives at 0. Match the
+        // root ambient the inliner assumes.
+        outerDepth: entry.solutionRootedAtLocalCtx ? entry.localCtx.level : 0,
       ),
       entry.typeExpected,
     );

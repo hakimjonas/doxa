@@ -157,6 +157,10 @@ void solveCurrentGoal(TacticState s, Term term) {
   s.metas.solve(
     s.currentMeta,
     ctx == null ? term : closeTermOverCtx(term, ctx),
+    // An open goal's term is quoted at the goal context level, even when
+    // it has no free indices and only nests a deeper goal meta. A goal
+    // closed over the context stores a λ-chain rooted at ambient 0.
+    openAtLocalCtx: ctx == null,
   );
 }
 
@@ -2168,7 +2172,7 @@ TacticFn Function(List<Term>) simp =
         final previous = initialFromTail;
         initialFromTail = (t) => previous(stepForward(t));
         if (!first) {
-          metas.solve(tail, stepForward(TMeta(newMeta)));
+          metas.solve(tail, stepForward(TMeta(newMeta)), openAtLocalCtx: true);
         } else {
           first = false;
         }
@@ -2207,7 +2211,7 @@ TacticFn Function(List<Term>) simp =
             // convention of solving the current goal with the result.
             return TacticOk(reflTerm, metas, subMeta: tail);
           }
-          metas.solve(tail, reflTerm);
+          metas.solve(tail, reflTerm, openAtLocalCtx: true);
           return TacticOk(initialFromTail(reflTerm), metas, subMeta: tail);
         }
 

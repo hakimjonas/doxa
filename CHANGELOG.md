@@ -6,6 +6,11 @@ Publication status: `doxa` 0.8.4 remains retracted. `doxa_tooling` and
 `doxa_stdlib` have never been published. Publishing is on hold until the
 project is ready.
 
+**Bug fixes**
+
+- Inline solved tactic proof metavariables into stored proof terms so indexed
+  induction proofs export and review without erased-meta errors.
+
 **Documentation**
 
 - Correct the mutual-declaration syntax in `SPEC.md`: a function block starts
