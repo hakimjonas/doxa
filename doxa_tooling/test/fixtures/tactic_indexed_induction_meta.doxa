@@ -1,0 +1,18 @@
+// A tactic proof whose indexed induction creates nested open goal metas
+// that must inline to a meta-free proof term on export and review.
+import "../../../doxa_stdlib/lib/stdlib/proofs.doxa"
+
+data In: Nat -> List Nat -> Prop {
+  inHere: (iid: Nat) -> (irest: List Nat) -> In iid (cons iid irest);
+  inTail: (iid: Nat)
+  -> (ihead: Nat) -> (irest: List Nat) -> In iid irest -> In iid (cons ihead irest);
+}
+
+fun isConsList(xs: List Nat): Bool := match xs {
+  case nil => false_
+  case cons _ _ => true_
+}
+
+theorem inIsCons: (id: Nat) -> (l: List Nat) -> In id l -> Eq Bool (isConsList l) true_ := by {
+  intro id; intro l; intro h; induction h; refl; refl
+  }

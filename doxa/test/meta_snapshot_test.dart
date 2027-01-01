@@ -2,7 +2,10 @@
 library;
 
 import 'package:doxa/src/ctx.dart';
+import 'package:doxa/src/env.dart';
+import 'package:doxa/src/eval.dart';
 import 'package:doxa/src/meta.dart';
+import 'package:doxa/src/registry.dart';
 import 'package:doxa/src/surface.dart';
 import 'package:doxa/src/term.dart';
 import 'package:doxa/src/value.dart';
@@ -121,6 +124,78 @@ void main() {
       mc.restore(snap);
       expect(mc.isSolved(id), isFalse);
       expect(mc.lookup(id).span, span);
+    });
+
+    test('restore keeps an open solution rooted at its local context', () {
+      final metas = MetaContext();
+      final base = CNil.withRegistries(
+        dataDecls: const <DataDecl>[],
+        topBindings: const <String, TopBindingEntry>{},
+        metas: metas,
+      );
+      final ctx1 = base.extend(const VType(LLevel(0)));
+      final ctx2 = ctx1.extend(const VType(LLevel(0)));
+      final m1 = metas.freshTermMeta(const VType(LLevel(0)), ctx1);
+      final m2 = metas.freshTermMeta(const VType(LLevel(0)), ctx2);
+      final before = metas.snapshot();
+
+      metas.solve(m2, const TBound(1), openAtLocalCtx: true);
+      metas.solve(
+        m1,
+        TLam(const TType(LLevel(0)), TMeta(m2)),
+        openAtLocalCtx: true,
+      );
+      final snap1 = metas.snapshot();
+
+      metas.restore(before);
+      metas.solve(m2, const TBound(1), openAtLocalCtx: false);
+      metas.solve(
+        m1,
+        TLam(const TType(LLevel(0)), TMeta(m2)),
+        openAtLocalCtx: false,
+      );
+      metas.restore(before);
+      metas.restore(snap1);
+
+      final e1 = metas.lookup(m1) as TermMetaSolved;
+      final e2 = metas.lookup(m2) as TermMetaSolved;
+      expect(e1.solutionOpenAtLocalCtx, isTrue);
+      expect(e2.solutionOpenAtLocalCtx, isTrue);
+      final inlined = inlineSolvedMetas(TMeta(m1), metas, outerDepth: 1);
+      expect(firstMetaIdIn(inlined), isNull);
+      expect(inlined, const TLam(TType(LLevel(0)), TBound(1)));
+    });
+
+    test('restore keeps a closed solution at root ambient 0', () {
+      final metas = MetaContext();
+      final base = CNil.withRegistries(
+        dataDecls: const <DataDecl>[],
+        topBindings: const <String, TopBindingEntry>{},
+        metas: metas,
+      );
+      final ctx2 = base
+          .extend(const VType(LLevel(0)))
+          .extend(const VType(LLevel(0)));
+      final m = metas.freshTermMeta(const VType(LLevel(0)), ctx2);
+      final before = metas.snapshot();
+      final closedSolution = closeTermOverCtx(
+        const TLam(TType(LLevel(0)), TBound(0)),
+        ctx2,
+      );
+      metas.solve(m, closedSolution);
+      final snapClosed = metas.snapshot();
+      final expected = inlineSolvedMetas(TMeta(m), metas);
+
+      metas.restore(before);
+      metas.solve(m, closedSolution, openAtLocalCtx: true);
+      metas.restore(before);
+      metas.restore(snapClosed);
+
+      final entry = metas.lookup(m) as TermMetaSolved;
+      expect(entry.solutionOpenAtLocalCtx, isFalse);
+      final actual = inlineSolvedMetas(TMeta(m), metas);
+      expect(firstMetaIdIn(actual), isNull);
+      expect(actual, expected);
     });
   });
 }

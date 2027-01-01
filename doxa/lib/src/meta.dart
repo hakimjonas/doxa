@@ -336,6 +336,19 @@ sealed class MetaEntry {
   /// solved meta's solution collapse to its open solution body.
   bool collapseNestedMetaSpines = false;
 
+  /// True when a solved solution is quoted at the meta's declaration-site
+  /// [TermMetaSolved.localCtx] level rather than closed over that context
+  /// at ambient 0.
+  ///
+  /// Tactic goals (`intro`, `induction`, `cases`, `have`) store terms
+  /// quoted at the goal context level. Such a term can contain no free
+  /// `TBound` while still nesting a meta allocated at a deeper context
+  /// level, so free indices alone do not identify the solution root.
+  /// `solveCurrentGoal` sets this flag for open goals. Closed-over-context
+  /// solves (`apply` explicit arguments, `constructor`, `revert`, the
+  /// unifier, and typeclass placeholders) leave it false.
+  bool solutionOpenAtLocalCtx = false;
+
   /// Base constructor.
   MetaEntry({this.span});
 
@@ -430,6 +443,15 @@ final class TermMetaSolved extends MetaEntry {
     super.span,
     this.typeclassPlaceholder = false,
   });
+
+  /// True when [solution] is quoted at [localCtx.level] (open at the
+  /// declaration site) rather than a closed λ-chain rooted at ambient 0.
+  ///
+  /// The explicit [solutionOpenAtLocalCtx] flag marks open tactic
+  /// solutions even when they contain no free index. A direct solve with
+  /// free indices also counts as open.
+  bool get solutionRootedAtLocalCtx =>
+      solutionOpenAtLocalCtx || solutionHasFreeIndices(solution);
 
   @override
   bool get isSolved => true;
@@ -590,20 +612,28 @@ final class MetaContext {
   /// Solve [id] with [term]. Throws if already solved or if [id] is
   /// out of range. Enforces the solve-once invariant that makes
   /// snapshot/restore straightforward.
-  void solve(int id, Term term) {
+  ///
+  /// Pass [openAtLocalCtx] when [term] is quoted at the meta's
+  /// declaration-site `localCtx.level` rather than closed over that
+  /// context at ambient 0. The default matches closed λ-chain solutions
+  /// from the unifier and `closeTermOverCtx`.
+  void solve(int id, Term term, {bool openAtLocalCtx = false}) {
     final entry = lookup(id);
     if (entry is! TermMetaUnsolved) {
       throw StateError(
         'MetaContext.solve($id): already solved (entry: $entry)',
       );
     }
-    _entries[id] = TermMetaSolved(
-      term,
-      entry.typeExpected,
-      entry.localCtx,
-      span: entry.span,
-      typeclassPlaceholder: entry.typeclassPlaceholder,
-    )..collapseNestedMetaSpines = entry.collapseNestedMetaSpines;
+    _entries[id] =
+        TermMetaSolved(
+            term,
+            entry.typeExpected,
+            entry.localCtx,
+            span: entry.span,
+            typeclassPlaceholder: entry.typeclassPlaceholder,
+          )
+          ..collapseNestedMetaSpines = entry.collapseNestedMetaSpines
+          ..solutionOpenAtLocalCtx = openAtLocalCtx;
     _solveEpoch++;
     _requestConstraintDrain();
   }
@@ -611,7 +641,7 @@ final class MetaContext {
   /// Solve several metavariables as one atomic commit, then retry the
   /// constraint store once. Throws before changing any entry if any id is
   /// already solved or out of range.
-  void solveAll(Map<int, Term> solutions) {
+  void solveAll(Map<int, Term> solutions, {bool openAtLocalCtx = false}) {
     final entries = <int, TermMetaUnsolved>{};
     for (final entry in solutions.entries) {
       final current = lookup(entry.key);
@@ -624,13 +654,16 @@ final class MetaContext {
     }
     for (final entry in solutions.entries) {
       final unsolved = entries[entry.key]!;
-      _entries[entry.key] = TermMetaSolved(
-        entry.value,
-        unsolved.typeExpected,
-        unsolved.localCtx,
-        span: unsolved.span,
-        typeclassPlaceholder: unsolved.typeclassPlaceholder,
-      )..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines;
+      _entries[entry.key] =
+          TermMetaSolved(
+              entry.value,
+              unsolved.typeExpected,
+              unsolved.localCtx,
+              span: unsolved.span,
+              typeclassPlaceholder: unsolved.typeclassPlaceholder,
+            )
+            ..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines
+            ..solutionOpenAtLocalCtx = openAtLocalCtx;
     }
     _solveEpoch++;
     _requestConstraintDrain();
@@ -776,9 +809,12 @@ final class MetaContext {
   /// Create a point-in-time snapshot of this context's state.
   MetaSnapshot snapshot() {
     final solved = <int, Term>{};
+    final solutionOpenAtLocalCtx = <int, bool>{};
     for (var i = 0; i < _entries.length; i++) {
-      if (_entries[i] is TermMetaSolved) {
-        solved[i] = (_entries[i] as TermMetaSolved).solution;
+      final entry = _entries[i];
+      if (entry is TermMetaSolved) {
+        solved[i] = entry.solution;
+        solutionOpenAtLocalCtx[i] = entry.solutionOpenAtLocalCtx;
       }
     }
     final solvedLevels = <int, Level>{};
@@ -799,6 +835,7 @@ final class MetaContext {
       solveEpoch: _solveEpoch,
       levelEntriesLength: _levelEntries.length,
       solvedLevels: solvedLevels,
+      solutionOpenAtLocalCtx: solutionOpenAtLocalCtx,
     );
   }
 
@@ -812,20 +849,27 @@ final class MetaContext {
       final entry = _entries[i];
       if (wasSolved && entry is! TermMetaSolved) {
         final unsolved = entry as TermMetaUnsolved;
-        _entries[i] = TermMetaSolved(
-          snap.solved[i]!,
-          unsolved.typeExpected,
-          unsolved.localCtx,
-          span: unsolved.span,
-          typeclassPlaceholder: unsolved.typeclassPlaceholder,
-        )..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines;
+        _entries[i] =
+            TermMetaSolved(
+                snap.solved[i]!,
+                unsolved.typeExpected,
+                unsolved.localCtx,
+                span: unsolved.span,
+                typeclassPlaceholder: unsolved.typeclassPlaceholder,
+              )
+              ..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines
+              ..solutionOpenAtLocalCtx =
+                  snap.solutionOpenAtLocalCtx[i] ?? false;
       } else if (!wasSolved && entry is TermMetaSolved) {
-        _entries[i] = TermMetaUnsolved(
-          entry.typeExpected,
-          entry.localCtx,
-          span: entry.span,
-          typeclassPlaceholder: entry.typeclassPlaceholder,
-        )..collapseNestedMetaSpines = entry.collapseNestedMetaSpines;
+        _entries[i] =
+            TermMetaUnsolved(
+                entry.typeExpected,
+                entry.localCtx,
+                span: entry.span,
+                typeclassPlaceholder: entry.typeclassPlaceholder,
+              )
+              ..collapseNestedMetaSpines = entry.collapseNestedMetaSpines
+              ..solutionOpenAtLocalCtx = entry.solutionOpenAtLocalCtx;
       }
     }
     while (_levelEntries.length > snap.levelEntriesLength) {
@@ -874,14 +918,23 @@ final class MetaContext {
 
 /// A point-in-time capture of [MetaContext] state.
 ///
-/// Records the entries-list length, the solution term for each meta that
-/// was solved, and the postponed-constraint store.
+/// Records the entries-list length, the solution term and root-ambient
+/// flag for each meta that was solved, and the postponed-constraint
+/// store.
 final class MetaSnapshot {
   /// The length of the entries list at snapshot time.
   final int entriesLength;
 
   /// Meta id → solution term for each solved meta at snapshot time.
   final Map<int, Term> solved;
+
+  /// Meta id → `solutionOpenAtLocalCtx` flag for each solved meta at
+  /// snapshot time.
+  ///
+  /// [MetaContext.restore] reads this map when it rebuilds a solved entry
+  /// from an unsolved one, so the restored root-ambient classification is
+  /// the snapshot's flag rather than an intervening solve's flag.
+  final Map<int, bool> solutionOpenAtLocalCtx;
 
   /// Constraints alive at snapshot time, in allocation order.
   final List<PostponedConstraint> constraints;
@@ -911,6 +964,7 @@ final class MetaSnapshot {
     this.solveEpoch = 0,
     this.levelEntriesLength = 0,
     this.solvedLevels = const <int, Level>{},
+    this.solutionOpenAtLocalCtx = const <int, bool>{},
   });
 }
 
@@ -1263,14 +1317,16 @@ Term inlineSolvedMetas(Term term, MetaContext metas, {int outerDepth = 0}) {
       TMeta(:final id) => () {
         final entry = metas.lookup(id);
         if (entry is! TermMetaSolved) return t;
-        // Two stored shapes are legal. An open solution has a free TBound
-        // referring into [entry.localCtx]; its root lives at that
-        // declaration ambient. A closed solution has no free indices (its
-        // own λ-chain binds the local context, or the unification spine),
-        // so its root lives at ambient 0. Classifying by free indices and
-        // walking each shape at its own root ambient is what makes a
+        // Two stored shapes are legal. An open solution is quoted at
+        // [entry.localCtx.level] (the declaration-site context). It may
+        // mention that context through free indices or only through a
+        // nested meta allocated at a deeper context level, so the root
+        // ambient is marked at solve time and also accepts free indices.
+        // A closed solution has no free indices and its own λ-chain binds
+        // the local context (or the unification spine), so its root lives
+        // at ambient 0. Walking each shape at its own root ambient keeps a
         // nested solution's ambient independent of the use site's.
-        final open = solutionHasFreeIndices(entry.solution);
+        final open = entry.solutionRootedAtLocalCtx;
         if (!_solutionAdmissibleAtDepth(entry, depth)) return t;
         final delta = depth - entry.localCtx.level;
         final shifted =
@@ -1669,11 +1725,11 @@ Term _shiftFreeIndices(Term term, int shiftBy) {
 /// context level is [ambientLevel]?
 ///
 /// A closed solution is self-contained and usable anywhere. An open
-/// solution's free indices point into [TermMetaSolved.localCtx], so it is
-/// usable only where that whole context is in scope:
+/// solution is quoted at [TermMetaSolved.localCtx.level], so it is usable
+/// only where that whole context is in scope:
 /// `ambientLevel >= entry.localCtx.level`. Below that the inliner leaves
 /// the meta in place rather than shifting indices negative.
 bool _solutionAdmissibleAtDepth(TermMetaSolved entry, int ambientLevel) {
-  if (!solutionHasFreeIndices(entry.solution)) return true;
+  if (!entry.solutionRootedAtLocalCtx) return true;
   return ambientLevel >= entry.localCtx.level;
 }

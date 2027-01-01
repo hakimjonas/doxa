@@ -1610,6 +1610,25 @@ val q : Quot(Nat, rel) := mk zero
     },
   );
 
+  test('generic export inlines nested open tactic goal metas', () {
+    final dir = Directory.systemTemp.createTempSync('doxa-export-tactic-meta-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const path = 'test/fixtures/tactic_indexed_induction_meta.doxa';
+    final result = exportRootPaths(
+      paths: [path],
+      fragmentName: 'tactic-meta-v1',
+      outDir: Directory('${dir.path}/out'),
+      write: false,
+    );
+    final json = _json(result);
+    final id = '${moduleIdForPath(path)}/inIsCons';
+    final core = _decl(json, id);
+    expect(core['id'], id);
+    final semantic = _semantic(json, id);
+    expect(semantic['id'], id);
+    expect(_containsTag(_resolvedCore(json), 'meta'), isFalse);
+  });
+
   test('quotient_pair exports all five quotient forms by default', () {
     final dir = Directory.systemTemp.createTempSync('doxa-export-quot-pair-');
     addTearDown(() => dir.deleteSync(recursive: true));

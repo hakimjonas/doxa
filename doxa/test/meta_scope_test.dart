@@ -83,5 +83,54 @@ void main() {
       expect(untouched, isA<TMeta>());
       expect((untouched as TMeta).id, m);
     });
+
+    test('an open lambda-wrapped bare-meta chain keeps its ambient', () {
+      final metas = MetaContext();
+      final base = _base(metas);
+      final ctx1 = base.extend(const VType(LLevel(0)));
+      final ctx2 = ctx1.extend(const VType(LLevel(0)));
+      final m1 = metas.freshTermMeta(const VType(LLevel(0)), ctx1);
+      final m2 = metas.freshTermMeta(const VType(LLevel(0)), ctx2);
+      metas.solve(m2, const TBound(1), openAtLocalCtx: true);
+      metas.solve(
+        m1,
+        TLam(const TType(LLevel(0)), TMeta(m2)),
+        openAtLocalCtx: true,
+      );
+
+      final inlined = inlineSolvedMetas(TMeta(m1), metas, outerDepth: 1);
+
+      expect(firstMetaIdIn(inlined), isNull);
+      expect(inlined, const TLam(TType(LLevel(0)), TBound(1)));
+    });
+
+    test('a closed-over-context lambda chain keeps root ambient 0', () {
+      final metas = MetaContext();
+      final base = _base(metas);
+      final ctx2 = base
+          .extend(const VType(LLevel(0)))
+          .extend(const VType(LLevel(0)));
+      final ctx3 = ctx2.extend(const VType(LLevel(0)));
+      final m = metas.freshTermMeta(const VType(LLevel(0)), ctx2);
+      final main = metas.freshTermMeta(const VType(LLevel(0)), ctx3);
+      metas.solve(main, const TBound(0), openAtLocalCtx: true);
+      metas.solve(
+        m,
+        closeTermOverCtx(TLam(const TType(LLevel(0)), TMeta(main)), ctx2),
+      );
+
+      final inlined = inlineSolvedMetas(
+        TLam(const TType(LLevel(0)), TLam(const TType(LLevel(0)), TMeta(m))),
+        metas,
+      );
+
+      expect(firstMetaIdIn(inlined), isNull);
+      var current = inlined;
+      for (var i = 0; i < 5; i++) {
+        expect(current, isA<TLam>(), reason: 'binder $i');
+        current = (current as TLam).body;
+      }
+      expect(current, const TBound(0));
+    });
   });
 }
