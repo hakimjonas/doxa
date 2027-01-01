@@ -1640,6 +1640,32 @@ _OpenedArm _openArm(
   );
 }
 
+/// Rejects malformed wildcard arms in a match.
+void _validateWildcardArms(List<MatchCase> cases, {String? declaration}) {
+  var wildcards = 0;
+  for (final arm in cases) {
+    if (arm.ctorName != null) continue;
+    wildcards++;
+    if (arm.nBinders != 0) {
+      throw CheckerError(
+        'MatchArmArity',
+        'CORE 8.3',
+        'wildcard match arm binds ${arm.nBinders} variables but the wildcard '
+            'expects 0 binders',
+        declaration: declaration,
+      );
+    }
+    if (wildcards > 1) {
+      throw CheckerError(
+        'DuplicateWildcardArm',
+        'CORE 8.3',
+        'a match has more than one wildcard arm',
+        declaration: declaration,
+      );
+    }
+  }
+}
+
 Value _inferNullMotiveMatch(
   Ctx ctx,
   DataDecl data,
@@ -1654,16 +1680,23 @@ Value _inferNullMotiveMatch(
       'an indexed match in inference position needs a returning clause',
     );
   }
+  _validateWildcardArms(cases);
   final p = data.paramCount;
   final params = scrutineeType.args.sublist(0, p);
-  final first = cases.firstWhere(
-    (arm) => arm.ctorName != null,
-    orElse: () => cases.first,
-  );
+  final first = cases.first;
   final checked = <String>{};
   Value result;
   if (first.ctorName == null) {
     result = inferType(ctx, first.body);
+    if (_containsLevelAtOrAbove(result, ctx.level) ||
+        _mentionsScrutinee(result, scrutineeValue)) {
+      throw const CheckerError(
+        'NullMotiveDependentResult',
+        'CORE 8.3',
+        'a null-motive match arm type depends on the scrutinee or its '
+            'pattern binders',
+      );
+    }
   } else {
     final ctor = ctx.globals.ctor(data.id, first.ctorName!)!;
     final opened = _openArm(ctx, data, params, ctor, first.nBinders);
@@ -2289,7 +2322,9 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
   } else {
     resultType = expected;
   }
+  _validateWildcardArms(match.cases, declaration: declaration);
   final seen = <String>{};
+  final hasWildcard = match.cases.any((arm) => arm.ctorName == null);
   for (final arm in match.cases) {
     if (arm.ctorName == null) {
       checkType(ctx, arm.body, resultType, declaration: declaration);
@@ -2386,17 +2421,20 @@ void _checkMatch(Ctx ctx, TMatch match, Value expected, {String? declaration}) {
       _popEquations(equations.length);
     }
   }
-  // Omitted branches must clash by constructor head.
-  for (final ctor in data.ctors) {
-    if (seen.contains(ctor.name)) continue;
-    if (!_omittedBranchClashes(ctx, data, ctor, params, indices)) {
-      throw CheckerError(
-        'NonExhaustiveMatch',
-        'CORE 2.3',
-        'constructor "${ctor.name}" is omitted but its result indices do not '
-            'clash with the scrutinee indices',
-        declaration: declaration,
-      );
+  // Omitted branches must clash by constructor head. A wildcard arm covers
+  // every uncovered non-clashing constructor.
+  if (!hasWildcard) {
+    for (final ctor in data.ctors) {
+      if (seen.contains(ctor.name)) continue;
+      if (!_omittedBranchClashes(ctx, data, ctor, params, indices)) {
+        throw CheckerError(
+          'NonExhaustiveMatch',
+          'CORE 2.3',
+          'constructor "${ctor.name}" is omitted but its result indices do not '
+              'clash with the scrutinee indices',
+          declaration: declaration,
+        );
+      }
     }
   }
 }

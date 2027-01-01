@@ -1153,23 +1153,44 @@ Value _forceMatch(VMatch value) {
       );
     }
     final specArgs = scrutinee.args.sublist(data.paramCount);
+    VMatchArm? explicit;
+    VMatchArm? wildcard;
     for (final arm in value.cases) {
-      if (arm.ctorName != null && arm.ctorName != scrutinee.ctorName) {
-        continue;
+      if (arm.ctorName == null) {
+        wildcard ??= arm;
+      } else if (arm.ctorName == scrutinee.ctorName) {
+        explicit ??= arm;
       }
-      if (arm.nBinders != specArgs.length) {
+    }
+    if (explicit != null) {
+      if (explicit.nBinders != specArgs.length) {
         throw CheckerError(
           'MatchArmArity',
           'CORE 8.3',
-          'match arm binds ${arm.nBinders} variables but the constructor has '
-              '${specArgs.length}',
+          'match arm binds ${explicit.nBinders} variables but the constructor '
+              'has ${specArgs.length}',
         );
       }
-      var env = arm.env;
+      var env = explicit.env;
       for (final arg in specArgs) {
         env = env.extend(arg);
       }
-      var result = eval(arm.body, env);
+      var result = eval(explicit.body, env);
+      for (final arg in value.spine) {
+        result = apply(result, arg);
+      }
+      return whnf(result);
+    }
+    if (wildcard != null) {
+      if (wildcard.nBinders != 0) {
+        throw CheckerError(
+          'MatchArmArity',
+          'CORE 8.3',
+          'wildcard match arm binds ${wildcard.nBinders} variables but the '
+              'wildcard expects 0 binders',
+        );
+      }
+      var result = eval(wildcard.body, wildcard.env);
       for (final arg in value.spine) {
         result = apply(result, arg);
       }

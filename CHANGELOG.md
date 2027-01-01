@@ -8,6 +8,7 @@ project is ready.
 
 **Bug fixes**
 
+- Fix independent checker wildcard match arms: explicit arms take precedence over a wildcard, a wildcard arm binds no variables and evaluates in the unchanged environment, and a wildcard covers remaining constructors. Reject duplicate wildcard arms with `DuplicateWildcardArm` and nonzero wildcard binders with `MatchArmArity`.
 - Inline solved tactic proof metavariables into stored proof terms so indexed
   induction proofs export and review without erased-meta errors.
 
