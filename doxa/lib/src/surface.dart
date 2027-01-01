@@ -1005,7 +1005,7 @@ final class SFunBlockMember {
   String toString() => 'SFunBlockMember(${fun.name} @ $span)';
 }
 
-/// A block of mutually-declared `fun`s: `fun f ... and fun g ... and fun h ...`.
+/// A block of mutually-declared `fun`s: `fun f ... and g ... and h ...`.
 ///
 /// All names in the block are in scope during each body's elaboration
 /// Recursion, self or mutual, is accepted
