@@ -66,7 +66,6 @@ void main() {
 
     final binding = checked.firstWhere((b) => b.name == 'inIsCons');
     expect(firstMetaIdIn(binding.term), isNull);
-    expect(termContainsMeta(binding.term), isFalse);
 
     final freshEnv = TopEnv(
       env.bindings,

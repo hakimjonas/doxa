@@ -809,9 +809,12 @@ final class MetaContext {
   /// Create a point-in-time snapshot of this context's state.
   MetaSnapshot snapshot() {
     final solved = <int, Term>{};
+    final solutionOpenAtLocalCtx = <int, bool>{};
     for (var i = 0; i < _entries.length; i++) {
-      if (_entries[i] is TermMetaSolved) {
-        solved[i] = (_entries[i] as TermMetaSolved).solution;
+      final entry = _entries[i];
+      if (entry is TermMetaSolved) {
+        solved[i] = entry.solution;
+        solutionOpenAtLocalCtx[i] = entry.solutionOpenAtLocalCtx;
       }
     }
     final solvedLevels = <int, Level>{};
@@ -832,6 +835,7 @@ final class MetaContext {
       solveEpoch: _solveEpoch,
       levelEntriesLength: _levelEntries.length,
       solvedLevels: solvedLevels,
+      solutionOpenAtLocalCtx: solutionOpenAtLocalCtx,
     );
   }
 
@@ -854,7 +858,8 @@ final class MetaContext {
                 typeclassPlaceholder: unsolved.typeclassPlaceholder,
               )
               ..collapseNestedMetaSpines = unsolved.collapseNestedMetaSpines
-              ..solutionOpenAtLocalCtx = unsolved.solutionOpenAtLocalCtx;
+              ..solutionOpenAtLocalCtx =
+                  snap.solutionOpenAtLocalCtx[i] ?? false;
       } else if (!wasSolved && entry is TermMetaSolved) {
         _entries[i] =
             TermMetaUnsolved(
@@ -913,14 +918,23 @@ final class MetaContext {
 
 /// A point-in-time capture of [MetaContext] state.
 ///
-/// Records the entries-list length, the solution term for each meta that
-/// was solved, and the postponed-constraint store.
+/// Records the entries-list length, the solution term and root-ambient
+/// flag for each meta that was solved, and the postponed-constraint
+/// store.
 final class MetaSnapshot {
   /// The length of the entries list at snapshot time.
   final int entriesLength;
 
   /// Meta id → solution term for each solved meta at snapshot time.
   final Map<int, Term> solved;
+
+  /// Meta id → `solutionOpenAtLocalCtx` flag for each solved meta at
+  /// snapshot time.
+  ///
+  /// [MetaContext.restore] reads this map when it rebuilds a solved entry
+  /// from an unsolved one, so the restored root-ambient classification is
+  /// the snapshot's flag rather than an intervening solve's flag.
+  final Map<int, bool> solutionOpenAtLocalCtx;
 
   /// Constraints alive at snapshot time, in allocation order.
   final List<PostponedConstraint> constraints;
@@ -950,6 +964,7 @@ final class MetaSnapshot {
     this.solveEpoch = 0,
     this.levelEntriesLength = 0,
     this.solvedLevels = const <int, Level>{},
+    this.solutionOpenAtLocalCtx = const <int, bool>{},
   });
 }
 
