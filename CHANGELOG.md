@@ -17,6 +17,9 @@ project is ready.
   with `fun` and chains later members with `and` and no repeated `fun`, and a
   data block chains `data` and `and data`. Document the independent checker
   workflow in `README.md` and `docs/tutorial.md`.
+- Add `docs/GOALPOSTS.md`, the external adoption goalposts for human-centric
+  mathematics, linked from `README.md`, `docs/RELEASEWORTHY.md`, and
+  `docs/PROOF_ASSISTANT_ROADMAP.md`.
 
 **Per-member mutual recursors (item 1)**
 

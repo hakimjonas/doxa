@@ -165,6 +165,8 @@ option list.
   the implemented typing rules.
 - [`docs/DESIGN_PRINCIPLES.md`](docs/DESIGN_PRINCIPLES.md) states the design
   principles for the kernel, the tooling, and the library.
+- [`docs/GOALPOSTS.md`](docs/GOALPOSTS.md) states the external adoption
+  goalposts for human-centric mathematics.
 - [`docs/LIMIT_DECISIONS.md`](docs/LIMIT_DECISIONS.md) records the agreed
   decisions on documented limits and the prioritized capability and usability
   map.
