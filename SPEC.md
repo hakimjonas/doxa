@@ -271,7 +271,7 @@ fun f(x: T): U {struct x} := body
 fun f(x: T, y: U): V decreases (x, y) := body
 ```
 
-Mutual declarations join members with `and fun` or `and data`. The members of a mutual block are in scope in the block's bodies.
+A mutual function block starts with `fun`, and each later member continues with `and` followed by the member name, parameters, and body, with no repeated `fun`: `fun f(...): ... := ...` then `and g(...): ... := ...`. A mutual data block chains `data` and `and data`: `data A ... { ... }` then `and data B ... { ... }`. The members of a mutual block are in scope in the block's bodies.
 
 ### Structural recursion
 

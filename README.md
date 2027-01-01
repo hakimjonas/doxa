@@ -141,6 +141,24 @@ and `toy-v1`, and rejects empty or malformed fragment names. The statement
 specification is comparator input and the examples are standalone checked
 programs; neither is part of the library manifest.
 
+### Independent checker
+
+The independent checker reads only an export artifact and has no dependency on
+`doxa`, `doxa_tooling`, or `doxa_stdlib`. From the repository root, install its
+dependencies, export the standard library, and check the artifact:
+
+```sh
+(cd doxa_checker && dart pub get)
+dart run doxa_tooling/bin/doxa.dart export --out /tmp/doxa-stdlib --fragment stdlib doxa_stdlib/lib/stdlib
+dart run doxa_checker/bin/doxa_checker.dart --export /tmp/doxa-stdlib/export.json --root .
+```
+
+`--root` is optional and verifies every module hash against the given
+repository root. `--json` prints the deterministic JSON summary. The checker
+exits `0` on success, `1` on a check or filesystem failure, and `2` on a usage
+error. See [`doxa_checker/README.md`](doxa_checker/README.md) for the full
+option list.
+
 ## Documentation
 
 - [`SPEC.md`](SPEC.md) is the normative description of the surface syntax and
