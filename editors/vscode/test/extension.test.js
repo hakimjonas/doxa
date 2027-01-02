@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
+const { runTokenizationTests } = require('./tokenization.test.js');
 
 const extensionPath = path.resolve(__dirname, '..', 'extension.js');
 
@@ -406,7 +407,9 @@ async function main() {
   assert.equal(clients[0].stopped, true);
 }
 
-main().catch(error => {
+main()
+  .then(runTokenizationTests)
+  .catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

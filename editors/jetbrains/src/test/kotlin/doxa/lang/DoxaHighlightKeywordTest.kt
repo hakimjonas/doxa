@@ -9,7 +9,7 @@ import org.junit.Test
  *
  * The source of truth is the tree-sitter grammar pinned by
  * `editors/zed/extension.toml` at
- * `76bd7b4925a556b591fce45e7fd17ea0c26befe9`. Its literal tokens that are
+ * `4ce01ca55969e00abc4c79b1c3b0a8ef3d68b22b`. Its literal tokens that are
  * keywords (not punctuation, sorts, or the qualified path segments `ind`
  * and `sound`) are listed here; the JetBrains lexical highlighter must cover
  * all of them.

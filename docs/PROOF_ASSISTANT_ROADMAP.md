@@ -47,6 +47,14 @@ Authoring ergonomics ranks 1-6 are delivered. Anchors: `doxa_tooling/`,
 `editors/`, `doxa_tooling/web/doxa_check.dart`, `tool/grammar/`,
 `docs/READABILITY_COMPARISON.md`, `docs/SPEC_COVERAGE.md`.
 
+The source-checkout quick start in [`docs/quick-start.md`](quick-start.md) and
+the editor source-installation instructions are delivered. The TextMate and
+JetBrains corpus tokenization harnesses check the pinned corpus in
+`editors/test-fixtures/doxa-corpus.txt`, and `docs/CORE.md` section 4.1 rule 3
+states the mixed explicit and wildcard match-arm behavior. Anchors:
+`docs/quick-start.md`, `editors/test-fixtures/`, `editors/vscode/test/`,
+`editors/jetbrains/src/test/`, `docs/CORE.md`.
+
 Recent merged increments on main:
 
 - PR #192: correct mutual-declaration syntax and document the independent
@@ -55,6 +63,9 @@ Recent merged increments on main:
 - PR #194: inline nested open tactic meta solutions in stored proof terms.
 - PR #195: add `docs/GOALPOSTS.md`, the external adoption goalposts.
 - PR #196: fix independent checker wildcard match arms (increment 1).
+- PR #197: refresh the roadmap, goalpost non-goals, and current position.
+- PR #198: add the source-checkout quick start and correct editor source
+  installation instructions.
 
 ## Active work order
 
@@ -73,13 +84,17 @@ The order follows [`RELEASEWORTHY.md`](RELEASEWORTHY.md) and
 
 ### Track B: goalpost 1, a stranger can run it
 
-- Keep the source quick-start current and add a timed clean-machine walkthrough
-  through the first program, the first proof, `doxa review`, and one editor.
+- Keep the source quick-start current. The source-checkout walkthrough and the
+  corrected editor source-installation instructions are delivered
+  ([`docs/quick-start.md`](quick-start.md), `editors/`).
+- Add a timed clean-machine walkthrough through the first program, the first
+  proof, `doxa review`, and one editor using published artifacts when a
+  release or preview exists.
 - Provide a release or preview artifact when the owner opens or narrows the
   publishing hold.
-- Correct the editor installation instructions to the available source-checkout
-  path while the hold stands.
-- Add corpus tokenization harnesses for the TextMate and JetBrains highlighters.
+- The TextMate and JetBrains corpus tokenization harnesses are delivered
+  (`editors/test-fixtures/`, `editors/vscode/test/`,
+  `editors/jetbrains/src/test/`).
 - Run `pana` only when the publishing hold is lifted.
 
 ### Track C: goalposts 2 and 3, a real development and human review
@@ -135,24 +150,15 @@ the tests until an item is implemented.
 - Notation and the remaining gated surface: the scope needs the owner's
   specification (`docs/LIMIT_DECISIONS.md` item 11;
   [`docs/RELEASEWORTHY.md`](RELEASEWORTHY.md) "Next").
-- TextMate and JetBrains tokenization: the keyword and operator mirrors are
-  delivered. The corpus tokenization harnesses remain
-  (`docs/LIMIT_DECISIONS.md` item 11; `editors/`).
 - Talma P2 fidelity follow-up: Talma-led work.
 - Interoperability bridge: no bridge to another proof assistant before
   goalpost 1 is met. A separate owner decision applies if a concrete partner
   needs one ([`docs/GOALPOSTS.md`](GOALPOSTS.md)).
-- `docs/CORE.md` section 4.1 rule 3 wording: the section says a wildcard arm is
-  the only arm when present and that the kernel requires every constructor to
-  have an explicit arm or a single wildcard arm. The kernel accepts mixed
-  explicit and wildcard arms, and increment 1 fixed the independent checker to
-  match. This is a tracked documentation deferral; `docs/CORE.md` is not
-  edited by increment 2.
 
-## Current position (2027-01-01)
+## Current position (2027-01-02)
 
-These are measurements on this date on post-increment-1 main commit
-`baef7a13fe50990672f97d150ab44a8583c82a0b`.
+These are measurements on this date on the base main commit
+`006f5cce4de9ba40ee04e36bb597b230bfae9210`.
 [`docs/RELEASEWORTHY.md`](RELEASEWORTHY.md) is the bar; this roadmap is the order
 of the work that meets it.
 

@@ -29,6 +29,11 @@ project is ready.
   live limits, revise the `docs/GOALPOSTS.md` non-goals and goalpost 5
   falsifier, and update the `docs/RELEASEWORTHY.md` current position to the
   2027-01-01 counts on main commit `baef7a13`.
+- Add pinned-corpus tokenization harnesses for the TextMate and JetBrains
+  highlighters in `editors/test-fixtures/`, correct the TextMate block-comment
+  regex to match `/*` and `*/`, correct `docs/CORE.md` section 4.1 rule 3 to
+  state mixed explicit and wildcard match arms, and refresh the roadmap,
+  release, and goalpost status documents to 2027-01-02 on commit `006f5cce`.
 
 **Per-member mutual recursors (item 1)**
 

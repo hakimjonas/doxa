@@ -12,16 +12,26 @@ class DoxaHighlightVisitor : HighlightVisitor {
 
     private lateinit var holder: HighlightInfoHolder
 
+    enum class LexicalKind {
+        LINE_COMMENT,
+        BLOCK_COMMENT,
+        OPERATOR,
+        KEYWORD,
+        NUMBER,
+    }
+
+    data class LexicalToken(val start: Int, val end: Int, val kind: LexicalKind)
+
     companion object {
         /**
          * The keyword mirror.
          *
          * The tree-sitter grammar pinned by `editors/zed/extension.toml`
-         * (`76bd7b49…`) is the source of truth. These are its declaration,
-         * tactic, and expression keywords: the literal tokens that are not
-         * punctuation, sorts (`Type`, `Prop`, `SProp`), or the qualified
-         * path segments `ind` and `sound`. `where` and `with` are not grammar
-         * tokens, so they are absent.
+         * (`4ce01ca55969e00abc4c79b1c3b0a8ef3d68b22b`) is the source of truth.
+         * These are its declaration, tactic, and expression keywords: the
+         * literal tokens that are not punctuation, sorts (`Type`, `Prop`,
+         * `SProp`), or the qualified path segments `ind` and `sound`. `where`
+         * and `with` are not grammar tokens, so they are absent.
          */
         internal val KEYWORDS: Set<String> = setOf(
             "val", "fun", "data", "type", "match", "case", "returning",
@@ -33,6 +43,82 @@ class DoxaHighlightVisitor : HighlightVisitor {
         )
 
         fun TextAttributesKey.asArray() = arrayOf(this)
+
+        internal fun textAttributesKey(kind: LexicalKind): TextAttributesKey = when (kind) {
+            LexicalKind.LINE_COMMENT -> DefaultLanguageHighlighterColors.LINE_COMMENT
+            LexicalKind.BLOCK_COMMENT -> DefaultLanguageHighlighterColors.BLOCK_COMMENT
+            LexicalKind.OPERATOR -> DefaultLanguageHighlighterColors.OPERATION_SIGN
+            LexicalKind.KEYWORD -> DefaultLanguageHighlighterColors.KEYWORD
+            LexicalKind.NUMBER -> DefaultLanguageHighlighterColors.NUMBER
+        }
+
+        internal fun tokenize(text: String): List<LexicalToken> {
+            if (text.isEmpty()) return emptyList()
+            val tokens = mutableListOf<LexicalToken>()
+            var offset = 0
+            while (offset < text.length) {
+                if (offset > 0 && text[offset - 1].isLetterOrDigit()) {
+                    offset++
+                    continue
+                }
+
+                val remaining = text.substring(offset)
+                when {
+                    remaining.startsWith("//") -> {
+                        val end = text.indexOf('\n', offset).let { if (it == -1) text.length else it }
+                        tokens.add(LexicalToken(offset, end, LexicalKind.LINE_COMMENT))
+                        offset = end
+                    }
+                    remaining.startsWith("/*") -> {
+                        val end = text.indexOf("*/", offset + 2)
+                        if (end != -1) {
+                            tokens.add(LexicalToken(offset, end + 2, LexicalKind.BLOCK_COMMENT))
+                            offset = end + 2
+                        } else offset++
+                    }
+                    remaining.startsWith(":=") ||
+                        remaining.startsWith("->") ||
+                        remaining.startsWith("=>") ||
+                        remaining.startsWith("<=") ||
+                        remaining.startsWith("==") ||
+                        remaining.startsWith("++") -> {
+                        tokens.add(LexicalToken(offset, offset + 2, LexicalKind.OPERATOR))
+                        offset += 2
+                    }
+                    remaining.first() in "+*=" -> {
+                        tokens.add(LexicalToken(offset, offset + 1, LexicalKind.OPERATOR))
+                        offset++
+                    }
+                    remaining.first().isLetter() -> {
+                        val wordEnd = findWordEnd(text, offset + 1)
+                        val word = text.substring(offset, wordEnd)
+                        if (word in KEYWORDS) {
+                            tokens.add(LexicalToken(offset, wordEnd, LexicalKind.KEYWORD))
+                        }
+                        offset = wordEnd
+                    }
+                    remaining.first().isDigit() -> {
+                        val numEnd = findNumberEnd(text, offset)
+                        tokens.add(LexicalToken(offset, numEnd, LexicalKind.NUMBER))
+                        offset = numEnd
+                    }
+                    else -> offset++
+                }
+            }
+            return tokens
+        }
+
+        private fun findWordEnd(text: String, start: Int): Int {
+            var i = start
+            while (i < text.length && (text[i].isLetterOrDigit() || text[i] == '_')) i++
+            return i
+        }
+
+        private fun findNumberEnd(text: String, start: Int): Int {
+            var i = start
+            while (i < text.length && text[i].isDigit()) i++
+            return i
+        }
     }
 
     override fun suitableForFile(file: PsiFile): Boolean =
@@ -50,85 +136,13 @@ class DoxaHighlightVisitor : HighlightVisitor {
 
         // Apply instant keyword + comment + number highlighting
         // while the LSP semantic tokens load in the background.
-        var offset = 0
-        while (offset < text.length) {
-            if (offset > 0 && text[offset - 1].isLetterOrDigit()) {
-                offset++
-                continue
-            }
-
-            val remaining = text.substring(offset)
-            when {
-                remaining.startsWith("//") -> {
-                    val end = text.indexOf('\n', offset).let { if (it == -1) text.length else it }
-                    holder.add(
-                        HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
-                            .range(offset, end)
-                            .textAttributes(DefaultLanguageHighlighterColors.LINE_COMMENT)
-                            .create()
-                    )
-                    offset = end
-                }
-                remaining.startsWith("/*") -> {
-                    val end = text.indexOf("*/", offset + 2)
-                    if (end != -1) {
-                        holder.add(
-                            HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
-                                .range(offset, end + 2)
-                                .textAttributes(DefaultLanguageHighlighterColors.BLOCK_COMMENT)
-                                .create()
-                        )
-                        offset = end + 2
-                    } else offset++
-                }
-                remaining.startsWith(":=") ||
-                    remaining.startsWith("->") ||
-                    remaining.startsWith("=>") ||
-                    remaining.startsWith("<=") ||
-                    remaining.startsWith("==") ||
-                    remaining.startsWith("++") -> {
-                    holder.add(
-                        HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
-                            .range(offset, offset + 2)
-                            .textAttributes(DefaultLanguageHighlighterColors.OPERATION_SIGN)
-                            .create()
-                    )
-                    offset += 2
-                }
-                remaining.first() in "+*=" -> {
-                    holder.add(
-                        HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
-                            .range(offset, offset + 1)
-                            .textAttributes(DefaultLanguageHighlighterColors.OPERATION_SIGN)
-                            .create()
-                    )
-                    offset++
-                }
-                remaining.first().isLetter() -> {
-                    val wordEnd = findWordEnd(text, offset + 1)
-                    val word = text.substring(offset, wordEnd)
-                    if (word in KEYWORDS) {
-                        holder.add(
-                            HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
-                                .range(offset, wordEnd)
-                                .textAttributes(DefaultLanguageHighlighterColors.KEYWORD)
-                                .create()
-                        )
-                    }
-                    offset = wordEnd
-                }
-                remaining.first().isDigit() -> {
-                    val numEnd = findNumberEnd(text, offset)
-                    holder.add(
-                        HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
-                            .range(offset, numEnd)
-                            .textAttributes(DefaultLanguageHighlighterColors.NUMBER)
-                            .create()
-                    )
-                    offset = numEnd
-                }
-                else -> offset++
-            }
+        for (token in tokenize(text)) {
+            holder.add(
+                HighlightInfo.newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.INFORMATION)
+                    .range(token.start, token.end)
+                    .textAttributes(textAttributesKey(token.kind))
+                    .create()
+            )
         }
     }
 
@@ -140,16 +154,4 @@ class DoxaHighlightVisitor : HighlightVisitor {
     }
 
     override fun clone(): HighlightVisitor = DoxaHighlightVisitor()
-
-    private fun findWordEnd(text: String, start: Int): Int {
-        var i = start
-        while (i < text.length && (text[i].isLetterOrDigit() || text[i] == '_')) i++
-        return i
-    }
-
-    private fun findNumberEnd(text: String, start: Int): Int {
-        var i = start
-        while (i < text.length && text[i].isDigit()) i++
-        return i
-    }
 }
