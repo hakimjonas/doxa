@@ -9,11 +9,20 @@ install path.
 
 - Dart 3.7 or later.
 - git.
-- Node 22 for the VS Code extension packaging step; the other steps do not use
-  Node.
+- Node for the VS Code extension packaging step; CI uses Node 22 and the
+  measurements below used Node 24.20.0. The other steps do not use Node.
 
 The measurements below used Dart 3.13.1, git 2.98.0, Node 24.20.0, and npm
 12.0.2 on Linux 7.3.8-378 x86_64. The CI `vscode` job uses Node 22.
+
+## Fresh source checkout
+
+Clone the repository and enter the checkout:
+
+```sh
+git clone https://github.com/hakimjonas/doxa.git
+cd doxa
+```
 
 ## Check the bundled example
 
@@ -138,13 +147,13 @@ The other editor source paths are in
 
 ## Timed walkthrough
 
-One run in a fresh temporary clone of the branch commit measured these steps
-with `/usr/bin/time -f '%e'` (wall seconds), using temporary output
+One run in a fresh temporary local clone of this repository measured these
+steps with `/usr/bin/time -f '%e'` (wall seconds), using temporary output
 directories outside the repository.
 
 | Step | Wall seconds |
 |---|---:|
-| Clone the branch commit locally | 0.02 |
+| Clone the repository locally | 0.02 |
 | `dart pub get` at the repository root | 0.08 |
 | `dart run doxa_tooling/bin/doxa.dart check example/proofs.doxa` | 1.40 |
 | Write `myproof.doxa` and run `dart run doxa_tooling/bin/doxa.dart check myproof.doxa` | 1.20 |

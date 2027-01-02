@@ -80,8 +80,12 @@ mkdir -p build
 dart compile exe doxa_tooling/bin/doxa.dart -o build/doxa
 ```
 
-`build/` is gitignored. The editors use the binary through `doxa.server.path`
-or a directory on `PATH`.
+`build/` is gitignored. VS Code reads the binary path from `doxa.server.path`,
+JetBrains uses **Settings > Languages & Frameworks > Doxa**, and Zed resolves
+`doxa` from the worktree `PATH`. See the editor READMEs in
+[`editors/vscode/`](editors/vscode/),
+[`editors/jetbrains/`](editors/jetbrains/), and
+[`editors/zed/`](editors/zed/).
 
 The [source-checkout quick start](docs/quick-start.md) walks through the first
 proof, `doxa review`, the binary build, and the VS Code extension.
