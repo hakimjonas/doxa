@@ -25,25 +25,41 @@ This extension adds Doxa language support to VS Code.
 
 ## Installing the language server
 
-The extension drives the `doxa` command line tool. Install it one of
-these ways:
+Publication is on hold, so there is no marketplace listing or release binary
+while the hold stands. `doxa` 0.8.4 was retracted from pub.dev and
+`doxa_tooling` has never been published, so `dart pub global activate
+doxa_tooling` does not install a working package.
 
-- Download a binary for your platform from the
-  [doxa releases](https://github.com/hakimjonas/doxa/releases)
-  (linux-x64, linux-arm64, macos-arm64, macos-x64, windows-x64), or
-- Run `dart pub global activate doxa_tooling` (requires Dart 3.7 or
-  later), or
-- Build from source with `dart compile exe bin/doxa.dart` in the
-  `doxa_tooling` directory of the
-  [doxa repository](https://github.com/hakimjonas/doxa).
+Build the server from a repository checkout root:
+
+```sh
+dart pub get
+mkdir -p build
+dart compile exe doxa_tooling/bin/doxa.dart -o build/doxa
+```
 
 The extension starts `doxa` from the editor's PATH. If the binary is
-installed somewhere the editor cannot see, point the extension at it in
-settings:
+elsewhere, point the extension at it in settings:
 
 ```json
-{ "doxa.server.path": "/path/to/doxa" }
+{ "doxa.server.path": "/absolute/path/to/checkout/build/doxa" }
 ```
+
+## Building the extension
+
+Build and package the extension from `editors/vscode` with Node 22, matching
+the CI `vscode` job:
+
+```sh
+cd editors/vscode
+npm ci
+npm run esbuild
+npx @vscode/vsce package --no-dependencies
+```
+
+The package command writes `editors/vscode/doxa-0.8.4.vsix`. Install it with
+VS Code's **Install from VSIX...** command, or run
+`code --install-extension doxa-0.8.4.vsix` when the `code` command is on PATH.
 
 ## Proof state
 

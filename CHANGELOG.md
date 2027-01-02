@@ -14,6 +14,10 @@ project is ready.
 
 **Documentation**
 
+- Add `docs/quick-start.md` for the source-checkout path from `dart pub get`
+  through the first proof, `doxa review`, the compiled binary, and the VS Code
+  extension, and correct the editor READMEs to source builds while publication
+  is on hold.
 - Correct the mutual-declaration syntax in `SPEC.md`: a function block starts
   with `fun` and chains later members with `and` and no repeated `fun`, and a
   data block chains `data` and `and data`. Document the independent checker
