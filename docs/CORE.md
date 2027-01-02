@@ -421,11 +421,12 @@ be `D p i...`, with `D` the inductive and `i...` the actual indices.
    identify two distinct variables. A nested match does not re-state the
    equation, and an equation introduced in a deeper scope is not in scope at a
    shallower one.
-3. The branch set is the set of constructors with an explicit arm. A wildcard
-   arm is the only arm when it is present; the kernel requires either every
-   constructor to have an explicit arm or a single wildcard arm. A wildcard
-   body has no binders and is shifted past the constructor arguments and
-   hypotheses for every non-clashing constructor.
+3. The branch set is the constructors with an explicit arm together with the
+   remaining non-clashing constructors covered by a wildcard arm when one is
+   present. The kernel accepts mixed explicit and wildcard arms; an explicit
+   arm takes precedence over the wildcard arm. A wildcard arm has no binders
+   and its body is shifted past the constructor arguments and hypotheses for
+   every constructor it covers.
 4. A constructor with no arm is omitted from the branch set only when its
    result indices fail to unify with the actual indices, as in section 2.3. A
    missing arm without an index clash is `ExportMissingMatchArm`.

@@ -15,8 +15,8 @@
     "comments": {
       "patterns": [
         {
-          "begin": "/\\\\*",
-          "end": "\\\\*/",
+          "begin": "/\\*",
+          "end": "\\*/",
           "name": "comment.block.doxa"
         },
         {

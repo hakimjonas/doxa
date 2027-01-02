@@ -41,8 +41,8 @@ examples does not qualify.
 A stranger can install the tool from a source checkout, read the docs, and
 use the editor. The manual editor pass and the LSP pass have been done. The
 tree-sitter grammar pin is checked against the IR hash and the corpus; the
-TextMate and JetBrains keyword mirrors are delivered, and a corpus
-tokenization harness remains a follow-up.
+TextMate and JetBrains keyword mirrors and the corpus tokenization harnesses
+are delivered.
 
 The package-wide standard-library fragment and the quick-start guide are
 separate usability items. `doxa export --out DIR --fragment stdlib
@@ -80,9 +80,11 @@ pointwise laws, the four standalone superclass-projection lemmas
 (`vaddNegateLeft`, `vaddNegateRight`, `vaddComm`, `vaddCommRing`), and the
 four `Int`/`Rat` monoid dictionaries (15 entries, 59 locked). The comparator
 evaluates and converts the exported `_super` projections through the kernel.
-The quick-start guide is not delivered: there is no public `doxa_tooling`
-install, `doxa` 0.8.4 is retracted, there is no GitHub release, and the editor
-marketplaces are on hold. The release and publish hold stands.
+The source-checkout quick start in [`docs/quick-start.md`](quick-start.md) is
+delivered, and the editor READMEs give source-checkout installation
+instructions. There is no public `doxa_tooling` install, `doxa` 0.8.4 is
+retracted, there is no GitHub release, and the editor marketplaces are on hold.
+The release and publish hold stands.
 
 ## What it is not
 
@@ -128,16 +130,18 @@ hold stands.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2027-01-01)
+## Current position (2027-01-02)
 
-Verified on 2027-01-01 on post-increment-1 main commit
-`baef7a13fe50990672f97d150ab44a8583c82a0b`: kernel 1380 tests, tooling 1284
+Verified on 2027-01-02 on base main commit
+`006f5cce4de9ba40ee04e36bb597b230bfae9210`: kernel 1380 tests, tooling 1284
 tests across shards 427/430/427, checker 181 tests, and stdlib 6 tests, each
 run with `--concurrency 1`; the doc-block command
 `cd doxa_tooling && dart test test/doc_blocks_test.dart --concurrency 1`
 reports 75 checked, 25 fragments skipped, 0 reproducers skipped. Recent merged
 increments are PR #192 through PR #195 (documentation and external adoption
-goalposts) and PR #196 (independent checker wildcard match arms). The
+goalposts), PR #196 (independent checker wildcard match arms), PR #197
+(roadmap, goalpost non-goals, and current-position refresh), and PR #198
+(source-checkout quick start and editor source installation instructions). The
 package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
 (641 declarations, 28 inductives, 613 definitions, 38 modules, 36 groups; core
@@ -169,8 +173,10 @@ program, the exporter, the review command, and the import resolver, refuse a
 `Partial` whose errors are non-empty; the checker and the LSP use it.
 
 The independent checker wildcard match-arm defect is fixed. The next tracked
-items are the `SProp` checker decision and external-usability and quick-start
-work ([`docs/LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)).
+items are the `SProp` checker decision and the public release or preview
+artifact and timed clean-machine walkthrough for goalpost 1
+([`docs/LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md),
+[`docs/GOALPOSTS.md`](GOALPOSTS.md)).
 
 ### Correct
 
@@ -545,7 +551,8 @@ surface's `doxa review` command, the `doxa/review` request, the VS Code
 review panel, the JetBrains review tool window, and the grammar lockstep's
 first slice are delivered. The Zed extension API has no panel or arbitrary
 LSP request, so Zed has no review UI and the `doxa review` command is its
-usable alternative. The tokenization harnesses remain. Authoring ergonomics
+usable alternative. The TextMate and JetBrains corpus tokenization harnesses
+are delivered. Authoring ergonomics
 ranks 1-6 are delivered. Track E (education and the book) follows in
 [`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The list below
 records the open legs, not their order.
@@ -659,7 +666,8 @@ records the open legs, not their order.
    review panel, the JetBrains review tool window, and the grammar lockstep's
    first slice are delivered. The Zed extension API has no panel or arbitrary
    LSP request, so Zed has no review UI and `doxa review` is its usable
-   alternative. The tokenization harnesses remain. Track E is the planned
+   alternative. The TextMate and JetBrains corpus tokenization harnesses are
+   delivered. Track E is the planned
    education and book work; the LSP server and editor extensions are
    `doxa_tooling/lib/src/lsp`, `editors/vscode`, `editors/jetbrains`, and
    `editors/zed`. The manual editor pass and the LSP pass recorded at the top

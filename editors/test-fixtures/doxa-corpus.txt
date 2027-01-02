@@ -1,0 +1,2085 @@
+==================
+right-associative arrows
+==================
+
+val k: Nat -> Nat -> Nat := zero
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (arrow_type
+      domain: (identifier)
+      codomain: (arrow_type
+        domain: (identifier)
+        codomain: (intersection_type
+          left: (identifier))))
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+inline nested block comment
+==================
+
+val x := zero /* trailing /* nested */ comment */
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)))
+  (block_comment))
+
+==================
+nested block comments
+==================
+
+val x := zero /* outer /* inner */ still outer */
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)))
+  (block_comment))
+
+==================
+block expression with local vals
+==================
+
+val block: Nat := {
+  val a: Nat := zero;
+  val b: Nat := succ a;
+  succ b
+}
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (identifier))
+    body: (block_expr
+      (local_val
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier))
+        value: (intersection_type
+          left: (identifier)))
+      (local_val
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier))
+        value: (intersection_type
+          left: (application
+            (identifier)
+            (identifier))))
+      result: (intersection_type
+        left: (application
+          (identifier)
+          (identifier))))))
+
+==================
+bracket application
+==================
+
+val x := f[A] n
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (application
+        (identifier)
+        (bracket_arguments
+          (intersection_type
+            left: (identifier)))
+        (identifier)))))
+
+==================
+indexed data declaration
+==================
+
+data Vec[A: Type]: Nat -> Type {
+  vnil: Vec[A] zero |
+  vcons: (n: Nat) -> A -> Vec[A] n -> Vec[A] (succ n);
+}
+
+---
+
+(source_file
+  (data_block
+    (data_declaration
+      name: (identifier)
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort))))
+      signature: (arrow_type
+        domain: (identifier)
+        codomain: (intersection_type
+          left: (sort)))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (application
+            (identifier)
+            (bracket_arguments
+              (intersection_type
+                left: (identifier)))
+            (identifier))))
+      (constructor
+        name: (identifier)
+        type: (pi_type
+          (parameter
+            name: (identifier)
+            type: (intersection_type
+              left: (identifier)))
+          codomain: (arrow_type
+            domain: (identifier)
+            codomain: (arrow_type
+              domain: (application
+                (identifier)
+                (bracket_arguments
+                  (intersection_type
+                    left: (identifier)))
+                (identifier))
+              codomain: (intersection_type
+                left: (application
+                  (identifier)
+                  (bracket_arguments
+                    (intersection_type
+                      left: (identifier)))
+                  (parenthesized_expression
+                    (intersection_type
+                      left: (application
+                        (identifier)
+                        (identifier)))))))))))))
+
+==================
+data declaration with pipes
+==================
+
+data Nat: Type {
+  zero: Nat | succ: Nat -> Nat;
+}
+
+---
+
+(source_file
+  (data_block
+    (data_declaration
+      name: (identifier)
+      signature: (intersection_type
+        left: (sort))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier)))
+      (constructor
+        name: (identifier)
+        type: (arrow_type
+          domain: (identifier)
+          codomain: (intersection_type
+            left: (identifier)))))))
+
+==================
+product-form data declaration
+==================
+
+data Point[A: Type]: Type {
+  x: A;
+  y: A;
+}
+
+---
+
+(source_file
+  (data_block
+    (data_declaration
+      name: (identifier)
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort))))
+      signature: (intersection_type
+        left: (sort))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier)))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier))))))
+
+==================
+data declaration with semicolons
+==================
+
+data Nat: Type {
+  zero: Nat;
+  succ: Nat -> Nat;
+}
+
+---
+
+(source_file
+  (data_block
+    (data_declaration
+      name: (identifier)
+      signature: (intersection_type
+        left: (sort))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier)))
+      (constructor
+        name: (identifier)
+        type: (arrow_type
+          domain: (identifier)
+          codomain: (intersection_type
+            left: (identifier)))))))
+
+==================
+field projection
+==================
+
+val p := point.x
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)
+      left: (identifier))))
+
+==================
+dotted recursor reference
+==================
+
+val r := Nat.ind
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)
+      left: (identifier))))
+
+==================
+fun with block body
+==================
+
+fun double(x: Nat): Nat {
+  val y: Nat := x;
+  succ (succ y)
+}
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (block_expr
+        (local_val
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))
+          value: (intersection_type
+            left: (identifier)))
+        result: (intersection_type
+          left: (application
+            (identifier)
+            (parenthesized_expression
+              (intersection_type
+                left: (application
+                  (identifier)
+                  (identifier))))))))))
+
+==================
+fun with constrained type parameters
+==================
+
+fun f[A: Eq & Ord](x: A): A := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)
+            right: (identifier))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+fun with empty parameter list
+==================
+
+fun empty(): Nat := zero
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters)
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+fun with explicit type parameters
+==================
+
+fun id[A: Type](x: A): A := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+fun with implicit type parameters
+==================
+
+fun idImplicit{A: Type}(x: A): A := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (implicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+fun with struct annotation
+==================
+
+fun f(x: Nat): Nat {struct x} := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      (struct_annotation
+        param: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+fun with decreases
+==================
+
+fun f(x: Nat, y: Nat): Nat decreases (x, y) := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      (decreases
+        measure: (intersection_type
+          left: (identifier))
+        measure: (intersection_type
+          left: (identifier)))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+impl declaration
+==================
+
+impl Semigroup[Nat] {
+  fun combine(x: Nat, y: Nat): Nat := plus x y;
+}
+
+---
+
+(source_file
+  (impl_declaration
+    name: (identifier)
+    (intersection_type
+      left: (identifier))
+    (impl_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (application
+          (identifier)
+          (identifier)
+          (identifier))))))
+
+==================
+aliased import
+==================
+
+import "nat.doxa" as N
+
+---
+
+(source_file
+  (import_declaration
+    path: (import_path)
+    alias: (identifier)))
+
+==================
+selective aliased import
+==================
+
+import "nat.doxa" { Nat, zero } as N
+
+---
+
+(source_file
+  (import_declaration
+    path: (import_path)
+    (import_items
+      (identifier)
+      (identifier))
+    alias: (identifier)))
+
+==================
+plain import
+==================
+
+import "nat.doxa"
+
+---
+
+(source_file
+  (import_declaration
+    path: (import_path)))
+
+==================
+selective import
+==================
+
+import "nat.doxa" { Nat, zero }
+
+---
+
+(source_file
+  (import_declaration
+    path: (import_path)
+    (import_items
+      (identifier)
+      (identifier))))
+
+==================
+explicit lambda
+==================
+
+val f: (A: Type) -> A -> A := (A: Type) => (x: A) => x
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort)))
+      codomain: (arrow_type
+        domain: (identifier)
+        codomain: (intersection_type
+          left: (identifier))))
+    body: (lambda_expr
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort)))
+      body: (lambda_expr
+        (parameter
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        body: (intersection_type
+          left: (identifier))))))
+
+==================
+implicit lambda
+==================
+
+val g: {A: Type} -> A -> A := {A: Type} => (x: A) => x
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort)))
+      codomain: (arrow_type
+        domain: (identifier)
+        codomain: (intersection_type
+          left: (identifier))))
+    body: (lambda_expr
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort)))
+      body: (lambda_expr
+        (parameter
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        body: (intersection_type
+          left: (identifier))))))
+
+==================
+lift expression
+==================
+
+val l := lift(f, proof) q
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (application
+        (lift_expression
+          function: (intersection_type
+            left: (identifier))
+          proof: (intersection_type
+            left: (identifier)))
+        (identifier)))))
+
+==================
+line comment
+==================
+
+// line comment
+val x := zero
+
+---
+
+(source_file
+  (line_comment)
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+nested match
+==================
+
+fun f(n: Nat): Nat := match n {
+  case zero => zero
+  case succ m => match m {
+    case zero => zero
+    case succ k => k
+  }
+}
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (match_expression
+        scrutinee: (intersection_type
+          left: (identifier))
+        (match_arm
+          constructor: (identifier)
+          body: (intersection_type
+            left: (identifier)))
+        (match_arm
+          constructor: (identifier)
+          (identifier)
+          body: (match_expression
+            scrutinee: (intersection_type
+              left: (identifier))
+            (match_arm
+              constructor: (identifier)
+              body: (intersection_type
+                left: (identifier)))
+            (match_arm
+              constructor: (identifier)
+              (identifier)
+              body: (intersection_type
+                left: (identifier)))))))))
+
+==================
+match expression
+==================
+
+fun len(as: List): Nat := match as {
+  case nil => zero
+  case cons x rest => succ (len rest)
+}
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (match_expression
+        scrutinee: (intersection_type
+          left: (identifier))
+        (match_arm
+          constructor: (identifier)
+          body: (intersection_type
+            left: (identifier)))
+        (match_arm
+          constructor: (identifier)
+          (identifier)
+          (identifier)
+          body: (intersection_type
+            left: (application
+              (identifier)
+              (parenthesized_expression
+                (intersection_type
+                  left: (application
+                    (identifier)
+                    (identifier)))))))))))
+
+==================
+match with returning motive
+==================
+
+fun len(as: List): Nat := match as returning Nat {
+  case nil => zero
+  case cons x rest => succ (len rest)
+}
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (match_expression
+        scrutinee: (intersection_type
+          left: (identifier))
+        motive: (intersection_type
+          left: (identifier))
+        (match_arm
+          constructor: (identifier)
+          body: (intersection_type
+            left: (identifier)))
+        (match_arm
+          constructor: (identifier)
+          (identifier)
+          (identifier)
+          body: (intersection_type
+            left: (application
+              (identifier)
+              (parenthesized_expression
+                (intersection_type
+                  left: (application
+                    (identifier)
+                    (identifier)))))))))))
+
+==================
+wildcard arm
+==================
+
+fun f(xs: List): Nat := match xs {
+  case _ => zero
+}
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (match_expression
+        scrutinee: (intersection_type
+          left: (identifier))
+        (match_arm
+          body: (intersection_type
+            left: (identifier)))))))
+
+==================
+mutual data declarations
+==================
+
+data Tree: Type {
+  tnode: Forest -> Tree;
+} and data Forest: Type {
+  fnil: Forest;
+  fcons: Tree -> Forest -> Forest;
+}
+
+---
+
+(source_file
+  (data_block
+    (data_declaration
+      name: (identifier)
+      signature: (intersection_type
+        left: (sort))
+      (constructor
+        name: (identifier)
+        type: (arrow_type
+          domain: (identifier)
+          codomain: (intersection_type
+            left: (identifier)))))
+    (data_declaration
+      name: (identifier)
+      signature: (intersection_type
+        left: (sort))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier)))
+      (constructor
+        name: (identifier)
+        type: (arrow_type
+          domain: (identifier)
+          codomain: (arrow_type
+            domain: (identifier)
+            codomain: (intersection_type
+              left: (identifier))))))))
+
+==================
+mutual fun with bare and-continuation
+==================
+
+fun even(n: Nat): Bool := n and odd(m: Nat): Bool := m
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))
+    (fun_member
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+nested application
+==================
+
+val y := f (g (h x))
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (application
+        (identifier)
+        (parenthesized_expression
+          (intersection_type
+            left: (application
+              (identifier)
+              (parenthesized_expression
+                (intersection_type
+                  left: (application
+                    (identifier)
+                    (identifier)))))))))))
+
+==================
+pi type
+==================
+
+val h: (x: Nat) -> Vec[A] n := zero
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (identifier)))
+      codomain: (intersection_type
+        left: (application
+          (identifier)
+          (bracket_arguments
+            (intersection_type
+              left: (identifier)))
+          (identifier))))
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+quotient and mk
+==================
+
+val q: Quot(Nat, R) := mk zero
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (quot_expression
+      carrier: (intersection_type
+        left: (identifier))
+      relation: (intersection_type
+        left: (identifier)))
+    body: (mk_expression
+      value: (intersection_type
+        left: (identifier)))))
+
+==================
+Prop sort
+==================
+
+val s: Prop := P
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort))
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+SProp sort
+==================
+
+val t: SProp := P
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort))
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+tactic block with alternatives
+==================
+
+theorem t : Eq Nat zero zero := by {
+  refl | trivial
+}
+
+---
+
+(source_file
+  (theorem_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (application
+        (identifier)
+        (identifier)
+        (identifier)
+        (identifier)))
+    proof: (by_block
+      (tactic_alternative
+        (tactic))
+      (tactic_alternative
+        (tactic)))))
+
+==================
+tactic block with sequencing
+==================
+
+theorem t : (A: Type) -> (x: A) -> Eq A x x := by {
+  intro A; intro x; refl
+}
+
+---
+
+(source_file
+  (theorem_declaration
+    name: (identifier)
+    type: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort)))
+      codomain: (pi_type
+        (parameter
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        codomain: (intersection_type
+          left: (application
+            (identifier)
+            (identifier)
+            (identifier)
+            (identifier)))))
+    proof: (by_block
+      (tactic_alternative
+        (tactic
+          (identifier))
+        (tactic
+          (identifier))
+        (tactic)))))
+
+==================
+theorem with by block
+==================
+
+theorem refl_zero : Eq Nat zero zero := by { refl }
+
+---
+
+(source_file
+  (theorem_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (application
+        (identifier)
+        (identifier)
+        (identifier)
+        (identifier)))
+    proof: (by_block
+      (tactic_alternative
+        (tactic)))))
+
+==================
+theorem with direct proof
+==================
+
+theorem t : Eq Nat zero zero := refl zero
+
+---
+
+(source_file
+  (theorem_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (application
+        (identifier)
+        (identifier)
+        (identifier)
+        (identifier)))
+    proof: (intersection_type
+      left: (application
+        (identifier)
+        (identifier)))))
+
+==================
+type alias
+==================
+
+type Alias = Nat
+
+---
+
+(source_file
+  (type_alias
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+typeclass with default method body
+==================
+
+typeclass Semigroup[A: Type] {
+  fun combine(x: A, y: A): A := x;
+}
+
+---
+
+(source_file
+  (typeclass_declaration
+    name: (identifier)
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort))))
+    (class_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+typeclass with superclass
+==================
+
+typeclass Ord[A: Type]: Eq[A] {
+  fun compare(x: A, y: A): Nat;
+}
+
+---
+
+(source_file
+  (typeclass_declaration
+    name: (identifier)
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort))))
+    superclass: (intersection_type
+      left: (identifier)
+      left: (bracket_arguments
+        (intersection_type
+          left: (identifier))))
+    (class_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier)))))
+
+==================
+universe level
+==================
+
+val u: Type 1 := Type
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort
+        (number)))
+    body: (intersection_type
+      left: (sort))))
+
+==================
+opaque val declaration
+==================
+
+opaque val secret: Nat := zero
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (identifier))
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+val declaration with type
+==================
+
+val x: Nat := zero
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (identifier))
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+val declaration without type
+==================
+
+val x := zero
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier))))
+
+==================
+fun with decreasing_by and returning
+==================
+
+fun f(m: Nat): Nat decreases (m) decreasing_by {
+  exact h
+  } := match m returning Nat {
+  case zero => zero
+  case succ k => f k
+}
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      (decreases
+        measure: (intersection_type
+          left: (identifier)))
+      (decreasing_by
+        (tactic_alternative
+          (tactic
+            (intersection_type
+              left: (identifier)))))
+      body: (match_expression
+        scrutinee: (intersection_type
+          left: (identifier))
+        motive: (intersection_type
+          left: (identifier))
+        (match_arm
+          constructor: (identifier)
+          body: (intersection_type
+            left: (identifier)))
+        (match_arm
+          constructor: (identifier)
+          (identifier)
+          body: (intersection_type
+            left: (application
+              (identifier)
+              (identifier))))))))
+
+==================
+definition separator
+==================
+
+val x: Nat := zero
+
+---
+
+(source_file
+  (val_declaration
+    (identifier)
+    (intersection_type
+      (identifier))
+    (intersection_type
+      (identifier))))
+
+==================
+equality type
+==================
+
+val eq: (a: Nat) -> (b: Nat) -> a = b := proof
+
+---
+
+(source_file
+  (val_declaration
+    (identifier)
+    (pi_type
+      (parameter
+        (identifier)
+        (intersection_type
+          (identifier)))
+      (pi_type
+        (parameter
+          (identifier)
+          (intersection_type
+            (identifier)))
+        (equality
+          (intersection_type
+            (identifier))
+          (intersection_type
+            (identifier)))))
+    (intersection_type
+      (identifier))))
+
+==================
+append notation
+==================
+
+val xs: List Nat := nil
+val ys: List Nat := nil
+val zs: List Nat := xs ++ ys ++ zs
+
+---
+
+(source_file
+  (val_declaration
+    (identifier)
+    (intersection_type
+      (application
+        (identifier)
+        (identifier)))
+    (intersection_type
+      (identifier)))
+  (val_declaration
+    (identifier)
+    (intersection_type
+      (application
+        (identifier)
+        (identifier)))
+    (intersection_type
+      (identifier)))
+  (val_declaration
+    (identifier)
+    (intersection_type
+      (application
+        (identifier)
+        (identifier)))
+    (append_expression
+      (intersection_type
+        (identifier))
+      (append_expression
+        (intersection_type
+          (identifier))
+        (intersection_type
+          (identifier))))))
+
+==================
+impl with explicit and implicit type parameters
+==================
+
+impl [A: Monoid]{n: Nat} Monoid[Vec A n] {
+  fun multiply(xs: Vec A n, ys: Vec A n): Vec A n := xs;
+}
+
+---
+
+(source_file
+  (impl_declaration
+    (explicit_type_parameters
+      (type_binder
+        (identifier)
+        (intersection_type
+          (identifier))))
+    (implicit_type_parameters
+      (type_binder
+        (identifier)
+        (intersection_type
+          (identifier))))
+    (identifier)
+    (intersection_type
+      (application
+        (identifier)
+        (identifier)
+        (identifier)))
+    (impl_method
+      (identifier)
+      (value_parameters
+        (value_binder
+          (identifier)
+          (intersection_type
+            (application
+              (identifier)
+              (identifier)
+              (identifier))))
+        (value_binder
+          (identifier)
+          (intersection_type
+            (application
+              (identifier)
+              (identifier)
+              (identifier)))))
+      (intersection_type
+        (application
+          (identifier)
+          (identifier)
+          (identifier)))
+      (intersection_type
+        (identifier)))))
+
+==================
+impl with implicit and explicit type parameters
+==================
+
+impl {A: Monoid}[n: Nat] Monoid[Vec A n] {
+  fun multiply(xs: Vec A n, ys: Vec A n): Vec A n := xs;
+}
+
+---
+
+(source_file
+  (impl_declaration
+    (implicit_type_parameters
+      (type_binder
+        (identifier)
+        (intersection_type
+          (identifier))))
+    (explicit_type_parameters
+      (type_binder
+        (identifier)
+        (intersection_type
+          (identifier))))
+    (identifier)
+    (intersection_type
+      (application
+        (identifier)
+        (identifier)
+        (identifier)))
+    (impl_method
+      (identifier)
+      (value_parameters
+        (value_binder
+          (identifier)
+          (intersection_type
+            (application
+              (identifier)
+              (identifier)
+              (identifier))))
+        (value_binder
+          (identifier)
+          (intersection_type
+            (application
+              (identifier)
+              (identifier)
+              (identifier)))))
+      (intersection_type
+        (application
+          (identifier)
+          (identifier)
+          (identifier)))
+      (intersection_type
+        (identifier)))))
+
+==================
+declaration level parameters
+==================
+
+val id.{u}: (A: Type (u)) -> A -> A := (A: Type (u)) => (x: A) => x
+type Id.{u} = (A: Type (u)) -> A -> A
+theorem reflId.{u}: (A: Type (u)) -> (x: A) -> Eq A x x := by { refl }
+fun f.{u}[A: Type (u)](x: A): A := x
+data Box.{u}[A: Type (u)]: Type (u) {
+  box: (x: A) -> Box A;
+}
+typeclass C.{u}[A: Type (u)] {
+  fun m(x: A): A;
+}
+impl.{u}[A: Type (u)] Show[A] {
+  fun show(x: A): A := x;
+}
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    level_parameters: (level_parameters
+      (identifier))
+    type: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort
+            (level_expression
+              (level_atom
+                (identifier))))))
+      codomain: (arrow_type
+        domain: (identifier)
+        codomain: (intersection_type
+          left: (identifier))))
+    body: (lambda_expr
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort
+            (level_expression
+              (level_atom
+                (identifier))))))
+      body: (lambda_expr
+        (parameter
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        body: (intersection_type
+          left: (identifier)))))
+  (type_alias
+    name: (identifier)
+    level_parameters: (level_parameters
+      (identifier))
+    body: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort
+            (level_expression
+              (level_atom
+                (identifier))))))
+      codomain: (arrow_type
+        domain: (identifier)
+        codomain: (intersection_type
+          left: (identifier)))))
+  (theorem_declaration
+    name: (identifier)
+    level_parameters: (level_parameters
+      (identifier))
+    type: (pi_type
+      (parameter
+        name: (identifier)
+        type: (intersection_type
+          left: (sort
+            (level_expression
+              (level_atom
+                (identifier))))))
+      codomain: (pi_type
+        (parameter
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier)))
+        codomain: (intersection_type
+          left: (application
+            (identifier)
+            (identifier)
+            (identifier)
+            (identifier)))))
+    proof: (by_block
+      (tactic_alternative
+        (tactic))))
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort
+              (level_expression
+                (level_atom
+                  (identifier)))))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier))))
+  (data_block
+    (data_declaration
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort
+              (level_expression
+                (level_atom
+                  (identifier)))))))
+      signature: (intersection_type
+        left: (sort
+          (level_expression
+            (level_atom
+              (identifier)))))
+      (constructor
+        name: (identifier)
+        type: (pi_type
+          (parameter
+            name: (identifier)
+            type: (intersection_type
+              left: (identifier)))
+          codomain: (intersection_type
+            left: (application
+              (identifier)
+              (identifier)))))))
+  (typeclass_declaration
+    name: (identifier)
+    level_parameters: (level_parameters
+      (identifier))
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort
+            (level_expression
+              (level_atom
+                (identifier)))))))
+    (class_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))))
+  (impl_declaration
+    level_parameters: (level_parameters
+      (identifier))
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort
+            (level_expression
+              (level_atom
+                (identifier)))))))
+    name: (identifier)
+    (intersection_type
+      left: (identifier))
+    (impl_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+level expressions
+==================
+
+val a: Type 5 := Type
+val b: Type u := Type
+val c: Type (succ (max u v)) := Type
+val d: Type (imax u v) := Type
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort
+        (number)))
+    body: (intersection_type
+      left: (sort)))
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort
+        (identifier)))
+    body: (intersection_type
+      left: (sort)))
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort
+        (level_expression
+          (level_succ
+            (level_atom
+              (level_expression
+                (level_max
+                  (level_atom
+                    (identifier))
+                  (level_atom
+                    (identifier)))))))))
+    body: (intersection_type
+      left: (sort)))
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort
+        (level_expression
+          (level_imax
+            (level_atom
+              (identifier))
+            (level_atom
+              (identifier))))))
+    body: (intersection_type
+      left: (sort))))
+
+==================
+explicit level applications
+==================
+
+val a := id.{0}
+val b := f.{succ u}
+val c := A.B.rec.{u}
+val d := List.{u}[A]
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)
+      left: (level_arguments
+        (level_expression
+          (level_atom
+            (number))))))
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)
+      left: (level_arguments
+        (level_expression
+          (level_succ
+            (level_atom
+              (identifier)))))))
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)
+      left: (identifier)
+      left: (identifier)
+      left: (level_arguments
+        (level_expression
+          (level_atom
+            (identifier))))))
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (identifier)
+      left: (level_arguments
+        (level_expression
+          (level_atom
+            (identifier))))
+      left: (bracket_arguments
+        (intersection_type
+          left: (identifier))))))
+
+==================
+mutual declaration level parameters
+==================
+
+fun f.{u}[A: Type (u)](x: A): A := x and g.{v}[A: Type (v)](x: A): A := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort
+              (level_expression
+                (level_atom
+                  (identifier)))))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))
+    (fun_member
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort
+              (level_expression
+                (level_atom
+                  (identifier)))))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+mutual data level parameters
+==================
+
+data D.{u}[A: Type (u)]: Type (u) { d: D A; } and data E.{v}[A: Type (v)]: Type (v) { e: E A; }
+
+---
+
+(source_file
+  (data_block
+    (data_declaration
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort
+              (level_expression
+                (level_atom
+                  (identifier)))))))
+      signature: (intersection_type
+        left: (sort
+          (level_expression
+            (level_atom
+              (identifier)))))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (application
+            (identifier)
+            (identifier)))))
+    (data_declaration
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort
+              (level_expression
+                (level_atom
+                  (identifier)))))))
+      signature: (intersection_type
+        left: (sort
+          (level_expression
+            (level_atom
+              (identifier)))))
+      (constructor
+        name: (identifier)
+        type: (intersection_type
+          left: (application
+            (identifier)
+            (identifier)))))))
+
+==================
+succ remains contextual
+==================
+
+val ordinary := succ zero
+val lev: Type (succ u) := Type
+
+---
+
+(source_file
+  (val_declaration
+    name: (identifier)
+    body: (intersection_type
+      left: (application
+        (identifier)
+        (identifier))))
+  (val_declaration
+    name: (identifier)
+    type: (intersection_type
+      left: (sort
+        (level_expression
+          (level_succ
+            (level_atom
+              (identifier))))))
+    body: (intersection_type
+      left: (sort))))
+
+==================
+typeclass method level parameters
+==================
+
+typeclass C[A: Type] { fun m.{v}(x: A): A; }
+
+---
+
+(source_file
+  (typeclass_declaration
+    name: (identifier)
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort))))
+    (class_method
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier)))))
+
+==================
+impl method level parameters
+==================
+
+typeclass C[A: Type] { fun m(x: A): A; } impl C[Nat] { fun m.{v}(x: A): A := x; }
+
+---
+
+(source_file
+  (typeclass_declaration
+    name: (identifier)
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort))))
+    (class_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))))
+  (impl_declaration
+    name: (identifier)
+    (intersection_type
+      left: (identifier))
+    (impl_method
+      name: (identifier)
+      level_parameters: (level_parameters
+        (identifier))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+fun with explicit and implicit type parameter groups
+==================
+
+fun f[A: Type]{B: Type}(x: A): A := x
+
+---
+
+(source_file
+  (fun_block
+    (fun_declaration
+      name: (identifier)
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort))))
+      (implicit_type_parameters
+        (type_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (sort))))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))
+
+==================
+impl method type parameter groups
+==================
+
+typeclass C[A: Type] { fun m(x: A): A; } impl C[Nat] { fun m[B]{n}(x: Nat): Nat := x; }
+
+---
+
+(source_file
+  (typeclass_declaration
+    name: (identifier)
+    (explicit_type_parameters
+      (type_binder
+        name: (identifier)
+        type: (intersection_type
+          left: (sort))))
+    (class_method
+      name: (identifier)
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))))
+  (impl_declaration
+    name: (identifier)
+    (intersection_type
+      left: (identifier))
+    (impl_method
+      name: (identifier)
+      (explicit_type_parameters
+        (type_binder
+          name: (identifier)))
+      (implicit_type_parameters
+        (type_binder
+          name: (identifier)))
+      (value_parameters
+        (value_binder
+          name: (identifier)
+          type: (intersection_type
+            left: (identifier))))
+      return_type: (intersection_type
+        left: (identifier))
+      body: (intersection_type
+        left: (identifier)))))

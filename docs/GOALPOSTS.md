@@ -39,10 +39,13 @@ Evidence:
 - a timed clean-machine walkthrough transcript with copy-pasteable commands,
   no unpublished dependency, and a list of known limits.
 
-Current position: not met. Per [`RELEASEWORTHY.md`](RELEASEWORTHY.md),
+Current position: not met. The source-checkout walkthrough in
+[`docs/quick-start.md`](quick-start.md) and the editor source-installation
+instructions are delivered. Per [`RELEASEWORTHY.md`](RELEASEWORTHY.md),
 `doxa_tooling` is not published, `doxa` 0.8.4 is retracted, there is no GitHub
-release, the editor marketplaces are on hold, and `README.md` quick start is a
-Dart 3.7 source checkout. A release or preview decision is the owner's.
+release, and the editor marketplaces are on hold, so no public install,
+release, or marketplace listing exists. A release or preview decision is the
+owner's.
 
 Falsifier: the outside person needs direct help to finish, or the walkthrough
 requires a step that is not in the documentation.
