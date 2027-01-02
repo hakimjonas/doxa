@@ -41,16 +41,21 @@ tokens provide the typed coloring once they load.
 
 ## Installing the language server
 
-The plugin starts `doxa` from the configured path. Install it with one of:
+Publication is on hold, so there is no marketplace listing or release binary
+while the hold stands. `doxa` 0.8.4 was retracted from pub.dev and
+`doxa_tooling` has never been published, so `dart pub global activate
+doxa_tooling` does not install a working package.
 
-- a native binary from the
-  [Doxa releases](https://github.com/hakimjonas/doxa/releases) (linux-x64,
-  linux-arm64, macos-arm64, macos-x64, windows-x64);
-- `dart pub global activate doxa_tooling`, which installs into
-  `~/.pub-cache/bin`;
-- `dart compile exe bin/doxa.dart` in `doxa_tooling`.
+Build the server from a repository checkout root:
 
-Set the binary path in **Settings > Languages & Frameworks > Doxa**.
+```sh
+dart pub get
+mkdir -p build
+dart compile exe doxa_tooling/bin/doxa.dart -o build/doxa
+```
+
+Set the binary path in **Settings > Languages & Frameworks > Doxa**. The
+plugin starts `doxa` from the configured path.
 
 ## Building
 
@@ -58,9 +63,11 @@ Set the binary path in **Settings > Languages & Frameworks > Doxa**.
 ./gradlew buildPlugin
 ```
 
-The build uses JDK 21 or later and targets IntelliJ Platform 2025.1. The
-plugin is developed and tested against IntelliJ IDEA Community Edition;
-commercial IDEs on the same platform version work as-is but are untested.
+The build uses JDK 21 or later and targets IntelliJ Platform 2025.1. It writes
+`build/distributions/doxa-jetbrains.zip`, which is installed from disk through
+Settings > Plugins (gear icon, **Install Plugin from Disk...**). The plugin is
+developed and tested against IntelliJ IDEA Community Edition; commercial IDEs
+on the same platform version work as-is but are untested.
 
 Run the tests against a built server binary:
 

@@ -60,17 +60,31 @@ Doxa requires Dart 3.7 or later.
 
 ## Quick start
 
-From a checkout, check the bundled example:
+From the repository root, fetch dependencies and check the bundled example:
 
 ```sh
-cd doxa_tooling
 dart pub get
-dart run bin/doxa.dart check ../example/proofs.doxa
+dart run doxa_tooling/bin/doxa.dart check example/proofs.doxa
 ```
 
-The command prints `OK: 60 declarations checked`. Errors identify the source
-span and, for type mismatches, the expected and found types. The CLI also
-provides `doxa repl`, `doxa lsp`, and `doxa fmt FILE`.
+Run `dart pub get` from the repository root because `doxa_tooling` depends on
+unpublished `doxa: ^0.8.4` and the root `pubspec.yaml` overrides it to the local
+path. The command prints `OK: 60 declarations checked`. Errors identify the
+source span and, for type mismatches, the expected and found types. The CLI
+also provides `doxa repl`, `doxa lsp`, and `doxa fmt FILE`.
+
+Build a standalone `doxa` binary for the editors:
+
+```sh
+mkdir -p build
+dart compile exe doxa_tooling/bin/doxa.dart -o build/doxa
+```
+
+`build/` is gitignored. The editors use the binary through `doxa.server.path`
+or a directory on `PATH`.
+
+The [source-checkout quick start](docs/quick-start.md) walks through the first
+proof, `doxa review`, the binary build, and the VS Code extension.
 
 A standalone program:
 
@@ -180,6 +194,9 @@ option list.
   per-declaration trust manifest for the package-wide `stdlib` fragment
   (641 declaration records across 25 declaration-bearing modules; the export
   manifest has 38 module records, including 13 declaration-free facades).
+- [`docs/quick-start.md`](docs/quick-start.md) walks from a source checkout
+  through the first proof, `doxa review`, a source-built binary, and the VS
+  Code extension.
 - [`docs/tutorial.md`](docs/tutorial.md) introduces the language through
   checked examples.
 - [`docs/proof-guide.md`](docs/proof-guide.md) describes the natural-number

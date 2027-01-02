@@ -21,19 +21,37 @@ work directory. The extension looks for `doxa` on the worktree's `PATH` and
 does not read outside its own extension directory, so the directory
 containing `doxa` must be on `PATH`.
 
-Install `doxa` with one of:
+Publication is on hold, so there is no marketplace listing or release binary
+while the hold stands. `doxa` 0.8.4 was retracted from pub.dev and
+`doxa_tooling` has never been published, so `dart pub global activate
+doxa_tooling` does not install a working package.
 
-- A native binary from the
-  [doxa releases](https://github.com/hakimjonas/doxa/releases)
-  (linux-x64, linux-arm64, macos-arm64, macos-x64, windows-x64), placed in
-  `~/.local/bin` or another directory on `PATH`.
-- `dart pub global activate doxa_tooling` (requires the Dart SDK). The
-  executable is in `~/.pub-cache/bin`, which must be on `PATH`.
-- Build from source: `dart compile exe bin/doxa.dart` in `doxa_tooling`,
-  then put the binary's directory on `PATH`.
+Build the server from a repository checkout root:
 
-If `doxa` is not on `PATH`, the extension reports an error naming these
-options.
+```sh
+dart pub get
+mkdir -p build
+dart compile exe doxa_tooling/bin/doxa.dart -o build/doxa
+```
+
+Add `/absolute/path/to/checkout/build` to the worktree PATH so Zed resolves
+`doxa`.
+
+## Installing the extension from source
+
+Build the extension crate from `editors/zed` with Rust stable and the
+`wasm32-wasip2` target, matching the CI `zed` job:
+
+```sh
+cargo build --target wasm32-wasip2 --release
+```
+
+In Zed, run `zed: install dev extension` and select the `editors/zed`
+directory. Zed writes `extension.wasm` and `grammars/`, which
+`editors/zed/.gitignore` marks as dev-extension artifacts. There is no
+marketplace install while publication is on hold.
+
+If `doxa` is not on `PATH`, the extension reports an error.
 
 ## Semantic highlighting
 
