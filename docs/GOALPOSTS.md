@@ -133,17 +133,19 @@ Current position: not started. `SPEC.md`, `docs/CORE.md`,
 material.
 
 Falsifier: no mathematician or educator can name a specific task Doxa would
-help with after first contact, or the only feedback is to ask why the project
-does not target Lean.
+help with, or the conversation stays on tool familiarity instead of usefulness.
 
 ## Non-goals
 
-- Replacing Lean or matching Mathlib scale.
-- Winning or feeding Lean certificate competitions.
-- A Lean import or export bridge before goalpost 1 is met; that is a separate
-  owner decision if a concrete partner needs it.
-- Proving headline results as a progress measure.
-- Promised dates, adoption claims, or implied endorsement by any institution.
+- No promised dates, adoption claims, or implied endorsement by an institution.
+- No progress measured by headline results or theorem difficulty.
+- No opaque metaprogramming, tactic soup, or automation that hides proof
+  structure or trust assumptions.
+- No kernel special cases for ergonomics and no corpus growth without review.
+- No status encoded in identifiers; history belongs in docs.
+- No publication before the release bar and the owner's hold allow it.
+- No interoperability bridge to another proof assistant before goalpost 1; a
+  separate owner decision if a concrete partner needs it.
 
 ## Order and current position
 
