@@ -21,6 +21,10 @@ project is ready.
 - Add `docs/GOALPOSTS.md`, the external adoption goalposts for human-centric
   mathematics, linked from `README.md`, `docs/RELEASEWORTHY.md`, and
   `docs/PROOF_ASSISTANT_ROADMAP.md`.
+- Refresh `docs/PROOF_ASSISTANT_ROADMAP.md` around the current work order and
+  live limits, revise the `docs/GOALPOSTS.md` non-goals and goalpost 5
+  falsifier, and update the `docs/RELEASEWORTHY.md` current position to the
+  2027-01-01 counts on main commit `baef7a13`.
 
 **Per-member mutual recursors (item 1)**
 

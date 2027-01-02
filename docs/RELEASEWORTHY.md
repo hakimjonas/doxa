@@ -128,12 +128,16 @@ hold stands.
 
 The publishing hold in [`AGENTS.md`](../AGENTS.md) stands.
 
-## Current position (2026-12-29)
+## Current position (2027-01-01)
 
-Verified on 2026-12-29: kernel 1375 tests, tooling 1282 tests, checker 172
-tests, and stdlib 6 tests, each run with `--concurrency 1`; the doc-block
-command `cd doxa_tooling && dart test test/doc_blocks_test.dart --concurrency 1`
-reports 75 checked, 25 fragments skipped, 0 reproducers skipped. The
+Verified on 2027-01-01 on post-increment-1 main commit
+`baef7a13fe50990672f97d150ab44a8583c82a0b`: kernel 1380 tests, tooling 1284
+tests across shards 427/430/427, checker 181 tests, and stdlib 6 tests, each
+run with `--concurrency 1`; the doc-block command
+`cd doxa_tooling && dart test test/doc_blocks_test.dart --concurrency 1`
+reports 75 checked, 25 fragments skipped, 0 reproducers skipped. Recent merged
+increments are PR #192 through PR #195 (documentation and external adoption
+goalposts) and PR #196 (independent checker wildcard match arms). The
 package-wide `stdlib` export is
 `6ca9a7fefff6200bca26f2b4520ff1802dee2f6e5b932990fa7cc2f8c2e314a1`
 (641 declarations, 28 inductives, 613 definitions, 38 modules, 36 groups; core
@@ -149,7 +153,7 @@ Both fragments audit with 15 entries and no findings, `doxa compare --strict`
 matches 59/59 statements with the 59-entry lock, and the independent checker
 accepts 638 declarations for `rational-v1` and 641 declarations
 (28 inductives, 613 definitions, 36 groups) for `stdlib`; a reported rational
-run took 1.36 s. The statement lock was regenerated for the
+run took 690 ms. The statement lock was regenerated for the
 universe-polymorphic prelude `Eq`: 42 of 59 statement hashes changed and 17
 stayed. The checker verifies the structural guard rule for all 36
 recursion groups (37 recursive definitions); encoded well-founded recursion
@@ -163,6 +167,10 @@ hover and definition on the valid parts
 `doxa_tooling/test/lsp_handler_test.dart`). Consumers that need a complete
 program, the exporter, the review command, and the import resolver, refuse a
 `Partial` whose errors are non-empty; the checker and the LSP use it.
+
+The independent checker wildcard match-arm defect is fixed. The next tracked
+items are the `SProp` checker decision and external-usability and quick-start
+work ([`docs/LIMIT_DECISIONS.md`](LIMIT_DECISIONS.md)).
 
 ### Correct
 
@@ -538,8 +546,9 @@ review panel, the JetBrains review tool window, and the grammar lockstep's
 first slice are delivered. The Zed extension API has no panel or arbitrary
 LSP request, so Zed has no review UI and the `doxa review` command is its
 usable alternative. The tokenization harnesses remain. Authoring ergonomics
-ranks 1-6 are delivered. Phase 30 follows. The list below records the open
-legs, not their order.
+ranks 1-6 are delivered. Track E (education and the book) follows in
+[`PROOF_ASSISTANT_ROADMAP.md`](PROOF_ASSISTANT_ROADMAP.md). The list below
+records the open legs, not their order.
 
 1. **Guard matches.** Delivered for a Type-sorted decision.
    `LtDecision`'s `ltYes` branch binds `hpos : Lt zero n`, and the
@@ -650,8 +659,8 @@ legs, not their order.
    review panel, the JetBrains review tool window, and the grammar lockstep's
    first slice are delivered. The Zed extension API has no panel or arbitrary
    LSP request, so Zed has no review UI and `doxa review` is its usable
-   alternative. The tokenization harnesses remain. Phase 30 is the planned
-   book; the LSP server and editor extensions are
+   alternative. The tokenization harnesses remain. Track E is the planned
+   education and book work; the LSP server and editor extensions are
    `doxa_tooling/lib/src/lsp`, `editors/vscode`, `editors/jetbrains`, and
    `editors/zed`. The manual editor pass and the LSP pass recorded at the top
    of this document are done.
